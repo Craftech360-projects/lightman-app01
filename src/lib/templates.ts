@@ -102,7 +102,7 @@ export const TEMPLATES: Record<string, TemplateDefinition> = {
     description: 'Coordinated content across multiple displays',
     supportsIdle: false,
     requiresMqtt: false,
-    phase: 5,
+    phase: 3,
   },
 } as const;
 
