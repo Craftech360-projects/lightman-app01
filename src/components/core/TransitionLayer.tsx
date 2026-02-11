@@ -33,6 +33,7 @@ export function TransitionLayer({
   });
   var [isTransitioning, setIsTransitioning] = useState(false);
   var transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  var rafIdRef = useRef<number | null>(null);
   var prevKeyRef = useRef(contentKey);
 
   // When contentKey changes, start transition
@@ -63,8 +64,9 @@ export function TransitionLayer({
     });
 
     // Trigger animation on next frame
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
+    rafIdRef.current = requestAnimationFrame(function () {
+      rafIdRef.current = requestAnimationFrame(function () {
+        rafIdRef.current = null;
         setIsTransitioning(true);
       });
     });
@@ -82,6 +84,11 @@ export function TransitionLayer({
     return function () {
       if (transitionTimerRef.current) {
         clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
       }
     };
     // Only trigger on key change

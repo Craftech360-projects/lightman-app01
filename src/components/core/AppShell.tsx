@@ -8,6 +8,7 @@ import { getDeviceConfig } from '@/lib/api';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { useLogger } from '@/hooks/useLogger';
 import { useWebSocket } from '@/hooks/useWebSocket';
+import { useWatchdog } from '@/hooks/useWatchdog';
 import { LoadingScreen } from './LoadingScreen';
 import { ErrorScreen } from './ErrorScreen';
 
@@ -40,6 +41,9 @@ interface ErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
   retryCount: number;
+  errorCount: number;
+  lastErrorTime: number;
+  countdown: number;
 }
 
 // ==========================================
@@ -62,9 +66,12 @@ function useAppShell(): AppShellContextValue {
 
 var MAX_ERROR_RETRIES = 3;
 var ERROR_RETRY_DELAY = 10; // seconds
+var RAPID_ERROR_THRESHOLD = 3; // errors in the time window triggers reload
+var RAPID_ERROR_WINDOW_MS = 60000; // 60 second window
 
 class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   private retryTimer: ReturnType<typeof setTimeout> | null;
+  private countdownTimer: ReturnType<typeof setInterval> | null;
 
   constructor(props: ErrorBoundaryProps) {
     super(props);
@@ -72,8 +79,12 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
       hasError: false,
       error: null,
       retryCount: 0,
+      errorCount: 0,
+      lastErrorTime: 0,
+      countdown: 0,
     };
     this.retryTimer = null;
+    this.countdownTimer = null;
   }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
@@ -84,16 +95,44 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    console.error('[AppShell] Error boundary caught:', error, errorInfo);
+    console.error('[ErrorBoundary] Caught error:', error, errorInfo);
 
     if (this.props.onError) {
       this.props.onError(error);
     }
 
-    // Schedule auto-retry if under the limit
-    if (this.state.retryCount < MAX_ERROR_RETRIES) {
-      this.scheduleRetry();
+    var now = Date.now();
+    var timeSinceLastError = now - this.state.lastErrorTime;
+    var newErrorCount = this.state.errorCount;
+
+    // If within the rapid error window, increment; otherwise reset to 1
+    if (timeSinceLastError < RAPID_ERROR_WINDOW_MS) {
+      newErrorCount = newErrorCount + 1;
+    } else {
+      newErrorCount = 1;
     }
+
+    var self = this;
+    this.setState({
+      errorCount: newErrorCount,
+      lastErrorTime: now,
+    }, function () {
+      // If too many rapid errors, reload the page
+      if (newErrorCount >= RAPID_ERROR_THRESHOLD) {
+        console.warn('[ErrorBoundary] Rapid errors detected (' + newErrorCount + ' in ' + RAPID_ERROR_WINDOW_MS + 'ms), reloading page');
+        try {
+          window.location.reload();
+        } catch (_e) {
+          // If reload fails, fall through to normal retry
+        }
+        return;
+      }
+
+      // Schedule auto-retry if under the limit
+      if (self.state.retryCount < MAX_ERROR_RETRIES) {
+        self.scheduleRetry();
+      }
+    });
   }
 
   componentWillUnmount(): void {
@@ -101,16 +140,44 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
+    if (this.countdownTimer !== null) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
   }
 
   scheduleRetry = (): void => {
     if (this.retryTimer !== null) {
       clearTimeout(this.retryTimer);
     }
+    if (this.countdownTimer !== null) {
+      clearInterval(this.countdownTimer);
+    }
+
+    // Start countdown display
+    this.setState({ countdown: ERROR_RETRY_DELAY });
 
     var self = this;
+    this.countdownTimer = setInterval(function () {
+      self.setState(function (prev: ErrorBoundaryState) {
+        var next = prev.countdown - 1;
+        if (next <= 0) {
+          if (self.countdownTimer !== null) {
+            clearInterval(self.countdownTimer);
+            self.countdownTimer = null;
+          }
+          return { countdown: 0 };
+        }
+        return { countdown: next };
+      });
+    }, 1000);
+
     this.retryTimer = setTimeout(function () {
       self.retryTimer = null;
+      if (self.countdownTimer !== null) {
+        clearInterval(self.countdownTimer);
+        self.countdownTimer = null;
+      }
       self.handleRetry();
     }, ERROR_RETRY_DELAY * 1000);
   };
@@ -121,6 +188,7 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
         hasError: false,
         error: null,
         retryCount: prev.retryCount + 1,
+        countdown: 0,
       };
     });
   };
@@ -132,17 +200,31 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
         : 'An unexpected error occurred';
 
       var isPermanent = this.state.retryCount >= MAX_ERROR_RETRIES;
+      var deviceId = '';
+      try {
+        deviceId = config().deviceId;
+      } catch (_e) {
+        deviceId = 'unknown';
+      }
+
+      var detailParts: string[] = [];
+      detailParts.push(errorMessage);
+      if (deviceId) {
+        detailParts.push('Device: ' + deviceId);
+      }
+      detailParts.push('Retry ' + (this.state.retryCount + 1) + '/' + MAX_ERROR_RETRIES);
+      var detailMessage = detailParts.join('\n');
 
       if (isPermanent) {
         return React.createElement(ErrorScreen, {
-          message: 'A persistent error has occurred. Please contact support.\n\n' + errorMessage,
+          message: 'A persistent error has occurred. Please contact support.\n\n' + errorMessage + '\n\nDevice: ' + deviceId,
           onRetry: this.handleRetry,
         });
       }
 
       return React.createElement(ErrorScreen, {
-        message: errorMessage,
-        retryIn: ERROR_RETRY_DELAY,
+        message: detailMessage,
+        retryIn: this.state.countdown > 0 ? this.state.countdown : ERROR_RETRY_DELAY,
         onRetry: this.handleRetry,
       });
     }
@@ -185,6 +267,7 @@ function AppShellInner(props: AppShellProps) {
 
   var mountedRef = useRef(true);
   var fetchRetryCountRef = useRef(0);
+  var fetchRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ---- Hooks ----
   useFullscreen({ enabled: true });
@@ -201,6 +284,8 @@ function AppShellInner(props: AppShellProps) {
     templateType: templateType,
     enabled: true,
   });
+
+  useWatchdog({ enabled: true });
 
   // ---- Config Fetch ----
 
@@ -252,7 +337,8 @@ function AppShellInner(props: AppShellProps) {
             maxRetries: CONFIG_FETCH_MAX_RETRIES,
           });
 
-          setTimeout(function () {
+          fetchRetryTimerRef.current = setTimeout(function () {
+            fetchRetryTimerRef.current = null;
             if (mountedRef.current) {
               fetchConfig();
             }
@@ -274,6 +360,10 @@ function AppShellInner(props: AppShellProps) {
 
     return function () {
       mountedRef.current = false;
+      if (fetchRetryTimerRef.current !== null) {
+        clearTimeout(fetchRetryTimerRef.current);
+        fetchRetryTimerRef.current = null;
+      }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchConfig]);

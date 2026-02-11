@@ -10,9 +10,18 @@ const nextConfig: NextConfig = {
   // Transpile for older browsers
   transpilePackages: [],
 
-  // Disable image optimization (not needed for signage, reduces complexity)
+  // Performance optimizations
+  compress: true,
+  poweredByHeader: false,
+
+  // Disable image optimization (not needed for signage, served from local SSD)
   images: {
     unoptimized: true,
+  },
+
+  // Experimental optimizations for bundle size
+  experimental: {
+    optimizePackageImports: ['mqtt'],
   },
 
   // Security headers for kiosk mode

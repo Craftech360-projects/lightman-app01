@@ -105,6 +105,11 @@ export function useFullscreen(options: UseFullscreenOptions = {}) {
     // Re-acquire wake lock on visibility change
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && keepAwake && 'wakeLock' in navigator) {
+        // Release old lock before acquiring a new one to prevent resource leak
+        if (wakeLock) {
+          wakeLock.release().catch(() => {});
+          wakeLock = null;
+        }
         (navigator as any).wakeLock
           .request('screen')
           .then((lock: any) => {

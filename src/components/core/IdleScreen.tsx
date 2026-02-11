@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { IdleConfig } from '@/lib/types';
 import { VideoPlayer } from './VideoPlayer';
 
@@ -24,6 +24,7 @@ interface IdleScreenProps {
 export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
   var [isVisible, setIsVisible] = useState(false);
   var [shouldRender, setShouldRender] = useState(false);
+  var rafIdRef = useRef<number | null>(null);
   var transitionDuration = idle.transitionDuration || 1000;
 
   // ─── Handle fade in / out ──────────────────────────────────────
@@ -36,11 +37,18 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
       setShouldRender(true);
       // Double-rAF ensures the element is in the DOM and painted
       // before the opacity transition begins
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
+      rafIdRef.current = requestAnimationFrame(function () {
+        rafIdRef.current = requestAnimationFrame(function () {
+          rafIdRef.current = null;
           setIsVisible(true);
         });
       });
+      return function () {
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
+      };
     } else {
       // Fade out, then stop rendering after transition
       setIsVisible(false);
