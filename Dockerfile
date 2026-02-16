@@ -84,5 +84,5 @@ EXPOSE 3401
 # Use tini for proper signal handling
 ENTRYPOINT ["/sbin/tini", "--"]
 
-# Run migrations then start server
-CMD ["sh", "-c", "cd server && NODE_OPTIONS='--import tsx' npx knex migrate:latest --knexfile src/lib/knexfile.ts && node dist/index.js"]
+# Run migrations + seeds then start server
+CMD ["sh", "-c", "cd server && NODE_OPTIONS='--import tsx' npx knex migrate:latest --knexfile src/lib/knexfile.ts && NODE_OPTIONS='--import tsx' npx knex seed:run --knexfile src/lib/knexfile.ts && node dist/index.js"]

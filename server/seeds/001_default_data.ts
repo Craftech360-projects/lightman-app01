@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
 
 export async function seed(knex: Knex): Promise<void> {
   // Check if data already exists
