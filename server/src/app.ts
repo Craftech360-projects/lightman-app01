@@ -99,6 +99,13 @@ export function createApp(): express.Application {
     res.send(Buffer.alloc(1024 * 1024));
   });
 
+  // --- Serve documentation site (VitePress) ---
+  const docsDist = path.resolve(__dirname, '../../docs/.vitepress/dist');
+  app.use('/docs', express.static(docsDist));
+  app.get('/docs/*', (_req: express.Request, res: express.Response) => {
+    res.sendFile(path.join(docsDist, 'index.html'));
+  });
+
   // --- Serve demo-media static files ---
   const demoMediaPath = path.resolve(__dirname, '../../demo-media');
   app.use('/demo-media', express.static(demoMediaPath));
@@ -116,7 +123,7 @@ export function createApp(): express.Application {
 
   // SPA fallback — serve index.html for any non-API route
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display')) {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display') || req.path.startsWith('/docs')) {
       return next();
     }
     res.sendFile(path.join(adminDist, 'index.html'));

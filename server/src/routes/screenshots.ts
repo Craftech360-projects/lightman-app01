@@ -1,12 +1,11 @@
 /// <reference path="../types/express.d.ts" />
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
-import fs from 'fs';
 import path from 'path';
-import { env } from '../lib/env.js';
 import { getDb } from '../lib/db.js';
 import { sendSuccess, sendError } from '../lib/response.js';
 import { authUser } from '../middleware/auth.js';
+import { getStorage } from '../services/storageBackend.js';
 
 const router = Router();
 
@@ -79,19 +78,17 @@ router.post(
         return;
       }
 
-      // Build storage path
-      const screenshotDir = path.join(env.STORAGE_PATH, 'screenshots', deviceId);
-      await fs.promises.mkdir(screenshotDir, { recursive: true });
-
+      const storage = getStorage();
       const timestamp = Date.now();
       const filename = `${timestamp}.jpg`;
-      const filePath = path.join(screenshotDir, filename);
+      const key = path.posix.join('screenshots', deviceId, filename);
 
-      // Write the file
-      await fs.promises.writeFile(filePath, req.file.buffer);
+      // Store screenshot
+      await storage.storeFile(key, req.file.buffer);
 
       // Keep only the last 10 screenshots — delete oldest
-      const files = (await fs.promises.readdir(screenshotDir))
+      const prefix = path.posix.join('screenshots', deviceId);
+      const files = (await storage.listFiles(prefix))
         .filter((f) => f.endsWith('.jpg') || f.endsWith('.png'))
         .sort(); // lexicographic sort = chronological for timestamp names
 
@@ -99,7 +96,7 @@ router.post(
         const toDelete = files.slice(0, files.length - 10);
         for (const old of toDelete) {
           try {
-            await fs.promises.unlink(path.join(screenshotDir, old));
+            await storage.deleteFile(path.posix.join(prefix, old));
           } catch {
             // Ignore delete errors
           }
@@ -140,32 +137,21 @@ router.get(
         return;
       }
 
-      const screenshotDir = path.join(
-        env.STORAGE_PATH,
-        'screenshots',
-        deviceId
-      );
+      const storage = getStorage();
+      const prefix = path.posix.join('screenshots', deviceId);
 
-      // If directory doesn't exist, return empty array
-      try {
-        await fs.promises.access(screenshotDir);
-      } catch {
-        sendSuccess(res, []);
-        return;
-      }
-
-      const fileNames = (await fs.promises.readdir(screenshotDir))
+      const fileNames = (await storage.listFiles(prefix))
         .filter((f) => f.endsWith('.jpg') || f.endsWith('.png'))
         .sort()
         .reverse(); // newest first
 
       const result = await Promise.all(
         fileNames.map(async (filename) => {
-          const fp = path.join(screenshotDir, filename);
-          const stat = await fs.promises.stat(fp);
+          const key = path.posix.join(prefix, filename);
+          const stat = await storage.getFileStats(key);
           // Extract timestamp from filename (e.g. "1700000000000.jpg")
           const tsMatch = filename.match(/^(\d+)\./);
-          const timestamp = tsMatch ? parseInt(tsMatch[1], 10) : stat.mtimeMs;
+          const timestamp = tsMatch ? parseInt(tsMatch[1], 10) : stat.mtime.getTime();
 
           return {
             filename,

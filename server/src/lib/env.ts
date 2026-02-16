@@ -12,7 +12,21 @@ const envSchema = z.object({
   STORAGE_PATH: z.string().default('./storage'),
   MQTT_URL: z.string().optional(),
   CORS_ORIGIN: z.string().default('http://localhost:3402'),
-});
+  // S3-compatible storage (optional — if S3_ENDPOINT is set, all S3 vars required)
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+}).refine(
+  (data) => {
+    if (data.S3_ENDPOINT) {
+      return data.S3_REGION && data.S3_BUCKET && data.S3_ACCESS_KEY_ID && data.S3_SECRET_ACCESS_KEY;
+    }
+    return true;
+  },
+  { message: 'When S3_ENDPOINT is set, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are all required' }
+);
 
 function loadEnv() {
   const result = envSchema.safeParse(process.env);

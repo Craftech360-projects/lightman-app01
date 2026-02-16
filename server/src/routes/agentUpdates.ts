@@ -1,44 +1,22 @@
 /// <reference path="../types/express.d.ts" />
 import { Router } from 'express';
 import multer from 'multer';
-import fs from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
-import { pipeline } from 'stream/promises';
 import { z } from 'zod';
-import { env } from '../lib/env.js';
-import { getDb } from '../lib/db.js';
 import { sendSuccess, sendError, sendCreated } from '../lib/response.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { validateQuery } from '../middleware/validate.js';
+import { getDb } from '../lib/db.js';
+import { getStorage } from '../services/storageBackend.js';
 
 const router = Router();
 
-// Ensure upload directory exists
-const uploadDir = path.join(env.STORAGE_PATH, 'agent-updates');
+const UPDATES_PREFIX = 'agent-updates';
 
-// Multer config: disk storage, 100MB max, .tar.gz only
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    fs.mkdirSync(uploadDir, { recursive: true });
-    cb(null, uploadDir);
-  },
-  filename: (_req, file, cb) => {
-    const timestamp = Date.now();
-    // Sanitize filename: strip non-safe chars, remove .. sequences, strip leading dots
-    let safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    safeName = safeName.replace(/\.\./g, '');
-    safeName = safeName.replace(/^\.+/, '');
-    if (safeName.length === 0) {
-      cb(new Error('Invalid filename'), '');
-      return;
-    }
-    cb(null, `${timestamp}-${safeName}`);
-  },
-});
-
+// Multer config: memory storage, 100MB max, .tar.gz only
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 100 * 1024 * 1024 }, // 100MB
   fileFilter: (_req, file, cb) => {
     const allowed = [
@@ -75,25 +53,31 @@ router.post(
 
       const version = req.body.version as string | undefined;
       if (!version || version.trim().length === 0) {
-        // Clean up uploaded file
-        try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
         sendError(res, 400, 'Version is required', 'MISSING_VERSION');
         return;
       }
 
       const platform = (req.body.platform as string) || 'linux';
 
-      // Compute SHA256 checksum
-      const hash = createHash('sha256');
-      const stream = fs.createReadStream(req.file.path);
-      await pipeline(stream, hash);
-      const checksum = hash.digest('hex');
+      // Compute SHA256 checksum from buffer
+      const checksum = createHash('sha256').update(req.file.buffer).digest('hex');
+
+      // Generate safe filename
+      const timestamp = Date.now();
+      let safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+      safeName = safeName.replace(/\.\./g, '').replace(/^\.+/, '');
+      if (safeName.length === 0) safeName = 'agent-update.tar.gz';
+      const storedFilename = `${timestamp}-${safeName}`;
+
+      // Store in storage backend
+      const key = path.posix.join(UPDATES_PREFIX, storedFilename);
+      await getStorage().storeFile(key, req.file.buffer);
 
       // Insert into database
       const db = getDb();
       const [row] = await db('agent_versions')
         .insert({
-          filename: req.file.filename,
+          filename: storedFilename,
           version: version.trim(),
           platform,
           checksum,
@@ -175,8 +159,10 @@ router.get(
         return;
       }
 
-      const filePath = path.join(uploadDir, row.filename);
-      if (!fs.existsSync(filePath)) {
+      const storage = getStorage();
+      const key = path.posix.join(UPDATES_PREFIX, row.filename);
+
+      if (!(await storage.fileExists(key))) {
         sendError(res, 404, 'File not found on disk', 'FILE_MISSING');
         return;
       }
@@ -185,7 +171,7 @@ router.get(
       res.setHeader('Content-Disposition', `attachment; filename="${row.filename}"`);
       res.setHeader('Content-Length', row.file_size);
 
-      const stream = fs.createReadStream(filePath);
+      const stream = await storage.getFileStream(key);
       stream.pipe(res);
     } catch (err) {
       next(err);

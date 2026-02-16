@@ -1,40 +1,26 @@
-import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { env } from '../lib/env.js';
-import { NotFoundError } from '../lib/errors.js';
+import type { Readable } from 'stream';
+import { getStorage } from './storageBackend.js';
 
 /**
- * Get the full storage path for a file
+ * Get the relative storage key for content files
  */
-export function getStoragePath(
+export function getStorageKey(
   siteId: string,
   contentType: string,
   contentId: string,
   version: number,
   filename: string
 ): string {
-  return path.join(
-    env.STORAGE_PATH,
-    siteId,
-    contentType,
-    contentId,
-    `v${version}`,
-    filename
-  );
+  return path.posix.join(siteId, contentType, contentId, `v${version}`, filename);
 }
 
-/**
- * Ensure a directory exists, creating it recursively if needed
- */
-export function ensureDir(dirPath: string): void {
-  if (!fs.existsSync(dirPath)) {
-    fs.mkdirSync(dirPath, { recursive: true });
-  }
-}
+/** @deprecated Use getStorageKey — kept for backward compat */
+export const getStoragePath = getStorageKey;
 
 /**
- * Store a file to disk and return metadata
+ * Store a file and return metadata
  */
 export async function storeFile(params: {
   siteId: string;
@@ -45,50 +31,37 @@ export async function storeFile(params: {
   buffer: Buffer;
 }): Promise<{ filePath: string; fileSize: number; hash: string }> {
   const { siteId, contentType, contentId, version, filename, buffer } = params;
+  const key = getStorageKey(siteId, contentType, contentId, version, filename);
 
-  // Get full path and create directory structure
-  const fullPath = getStoragePath(siteId, contentType, contentId, version, filename);
-  const dirPath = path.dirname(fullPath);
-  ensureDir(dirPath);
-
-  // Write file to disk
-  await fs.promises.writeFile(fullPath, buffer);
-
-  // Compute hash
+  await getStorage().storeFile(key, buffer);
   const hash = computeHash(buffer);
 
-  // Get relative path (from STORAGE_PATH)
-  const relativePath = path.relative(env.STORAGE_PATH, fullPath);
-
   return {
-    filePath: relativePath,
+    filePath: key,
     fileSize: buffer.length,
     hash,
   };
 }
 
 /**
- * Delete a file from disk
+ * Store a file from a stream (useful for large uploads with S3)
+ */
+export async function storeFileFromStream(key: string, stream: Readable): Promise<void> {
+  await getStorage().storeFile(key, stream);
+}
+
+/**
+ * Delete a file
  */
 export async function deleteFile(relativePath: string): Promise<void> {
-  const fullPath = path.join(env.STORAGE_PATH, relativePath);
-
-  if (fs.existsSync(fullPath)) {
-    await fs.promises.unlink(fullPath);
-  }
+  await getStorage().deleteFile(relativePath);
 }
 
 /**
  * Get a readable stream for serving a file
  */
-export function getFileStream(relativePath: string): fs.ReadStream {
-  const fullPath = path.join(env.STORAGE_PATH, relativePath);
-
-  if (!fs.existsSync(fullPath)) {
-    throw new NotFoundError('File', relativePath);
-  }
-
-  return fs.createReadStream(fullPath);
+export async function getFileStream(relativePath: string): Promise<Readable> {
+  return getStorage().getFileStream(relativePath);
 }
 
 /**
@@ -97,48 +70,18 @@ export function getFileStream(relativePath: string): fs.ReadStream {
 export async function getFileStats(
   relativePath: string
 ): Promise<{ size: number; mtime: Date }> {
-  const fullPath = path.join(env.STORAGE_PATH, relativePath);
-
-  if (!fs.existsSync(fullPath)) {
-    throw new NotFoundError('File', relativePath);
-  }
-
-  const stats = await fs.promises.stat(fullPath);
-
-  return {
-    size: stats.size,
-    mtime: stats.mtime,
-  };
+  return getStorage().getFileStats(relativePath);
 }
 
 /**
- * Get disk space information for the storage path
+ * Get disk space information
  */
 export async function getDiskSpace(): Promise<{
   freeGB: number;
   totalGB: number;
   usedPercent: number;
 }> {
-  const { statfs } = await import('fs');
-
-  return new Promise((resolve, reject) => {
-    statfs(env.STORAGE_PATH, (err, stats) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
-      const totalBytes = stats.blocks * stats.bsize;
-      const freeBytes = stats.bfree * stats.bsize;
-      const usedBytes = totalBytes - freeBytes;
-
-      resolve({
-        freeGB: freeBytes / (1024 ** 3),
-        totalGB: totalBytes / (1024 ** 3),
-        usedPercent: (usedBytes / totalBytes) * 100,
-      });
-    });
-  });
+  return getStorage().getDiskSpace();
 }
 
 /**

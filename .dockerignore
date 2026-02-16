@@ -1,0 +1,17 @@
+node_modules
+*/node_modules
+.git
+.env
+*.env.local
+.DS_Store
+agent/
+*.log
+*.tgz
+server/storage
+server/backups
+server/dist
+admin/dist
+display/dist
+display/.next
+docs/.vitepress/dist
+docs/.vitepress/cache

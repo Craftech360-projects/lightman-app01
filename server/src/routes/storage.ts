@@ -1,16 +1,19 @@
-// NOTE: This endpoint is intentionally unauthenticated.
+// NOTE: Content file serving is intentionally unauthenticated.
 // Display devices fetch content files without JWT authentication.
-// See docs/security.md for security posture documentation.
+// Screenshot serving requires JWT auth (admin-only).
 
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
-import fs from 'fs';
-import { env } from '../lib/env.js';
 import { NotFoundError } from '../lib/errors.js';
-import { getFileStats } from '../services/storage.js';
+import { getStorage } from '../services/storageBackend.js';
+import { authUser } from '../middleware/auth.js';
 
 const router = Router();
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAFE_SEGMENT = /^[a-zA-Z0-9_-]+$/;
+const SAFE_FILENAME = /^[a-zA-Z0-9._-]+$/;
 
 /**
  * GET /storage/:siteId/:contentType/:contentId/v:version/:filename
@@ -20,60 +23,53 @@ router.get(
   '/:siteId/:contentType/:contentId/v:version/:filename',
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { siteId, contentType, contentId, version, filename } = req.params;
+      const siteId = String(req.params.siteId);
+      const contentType = String(req.params.contentType);
+      const contentId = String(req.params.contentId);
+      const version = String(req.params.version);
+      const filename = String(req.params.filename);
 
-      // Ensure all params are strings
+      // Strict param validation
       if (
-        typeof siteId !== 'string' ||
-        typeof contentType !== 'string' ||
-        typeof contentId !== 'string' ||
-        typeof version !== 'string' ||
-        typeof filename !== 'string'
+        !UUID_RE.test(siteId) ||
+        !SAFE_SEGMENT.test(contentType) ||
+        !UUID_RE.test(contentId) ||
+        !/^\d+$/.test(version) ||
+        !SAFE_FILENAME.test(filename)
       ) {
-        throw new NotFoundError('File');
+        res.status(400).json({ error: 'Invalid path parameters' });
+        return;
       }
 
-      // Construct relative path
-      const relativePath = path.join(
+      const key = path.posix.join(
         siteId,
         contentType,
         contentId,
         `v${version}`,
         filename
       );
-      const storageRoot = path.resolve(env.STORAGE_PATH);
-      const fullPath = path.resolve(storageRoot, relativePath);
 
-      // Path traversal containment check
-      if (!fullPath.startsWith(storageRoot + path.sep) && fullPath !== storageRoot) {
-        res.status(400).json({ error: 'Invalid path' });
-        return;
+      const storage = getStorage();
+
+      if (!(await storage.fileExists(key))) {
+        throw new NotFoundError('File', key);
       }
 
-      // Check if file exists
-      if (!fs.existsSync(fullPath)) {
-        throw new NotFoundError('File', relativePath);
-      }
-
-      // Get file stats
-      const stats = await getFileStats(relativePath);
+      const stats = await storage.getFileStats(key);
       const fileSize = stats.size;
       const mtime = stats.mtime;
 
-      // Generate ETag (based on mtime and size)
+      // Generate ETag
       const etag = `"${mtime.getTime()}-${fileSize}"`;
 
-      // Check If-None-Match for ETag caching
       if (req.headers['if-none-match'] === etag) {
         res.status(304).end();
         return;
       }
 
-      // Determine Content-Type from file extension
       const ext = path.extname(filename).toLowerCase();
       const contentTypeHeader = getContentType(ext);
 
-      // Set common headers
       res.setHeader('Content-Type', contentTypeHeader);
       res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -87,26 +83,61 @@ router.get(
         const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
         const chunkSize = end - start + 1;
 
-        // Validate range
         if (start >= fileSize || end >= fileSize) {
           res.status(416).setHeader('Content-Range', `bytes */${fileSize}`).end();
           return;
         }
 
-        // Set 206 Partial Content headers
         res.status(206);
         res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
         res.setHeader('Content-Length', chunkSize);
 
-        // Stream the requested range
-        const stream = fs.createReadStream(fullPath, { start, end });
+        const stream = await storage.getFileStreamRange(key, start, end);
         stream.pipe(res);
       } else {
-        // Serve full file
         res.setHeader('Content-Length', fileSize);
-        const stream = fs.createReadStream(fullPath);
+        const stream = await storage.getFileStream(key);
         stream.pipe(res);
       }
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /storage/screenshots/:deviceId/:filename
+ * Serve screenshot files (JWT auth required)
+ */
+router.get(
+  '/screenshots/:deviceId/:filename',
+  authUser,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const deviceId = String(req.params.deviceId);
+      const filename = String(req.params.filename);
+
+      // Strict validation: UUID for deviceId, safe pattern for filename
+      if (!UUID_RE.test(deviceId) || !/^\d+\.(jpg|png)$/.test(filename)) {
+        res.status(400).json({ error: 'Invalid path parameters' });
+        return;
+      }
+
+      const key = path.posix.join('screenshots', deviceId, filename);
+      const storage = getStorage();
+
+      if (!(await storage.fileExists(key))) {
+        throw new NotFoundError('File', key);
+      }
+
+      const ext = path.extname(filename).toLowerCase();
+      const contentTypeHeader = getContentType(ext);
+
+      res.setHeader('Content-Type', contentTypeHeader);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+
+      const stream = await storage.getFileStream(key);
+      stream.pipe(res);
     } catch (err) {
       next(err);
     }

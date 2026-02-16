@@ -13,25 +13,28 @@ import { disconnectAllDALI } from './services/dali.js';
 import { initAgentWs, closeAgentWs } from './services/agentWs.js';
 import { startHealthAggregator, stopHealthAggregator } from './services/healthAggregator.js';
 import { startTokenCleanup, stopTokenCleanup } from './services/tokenRevocation.js';
+import { initStorage } from './services/storageBackend.js';
 import fs from 'fs';
 
 const app = createApp();
 const port = parseInt(env.PORT, 10);
 
-// Ensure storage directory exists
-if (!fs.existsSync(env.STORAGE_PATH)) {
+// Ensure storage directory exists (only for local FS mode)
+if (!env.S3_ENDPOINT && !fs.existsSync(env.STORAGE_PATH)) {
   fs.mkdirSync(env.STORAGE_PATH, { recursive: true });
   console.log(`Created storage directory: ${env.STORAGE_PATH}`);
 }
 
-const server = app.listen(port, () => {
+const server = app.listen(port, async () => {
   console.log('');
   console.log('  LIGHTMAN CMS Server');
   console.log('  ===================');
   console.log(`  Environment: ${env.NODE_ENV}`);
   console.log(`  API:         http://localhost:${port}/api`);
   console.log(`  Health:      http://localhost:${port}/api/health`);
-  console.log(`  Storage:     ${env.STORAGE_PATH}`);
+
+  // Initialize storage backend (logs backend type)
+  await initStorage();
 
   // Initialize WebSocket servers
   initDisplayWs(server);

@@ -77,13 +77,32 @@ vi.mock('../../services/storage.js', () => ({
     hash: 'abc123',
   }),
   deleteFile: vi.fn().mockResolvedValue(undefined),
-  getFileStream: vi.fn(),
-  getFileStats: vi.fn().mockResolvedValue({ size: 1024 }),
-  getDiskSpace: vi.fn().mockResolvedValue({ free: 100, total: 500 }),
-  getStoragePath: vi.fn().mockReturnValue('/tmp/lightman-test-storage'),
-  ensureDir: vi.fn(),
+  getFileStream: vi.fn().mockResolvedValue({ pipe: vi.fn() }),
+  getFileStats: vi.fn().mockResolvedValue({ size: 1024, mtime: new Date() }),
+  getDiskSpace: vi.fn().mockResolvedValue({ freeGB: 100, totalGB: 500, usedPercent: 80 }),
+  getStorageKey: vi.fn().mockReturnValue('test/video/test-id/v1/test.mp4'),
+  getStoragePath: vi.fn().mockReturnValue('test/video/test-id/v1/test.mp4'),
   computeHash: vi.fn().mockReturnValue('abc123'),
+  storeFileFromStream: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('../../services/storageBackend.js', () => {
+  const backend = {
+    storeFile: vi.fn().mockResolvedValue(undefined),
+    getFileStream: vi.fn().mockResolvedValue({ pipe: vi.fn() }),
+    getFileStreamRange: vi.fn().mockResolvedValue({ pipe: vi.fn() }),
+    deleteFile: vi.fn().mockResolvedValue(undefined),
+    getFileStats: vi.fn().mockResolvedValue({ size: 1024, mtime: new Date() }),
+    fileExists: vi.fn().mockResolvedValue(true),
+    listFiles: vi.fn().mockResolvedValue([]),
+    getDiskSpace: vi.fn().mockResolvedValue({ freeGB: 100, totalGB: 500, usedPercent: 80 }),
+  };
+  return {
+    getStorage: vi.fn().mockReturnValue(backend),
+    initStorage: vi.fn().mockResolvedValue(undefined),
+    _resetStorage: vi.fn(),
+  };
+});
 
 vi.mock('../../services/offlineDetector.js', () => ({
   startOfflineDetector: vi.fn(),

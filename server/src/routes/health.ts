@@ -6,6 +6,7 @@ import { getConnectedCount } from '../services/displayWs.js';
 import { getAdminCount } from '../services/adminWs.js';
 import { isMqttConnected } from '../services/mqttClient.js';
 import { getActiveJobCount } from '../services/scheduler.js';
+import { getDiskSpace } from '../services/storage.js';
 import os from 'os';
 import fs from 'fs';
 import { env } from '../lib/env.js';
@@ -56,17 +57,14 @@ router.get('/detailed', authUser, requireRole(['super_admin']), async (_req, res
   const uptime = process.uptime();
   const memUsage = process.memoryUsage();
 
-  // Check storage disk space
+  // Check storage disk space (works for both FS and S3 backends)
   let diskSpace = { free: 0, total: 0 };
   try {
-    const storagePath = env.STORAGE_PATH;
-    if (fs.existsSync(storagePath)) {
-      const stats = fs.statfsSync(storagePath);
-      diskSpace = {
-        free: Math.round((stats.bavail * stats.bsize) / 1024 / 1024 / 1024),
-        total: Math.round((stats.blocks * stats.bsize) / 1024 / 1024 / 1024),
-      };
-    }
+    const space = await getDiskSpace();
+    diskSpace = {
+      free: Math.round(space.freeGB),
+      total: Math.round(space.totalGB),
+    };
   } catch {
     // Ignore disk space errors
   }
