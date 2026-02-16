@@ -1,7 +1,25 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
+import { z } from 'zod';
 import type { CommandHandler } from '../lib/types.js';
 import { getPlatform } from '../lib/platform.js';
 import type { Logger } from '../lib/logger.js';
+
+// --- Zod Schemas ---
+const BrightnessArgsSchema = z.object({
+  level: z.number().int().min(0).max(100),
+});
+
+const PowerArgsSchema = z.object({
+  state: z.enum(['on', 'off', 'standby']),
+});
+
+const RotateArgsSchema = z.object({
+  rotation: z.enum(['normal', 'left', 'right', 'inverted']),
+});
+
+const VolumeArgsSchema = z.object({
+  level: z.number().int().min(0).max(100),
+});
 
 function execFilePromise(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -12,6 +30,32 @@ function execFilePromise(cmd: string, args: string[]): Promise<string> {
       }
       resolve(stdout.trim());
     });
+  });
+}
+
+/**
+ * Pipe data to a command via stdin using spawn (no shell).
+ */
+function spawnWithStdin(cmd: string, args: string[], stdinData: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout.on('data', (data: Buffer) => { stdout += data.toString(); });
+    child.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
+
+    child.on('error', (err) => reject(new Error(err.message)));
+    child.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(stderr || `Process exited with code ${code}`));
+        return;
+      }
+      resolve(stdout.trim());
+    });
+
+    child.stdin.write(stdinData);
+    child.stdin.end();
   });
 }
 
@@ -34,40 +78,38 @@ export function registerDisplayCommands(
   // display:brightness — set screen brightness (Linux only)
   register('display:brightness', async (args) => {
     if (getPlatform() !== 'linux') {
-      return { error: 'Not supported on this platform' };
+      throw new Error('Not supported on this platform');
     }
 
-    const level = typeof args?.level === 'number' ? args.level : NaN;
-    if (isNaN(level) || level < 0 || level > 100) {
-      return { error: 'Invalid brightness level, must be 0-100' };
+    const parsed = BrightnessArgsSchema.safeParse(args ?? {});
+    if (!parsed.success) {
+      throw new Error('Invalid brightness level, must be 0-100');
     }
 
+    const { level } = parsed.data;
     const brightness = (level / 100).toFixed(2);
 
     logger.info(`Setting brightness to ${level}%`);
 
-    try {
-      const display = await getConnectedDisplay();
-      await execFilePromise('xrandr', ['--output', display, '--brightness', brightness]);
-      return { level };
-    } catch (err) {
-      logger.error('Brightness command failed', err instanceof Error ? err.message : String(err));
-      return { error: err instanceof Error ? err.message : String(err) };
-    }
+    const display = await getConnectedDisplay();
+    await execFilePromise('xrandr', ['--output', display, '--brightness', brightness]);
+    return { level };
   });
 
   // display:power — control display power via CEC (Linux only)
   register('display:power', async (args) => {
     if (getPlatform() !== 'linux') {
-      return { error: 'Not supported on this platform' };
+      throw new Error('Not supported on this platform');
     }
 
-    const state = args?.state as string | undefined;
-    if (!state || !['on', 'off', 'standby'].includes(state)) {
-      return { error: 'Invalid state, must be on | off | standby' };
+    const parsed = PowerArgsSchema.safeParse(args ?? {});
+    if (!parsed.success) {
+      throw new Error('Invalid state, must be on | off | standby');
     }
 
-    const cecCommands: Record<string, string> = {
+    const { state } = parsed.data;
+
+    const cecCommands: Readonly<Record<string, string>> = {
       on: 'on 0',
       off: 'standby 0',
       standby: 'standby 0',
@@ -77,75 +119,59 @@ export function registerDisplayCommands(
 
     logger.info(`Setting display power to ${state}`);
 
-    try {
-      // Use execFile with bash -c to pipe safely (cecCmd is from allowlist, not user input)
-      await execFilePromise('bash', ['-c', `echo '${cecCmd}' | cec-client -s -d 1`]);
-      return { state };
-    } catch (err) {
-      logger.error('Display power command failed', err instanceof Error ? err.message : String(err));
-      return { error: err instanceof Error ? err.message : String(err) };
-    }
+    // Pipe CEC command via spawn stdin (no shell)
+    await spawnWithStdin('cec-client', ['-s', '-d', '1'], cecCmd + '\n');
+    return { state };
   });
 
   // display:rotate — rotate display output (Linux only)
   register('display:rotate', async (args) => {
     if (getPlatform() !== 'linux') {
-      return { error: 'Not supported on this platform' };
+      throw new Error('Not supported on this platform');
     }
 
-    const rotation = args?.rotation as string | undefined;
-    if (!rotation || !['normal', 'left', 'right', 'inverted'].includes(rotation)) {
-      return { error: 'Invalid rotation, must be normal | left | right | inverted' };
+    const parsed = RotateArgsSchema.safeParse(args ?? {});
+    if (!parsed.success) {
+      throw new Error('Invalid rotation, must be normal | left | right | inverted');
     }
+
+    const { rotation } = parsed.data;
 
     logger.info(`Setting display rotation to ${rotation}`);
 
-    try {
-      const display = await getConnectedDisplay();
-      await execFilePromise('xrandr', ['--output', display, '--rotate', rotation]);
-      return { rotation };
-    } catch (err) {
-      logger.error('Display rotate command failed', err instanceof Error ? err.message : String(err));
-      return { error: err instanceof Error ? err.message : String(err) };
-    }
+    const display = await getConnectedDisplay();
+    await execFilePromise('xrandr', ['--output', display, '--rotate', rotation]);
+    return { rotation };
   });
 
   // display:volume — set audio volume (Linux only)
   register('display:volume', async (args) => {
     if (getPlatform() !== 'linux') {
-      return { error: 'Not supported on this platform' };
+      throw new Error('Not supported on this platform');
     }
 
-    const level = typeof args?.level === 'number' ? args.level : NaN;
-    if (isNaN(level) || level < 0 || level > 100) {
-      return { error: 'Invalid volume level, must be 0-100' };
+    const parsed = VolumeArgsSchema.safeParse(args ?? {});
+    if (!parsed.success) {
+      throw new Error('Invalid volume level, must be 0-100');
     }
+
+    const { level } = parsed.data;
 
     logger.info(`Setting volume to ${level}%`);
 
-    try {
-      await execFilePromise('amixer', ['set', 'Master', `${level}%`]);
-      return { level };
-    } catch (err) {
-      logger.error('Volume command failed', err instanceof Error ? err.message : String(err));
-      return { error: err instanceof Error ? err.message : String(err) };
-    }
+    await execFilePromise('amixer', ['set', 'Master', `${level}%`]);
+    return { level };
   });
 
   // display:info — query display information (Linux with fallback)
   register('display:info', async () => {
     if (getPlatform() !== 'linux') {
-      return { raw: 'Not supported on this platform' };
+      throw new Error('Not supported on this platform');
     }
 
     logger.info('Querying display info');
 
-    try {
-      const stdout = await execFilePromise('xrandr', ['--query']);
-      return { raw: stdout };
-    } catch (err) {
-      logger.error('Display info command failed', err instanceof Error ? err.message : String(err));
-      return { error: err instanceof Error ? err.message : String(err) };
-    }
+    const stdout = await execFilePromise('xrandr', ['--query']);
+    return { raw: stdout };
   });
 }

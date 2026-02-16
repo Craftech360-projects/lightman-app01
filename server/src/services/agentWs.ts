@@ -21,10 +21,13 @@ interface WsMessage {
 }
 
 interface PendingCommand {
+  deviceId: string;
   resolve: (result: Record<string, unknown>) => void;
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
 }
+
+const MAX_PENDING_COMMANDS = 1000;
 
 // --- State ---
 const clients = new Map<string, AgentClient>();
@@ -122,13 +125,19 @@ export function sendCommandToAgentWithResponse(
   timeoutMs = 30_000
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
+    // Enforce size limit to prevent unbounded memory growth
+    if (pendingCommands.size >= MAX_PENDING_COMMANDS) {
+      reject(new Error('Too many pending commands — server is overloaded, try again later'));
+      return;
+    }
+
     // Register pending BEFORE sending (prevents race condition)
     const timer = setTimeout(() => {
       pendingCommands.delete(commandId);
       reject(new Error(`Command ${commandId} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
-    pendingCommands.set(commandId, { resolve, reject, timer });
+    pendingCommands.set(commandId, { deviceId, resolve, reject, timer });
 
     const sent = sendCommandToAgent(deviceId, command);
     if (!sent) {
@@ -396,9 +405,13 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
 }
 
 function cleanupPendingCommands(deviceId: string): void {
-  // We can't easily know which commands belong to which device from the Map key (commandId),
-  // but pending commands will timeout naturally. This is a best-effort cleanup.
-  // The timeout mechanism handles the actual cleanup.
+  for (const [commandId, pending] of pendingCommands) {
+    if (pending.deviceId === deviceId) {
+      clearTimeout(pending.timer);
+      pendingCommands.delete(commandId);
+      pending.reject(new Error(`Agent ${deviceId} disconnected`));
+    }
+  }
 }
 
 function markDisconnected(deviceId: string): void {

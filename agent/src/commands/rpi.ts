@@ -7,10 +7,9 @@ export function registerRpiCommands(
   logger: Logger
 ): void {
   // rpi:info — returns model, serial, revision, gpuTemp, throttled, sdCardReadOnly
-  // Returns { error: 'Not a Raspberry Pi' } if not RPi
   register('rpi:info', async () => {
     if (!isRaspberryPi()) {
-      return { error: 'Not a Raspberry Pi' };
+      throw new Error('Not a Raspberry Pi');
     }
     const info = getRpiInfo();
     return {
@@ -24,11 +23,11 @@ export function registerRpiCommands(
   // rpi:watchdog-start — start hardware watchdog
   register('rpi:watchdog-start', async () => {
     if (!isRaspberryPi()) {
-      return { error: 'Not a Raspberry Pi' };
+      throw new Error('Not a Raspberry Pi');
     }
     const started = startWatchdog();
     if (!started) {
-      return { error: 'Watchdog device not available. Ensure /dev/watchdog exists and agent has permissions.' };
+      throw new Error('Watchdog device not available. Ensure /dev/watchdog exists and agent has permissions.');
     }
     logger.info('Hardware watchdog started');
     return { started: true };
@@ -37,7 +36,7 @@ export function registerRpiCommands(
   // rpi:watchdog-stop — stop hardware watchdog gracefully
   register('rpi:watchdog-stop', async () => {
     if (!isRaspberryPi()) {
-      return { error: 'Not a Raspberry Pi' };
+      throw new Error('Not a Raspberry Pi');
     }
     stopWatchdog();
     logger.info('Hardware watchdog stopped');

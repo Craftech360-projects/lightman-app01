@@ -52,6 +52,7 @@ export function usePlaylist(options: UsePlaylistOptions): UsePlaylistReturn {
 
   var autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   var mountedRef = useRef(true);
+  var fetchSeqRef = useRef(0);
 
   // Fisher-Yates shuffle for proper randomization
   function shuffleArray(arr: PlaylistItem[]): PlaylistItem[] {
@@ -69,12 +70,17 @@ export function usePlaylist(options: UsePlaylistOptions): UsePlaylistReturn {
   var fetchPlaylist = useCallback(async function () {
     if (!playlistId || !enabled) return;
 
+    fetchSeqRef.current = fetchSeqRef.current + 1;
+    var seq = fetchSeqRef.current;
+
     setIsLoading(true);
     setError(null);
 
     try {
       var playlist: Playlist = await getPlaylist(playlistId);
       if (!mountedRef.current) return;
+      // Discard stale response if playlist ID changed during fetch
+      if (seq !== fetchSeqRef.current) return;
 
       var playlistItems = playlist.items || [];
       if (shuffle) {
@@ -84,6 +90,8 @@ export function usePlaylist(options: UsePlaylistOptions): UsePlaylistReturn {
       setIsLoading(false);
     } catch (err) {
       if (!mountedRef.current) return;
+      // Discard stale error if playlist ID changed during fetch
+      if (seq !== fetchSeqRef.current) return;
       setError(err instanceof Error ? err : new Error('Failed to fetch playlist'));
       setIsLoading(false);
     }

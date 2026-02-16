@@ -17,6 +17,8 @@ import { registerUpdateCommands } from './commands/update.js';
 import { Watchdog } from './services/watchdog.js';
 import { registerMaintenanceCommands } from './commands/maintenance.js';
 import { LogForwarder } from './services/logForwarder.js';
+import { registerRpiCommands } from './commands/rpi.js';
+import { isRaspberryPi } from './lib/rpi.js';
 import type { WsMessage, KioskConfig } from './lib/types.js';
 
 function getAgentVersion(): string {
@@ -113,6 +115,12 @@ async function main(): Promise<void> {
   const updater = new Updater(logger);
   registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger);
 
+  // Register RPi-specific commands when running on Raspberry Pi
+  if (isRaspberryPi()) {
+    registerRpiCommands(commandExecutor.register.bind(commandExecutor), logger);
+    logger.info('Raspberry Pi detected, RPi commands registered');
+  }
+
   // Register built-in commands
   commandExecutor.register('ping', async () => {
     return { pong: true, timestamp: Date.now() };
@@ -151,9 +159,27 @@ async function main(): Promise<void> {
   }, 1000);
 
   // 7. Graceful shutdown
-  const shutdown = (signal: string) => {
+  const shutdown = async (signal: string): Promise<void> => {
     logger.info(`${signal} received. Shutting down...`);
     clearInterval(registerInterval);
+
+    // Wait for updater to finish if it's busy (max 60s)
+    if (updater.isBusy()) {
+      logger.warn('Updater is busy, waiting for it to finish before exit...');
+      const maxWaitMs = 60_000;
+      const pollMs = 500;
+      let waited = 0;
+      while (updater.isBusy() && waited < maxWaitMs) {
+        await new Promise((r) => setTimeout(r, pollMs));
+        waited += pollMs;
+      }
+      if (updater.isBusy()) {
+        logger.error('Updater still busy after 60s, forcing shutdown');
+      } else {
+        logger.info('Updater finished, proceeding with shutdown');
+      }
+    }
+
     logForwarder.stop();
     watchdog.stop();
     healthMonitor.stop();
@@ -163,8 +189,8 @@ async function main(): Promise<void> {
     process.exit(0);
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => { shutdown('SIGTERM'); });
+  process.on('SIGINT', () => { shutdown('SIGINT'); });
 
   process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled rejection:', reason);

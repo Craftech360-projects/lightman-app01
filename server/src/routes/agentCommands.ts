@@ -3,14 +3,27 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
-import { NotFoundError } from '../lib/errors.js';
+import { NotFoundError, ForbiddenError } from '../lib/errors.js';
 import { sendSuccess, sendError } from '../lib/response.js';
-import { validateBody } from '../middleware/validate.js';
+import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { sendCommandToAgent, sendCommandToAgentWithResponse, getAgentClient } from '../services/agentWs.js';
 import { createAuditLog } from '../services/auditLog.js';
 
 const router = Router();
+
+// --- Helpers ---
+
+/**
+ * Check that the authenticated user has access to the given site.
+ * Super admins always pass; others must have the site in their site_ids.
+ */
+function checkSiteAccess(req: Express.Request & { user?: { role: string; site_ids: string[] | null } }, siteId: string): void {
+  if (req.user?.role === 'super_admin') return;
+  if (!req.user?.site_ids || !req.user.site_ids.includes(siteId)) {
+    throw new ForbiddenError('No access to this site');
+  }
+}
 
 // --- Command Allowlist ---
 const ALLOWED_COMMANDS = [
@@ -26,6 +39,10 @@ const ALLOWED_COMMANDS = [
   'maintenance:cleanup', 'maintenance:status',
   'agent:update', 'agent:rollback', 'agent:update-status',
 ] as const;
+
+const healthQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(500).optional(),
+});
 
 const agentCommandSchema = z.object({
   command: z.enum(ALLOWED_COMMANDS),
@@ -54,6 +71,9 @@ router.post(
       if (!device) {
         throw new NotFoundError('Device', id);
       }
+
+      // Verify user has access to this device's site
+      checkSiteAccess(req, device.site_id);
 
       // Check agent is connected
       if (!device.agent_connected) {
@@ -121,13 +141,16 @@ router.get(
       const db = getDb();
 
       const device = await db('devices')
-        .select('id', 'agent_connected', 'agent_version', 'last_health', 'config')
+        .select('id', 'site_id', 'agent_connected', 'agent_version', 'last_health', 'config')
         .where({ id })
         .first();
 
       if (!device) {
         throw new NotFoundError('Device', id);
       }
+
+      // Verify user has access to this device's site
+      checkSiteAccess(req, device.site_id);
 
       const agentClient = getAgentClient(id);
       const lastHealth = typeof device.last_health === 'string'
@@ -156,17 +179,21 @@ router.get(
 router.get(
   '/:id/health',
   authUser,
+  validateQuery(healthQuerySchema),
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const db = getDb();
 
-      const device = await db('devices').where({ id }).select('id').first();
+      const device = await db('devices').where({ id }).select('id', 'site_id').first();
       if (!device) {
         throw new NotFoundError('Device', id);
       }
 
-      const limit = Math.min(parseInt(req.query.limit as string, 10) || 100, 500);
+      // Verify user has access to this device's site
+      checkSiteAccess(req, device.site_id);
+
+      const limit = (req.query as { limit?: number }).limit ?? 100;
 
       const rows = await db('device_health')
         .where({ device_id: id })

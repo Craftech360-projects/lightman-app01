@@ -39,6 +39,7 @@ export class Watchdog {
     wsRestarts: 0,
   };
   private wsDisconnectedSince: number | null = null;
+  private shuttingDown = false;
   private serverUrl: string;
   private identity: { deviceId: string; apiKey: string };
 
@@ -194,11 +195,12 @@ export class Watchdog {
 
     // Rule: High memory — restart agent (systemd will restart)
     const heapMb = process.memoryUsage().heapUsed / (1024 * 1024);
-    if (health.memPercent > 80 && heapMb > this.config.highMemoryThresholdMb) {
+    if (!this.shuttingDown && health.memPercent > 80 && heapMb > this.config.highMemoryThresholdMb) {
       if (this.canAct('high_memory', this.config.highMemoryCooldownMs)) {
         this.logger.warn(`Watchdog: high memory (heap: ${Math.round(heapMb)}MB, system: ${health.memPercent}%), restarting agent`);
         this.stats = { ...this.stats, memoryRestarts: this.stats.memoryRestarts + 1 };
         this.setCooldown('high_memory', this.config.highMemoryCooldownMs);
+        this.shuttingDown = true;
         setTimeout(() => process.exit(0), 1000);
         return;
       }
@@ -216,6 +218,7 @@ export class Watchdog {
 
     // Rule: WS disconnected too long — restart agent
     if (
+      !this.shuttingDown &&
       this.wsDisconnectedSince !== null &&
       now - this.wsDisconnectedSince > this.config.wsDisconnectedThresholdMs
     ) {
@@ -223,6 +226,7 @@ export class Watchdog {
         this.logger.warn(`Watchdog: WS disconnected for ${Math.round((now - this.wsDisconnectedSince) / 1000)}s, restarting agent`);
         this.stats = { ...this.stats, wsRestarts: this.stats.wsRestarts + 1 };
         this.setCooldown('ws_disconnected', this.config.wsDisconnectedCooldownMs);
+        this.shuttingDown = true;
         setTimeout(() => process.exit(0), 1000);
         return;
       }

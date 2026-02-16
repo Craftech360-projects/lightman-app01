@@ -84,7 +84,8 @@ export function registerCronJob(schedule: ScheduleRecord): void {
       await executeSchedule(schedule);
     },
     {
-      timezone: 'Asia/Kolkata',
+      // TODO: Use site timezone when available (currently hardcoded to IST)
+    timezone: 'Asia/Kolkata',
     }
   );
 
@@ -332,8 +333,8 @@ export async function executeSchedule(
       console.log(`[Scheduler] Retrying "${schedule.name}"...`);
       try {
         await executeSchedule(schedule);
-      } catch {
-        console.error(`[Scheduler] Retry failed for "${schedule.name}"`);
+      } catch (retryErr) {
+        console.error(`[Scheduler] Retry failed for "${schedule.name}":`, retryErr);
       }
     }, 30_000);
 

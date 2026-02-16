@@ -42,6 +42,15 @@ export class Updater {
   }
 
   /**
+   * Returns true if the updater is in the middle of an install or download.
+   */
+  isBusy(): boolean {
+    return this.status.phase === 'downloading' ||
+      this.status.phase === 'verifying' ||
+      this.status.phase === 'installing';
+  }
+
+  /**
    * Download a file from URL to a local temp path.
    * Returns the local file path.
    */
@@ -129,6 +138,14 @@ export class Updater {
       });
     } catch (err) {
       this.status = { phase: 'error', version, error: 'Extraction failed' };
+      // Clean up staging directory on extraction failure
+      try {
+        if (existsSync(this.paths.staging)) {
+          rmSync(this.paths.staging, { recursive: true, force: true });
+        }
+      } catch {
+        // Non-critical cleanup error
+      }
       throw new Error(`Failed to extract tarball: ${err instanceof Error ? err.message : String(err)}`);
     }
 

@@ -90,11 +90,11 @@ async function pollProjectors(): Promise<void> {
             });
           }
         }
-      } catch {
-        // Individual projector failure - skip to next
+      } catch (projErr) {
+        console.error(`[ProjectorMonitor] Projector ${projector.id} poll failed:`, projErr);
       }
     }
-  } catch {
-    // Polling failure - will retry next interval
+  } catch (err) {
+    console.error('[ProjectorMonitor] Polling cycle failed:', err);
   }
 }

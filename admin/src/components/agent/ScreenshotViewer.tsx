@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchScreenshots, sendAgentCommand } from '../../lib/agentApi';
 import { Spinner } from '../ui/Spinner';
@@ -17,6 +17,17 @@ function formatTime(ts: number): string {
 export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
   const [capturing, setCapturing] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const captureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Clean up capture timer on unmount
+  useEffect(() => {
+    return () => {
+      if (captureTimerRef.current !== null) {
+        clearTimeout(captureTimerRef.current);
+        captureTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const { data: screenshots = [], isLoading, refetch } = useQuery({
     queryKey: ['screenshots', deviceId],
@@ -29,7 +40,8 @@ export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
     try {
       await sendAgentCommand(deviceId, 'kiosk:screenshot', undefined, true, 15_000);
       // Wait briefly for the upload to complete, then refetch
-      setTimeout(() => {
+      captureTimerRef.current = setTimeout(() => {
+        captureTimerRef.current = null;
         refetch();
         setCapturing(false);
       }, 2000);

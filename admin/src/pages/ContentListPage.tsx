@@ -174,6 +174,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
           <button
             onClick={handleClose}
             disabled={uploading}
+            aria-label="Close upload dialog"
             className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
@@ -361,6 +362,7 @@ function ContentGridCard({
             }}
             className="absolute top-1.5 right-1.5 h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-surface-400 hover:text-surface-600 hover:bg-white opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
             title="Display on device"
+            aria-label="Display on device"
           >
             <Monitor className="h-3.5 w-3.5" />
           </div>
@@ -494,6 +496,7 @@ export function ContentListPage() {
                 : 'text-surface-400 hover:text-surface-600'
             }`}
             title="Grid view"
+            aria-label="Grid view"
           >
             <LayoutGrid className="h-3.5 w-3.5" />
           </button>
@@ -505,6 +508,7 @@ export function ContentListPage() {
                 : 'text-surface-400 hover:text-surface-600'
             }`}
             title="List view"
+            aria-label="List view"
           >
             <List className="h-3.5 w-3.5" />
           </button>
@@ -624,6 +628,7 @@ export function ContentListPage() {
                         }
                         className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
                         title="Display on device"
+                        aria-label="Display on device"
                       >
                         <Monitor className="h-3.5 w-3.5" />
                       </button>

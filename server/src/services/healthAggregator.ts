@@ -62,7 +62,8 @@ async function snapshotHealth(): Promise<void> {
           cpu_temp: health.cpuTemp ?? null,
           uptime: health.uptime ?? null,
         };
-      } catch {
+      } catch (parseErr) {
+        console.error(`[HealthAggregator] Failed to parse health for device ${device.id}:`, parseErr);
         return null;
       }
     })

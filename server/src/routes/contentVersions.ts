@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js';
 import { sendSuccess } from '../lib/response.js';
-import { validateBody } from '../middleware/validate.js';
+import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { broadcastToDevices } from '../services/displayWs.js';
 import { pushToAdmins } from '../services/adminWs.js';
@@ -13,6 +13,11 @@ import { pushToAdmins } from '../services/adminWs.js';
 const router = Router();
 
 // --- Schemas ---
+
+const listVersionsSchema = z.object({
+  limit: z.coerce.number().int().positive().max(200).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
 
 const rollbackSchema = z
   .object({
@@ -25,6 +30,20 @@ const rollbackSchema = z
       message: 'Either version or versionId must be provided',
     }
   );
+
+// --- Types ---
+
+interface ContentVersionRow {
+  id: string;
+  content_id: string;
+  version_number: number;
+  file_path: string;
+  file_size: number;
+  hash: string;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+  created_by: string | null;
+}
 
 // --- Helpers ---
 
@@ -54,7 +73,7 @@ function checkSiteAccess(req: import('express').Request, siteId: string): void {
  * GET /:id/versions
  * List all versions of a content item.
  */
-router.get('/:id/versions', authUser, async (req, res, next) => {
+router.get('/:id/versions', authUser, validateQuery(listVersionsSchema), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const db = getDb();
@@ -68,12 +87,16 @@ router.get('/:id/versions', authUser, async (req, res, next) => {
     // Check site access
     checkSiteAccess(req, content.site_id);
 
-    // Query all versions
+    const { limit = 50, offset = 0 } = req.query as { limit?: number; offset?: number };
+
+    // Query versions with pagination
     const versions = await db('content_versions')
       .where({ content_id: id })
-      .orderBy('version_number', 'desc');
+      .orderBy('version_number', 'desc')
+      .limit(limit)
+      .offset(offset);
 
-    const result = versions.map((v: any) => ({
+    const result = versions.map((v: ContentVersionRow) => ({
       id: v.id,
       contentId: v.content_id,
       version: v.version_number,
@@ -184,7 +207,7 @@ router.post(
         versionId?: string;
       };
 
-      let targetVersion: any;
+      let targetVersion: ContentVersionRow | undefined;
 
       if (versionId !== undefined) {
         targetVersion = await db('content_versions')

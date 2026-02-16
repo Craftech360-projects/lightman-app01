@@ -1,21 +1,33 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { z } from 'zod';
 import type { CommandHandler } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
 import { getPlatform } from '../lib/platform.js';
 
 const ALLOWED_CAPTURE_TOOLS = ['scrot', 'import', 'screencapture'] as const;
 
+// --- Zod Schema ---
+const ScreenshotArgsSchema = z.object({
+  serverUrl: z.string().url().optional(),
+  deviceId: z.string().uuid().optional(),
+  apiKey: z.string().min(1).optional(),
+  quality: z.number().int().min(1).max(100).optional(),
+});
+
 export function registerScreenshotCommands(
   register: (command: string, handler: CommandHandler) => void,
   logger: Logger
 ): void {
   register('kiosk:screenshot', async (args) => {
-    const serverUrl = args?.serverUrl as string | undefined;
-    const deviceId = args?.deviceId as string | undefined;
-    const apiKey = args?.apiKey as string | undefined;
-    const quality = (args?.quality as number) || 75;
+    const parsed = ScreenshotArgsSchema.safeParse(args ?? {});
+    if (!parsed.success) {
+      throw new Error(`Invalid screenshot args: ${parsed.error.issues.map((i) => i.message).join(', ')}`);
+    }
+
+    const { serverUrl, deviceId, apiKey, quality: parsedQuality } = parsed.data;
+    const quality = parsedQuality ?? 75;
 
     const tmpFile = `/tmp/lightman-screenshot-${Date.now()}.jpg`;
 

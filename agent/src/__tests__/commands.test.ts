@@ -23,16 +23,28 @@ function createRegistry() {
 
 // ── Global Mocks ─────────────────────────────────────────────────────────────
 
-vi.mock('child_process', () => ({
-  exec: vi.fn((_cmd: string, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
-    cb(null, 'output', '');
-  }),
-  execFile: vi.fn((_cmd: string, _args: string[], cb: (err: Error | null, stdout: string, stderr: string) => void) => {
-    cb(null, 'HDMI-1 connected primary\noutput', '');
-  }),
-  execSync: vi.fn(() => Buffer.from('')),
-  execFileSync: vi.fn(() => Buffer.from('')),
-}));
+vi.mock('child_process', () => {
+  const EventEmitter = require('events');
+
+  const createMockSpawn = () => {
+    const child = new EventEmitter();
+    child.stdin = { write: vi.fn(), end: vi.fn() };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    // Auto-resolve with success on next tick
+    process.nextTick(() => child.emit('close', 0));
+    return child;
+  };
+
+  return {
+    execFile: vi.fn((_cmd: string, _args: string[], cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+      cb(null, 'HDMI-1 connected primary\noutput', '');
+    }),
+    spawn: vi.fn(() => createMockSpawn()),
+    execSync: vi.fn(() => Buffer.from('')),
+    execFileSync: vi.fn(() => Buffer.from('')),
+  };
+});
 
 vi.mock('../lib/platform.js', () => ({
   getPlatform: vi.fn(() => 'linux'),
@@ -174,8 +186,7 @@ describe('registerDisplayCommands', () => {
 
   it('display:brightness rejects invalid level', async () => {
     const handler = registry.get('display:brightness')!;
-    const result = await handler({ level: 150 });
-    expect(result).toEqual({ error: 'Invalid brightness level, must be 0-100' });
+    await expect(handler({ level: 150 })).rejects.toThrow('Invalid brightness level, must be 0-100');
   });
 
   it('display:power sets state on linux', async () => {
@@ -203,32 +214,28 @@ describe('registerDisplayCommands', () => {
     expect((result as Record<string, unknown>).raw).toContain('HDMI-1');
   });
 
-  it('display:brightness returns not-supported on non-linux', async () => {
+  it('display:brightness throws not-supported on non-linux', async () => {
     mockGetPlatform.mockReturnValue('darwin');
     const handler = registry.get('display:brightness')!;
-    const result = await handler({ level: 50 });
-    expect(result).toEqual({ error: 'Not supported on this platform' });
+    await expect(handler({ level: 50 })).rejects.toThrow('Not supported on this platform');
   });
 
-  it('display:power returns not-supported on non-linux', async () => {
+  it('display:power throws not-supported on non-linux', async () => {
     mockGetPlatform.mockReturnValue('windows');
     const handler = registry.get('display:power')!;
-    const result = await handler({ state: 'on' });
-    expect(result).toEqual({ error: 'Not supported on this platform' });
+    await expect(handler({ state: 'on' })).rejects.toThrow('Not supported on this platform');
   });
 
-  it('display:volume returns not-supported on non-linux', async () => {
+  it('display:volume throws not-supported on non-linux', async () => {
     mockGetPlatform.mockReturnValue('darwin');
     const handler = registry.get('display:volume')!;
-    const result = await handler({ level: 50 });
-    expect(result).toEqual({ error: 'Not supported on this platform' });
+    await expect(handler({ level: 50 })).rejects.toThrow('Not supported on this platform');
   });
 
-  it('display:rotate returns not-supported on non-linux', async () => {
+  it('display:rotate throws not-supported on non-linux', async () => {
     mockGetPlatform.mockReturnValue('darwin');
     const handler = registry.get('display:rotate')!;
-    const result = await handler({ rotation: 'normal' });
-    expect(result).toEqual({ error: 'Not supported on this platform' });
+    await expect(handler({ rotation: 'normal' })).rejects.toThrow('Not supported on this platform');
   });
 });
 
@@ -515,11 +522,10 @@ describe('registerRpiCommands', () => {
     });
   });
 
-  it('rpi:info returns error on non-RPi', async () => {
+  it('rpi:info throws on non-RPi', async () => {
     rpiMock.__setIsRpi(false);
     const handler = registry.get('rpi:info')!;
-    const result = await handler();
-    expect(result).toEqual({ error: 'Not a Raspberry Pi' });
+    await expect(handler()).rejects.toThrow('Not a Raspberry Pi');
   });
 
   it('rpi:watchdog-start returns started true on RPi', async () => {
@@ -528,19 +534,16 @@ describe('registerRpiCommands', () => {
     expect(result).toEqual({ started: true });
   });
 
-  it('rpi:watchdog-start returns error on non-RPi', async () => {
+  it('rpi:watchdog-start throws on non-RPi', async () => {
     rpiMock.__setIsRpi(false);
     const handler = registry.get('rpi:watchdog-start')!;
-    const result = await handler();
-    expect(result).toEqual({ error: 'Not a Raspberry Pi' });
+    await expect(handler()).rejects.toThrow('Not a Raspberry Pi');
   });
 
-  it('rpi:watchdog-start returns error when watchdog not available', async () => {
+  it('rpi:watchdog-start throws when watchdog not available', async () => {
     rpiMock.startWatchdog.mockReturnValue(false);
     const handler = registry.get('rpi:watchdog-start')!;
-    const result = await handler();
-    expect(result).toHaveProperty('error');
-    expect((result as Record<string, unknown>).error).toContain('Watchdog device not available');
+    await expect(handler()).rejects.toThrow('Watchdog device not available');
   });
 
   it('rpi:watchdog-stop returns stopped true on RPi', async () => {
@@ -549,10 +552,9 @@ describe('registerRpiCommands', () => {
     expect(result).toEqual({ stopped: true });
   });
 
-  it('rpi:watchdog-stop returns error on non-RPi', async () => {
+  it('rpi:watchdog-stop throws on non-RPi', async () => {
     rpiMock.__setIsRpi(false);
     const handler = registry.get('rpi:watchdog-stop')!;
-    const result = await handler();
-    expect(result).toEqual({ error: 'Not a Raspberry Pi' });
+    await expect(handler()).rejects.toThrow('Not a Raspberry Pi');
   });
 });

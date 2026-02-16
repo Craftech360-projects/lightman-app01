@@ -99,11 +99,11 @@ async function pollSamsungDisplays(): Promise<void> {
           timestamp: Date.now(),
         }, display.site_id);
 
-      } catch {
-        // Individual display failure — skip to next
+      } catch (displayErr) {
+        console.error(`[SSSPMonitor] Display ${display.id} poll failed:`, displayErr);
       }
     }
-  } catch {
-    // Polling failure — will retry next interval
+  } catch (err) {
+    console.error('[SSSPMonitor] Polling cycle failed:', err);
   }
 }

@@ -125,6 +125,7 @@ function AddContentModal({
           <h2 className="text-sm font-medium text-surface-900">Add Content</h2>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100"
           >
             <X className="h-4 w-4" />
@@ -285,6 +286,7 @@ function ItemRow({
         onClick={() => onRemove(item.id)}
         className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
         title="Remove item"
+        aria-label="Remove item"
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>

@@ -7,6 +7,8 @@ type EventCallback = (event: WSEvent) => void;
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
+var MAX_QUEUE_SIZE = 100;
+
 class WebSocketManager {
   private ws: WebSocket | null = null;
   private listeners: Map<string, Set<EventCallback>> = new Map();
@@ -154,6 +156,9 @@ class WebSocketManager {
       this.ws.send(message);
     } else {
       this.messageQueue.push(message);
+      if (this.messageQueue.length > MAX_QUEUE_SIZE) {
+        this.messageQueue.shift();
+      }
     }
   }
 

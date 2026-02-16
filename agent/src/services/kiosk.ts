@@ -11,6 +11,7 @@ export class KioskManager {
   private startedAt: number | null = null;
   private crashTimestamps: number[] = [];
   private crashLoopDetected = false;
+  private restarting = false;
   private pollTimer: NodeJS.Timeout | null = null;
 
   constructor(config: KioskConfig, logger: Logger) {
@@ -113,6 +114,7 @@ export class KioskManager {
 
   async restart(): Promise<KioskStatus> {
     this.logger.info('Restarting kiosk');
+    this.restarting = true;
     const url = this.currentUrl;
     await this.kill();
     return this.launch(url || undefined);
@@ -153,6 +155,13 @@ export class KioskManager {
 
     this.process = null;
     this.stopPoll();
+
+    // If restart() is in progress, skip auto-restart — restart() handles it
+    if (this.restarting) {
+      this.restarting = false;
+      this.logger.info(`Kiosk exited with code ${code} during restart, deferring to restart()`);
+      return;
+    }
 
     const now = Date.now();
     const windowStart = now - this.config.crashWindowMs;

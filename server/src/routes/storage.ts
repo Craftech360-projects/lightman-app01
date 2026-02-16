@@ -1,3 +1,7 @@
+// NOTE: This endpoint is intentionally unauthenticated.
+// Display devices fetch content files without JWT authentication.
+// See docs/security.md for security posture documentation.
+
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
@@ -37,7 +41,14 @@ router.get(
         `v${version}`,
         filename
       );
-      const fullPath = path.join(env.STORAGE_PATH, relativePath);
+      const storageRoot = path.resolve(env.STORAGE_PATH);
+      const fullPath = path.resolve(storageRoot, relativePath);
+
+      // Path traversal containment check
+      if (!fullPath.startsWith(storageRoot + path.sep) && fullPath !== storageRoot) {
+        res.status(400).json({ error: 'Invalid path' });
+        return;
+      }
 
       // Check if file exists
       if (!fs.existsSync(fullPath)) {

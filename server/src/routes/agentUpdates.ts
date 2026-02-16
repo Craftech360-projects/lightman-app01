@@ -25,8 +25,14 @@ const storage = multer.diskStorage({
   },
   filename: (_req, file, cb) => {
     const timestamp = Date.now();
-    // Sanitize filename
-    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    // Sanitize filename: strip non-safe chars, remove .. sequences, strip leading dots
+    let safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    safeName = safeName.replace(/\.\./g, '');
+    safeName = safeName.replace(/^\.+/, '');
+    if (safeName.length === 0) {
+      cb(new Error('Invalid filename'), '');
+      return;
+    }
     cb(null, `${timestamp}-${safeName}`);
   },
 });

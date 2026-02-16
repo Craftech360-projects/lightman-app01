@@ -63,6 +63,7 @@ export function ConfirmDialog({
         {/* Close button */}
         <button
           onClick={onCancel}
+          aria-label="Close dialog"
           className="absolute top-3 right-3 h-6 w-6 flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
         >
           <X className="h-3.5 w-3.5" />

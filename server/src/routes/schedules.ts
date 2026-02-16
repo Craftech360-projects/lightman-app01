@@ -29,7 +29,9 @@ const createScheduleSchema = z.object({
   target_type: z.enum(['device', 'group', 'zone']),
   target_ids: z.array(z.string().uuid()).min(1),
   action: z.enum(['power_on', 'power_off', 'push_content', 'set_playlist', 'restart', 'set_config']),
-  cron_expression: z.string().regex(/^(\S+\s+){4}\S+$/, 'Invalid cron expression (expected 5 fields)'),
+  cron_expression: z.string()
+    .regex(/^(\S+\s+){4}\S+$/, 'Invalid cron expression (expected 5 fields)')
+    .refine(isValidCron, 'Invalid cron expression (field values out of range)'),
   payload: z.record(z.unknown()).optional(),
   is_enabled: z.boolean().optional(),
 });
@@ -50,11 +52,56 @@ function checkSiteAccess(req: Express.Request & { user?: { role: string; site_id
 }
 
 /**
- * Basic cron expression validation: 5 space-separated fields.
+ * Validate a single cron field value (number, range, step, list, wildcard).
+ * Returns true if every numeric value is within [min, max].
+ */
+function isValidCronField(field: string, min: number, max: number): boolean {
+  // Split on commas first (list support: "1,3,5")
+  const parts = field.split(',');
+  for (const part of parts) {
+    // Step syntax: "*/5" or "1-10/2"
+    const [rangeOrVal, stepStr] = part.split('/');
+    if (stepStr !== undefined) {
+      const step = Number(stepStr);
+      if (!Number.isInteger(step) || step < 1) return false;
+    }
+
+    if (rangeOrVal === '*') continue;
+
+    // Range syntax: "1-5"
+    if (rangeOrVal.includes('-')) {
+      const [lowStr, highStr] = rangeOrVal.split('-');
+      const low = Number(lowStr);
+      const high = Number(highStr);
+      if (!Number.isInteger(low) || !Number.isInteger(high)) return false;
+      if (low < min || high > max || low > high) return false;
+      continue;
+    }
+
+    // Single number
+    const num = Number(rangeOrVal);
+    if (!Number.isInteger(num) || num < min || num > max) return false;
+  }
+  return true;
+}
+
+/**
+ * Validate a 5-field cron expression.
+ * Fields: minute (0-59), hour (0-23), day-of-month (1-31), month (1-12), day-of-week (0-7).
  */
 function isValidCron(expr: string): boolean {
-  const parts = expr.trim().split(/\s+/);
-  return parts.length === 5;
+  const fields = expr.trim().split(/\s+/);
+  if (fields.length !== 5) return false;
+
+  const ranges: [number, number][] = [
+    [0, 59],  // minute
+    [0, 23],  // hour
+    [1, 31],  // day of month
+    [1, 12],  // month
+    [0, 7],   // day of week (0 and 7 both = Sunday)
+  ];
+
+  return fields.every((field, i) => isValidCronField(field, ranges[i][0], ranges[i][1]));
 }
 
 /**

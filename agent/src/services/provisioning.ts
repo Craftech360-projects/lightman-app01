@@ -1,6 +1,12 @@
+import { z } from 'zod';
 import type { AgentConfig, Identity } from '../lib/types.js';
 import { readIdentity, writeIdentity } from '../lib/identity.js';
 import type { Logger } from '../lib/logger.js';
+
+const provisionResponseSchema = z.object({
+  deviceId: z.string().uuid(),
+  apiKey: z.string().min(1),
+});
 
 interface ProvisionResult {
   identity: Identity;
@@ -37,9 +43,13 @@ export async function provision(
 
   // Auto-provisioned (IP match)
   if (data.deviceId && data.apiKey) {
+    const parsed = provisionResponseSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error('Invalid provision response: ' + parsed.error.message);
+    }
     const identity: Identity = {
-      deviceId: data.deviceId as string,
-      apiKey: data.apiKey as string,
+      deviceId: parsed.data.deviceId,
+      apiKey: parsed.data.apiKey,
     };
     writeIdentity(config.identityFile, identity);
     logger.info('Auto-provisioned', { deviceId: identity.deviceId });
@@ -86,9 +96,13 @@ async function pollForPairing(
       const data = await res.json() as Record<string, unknown>;
 
       if (data.deviceId && data.apiKey) {
+        const parsed = provisionResponseSchema.safeParse(data);
+        if (!parsed.success) {
+          throw new Error('Invalid pairing response: ' + parsed.error.message);
+        }
         return {
-          deviceId: data.deviceId as string,
-          apiKey: data.apiKey as string,
+          deviceId: parsed.data.deviceId,
+          apiKey: parsed.data.apiKey,
         };
       }
 

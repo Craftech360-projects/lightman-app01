@@ -34,6 +34,10 @@ export class LogForwarder {
   }
 
   start(): void {
+    if (this.timer !== null) {
+      this.logger.warn('Log forwarder already running, ignoring duplicate start()');
+      return;
+    }
     this.timer = setInterval(() => {
       this.flush();
     }, this.config.batchIntervalMs);
