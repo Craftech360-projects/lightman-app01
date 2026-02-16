@@ -1,0 +1,415 @@
+import { WebSocketServer, WebSocket } from 'ws';
+import type { Server } from 'http';
+import { URL } from 'url';
+import { getDb } from '../lib/db.js';
+import { pushToDeviceSubscribers } from './adminWs.js';
+
+// --- Types ---
+interface AgentClient {
+  deviceId: string;
+  siteId: string;
+  ws: WebSocket;
+  agentVersion?: string;
+  capabilities?: Record<string, unknown>;
+  lastPing: number;
+}
+
+interface WsMessage {
+  type: string;
+  payload?: Record<string, unknown>;
+  timestamp: number;
+}
+
+interface PendingCommand {
+  resolve: (result: Record<string, unknown>) => void;
+  reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+// --- State ---
+const clients = new Map<string, AgentClient>();
+const pendingCommands = new Map<string, PendingCommand>();
+let wss: WebSocketServer | null = null;
+let pingInterval: NodeJS.Timeout | null = null;
+
+// --- Public API ---
+
+export function initAgentWs(server: Server): void {
+  wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (request, socket, head) => {
+    const pathname = new URL(
+      request.url || '',
+      `http://${request.headers.host}`
+    ).pathname;
+
+    if (pathname === '/ws/agent') {
+      wss!.handleUpgrade(request, socket, head, (ws) => {
+        wss!.emit('connection', ws, request);
+      });
+    }
+    // Don't handle other paths
+  });
+
+  wss.on('connection', (ws, request) => {
+    handleConnection(ws, request);
+  });
+
+  // Ping/pong keepalive every 30s
+  pingInterval = setInterval(() => {
+    const now = Date.now();
+    for (const [deviceId, client] of clients) {
+      if (now - client.lastPing > 60_000) {
+        console.log(`[AgentWS] Terminating stale connection: ${deviceId}`);
+        client.ws.terminate();
+        clients.delete(deviceId);
+        cleanupPendingCommands(deviceId);
+        markDisconnected(deviceId);
+        continue;
+      }
+      if (client.ws.readyState === WebSocket.OPEN) {
+        client.ws.ping();
+      }
+    }
+  }, 30_000);
+
+  console.log('  Agent WS:    ws://localhost:PORT/ws/agent');
+}
+
+export function closeAgentWs(): void {
+  if (pingInterval) {
+    clearInterval(pingInterval);
+    pingInterval = null;
+  }
+  for (const [deviceId, client] of clients) {
+    client.ws.close(1001, 'Server shutting down');
+    cleanupPendingCommands(deviceId);
+    markDisconnected(deviceId);
+  }
+  clients.clear();
+  // Reject any remaining pending commands
+  for (const [cmdId, pending] of pendingCommands) {
+    clearTimeout(pending.timer);
+    pending.reject(new Error('Server shutting down'));
+    pendingCommands.delete(cmdId);
+  }
+  if (wss) {
+    wss.close();
+    wss = null;
+  }
+}
+
+export function sendCommandToAgent(
+  deviceId: string,
+  command: WsMessage
+): boolean {
+  const client = clients.get(deviceId);
+  if (!client || client.ws.readyState !== WebSocket.OPEN) {
+    return false;
+  }
+  client.ws.send(JSON.stringify(command));
+  return true;
+}
+
+/**
+ * Send a command and wait for the agent's response.
+ * Returns a Promise that resolves with the command result or rejects on timeout.
+ */
+export function sendCommandToAgentWithResponse(
+  deviceId: string,
+  commandId: string,
+  command: WsMessage,
+  timeoutMs = 30_000
+): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    // Register pending BEFORE sending (prevents race condition)
+    const timer = setTimeout(() => {
+      pendingCommands.delete(commandId);
+      reject(new Error(`Command ${commandId} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    pendingCommands.set(commandId, { resolve, reject, timer });
+
+    const sent = sendCommandToAgent(deviceId, command);
+    if (!sent) {
+      clearTimeout(timer);
+      pendingCommands.delete(commandId);
+      reject(new Error('Agent is not connected'));
+    }
+  });
+}
+
+export function getAgentConnectedDevices(): string[] {
+  return Array.from(clients.keys());
+}
+
+export function getAgentClient(deviceId: string): { agentVersion?: string; capabilities?: Record<string, unknown> } | null {
+  const client = clients.get(deviceId);
+  if (!client) return null;
+  return {
+    agentVersion: client.agentVersion,
+    capabilities: client.capabilities,
+  };
+}
+
+// --- Internal ---
+
+async function handleConnection(
+  ws: WebSocket,
+  request: { url?: string; headers: { host?: string } }
+): Promise<void> {
+  const url = new URL(
+    request.url || '',
+    `http://${request.headers.host}`
+  );
+  const apiKey = url.searchParams.get('apiKey');
+
+  if (!apiKey) {
+    ws.close(4001, 'API key required');
+    return;
+  }
+
+  try {
+    const db = getDb();
+    const device = await db('devices')
+      .whereRaw("config->>'apiKey' = ?", [apiKey])
+      .first();
+
+    if (!device) {
+      ws.close(4001, 'Invalid API key');
+      return;
+    }
+
+    const deviceId = device.id;
+    const siteId = device.site_id;
+
+    // Close existing connection for same device (replace)
+    const existing = clients.get(deviceId);
+    if (existing) {
+      existing.ws.close(4000, 'Replaced by new connection');
+      cleanupPendingCommands(deviceId);
+    }
+
+    const client: AgentClient = {
+      deviceId,
+      siteId,
+      ws,
+      lastPing: Date.now(),
+    };
+    clients.set(deviceId, client);
+
+    // Mark agent connected in DB
+    await db('devices')
+      .where({ id: deviceId })
+      .update({
+        agent_connected: true,
+        updated_at: db.fn.now(),
+      });
+
+    console.log(
+      `[AgentWS] Agent connected: ${deviceId} (${device.display_name || device.slug})`
+    );
+
+    // Notify admins
+    pushToDeviceSubscribers(deviceId, {
+      type: 'agent:status',
+      payload: { deviceId, connected: true },
+      timestamp: Date.now(),
+    });
+
+    // Handle pong
+    ws.on('pong', () => {
+      const c = clients.get(deviceId);
+      if (c) {
+        c.lastPing = Date.now();
+      }
+    });
+
+    // Handle messages
+    ws.on('message', (data) => {
+      try {
+        const msg: WsMessage = JSON.parse(data.toString());
+        handleAgentMessage(deviceId, msg);
+      } catch (err) {
+        console.error(`[AgentWS] Invalid message from ${deviceId}:`, err);
+      }
+    });
+
+    // Handle disconnect
+    ws.on('close', () => {
+      clients.delete(deviceId);
+      cleanupPendingCommands(deviceId);
+      markDisconnected(deviceId);
+      console.log(`[AgentWS] Agent disconnected: ${deviceId}`);
+
+      pushToDeviceSubscribers(deviceId, {
+        type: 'agent:status',
+        payload: { deviceId, connected: false },
+        timestamp: Date.now(),
+      });
+    });
+
+    ws.on('error', (err) => {
+      console.error(`[AgentWS] Error from ${deviceId}:`, err);
+      clients.delete(deviceId);
+      cleanupPendingCommands(deviceId);
+      markDisconnected(deviceId);
+    });
+
+    // Send welcome
+    ws.send(
+      JSON.stringify({
+        type: 'connected',
+        payload: { deviceId, message: 'Agent connected to LIGHTMAN CMS' },
+        timestamp: Date.now(),
+      })
+    );
+  } catch (err) {
+    console.error('[AgentWS] Connection error:', err);
+    ws.close(4500, 'Server error');
+  }
+}
+
+function handleAgentMessage(deviceId: string, msg: WsMessage): void {
+  switch (msg.type) {
+    case 'agent:register': {
+      const client = clients.get(deviceId);
+      if (client && msg.payload) {
+        client.agentVersion = msg.payload.agentVersion as string;
+        client.capabilities = (msg.payload.capabilities as Record<string, unknown>) || undefined;
+
+        // Update agent_version and capabilities in DB (fire-and-forget)
+        const db = getDb();
+        const updates: Record<string, unknown> = {
+          agent_version: client.agentVersion,
+          updated_at: db.fn.now(),
+        };
+        if (client.capabilities) {
+          updates.config = db.raw("coalesce(config, '{}'::jsonb) || ?::jsonb", [
+            JSON.stringify({ agentCapabilities: client.capabilities }),
+          ]);
+        }
+        db('devices')
+          .where({ id: deviceId })
+          .update(updates)
+          .catch((err: unknown) =>
+            console.error(`[AgentWS] Register DB error: ${deviceId}`, err)
+          );
+
+        // Send agent:config back to the agent
+        const agentConfig: Record<string, unknown> = {
+          heartbeat_interval: 60,
+        };
+        const c = clients.get(deviceId);
+        if (c && c.ws.readyState === WebSocket.OPEN) {
+          c.ws.send(JSON.stringify({
+            type: 'agent:config',
+            payload: agentConfig,
+            timestamp: Date.now(),
+          }));
+        }
+      }
+      break;
+    }
+    case 'agent:health': {
+      if (msg.payload) {
+        const db = getDb();
+        db('devices')
+          .where({ id: deviceId })
+          .update({
+            last_health: JSON.stringify(msg.payload),
+            updated_at: db.fn.now(),
+          })
+          .catch((err: unknown) =>
+            console.error(`[AgentWS] Health DB error: ${deviceId}`, err)
+          );
+
+        // Push health to admin WS subscribers in real-time
+        pushToDeviceSubscribers(deviceId, {
+          type: 'agent:health',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
+    case 'agent:command_result': {
+      const commandId = msg.payload?.id as string;
+
+      // Resolve pending command if awaited
+      if (commandId && pendingCommands.has(commandId)) {
+        const pending = pendingCommands.get(commandId)!;
+        clearTimeout(pending.timer);
+        pendingCommands.delete(commandId);
+        pending.resolve(msg.payload || {});
+      }
+
+      // Always forward command result to admin subscribers
+      pushToDeviceSubscribers(deviceId, {
+        type: 'agent:command_result',
+        payload: { deviceId, ...(msg.payload || {}) },
+        timestamp: Date.now(),
+      });
+      break;
+    }
+    case 'agent:logs': {
+      if (msg.payload && Array.isArray(msg.payload.entries)) {
+        const entries = msg.payload.entries as Array<{
+          timestamp: string;
+          level: string;
+          message: string;
+          source: string;
+        }>;
+
+        if (entries.length === 0) break;
+
+        // Look up device to get site_id
+        const client = clients.get(deviceId);
+        if (!client) break;
+
+        const db = getDb();
+
+        // Bulk insert log entries (fire-and-forget)
+        const rows = entries.map((entry) => ({
+          device_id: deviceId,
+          site_id: client.siteId,
+          level: entry.level || 'info',
+          message: String(entry.message).slice(0, 10000),
+          source: entry.source || 'agent',
+          device_timestamp: new Date(entry.timestamp).getTime() || Date.now(),
+          context: JSON.stringify({}),
+        }));
+
+        db('device_logs')
+          .insert(rows)
+          .catch((err: unknown) =>
+            console.error(`[AgentWS] Logs insert error: ${deviceId}`, err)
+          );
+      }
+      break;
+    }
+    default:
+      console.log(
+        `[AgentWS] Unknown message type from ${deviceId}: ${msg.type}`
+      );
+  }
+}
+
+function cleanupPendingCommands(deviceId: string): void {
+  // We can't easily know which commands belong to which device from the Map key (commandId),
+  // but pending commands will timeout naturally. This is a best-effort cleanup.
+  // The timeout mechanism handles the actual cleanup.
+}
+
+function markDisconnected(deviceId: string): void {
+  const db = getDb();
+  db('devices')
+    .where({ id: deviceId })
+    .update({
+      agent_connected: false,
+      updated_at: db.fn.now(),
+    })
+    .catch((err: unknown) =>
+      console.error(`[AgentWS] Disconnect DB error: ${deviceId}`, err)
+    );
+}

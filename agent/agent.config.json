@@ -1,0 +1,8 @@
+{
+  "serverUrl": "http://localhost:3001",
+  "deviceSlug": "dev-display-01",
+  "healthIntervalMs": 60000,
+  "logLevel": "debug",
+  "logFile": "agent.log",
+  "identityFile": ".lightman-identity.json"
+}

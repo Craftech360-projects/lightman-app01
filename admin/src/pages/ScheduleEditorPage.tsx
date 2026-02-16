@@ -1,0 +1,838 @@
+import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSiteStore } from '../stores/site';
+import { useToastStore } from '../stores/toast';
+import { api } from '../lib/api';
+import { Button } from '../components/ui/Button';
+import { Spinner } from '../components/ui/Spinner';
+import { EmptyState } from '../components/ui/EmptyState';
+import { cronToHuman } from './ScheduleListPage';
+import type { Schedule, ScheduleType, ScheduleTargetType, Device, DeviceGroup, Zone } from '../lib/types';
+import {
+  ChevronRight,
+  Calendar,
+  Save,
+} from 'lucide-react';
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
+  { value: 'power', label: 'Power' },
+  { value: 'content', label: 'Content' },
+  { value: 'playlist', label: 'Playlist' },
+  { value: 'maintenance', label: 'Maintenance' },
+  { value: 'event', label: 'Event' },
+];
+
+const TARGET_TYPES: { value: ScheduleTargetType; label: string }[] = [
+  { value: 'device', label: 'Device' },
+  { value: 'group', label: 'Group' },
+  { value: 'zone', label: 'Zone' },
+];
+
+const ACTIONS_BY_TYPE: Record<ScheduleType, { value: string; label: string }[]> = {
+  power: [
+    { value: 'power_on', label: 'Power On' },
+    { value: 'power_off', label: 'Power Off' },
+  ],
+  content: [
+    { value: 'push_content', label: 'Push Content' },
+  ],
+  playlist: [
+    { value: 'set_playlist', label: 'Set Playlist' },
+  ],
+  maintenance: [
+    { value: 'restart', label: 'Restart' },
+    { value: 'set_config', label: 'Set Config' },
+  ],
+  event: [
+    { value: 'power_on', label: 'Power On' },
+    { value: 'push_content', label: 'Push Content' },
+  ],
+};
+
+interface CronParts {
+  minute: string;
+  hour: string;
+  dom: string;
+  month: string;
+  dow: string;
+}
+
+const CRON_PRESETS: { key: string; label: string; parts: CronParts }[] = [
+  { key: 'daily', label: 'Daily', parts: { minute: '0', hour: '9', dom: '*', month: '*', dow: '*' } },
+  { key: 'weekdays', label: 'Weekdays', parts: { minute: '0', hour: '9', dom: '*', month: '*', dow: '1-5' } },
+  { key: 'weekends', label: 'Weekends', parts: { minute: '0', hour: '10', dom: '*', month: '*', dow: '0,6' } },
+  { key: 'weekly', label: 'Weekly', parts: { minute: '0', hour: '9', dom: '*', month: '*', dow: '1' } },
+  { key: 'monthly', label: 'Monthly', parts: { minute: '0', hour: '9', dom: '1', month: '*', dow: '*' } },
+];
+
+const DOW_OPTIONS = [
+  { value: '1', label: 'Mon' },
+  { value: '2', label: 'Tue' },
+  { value: '3', label: 'Wed' },
+  { value: '4', label: 'Thu' },
+  { value: '5', label: 'Fri' },
+  { value: '6', label: 'Sat' },
+  { value: '0', label: 'Sun' },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function parseCron(cron: string): CronParts {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length !== 5) {
+    return { minute: '0', hour: '9', dom: '*', month: '*', dow: '*' };
+  }
+  return {
+    minute: parts[0],
+    hour: parts[1],
+    dom: parts[2],
+    month: parts[3],
+    dow: parts[4],
+  };
+}
+
+function buildCron(parts: CronParts): string {
+  return `${parts.minute} ${parts.hour} ${parts.dom} ${parts.month} ${parts.dow}`;
+}
+
+function parseDowToSet(dow: string): Set<string> {
+  if (dow === '*') return new Set();
+  // Expand ranges: "1-5" => "1,2,3,4,5"
+  const expanded: string[] = [];
+  for (const segment of dow.split(',')) {
+    const rangeMatch = segment.match(/^(\d)-(\d)$/);
+    if (rangeMatch) {
+      const start = parseInt(rangeMatch[1], 10);
+      const end = parseInt(rangeMatch[2], 10);
+      for (let i = start; i <= end; i++) {
+        expanded.push(String(i));
+      }
+    } else {
+      expanded.push(segment.trim());
+    }
+  }
+  return new Set(expanded);
+}
+
+function dowSetToString(set: Set<string>): string {
+  if (set.size === 0) return '*';
+  const sorted = Array.from(set).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  return sorted.join(',');
+}
+
+interface FormState {
+  name: string;
+  type: ScheduleType;
+  target_type: ScheduleTargetType;
+  target_ids: string[];
+  action: string;
+  cron: string;
+  payload: string;
+  enabled: boolean;
+}
+
+function getInitialForm(): FormState {
+  return {
+    name: '',
+    type: 'power',
+    target_type: 'device',
+    target_ids: [],
+    action: 'power_on',
+    cron: '0 9 * * *',
+    payload: '',
+    enabled: true,
+  };
+}
+
+function scheduleToForm(s: Schedule): FormState {
+  return {
+    name: s.name,
+    type: s.type,
+    target_type: s.target_type,
+    target_ids: [...s.target_ids],
+    action: s.action,
+    cron: s.cron_expression,
+    payload: s.payload ? JSON.stringify(s.payload, null, 2) : '',
+    enabled: s.is_enabled,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Toggle Switch (inline, same as list page)
+// ---------------------------------------------------------------------------
+
+interface ToggleSwitchProps {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+  label?: string;
+}
+
+function ToggleSwitch({ checked, disabled, onChange, label }: ToggleSwitchProps) {
+  return (
+    <label className="inline-flex items-center gap-2 cursor-pointer">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={onChange}
+        className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed ${
+          checked ? 'bg-primary-600' : 'bg-surface-300'
+        }`}
+      >
+        <span
+          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+            checked ? 'translate-x-4' : 'translate-x-0'
+          }`}
+        />
+      </button>
+      {label && <span className="text-[13px] text-surface-700">{label}</span>}
+    </label>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Cron Builder Component
+// ---------------------------------------------------------------------------
+
+interface CronBuilderProps {
+  value: string;
+  onChange: (cron: string) => void;
+}
+
+function CronBuilder({ value, onChange }: CronBuilderProps) {
+  const [mode, setMode] = useState<'preset' | 'custom'>('preset');
+  const [rawEdit, setRawEdit] = useState(false);
+
+  const parts = useMemo(() => parseCron(value), [value]);
+  const dowSet = useMemo(() => parseDowToSet(parts.dow), [parts.dow]);
+
+  // Check which preset matches
+  const activePreset = useMemo(() => {
+    for (const preset of CRON_PRESETS) {
+      if (buildCron(preset.parts) === value) return preset.key;
+    }
+    return null;
+  }, [value]);
+
+  const handlePreset = useCallback((presetKey: string) => {
+    const preset = CRON_PRESETS.find((p) => p.key === presetKey);
+    if (preset) {
+      onChange(buildCron(preset.parts));
+      setMode('preset');
+    }
+  }, [onChange]);
+
+  const updatePart = useCallback((key: keyof CronParts, val: string) => {
+    const updated: CronParts = { ...parts, [key]: val };
+    onChange(buildCron(updated));
+  }, [parts, onChange]);
+
+  const toggleDow = useCallback((day: string) => {
+    const next = new Set(dowSet);
+    if (next.has(day)) {
+      next.delete(day);
+    } else {
+      next.add(day);
+    }
+    const updated: CronParts = { ...parts, dow: dowSetToString(next) };
+    onChange(buildCron(updated));
+  }, [dowSet, parts, onChange]);
+
+  const humanReadable = cronToHuman(value);
+
+  return (
+    <div className="space-y-3">
+      {/* Mode tabs */}
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setMode('preset')}
+          className={`h-7 px-3 rounded-md text-[13px] font-medium transition-colors ${
+            mode === 'preset'
+              ? 'bg-primary-50 text-primary-700'
+              : 'text-surface-600 hover:bg-surface-100'
+          }`}
+        >
+          Presets
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('custom')}
+          className={`h-7 px-3 rounded-md text-[13px] font-medium transition-colors ${
+            mode === 'custom'
+              ? 'bg-primary-50 text-primary-700'
+              : 'text-surface-600 hover:bg-surface-100'
+          }`}
+        >
+          Custom
+        </button>
+      </div>
+
+      {/* Preset buttons */}
+      {mode === 'preset' && (
+        <div className="flex flex-wrap gap-2">
+          {CRON_PRESETS.map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              onClick={() => handlePreset(preset.key)}
+              className={`h-8 px-3 rounded-md border text-[13px] font-medium transition-colors ${
+                activePreset === preset.key
+                  ? 'border-primary-300 bg-primary-50 text-primary-700'
+                  : 'border-surface-300 bg-white text-surface-600 hover:bg-surface-50'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Custom builder */}
+      {mode === 'custom' && (
+        <div className="space-y-3">
+          {/* Time row */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-surface-500 mb-1">Hour</label>
+              <select
+                value={parts.hour}
+                onChange={(e) => updatePart('hour', e.target.value)}
+                className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              >
+                <option value="*">Every hour</option>
+                {Array.from({ length: 24 }, (_, i) => (
+                  <option key={i} value={String(i)}>
+                    {i === 0 ? '12 AM' : i < 12 ? `${i} AM` : i === 12 ? '12 PM' : `${i - 12} PM`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-surface-500 mb-1">Minute</label>
+              <select
+                value={parts.minute}
+                onChange={(e) => updatePart('minute', e.target.value)}
+                className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              >
+                <option value="*">Every minute</option>
+                {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
+                  <option key={m} value={String(m)}>
+                    :{m.toString().padStart(2, '0')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Day of week */}
+          <div>
+            <label className="block text-xs font-medium text-surface-500 mb-1">Day of Week</label>
+            <div className="flex flex-wrap gap-1">
+              {DOW_OPTIONS.map((d) => (
+                <button
+                  key={d.value}
+                  type="button"
+                  onClick={() => toggleDow(d.value)}
+                  className={`h-8 w-10 rounded-md border text-[13px] font-medium transition-colors ${
+                    dowSet.has(d.value)
+                      ? 'border-primary-300 bg-primary-50 text-primary-700'
+                      : 'border-surface-300 bg-white text-surface-600 hover:bg-surface-50'
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-surface-400 mt-1">
+              {dowSet.size === 0 ? 'No days selected = every day' : `${dowSet.size} day(s) selected`}
+            </p>
+          </div>
+
+          {/* Day of month */}
+          <div>
+            <label className="block text-xs font-medium text-surface-500 mb-1">Day of Month</label>
+            <select
+              value={parts.dom}
+              onChange={(e) => updatePart('dom', e.target.value)}
+              className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            >
+              <option value="*">Every day</option>
+              {Array.from({ length: 31 }, (_, i) => (
+                <option key={i + 1} value={String(i + 1)}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+
+      {/* Preview + raw */}
+      <div className="rounded-md border border-surface-200 bg-surface-50 p-3">
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-xs font-medium text-surface-500">Preview</span>
+          <button
+            type="button"
+            onClick={() => setRawEdit(!rawEdit)}
+            className="text-xs text-primary-600 hover:text-primary-700"
+          >
+            {rawEdit ? 'Hide raw' : 'Edit raw'}
+          </button>
+        </div>
+        <p className="text-[13px] text-surface-900 font-medium">{humanReadable}</p>
+        {rawEdit && (
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="mt-2 h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
+            placeholder="* * * * *"
+          />
+        )}
+        {!rawEdit && (
+          <p className="text-xs text-surface-400 font-mono mt-0.5">{value}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Multi-select for target IDs
+// ---------------------------------------------------------------------------
+
+interface TargetOption {
+  id: string;
+  name: string;
+}
+
+interface MultiSelectProps {
+  options: TargetOption[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  loading: boolean;
+  placeholder: string;
+}
+
+function MultiSelect({ options, selected, onChange, loading, placeholder }: MultiSelectProps) {
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  const toggle = useCallback((id: string) => {
+    if (selectedSet.has(id)) {
+      onChange(selected.filter((s) => s !== id));
+    } else {
+      onChange([...selected, id]);
+    }
+  }, [selected, selectedSet, onChange]);
+
+  const toggleAll = useCallback(() => {
+    if (selected.length === options.length) {
+      onChange([]);
+    } else {
+      onChange(options.map((o) => o.id));
+    }
+  }, [selected, options, onChange]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 py-2 text-[13px] text-surface-400">
+        <Spinner size="sm" />
+        Loading...
+      </div>
+    );
+  }
+
+  if (options.length === 0) {
+    return (
+      <p className="text-[13px] text-surface-400 py-2">{placeholder}</p>
+    );
+  }
+
+  return (
+    <div className="border border-surface-300 rounded-md bg-white max-h-[200px] overflow-y-auto">
+      {/* Select all */}
+      <label className="flex items-center gap-2 px-3 py-1.5 border-b border-surface-200 hover:bg-surface-50 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={selected.length === options.length && options.length > 0}
+          ref={(el) => {
+            if (el) el.indeterminate = selected.length > 0 && selected.length < options.length;
+          }}
+          onChange={toggleAll}
+          className="h-3.5 w-3.5 rounded border-surface-300"
+        />
+        <span className="text-[13px] text-surface-600 font-medium">Select all</span>
+      </label>
+      {options.map((opt) => (
+        <label
+          key={opt.id}
+          className="flex items-center gap-2 px-3 py-1.5 hover:bg-surface-50 cursor-pointer"
+        >
+          <input
+            type="checkbox"
+            checked={selectedSet.has(opt.id)}
+            onChange={() => toggle(opt.id)}
+            className="h-3.5 w-3.5 rounded border-surface-300"
+          />
+          <span className="text-[13px] text-surface-700">{opt.name}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main: ScheduleEditorPage
+// ---------------------------------------------------------------------------
+
+export function ScheduleEditorPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const activeSiteId = useSiteStore((s) => s.activeSiteId);
+  const addToast = useToastStore((s) => s.addToast);
+  const queryClient = useQueryClient();
+
+  const isEdit = !!id;
+
+  const [form, setForm] = useState<FormState>(getInitialForm);
+  const [initialized, setInitialized] = useState(!isEdit);
+
+  // Fetch existing schedule for edit mode
+  const { data: existing, isLoading: loadingExisting } = useQuery({
+    queryKey: ['schedule', id],
+    queryFn: () => api.get<Schedule>(`/schedules/${id}`),
+    enabled: isEdit,
+  });
+
+  // Populate form on load
+  useEffect(() => {
+    if (existing && !initialized) {
+      setForm(scheduleToForm(existing));
+      setInitialized(true);
+    }
+  }, [existing, initialized]);
+
+  // Fetch targets based on target_type
+  const { data: devices = [], isLoading: loadingDevices } = useQuery({
+    queryKey: ['devices', activeSiteId],
+    queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
+    enabled: !!activeSiteId && form.target_type === 'device',
+  });
+
+  const { data: groups = [], isLoading: loadingGroups } = useQuery({
+    queryKey: ['groups', activeSiteId],
+    queryFn: () => api.get<DeviceGroup[]>(`/groups?site_id=${activeSiteId}`),
+    enabled: !!activeSiteId && form.target_type === 'group',
+  });
+
+  const { data: zones = [], isLoading: loadingZones } = useQuery({
+    queryKey: ['zones', activeSiteId],
+    queryFn: () => api.get<Zone[]>(`/zones?site_id=${activeSiteId}`),
+    enabled: !!activeSiteId && form.target_type === 'zone',
+  });
+
+  // Derive target options
+  const targetOptions: TargetOption[] = useMemo(() => {
+    if (form.target_type === 'device') return devices.map((d) => ({ id: d.id, name: d.display_name }));
+    if (form.target_type === 'group') return groups.map((g) => ({ id: g.id, name: g.name }));
+    if (form.target_type === 'zone') return zones.map((z) => ({ id: z.id, name: z.name }));
+    return [];
+  }, [form.target_type, devices, groups, zones]);
+
+  const targetLoading = (form.target_type === 'device' && loadingDevices)
+    || (form.target_type === 'group' && loadingGroups)
+    || (form.target_type === 'zone' && loadingZones);
+
+  // Available actions for selected type
+  const availableActions = ACTIONS_BY_TYPE[form.type];
+
+  // Immutable field updaters
+  const updateField = useCallback(<K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  // When type changes, reset action to first available
+  const handleTypeChange = useCallback((newType: ScheduleType) => {
+    const firstAction = ACTIONS_BY_TYPE[newType][0]?.value ?? '';
+    setForm((prev) => ({ ...prev, type: newType, action: firstAction }));
+  }, []);
+
+  // When target_type changes, clear target_ids
+  const handleTargetTypeChange = useCallback((newTargetType: ScheduleTargetType) => {
+    setForm((prev) => ({ ...prev, target_type: newTargetType, target_ids: [] }));
+  }, []);
+
+  // Save mutation
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      let parsedPayload: Record<string, unknown> | null = null;
+      if (form.payload.trim()) {
+        try {
+          parsedPayload = JSON.parse(form.payload);
+        } catch {
+          throw new Error('Invalid JSON in payload field');
+        }
+      }
+
+      const body = {
+        site_id: activeSiteId,
+        name: form.name,
+        type: form.type,
+        target_type: form.target_type,
+        target_ids: form.target_ids,
+        action: form.action,
+        cron_expression: form.cron,
+        payload: parsedPayload,
+        is_enabled: form.enabled,
+      };
+
+      if (isEdit) {
+        return api.put<Schedule>(`/schedules/${id}`, body);
+      }
+      return api.post<Schedule>('/schedules', body);
+    },
+    onSuccess: () => {
+      addToast('success', isEdit ? 'Schedule updated' : 'Schedule created');
+      queryClient.invalidateQueries({ queryKey: ['schedules', activeSiteId] });
+      navigate('/schedules');
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Save failed');
+    },
+  });
+
+  const handleSubmit = useCallback((e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!form.name.trim()) {
+      addToast('error', 'Name is required');
+      return;
+    }
+    if (form.target_ids.length === 0) {
+      addToast('error', 'At least one target is required');
+      return;
+    }
+    if (!form.cron.trim()) {
+      addToast('error', 'Cron expression is required');
+      return;
+    }
+
+    saveMutation.mutate();
+  }, [form, addToast, saveMutation]);
+
+  // No site
+  if (!activeSiteId) {
+    return (
+      <div>
+        <h1 className="text-xl font-semibold text-surface-900 mb-4">
+          {isEdit ? 'Edit Schedule' : 'New Schedule'}
+        </h1>
+        <EmptyState
+          icon={Calendar}
+          title="No Site Selected"
+          description="Please select a site from the header."
+        />
+      </div>
+    );
+  }
+
+  // Loading edit data
+  if (isEdit && loadingExisting) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Spinner size="lg" className="text-surface-400" />
+      </div>
+    );
+  }
+
+  // Not found
+  if (isEdit && !existing && !loadingExisting) {
+    return (
+      <EmptyState
+        icon={Calendar}
+        title="Schedule not found"
+        description="The schedule you are looking for does not exist or was deleted."
+        action={
+          <Button variant="secondary" size="sm" onClick={() => navigate('/schedules')}>
+            Back to Schedules
+          </Button>
+        }
+      />
+    );
+  }
+
+  const showPayload = form.action === 'push_content' || form.action === 'set_config' || form.action === 'set_playlist';
+
+  return (
+    <div className="space-y-4">
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-1.5 text-[13px]">
+        <Link
+          to="/schedules"
+          className="text-surface-500 hover:text-surface-700 transition-colors"
+        >
+          Schedules
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5 text-surface-400" />
+        <span className="text-surface-900 font-medium">
+          {isEdit ? existing?.name ?? 'Edit' : 'New Schedule'}
+        </span>
+      </nav>
+
+      {/* Form */}
+      <form onSubmit={handleSubmit} className="max-w-2xl">
+        <div className="border border-surface-200 rounded-lg bg-white divide-y divide-surface-200">
+
+          {/* Section: Basic Info */}
+          <div className="p-4 space-y-3">
+            <h2 className="text-sm font-medium text-surface-900">Basic Info</h2>
+
+            {/* Name */}
+            <div>
+              <label className="block text-xs font-medium text-surface-500 mb-1">Name</label>
+              <input
+                type="text"
+                value={form.name}
+                onChange={(e) => updateField('name', e.target.value)}
+                className="h-8 w-full px-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                placeholder="e.g. Morning Power On"
+              />
+            </div>
+
+            {/* Type + Action row */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-surface-500 mb-1">Type</label>
+                <select
+                  value={form.type}
+                  onChange={(e) => handleTypeChange(e.target.value as ScheduleType)}
+                  className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                >
+                  {SCHEDULE_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-surface-500 mb-1">Action</label>
+                <select
+                  value={form.action}
+                  onChange={(e) => updateField('action', e.target.value)}
+                  className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                >
+                  {availableActions.map((a) => (
+                    <option key={a.value} value={a.value}>{a.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Enabled toggle */}
+            <div>
+              <ToggleSwitch
+                checked={form.enabled}
+                onChange={() => updateField('enabled', !form.enabled)}
+                label={form.enabled ? 'Enabled' : 'Disabled'}
+              />
+            </div>
+          </div>
+
+          {/* Section: Target */}
+          <div className="p-4 space-y-3">
+            <h2 className="text-sm font-medium text-surface-900">Target</h2>
+
+            <div>
+              <label className="block text-xs font-medium text-surface-500 mb-1">Target Type</label>
+              <select
+                value={form.target_type}
+                onChange={(e) => handleTargetTypeChange(e.target.value as ScheduleTargetType)}
+                className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              >
+                {TARGET_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-surface-500 mb-1">
+                Select {form.target_type === 'device' ? 'Devices' : form.target_type === 'group' ? 'Groups' : 'Zones'}
+              </label>
+              <MultiSelect
+                options={targetOptions}
+                selected={form.target_ids}
+                onChange={(ids) => updateField('target_ids', ids)}
+                loading={targetLoading}
+                placeholder={`No ${form.target_type}s found for this site`}
+              />
+              {form.target_ids.length > 0 && (
+                <p className="text-xs text-surface-400 mt-1">
+                  {form.target_ids.length} selected
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Section: Schedule (Cron) */}
+          <div className="p-4 space-y-3">
+            <h2 className="text-sm font-medium text-surface-900">Schedule</h2>
+            <CronBuilder
+              value={form.cron}
+              onChange={(cron) => updateField('cron', cron)}
+            />
+          </div>
+
+          {/* Section: Payload (conditional) */}
+          {showPayload && (
+            <div className="p-4 space-y-3">
+              <h2 className="text-sm font-medium text-surface-900">Payload</h2>
+              <div>
+                <label className="block text-xs font-medium text-surface-500 mb-1">
+                  JSON Payload (optional)
+                </label>
+                <textarea
+                  value={form.payload}
+                  onChange={(e) => updateField('payload', e.target.value)}
+                  rows={5}
+                  className="w-full px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 font-mono placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 resize-y"
+                  placeholder='{"content_id": "...", "transition": "fade"}'
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Actions bar */}
+          <div className="flex items-center justify-end gap-2 px-4 py-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate('/schedules')}
+              disabled={saveMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              loading={saveMutation.isPending}
+            >
+              <Save className="h-3.5 w-3.5" />
+              {isEdit ? 'Save Changes' : 'Create Schedule'}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

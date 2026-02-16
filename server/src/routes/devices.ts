@@ -1,0 +1,861 @@
+/// <reference path="../types/express.d.ts" />
+import { Router, Request, Response } from 'express';
+import crypto from 'node:crypto';
+import { createSocket } from 'node:dgram';
+import { z } from 'zod';
+import { getDb } from '../lib/db.js';
+import { NotFoundError, ForbiddenError, ConflictError } from '../lib/errors.js';
+import { sendSuccess, sendCreated, sendError } from '../lib/response.js';
+import { validateBody, validateQuery } from '../middleware/validate.js';
+import { authUser, authDevice, requireRole } from '../middleware/auth.js';
+import { getPJLinkClient } from '../services/pjlink.js';
+import { getSSSPClient } from '../services/sssp.js';
+import { createAuditLog } from '../services/auditLog.js';
+import { sendToDevice } from '../services/displayWs.js';
+
+const router = Router();
+
+// --- IP / Pairing Helpers ---
+
+function normalizeIp(ip: string): string {
+  // Remove IPv6 prefix for IPv4-mapped addresses
+  if (ip.indexOf('::ffff:') === 0) {
+    return ip.substring(7);
+  }
+  return ip;
+}
+
+function generatePairingCode(): string {
+  var digits = '';
+  for (var i = 0; i < 6; i++) {
+    digits += Math.floor(Math.random() * 10).toString();
+  }
+  return digits;
+}
+
+function sendWakeOnLan(macAddress: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    try {
+      // Create magic packet
+      const mac = macAddress.replace(/[:-]/g, '');
+      if (mac.length !== 12) {
+        return reject(new Error('Invalid MAC address'));
+      }
+
+      const macBuffer = Buffer.from(mac, 'hex');
+      const magicPacket = Buffer.alloc(102);
+
+      // 6 bytes of 0xFF
+      for (let i = 0; i < 6; i++) {
+        magicPacket[i] = 0xff;
+      }
+
+      // 16 repetitions of MAC address
+      for (let i = 0; i < 16; i++) {
+        macBuffer.copy(magicPacket, 6 + i * 6);
+      }
+
+      const socket = createSocket('udp4');
+      socket.once('error', (err) => {
+        socket.close();
+        reject(err);
+      });
+
+      socket.bind(() => {
+        socket.setBroadcast(true);
+        socket.send(magicPacket, 0, magicPacket.length, 9, '255.255.255.255', (err) => {
+          socket.close();
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+// --- Schemas ---
+
+const DEVICE_TYPES = [
+  'samsung_display',
+  'lg_display',
+  'windows_pc',
+  'projector',
+  'raspberry_pi',
+  'esp32_mcu',
+  'lighting_dali',
+] as const;
+
+const createDeviceSchema = z.object({
+  mac_address: z.string().regex(
+    /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/,
+    'Invalid MAC address format (expected XX:XX:XX:XX:XX:XX)'
+  ),
+  site_id: z.string().uuid(),
+  hostname: z.string().optional(),
+  display_name: z.string().optional(),
+  type: z.enum(DEVICE_TYPES),
+  capabilities: z.array(z.string()).optional(),
+  ip_address: z.string().optional(),
+});
+
+const updateDeviceSchema = z.object({
+  display_name: z.string().optional(),
+  floor_id: z.string().uuid().nullable().optional(),
+  type: z.enum(DEVICE_TYPES).optional(),
+  x_position: z.number().int().nullable().optional(),
+  y_position: z.number().int().nullable().optional(),
+  config: z.record(z.unknown()).optional(),
+  status: z.enum(['online', 'offline', 'error']).optional(),
+  app_id: z.string().uuid().nullable().optional(),
+});
+
+const powerSchema = z.object({
+  action: z.enum(['power_on', 'power_off', 'restart', 'wake']),
+});
+
+const listDevicesSchema = z.object({
+  site_id: z.string().uuid(),
+  status: z.string().optional(),
+  type: z.string().optional(),
+  floor_id: z.string().uuid().optional(),
+});
+
+// --- Helpers ---
+
+/**
+ * Check that the authenticated user has access to the given site.
+ * Super admins always pass; others must have the site in their site_ids.
+ */
+function checkSiteAccess(req: Express.Request & { user?: { role: string; site_ids: string[] | null } }, siteId: string): void {
+  if (req.user?.role === 'super_admin') return;
+  if (!req.user?.site_ids || !req.user.site_ids.includes(siteId)) {
+    throw new ForbiddenError('No access to this site');
+  }
+}
+
+// --- Routes ---
+
+/**
+ * GET /api/devices
+ * List devices filtered by site_id (required), with optional status/type/floor_id.
+ */
+router.get('/', authUser, validateQuery(listDevicesSchema), async (req, res, next) => {
+  try {
+    const { site_id, status, type, floor_id } = req.query as {
+      site_id: string;
+      status?: string;
+      type?: string;
+      floor_id?: string;
+    };
+
+    checkSiteAccess(req, site_id);
+
+    const db = getDb();
+    let query = db('devices')
+      .leftJoin('apps', 'devices.app_id', 'apps.id')
+      .select(
+        'devices.*',
+        'apps.name as app_name',
+        'apps.template_type as app_template_type'
+      )
+      .where('devices.site_id', site_id);
+
+    if (status) {
+      query = query.where('devices.status', status);
+    }
+    if (type) {
+      query = query.where('devices.type', type);
+    }
+    if (floor_id) {
+      query = query.where('devices.floor_id', floor_id);
+    }
+
+    const devices = await query.orderBy('devices.display_name', 'asc');
+
+    sendSuccess(res, devices);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/devices
+ * Register a new device. Generates an API key stored in config.apiKey.
+ * The API key is only returned once in the creation response.
+ */
+router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateBody(createDeviceSchema), async (req, res, next) => {
+  try {
+    const { mac_address, site_id, hostname, display_name, type, capabilities, ip_address } = req.body;
+
+    checkSiteAccess(req, site_id);
+
+    const db = getDb();
+
+    // Generate a unique API key for this device
+    const apiKey = crypto.randomBytes(32).toString('hex');
+
+    try {
+      const [device] = await db('devices')
+        .insert({
+          mac_address,
+          site_id,
+          hostname: hostname || null,
+          display_name: display_name || hostname || mac_address,
+          type,
+          capabilities: capabilities || null,
+          ip_address: ip_address || null,
+          status: 'offline',
+          config: JSON.stringify({ apiKey }),
+        })
+        .returning('*');
+
+      sendCreated(res, device);
+    } catch (err: any) {
+      // Handle unique constraint violation on mac_address
+      if (err.code === '23505' && err.constraint && err.constraint.includes('mac_address')) {
+        throw new ConflictError(`Device with MAC address '${mac_address}' already exists`);
+      }
+      throw err;
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ==========================================
+// Provisioning endpoints (no auth required)
+// ==========================================
+
+/**
+ * GET /api/devices/provision/:slug - Auto-provision by IP or return pairing code
+ */
+router.get('/provision/:slug', async (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+    const db = getDb();
+
+    const device = await db('devices').where('slug', slug).first();
+    if (!device) {
+      return res.status(404).json({ error: 'Device not found', slug });
+    }
+
+    // Check if request IP matches the registered IP
+    const requestIp = req.ip || req.socket.remoteAddress || '';
+    const normalizedReqIp = normalizeIp(requestIp);
+    const normalizedDeviceIp = device.ip_address ? normalizeIp(device.ip_address) : '';
+
+    if (normalizedDeviceIp && normalizedReqIp === normalizedDeviceIp) {
+      // IP matches - auto-provision
+      const config = typeof device.config === 'string'
+        ? JSON.parse(device.config)
+        : device.config || {};
+      return res.json({
+        deviceId: device.id,
+        apiKey: config.apiKey || null,
+      });
+    }
+
+    // IP doesn't match - generate pairing code
+    const code = generatePairingCode();
+    const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+    await db('devices')
+      .where('id', device.id)
+      .update({
+        pairing_code: code,
+        pairing_code_expires: expires,
+      });
+
+    return res.json({
+      requiresPairing: true,
+      code,
+    });
+  } catch (error) {
+    console.error('[Provision] Error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/devices/provision/:slug/status - Poll for pairing completion
+ */
+router.get('/provision/:slug/status', async (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+    const { code } = req.query;
+    const db = getDb();
+
+    if (!code) {
+      return res.status(400).json({ error: 'Missing code parameter' });
+    }
+
+    const device = await db('devices').where('slug', slug).first();
+    if (!device) {
+      return res.status(404).json({ error: 'Device not found' });
+    }
+
+    // Check if pairing was completed (code cleared means admin confirmed)
+    if (!device.pairing_code) {
+      // Admin confirmed pairing — register the display's IP and return credentials
+      const requestIp = req.ip || req.socket.remoteAddress || '';
+      const normalizedReqIp = normalizeIp(requestIp);
+
+      // Update device IP to the polling display's IP
+      await db('devices')
+        .where('id', device.id)
+        .update({ ip_address: normalizedReqIp });
+
+      const config = typeof device.config === 'string'
+        ? JSON.parse(device.config)
+        : device.config || {};
+      return res.json({
+        deviceId: device.id,
+        apiKey: config.apiKey || null,
+      });
+    }
+
+    // Still waiting for admin to confirm
+    return res.json({ paired: false });
+  } catch (error) {
+    console.error('[Provision] Status error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/devices/provision/:slug/pair - Admin pairs a device (called from admin UI)
+ */
+router.post('/provision/:slug/pair', authUser, async (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+    const { code, ip_address } = req.body;
+    const db = getDb();
+
+    if (!code) {
+      return res.status(400).json({ error: 'Missing code' });
+    }
+
+    const device = await db('devices').where('slug', slug).first();
+    if (!device) {
+      return res.status(404).json({ error: 'Device not found' });
+    }
+
+    // Verify code matches and hasn't expired
+    if (device.pairing_code !== code) {
+      return res.status(400).json({ error: 'Invalid pairing code' });
+    }
+
+    if (device.pairing_code_expires && new Date(device.pairing_code_expires) < new Date()) {
+      return res.status(400).json({ error: 'Pairing code expired' });
+    }
+
+    // Pair the device - clear code and optionally update IP
+    const updateData: Record<string, unknown> = {
+      pairing_code: null,
+      pairing_code_expires: null,
+    };
+    if (ip_address) {
+      updateData.ip_address = ip_address;
+    }
+
+    await db('devices').where('id', device.id).update(updateData);
+
+    return res.json({ success: true, deviceId: device.id });
+  } catch (error) {
+    console.error('[Provision] Pair error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * GET /api/devices/:id
+ * Get full device details, including floor name via LEFT JOIN.
+ */
+router.get('/:id', authUser, async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const db = getDb();
+
+    const device = await db('devices')
+      .leftJoin('floors', 'devices.floor_id', 'floors.id')
+      .leftJoin('apps', 'devices.app_id', 'apps.id')
+      .select(
+        'devices.*',
+        'floors.name as floor_name',
+        'apps.name as app_name',
+        'apps.template_type as app_template_type'
+      )
+      .where('devices.id', id)
+      .first();
+
+    if (!device) {
+      throw new NotFoundError('Device', id);
+    }
+
+    checkSiteAccess(req, device.site_id);
+
+    sendSuccess(res, device);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * PUT /api/devices/:id
+ * Update device fields (display_name, floor_id, type, position, config, status).
+ */
+router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validateBody(updateDeviceSchema), async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const db = getDb();
+
+    // Verify device exists and check site access
+    const existingDevice = await db('devices').where({ id }).first();
+    if (!existingDevice) {
+      throw new NotFoundError('Device', id);
+    }
+
+    checkSiteAccess(req, existingDevice.site_id);
+
+    // Build update object from validated body
+    const updates: Record<string, any> = {};
+
+    if (req.body.display_name !== undefined) {
+      updates.display_name = req.body.display_name;
+    }
+    if (req.body.floor_id !== undefined) {
+      updates.floor_id = req.body.floor_id;
+    }
+    if (req.body.type !== undefined) {
+      updates.type = req.body.type;
+    }
+    if (req.body.x_position !== undefined) {
+      updates.x_position = req.body.x_position;
+    }
+    if (req.body.y_position !== undefined) {
+      updates.y_position = req.body.y_position;
+    }
+    if (req.body.status !== undefined) {
+      updates.status = req.body.status;
+    }
+
+    // Merge config with existing JSONB (preserves apiKey and other fields)
+    if (req.body.config !== undefined) {
+      updates.config = db.raw("config || ?::jsonb", [JSON.stringify(req.body.config)]);
+    }
+
+    // Handle app_id assignment
+    if (req.body.app_id !== undefined) {
+      updates.app_id = req.body.app_id;
+    }
+
+    updates.updated_at = db.fn.now();
+
+    const [updatedDevice] = await db('devices')
+      .where({ id })
+      .update(updates)
+      .returning('*');
+
+    // If app_id changed, navigate device to new app URL
+    if (req.body.app_id !== undefined && req.body.app_id !== existingDevice.app_id) {
+      if (req.body.app_id) {
+        const newApp = await db('apps').where({ id: req.body.app_id }).first();
+        if (newApp) {
+          const appUrl = `/apps/${newApp.template_type}/${newApp.id}`;
+          sendToDevice(id, {
+            type: 'command:navigate',
+            payload: { url: appUrl },
+            timestamp: Date.now(),
+          });
+        }
+      } else {
+        // Unassigned — send to idle
+        sendToDevice(id, {
+          type: 'command:idle',
+          payload: { action: 'unassigned' },
+          timestamp: Date.now(),
+        });
+      }
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: 'device.app_changed',
+        entityType: 'device',
+        entityId: id,
+        details: { old_app_id: existingDevice.app_id, new_app_id: req.body.app_id },
+      });
+    }
+
+    // Notify display app of config change via WebSocket (legacy config path)
+    if (req.body.config !== undefined) {
+      const deviceConfig = updatedDevice.config || {};
+      const oldAppUrl = (existingDevice.config || {}).appUrl;
+      const newAppUrl = deviceConfig.appUrl;
+
+      if (newAppUrl && newAppUrl !== oldAppUrl) {
+        sendToDevice(id, {
+          type: 'command:navigate',
+          payload: { url: newAppUrl },
+          timestamp: Date.now(),
+        });
+      } else {
+        sendToDevice(id, {
+          type: 'config:updated',
+          payload: { config: deviceConfig.appConfig || {} },
+          timestamp: Date.now(),
+        });
+      }
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: 'device.config_updated',
+        entityType: 'device',
+        entityId: id,
+        details: { config: req.body.config },
+      });
+    }
+
+    sendSuccess(res, updatedDevice);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/devices/:id
+ * Hard delete a device (CASCADE removes group memberships).
+ * Super admin only.
+ */
+router.delete('/:id', authUser, requireRole(['super_admin']), async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const db = getDb();
+
+    const existingDevice = await db('devices').where({ id }).first();
+    if (!existingDevice) {
+      throw new NotFoundError('Device', id);
+    }
+
+    await db('devices').where({ id }).del();
+
+    sendSuccess(res, { message: 'Device deleted successfully' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/devices/:id/config
+ * Returns the device config shaped for the App01 display client.
+ * Uses API key auth (authDevice), not JWT.
+ */
+router.get('/:id/config', authDevice, async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const db = getDb();
+
+    // Verify the authenticated device matches the requested id
+    if (req.device?.id !== id) {
+      throw new ForbiddenError('Device can only access its own config');
+    }
+
+    const device = await db('devices')
+      .leftJoin('apps', 'devices.app_id', 'apps.id')
+      .select(
+        'devices.*',
+        'apps.id as linked_app_id',
+        'apps.template_type as app_template_type',
+        'apps.config as app_config'
+      )
+      .where('devices.id', id)
+      .first();
+
+    if (!device) {
+      throw new NotFoundError('Device', id);
+    }
+
+    const config = device.config || {};
+
+    // Build assignedApp from the linked apps table (preferred) or legacy config
+    let assignedApp;
+    if (device.linked_app_id) {
+      const appConfig = typeof device.app_config === 'string'
+        ? JSON.parse(device.app_config)
+        : device.app_config || {};
+      assignedApp = {
+        appId: device.linked_app_id,
+        templateType: device.app_template_type,
+        instanceId: device.linked_app_id,
+        url: `/apps/${device.app_template_type}/${device.linked_app_id}`,
+        config: appConfig,
+      };
+    } else {
+      // Legacy fallback
+      assignedApp = {
+        templateType: config.templateType || null,
+        instanceId: config.instanceId || null,
+        url: config.appUrl || null,
+        config: config.appConfig || {},
+      };
+    }
+
+    const payload = {
+      device: {
+        id: device.id,
+        name: device.display_name,
+        apiKey: config.apiKey || null,
+      },
+      assignedApp,
+    };
+
+    sendSuccess(res, payload);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/devices/:id/power
+ * Send a power command to a device.
+ * Updates device status; actual WebSocket dispatch added in Phase 9.
+ */
+router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'operator']), validateBody(powerSchema), async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const db = getDb();
+
+    const existingDevice = await db('devices').where({ id }).first();
+    if (!existingDevice) {
+      throw new NotFoundError('Device', id);
+    }
+
+    checkSiteAccess(req, existingDevice.site_id);
+
+    const { action } = req.body as { action: 'power_on' | 'power_off' | 'restart' | 'wake' };
+
+    // --- Wake-on-LAN handling ---
+    if (action === 'wake') {
+      if (!existingDevice.mac_address) {
+        sendError(res, 400, 'Device has no MAC address registered', 'NO_MAC_ADDRESS');
+        return;
+      }
+      await sendWakeOnLan(existingDevice.mac_address);
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: 'device.wake',
+        entityType: 'device',
+        entityId: id,
+        details: { mac_address: existingDevice.mac_address },
+      });
+
+      sendSuccess(res, {
+        message: 'Wake-on-LAN packet sent',
+        device_id: id,
+        action,
+      });
+      return;
+    }
+
+    // --- PJLink projector handling ---
+    if (existingDevice.type === 'projector') {
+      const config = typeof existingDevice.config === 'string'
+        ? JSON.parse(existingDevice.config)
+        : existingDevice.config || {};
+      const pjlinkClient = getPJLinkClient(config);
+
+      if (!pjlinkClient) {
+        sendError(res, 400, 'Projector has no PJLink host configured', 'PJLINK_NOT_CONFIGURED');
+        return;
+      }
+
+      let result;
+      if (action === 'power_on') {
+        result = await pjlinkClient.powerOn();
+      } else if (action === 'power_off') {
+        result = await pjlinkClient.powerOff();
+      } else {
+        // restart: power off then on (projector will warm up)
+        const offResult = await pjlinkClient.powerOff();
+        if (!offResult.success) {
+          sendError(res, 502, `PJLink power_off failed: ${offResult.error}`, 'PJLINK_ERROR');
+          return;
+        }
+        result = { success: true, data: 'Restart initiated (power off sent)' };
+      }
+
+      if (!result.success) {
+        sendError(res, 502, `PJLink command failed: ${result.error}`, 'PJLINK_ERROR');
+        return;
+      }
+
+      // Update device status
+      const updates: Record<string, any> = { updated_at: db.fn.now() };
+      if (action === 'power_off') {
+        updates.status = 'offline';
+      }
+      await db('devices').where({ id }).update(updates);
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: `projector.${action}`,
+        entityType: 'device',
+        entityId: id,
+        details: { pjlink_result: result.data },
+      });
+
+      sendSuccess(res, {
+        message: `PJLink '${action}' sent to projector`,
+        device_id: id,
+        action,
+        pjlink_result: result.data,
+      });
+      return;
+    }
+
+    // --- Samsung SSSP display handling ---
+    if (existingDevice.type === 'samsung_display') {
+      const config = typeof existingDevice.config === 'string'
+        ? JSON.parse(existingDevice.config)
+        : existingDevice.config || {};
+      const ssspClient = getSSSPClient(config);
+
+      if (!ssspClient) {
+        sendError(res, 400, 'Samsung display has no SSSP host configured', 'SSSP_NOT_CONFIGURED');
+        return;
+      }
+
+      let result;
+      if (action === 'power_on') {
+        result = await ssspClient.powerOn();
+      } else if (action === 'power_off') {
+        result = await ssspClient.powerOff();
+      } else {
+        result = await ssspClient.restart();
+      }
+
+      if (!result.success) {
+        sendError(res, 502, `SSSP command failed: ${result.error}`, 'SSSP_ERROR');
+        return;
+      }
+
+      const updates: Record<string, any> = { updated_at: db.fn.now() };
+      if (action === 'power_off') {
+        updates.status = 'offline';
+      }
+      await db('devices').where({ id }).update(updates);
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: `samsung.${action}`,
+        entityType: 'device',
+        entityId: id,
+        details: { method: 'sssp' },
+      });
+
+      sendSuccess(res, {
+        message: `SSSP '${action}' sent to Samsung display`,
+        device_id: id,
+        action,
+        method: 'sssp',
+      });
+      return;
+    }
+
+    // --- Agent-based power handling ---
+    if (existingDevice.agent_connected) {
+      const agentCmd = action === 'power_off' ? 'system:shutdown' : 'system:reboot';
+
+      // Import sendCommandToAgent dynamically to avoid circular deps
+      const { sendCommandToAgent } = await import('../services/agentWs.js');
+
+      const commandId = crypto.randomUUID();
+      const delivered = sendCommandToAgent(id, {
+        type: 'command',
+        payload: { id: commandId, command: agentCmd },
+        timestamp: Date.now(),
+      });
+
+      // Update device status
+      const statusUpdates: Record<string, any> = { updated_at: db.fn.now() };
+      if (action === 'power_off') {
+        statusUpdates.status = 'offline';
+      } else if (action === 'restart') {
+        statusUpdates.status = 'restarting';
+      }
+      await db('devices').where({ id }).update(statusUpdates);
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: `device.${action}`,
+        entityType: 'device',
+        entityId: id,
+        details: { method: 'agent', commandId, delivered },
+      });
+
+      sendSuccess(res, {
+        message: `Power command '${action}' sent to agent`,
+        device_id: id,
+        action,
+        method: 'agent',
+        commandId,
+        delivered,
+      });
+      return;
+    }
+
+    // --- Default device handling (WebSocket-based) ---
+    const updates: Record<string, any> = {
+      updated_at: db.fn.now(),
+    };
+
+    if (action === 'power_off') {
+      updates.status = 'offline';
+    } else if (action === 'restart') {
+      updates.status = 'restarting';
+    }
+
+    if (Object.keys(updates).length > 1) {
+      await db('devices').where({ id }).update(updates);
+    }
+
+    // Dispatch WebSocket command to the device
+    const wsCommand = action === 'power_on' ? 'command:activate'
+      : action === 'power_off' ? 'command:idle'
+      : 'command:reload';
+
+    const delivered = sendToDevice(id, {
+      type: wsCommand,
+      payload: { action },
+      timestamp: Date.now(),
+    });
+
+    createAuditLog({
+      userId: req.user?.id,
+      siteId: existingDevice.site_id,
+      action: `device.${action}`,
+      entityType: 'device',
+      entityId: id,
+      details: { delivered },
+    });
+
+    sendSuccess(res, {
+      message: `Power command '${action}' sent to device`,
+      device_id: id,
+      action,
+      delivered,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

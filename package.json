@@ -3,35 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
-  },
-  "dependencies": {
-    "mqtt": "^4.3.8",
-    "next": "16.1.6",
-    "react": "19.2.3",
-    "react-dom": "19.2.3"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.1",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^5.1.4",
-    "eslint": "^9",
-    "eslint-config-next": "16.1.6",
-    "jsdom": "^28.0.0",
-    "msw": "^2.12.10",
-    "tailwindcss": "^4",
-    "typescript": "^5",
-    "vitest": "^4.0.18"
+    "dev": "bash dev.sh",
+    "setup": "bash setup.sh",
+    "dev:display": "cd display && npm run dev",
+    "dev:admin": "cd admin && npm run dev",
+    "dev:server": "cd server && npm run dev",
+    "dev:agent": "cd agent && npm run dev",
+    "build:display": "cd display && npm run build",
+    "build:admin": "cd admin && npm run build",
+    "build:server": "cd server && npm run build",
+    "build:agent": "cd agent && npm run build",
+    "build": "npm run build:display && npm run build:admin && npm run build:server && npm run build:agent",
+    "migrate": "cd server && npm run migrate",
+    "seed": "cd server && npm run seed",
+    "test": "cd display && npx vitest run && cd ../agent && npx vitest run",
+    "test:watch": "cd display && npx vitest"
   }
 }

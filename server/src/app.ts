@@ -1,0 +1,138 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import rateLimit from 'express-rate-limit';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { env } from './lib/env.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { requestTimeout } from './middleware/timeout.js';
+import healthRoutes from './routes/health.js';
+import authRoutes from './routes/auth.js';
+import usersRoutes from './routes/users.js';
+import storageRoutes from './routes/storage.js';
+import sitesRoutes from './routes/sites.js';
+import floorsRoutes from './routes/floors.js';
+import devicesRoutes from './routes/devices.js';
+import groupsRoutes from './routes/groups.js';
+import heartbeatRoutes from './routes/heartbeat.js';
+import contentRoutes from './routes/content.js';
+import contentVersionsRoutes from './routes/contentVersions.js';
+import playlistsRoutes from './routes/playlists.js';
+import exhibitionsRoutes from './routes/exhibitions.js';
+import schedulesRoutes from './routes/schedules.js';
+import alertsRoutes from './routes/alerts.js';
+import auditLogsRoutes from './routes/auditLogs.js';
+import lightingRoutes from './routes/lighting.js';
+import appsRoutes from './routes/apps.js';
+import screenshotsRoutes from './routes/screenshots.js';
+import agentCommandsRoutes from './routes/agentCommands.js';
+import deviceLogsRoutes from './routes/deviceLogs.js';
+import agentUpdatesRoutes from './routes/agentUpdates.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export function createApp(): express.Application {
+  const app = express();
+
+  // --- Security ---
+  app.use(helmet());
+  app.use(cors({
+    origin: env.CORS_ORIGIN.split(',').map(o => o.trim()),
+    credentials: true,
+  }));
+
+  // --- Rate Limiting ---
+  const apiLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: 200,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many requests', code: 'RATE_LIMITED' },
+  });
+  app.use('/api/', apiLimiter);
+
+  // --- Body Parsing ---
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+  // --- Request Logging ---
+  if (env.NODE_ENV !== 'test') {
+    app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+  }
+
+  // --- Request Timeouts ---
+  app.use('/api/', requestTimeout(30 * 1000));        // 30s for API routes
+  app.use('/storage/', requestTimeout(10 * 60 * 1000)); // 10min for uploads
+
+  // --- Routes ---
+  app.use('/api/health', healthRoutes);
+  app.use('/api/auth', authRoutes);
+  app.use('/api/users', usersRoutes);
+  app.use('/storage', storageRoutes);
+
+  app.use('/api/sites', sitesRoutes);
+  app.use('/api/floors', floorsRoutes);
+  app.use('/api/devices', devicesRoutes);
+  app.use('/api/devices', heartbeatRoutes);
+  app.use('/api/groups', groupsRoutes);
+  app.use('/api/content', contentRoutes);
+  app.use('/api/content', contentVersionsRoutes);
+  app.use('/api/playlists', playlistsRoutes);
+  app.use('/api/exhibitions', exhibitionsRoutes);
+  app.use('/api/schedules', schedulesRoutes);
+  app.use('/api/alerts', alertsRoutes);
+  app.use('/api/audit-logs', auditLogsRoutes);
+  app.use('/api/lighting', lightingRoutes);
+  app.use('/api/apps', appsRoutes);
+  app.use('/api/devices', screenshotsRoutes);
+  app.use('/api/devices', agentCommandsRoutes);
+  app.use('/api/devices', deviceLogsRoutes);
+
+  // --- Agent update management routes ---
+  app.use('/api/agent', agentUpdatesRoutes);
+
+  // --- Bandwidth test endpoint for agent network diagnostics ---
+  app.get('/api/agent/bandwidth-test', (_req, res) => {
+    res.set('Content-Type', 'application/octet-stream');
+    res.send(Buffer.alloc(1024 * 1024));
+  });
+
+  // --- Serve demo-media static files ---
+  const demoMediaPath = path.resolve(__dirname, '../../demo-media');
+  app.use('/demo-media', express.static(demoMediaPath));
+
+  // --- Serve display SPA static files (production) ---
+  const displayDist = path.resolve(__dirname, '../../display/dist');
+  app.use('/display', express.static(displayDist));
+  app.get('/display/*', (_req: express.Request, res: express.Response) => {
+    res.sendFile(path.join(displayDist, 'index.html'));
+  });
+
+  // --- Serve admin UI static files (production) ---
+  const adminDist = path.resolve(__dirname, '../../admin/dist');
+  app.use(express.static(adminDist));
+
+  // SPA fallback — serve index.html for any non-API route
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display')) {
+      return next();
+    }
+    res.sendFile(path.join(adminDist, 'index.html'));
+  });
+
+  // --- 404 Handler ---
+  app.use((_req, res) => {
+    res.status(404).json({
+      success: false,
+      error: 'Endpoint not found',
+      code: 'NOT_FOUND',
+    });
+  });
+
+  // --- Error Handler ---
+  app.use(errorHandler);
+
+  return app;
+}

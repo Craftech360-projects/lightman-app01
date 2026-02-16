@@ -1,0 +1,10 @@
+export { VideoLoopTemplate } from './VideoLoopTemplate';
+export { SlideshowTemplate } from './SlideshowTemplate';
+export { MonophoneAudioTemplate } from './MonophoneAudioTemplate';
+export { ButtonAudioTemplate } from './ButtonAudioTemplate';
+export { VideoSyncTemplate } from './VideoSyncTemplate';
+export { NavMapTemplate } from './NavMapTemplate';
+export { TouchScrollTemplate } from './TouchScrollTemplate';
+export { MediaExplorerTemplate } from './MediaExplorerTemplate';
+export { ProximityTemplate } from './ProximityTemplate';
+export { MultiScreenTemplate } from './MultiScreenTemplate';
