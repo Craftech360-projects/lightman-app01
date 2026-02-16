@@ -1,6 +1,6 @@
 /// <reference path="../types/express.d.ts" />
 import { Router } from 'express';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';

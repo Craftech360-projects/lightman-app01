@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { getTestApp } from '../helpers/testApp.js';
 import { getDb } from '../../lib/db.js';
 import { createMockKnex } from '../helpers/mockDb.js';

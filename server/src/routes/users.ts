@@ -1,6 +1,6 @@
 /// <reference path="../types/express.d.ts" />
 import { Router } from 'express';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError } from '../lib/errors.js';
