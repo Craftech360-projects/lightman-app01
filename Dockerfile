@@ -61,10 +61,10 @@ COPY --from=deps /app/server/node_modules server/node_modules
 COPY --from=builder /app/server/dist server/dist
 COPY --from=builder /app/server/package.json server/
 
-# Copy migrations (Knex needs source TS via tsx, so copy src too)
-COPY --from=builder /app/server/src/migrations server/src/migrations
+# Copy migrations + seeds + knexfile (Knex runs via tsx at runtime)
+COPY --from=builder /app/server/migrations server/migrations
 COPY --from=builder /app/server/src/lib/knexfile.ts server/src/lib/knexfile.ts
-COPY --from=builder /app/server/src/seeds server/src/seeds
+COPY --from=builder /app/server/seeds server/seeds
 
 # Copy built static assets
 COPY --from=builder /app/admin/dist admin/dist
