@@ -85,4 +85,4 @@ EXPOSE 3401
 ENTRYPOINT ["/sbin/tini", "--"]
 
 # Run migrations then start server
-CMD ["sh", "-c", "cd server && npx tsx src/lib/knexfile.ts 2>/dev/null; npx knex migrate:latest --knexfile src/lib/knexfile.ts && node dist/index.js"]
+CMD ["sh", "-c", "cd server && NODE_OPTIONS='--import tsx' npx knex migrate:latest --knexfile src/lib/knexfile.ts && node dist/index.js"]
