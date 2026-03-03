@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import crypto from 'node:crypto';
 
 export async function seed(knex: Knex): Promise<void> {
   // ── Lookup site created by 001_default_data ──────────────────────────
@@ -306,7 +307,7 @@ export async function seed(knex: Knex): Promise<void> {
         status: 'offline',
         x_position: 0,
         y_position: 0,
-        config: JSON.stringify({}),
+        config: JSON.stringify({ apiKey: crypto.randomBytes(32).toString('hex') }),
         app_id: def.app_id,
         slug: toSlug(def.display_name),
       })
