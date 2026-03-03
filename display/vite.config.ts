@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import legacy from '@vitejs/plugin-legacy'
 
 export default defineConfig({
   base: '/display/',
@@ -15,6 +16,10 @@ export default defineConfig({
         global: true,
         process: true,
       },
+    }),
+    legacy({
+      targets: ['chrome >= 44', 'samsung >= 4'],
+      additionalLegacyPolyfills: ['regenerator-runtime/runtime'],
     }),
   ],
   resolve: {

@@ -37,7 +37,11 @@ export function createApp(): express.Application {
   const app = express();
 
   // --- Security ---
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginOpenerPolicy: false,
+    originAgentCluster: false,
+  }));
   app.use(cors({
     origin: env.CORS_ORIGIN.split(',').map(o => o.trim()),
     credentials: true,
@@ -97,6 +101,24 @@ export function createApp(): express.Application {
   app.get('/api/agent/bandwidth-test', (_req, res) => {
     res.set('Content-Type', 'application/octet-stream');
     res.send(Buffer.alloc(1024 * 1024));
+  });
+
+  // --- Short device URL redirect: /d/:slug → display app with deviceId + apiKey ---
+  app.get('/d/:slug', async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+      const { getDb } = await import('./lib/db.js');
+      const db = getDb();
+      const slug = String(req.params.slug);
+      const device = await db('devices').where('slug', slug).first();
+      if (!device) {
+        res.status(404).json({ error: 'Device not found' });
+        return;
+      }
+      const apiKey = device.config?.apiKey || '';
+      res.redirect(`/display/${slug}?deviceId=${device.id}&apiKey=${apiKey}`);
+    } catch (err) {
+      next(err);
+    }
   });
 
   // --- Serve documentation site (VitePress) ---

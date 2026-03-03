@@ -18,9 +18,10 @@
     "@tailwindcss/vite": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-legacy": "^7.2.1",
     "@vitejs/plugin-react": "^5.1.4",
     "tailwindcss": "^4",
-    "terser": "^5.37.0",
+    "terser": "^5.46.0",
     "typescript": "^5",
     "vite": "^7"
   }
