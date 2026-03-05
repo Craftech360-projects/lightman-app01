@@ -44,7 +44,7 @@ export async function startScheduler(): Promise<void> {
       .select('*');
 
     for (const schedule of schedules) {
-      registerCronJob(schedule);
+      await registerCronJob(schedule);
     }
 
     console.log(`  Scheduler:   ${schedules.length} active schedule(s)`);
@@ -66,8 +66,9 @@ export function stopScheduler(): void {
 /**
  * Register a single schedule as a cron job.
  * If a job already exists for this schedule, it is replaced.
+ * Looks up the site's timezone from the DB; falls back to Asia/Kolkata.
  */
-export function registerCronJob(schedule: ScheduleRecord): void {
+export async function registerCronJob(schedule: ScheduleRecord): Promise<void> {
   // Remove existing job for this schedule if any
   unregisterCronJob(schedule.id);
 
@@ -78,14 +79,28 @@ export function registerCronJob(schedule: ScheduleRecord): void {
     return;
   }
 
+  // Resolve timezone from site
+  let timezone = 'Asia/Kolkata';
+  try {
+    const db = getDb();
+    const site = await db('sites')
+      .where({ id: schedule.site_id })
+      .select('timezone')
+      .first();
+    if (site && site.timezone) {
+      timezone = site.timezone;
+    }
+  } catch (err) {
+    console.warn(`[Scheduler] Could not fetch site timezone for schedule ${schedule.id}, using ${timezone}`);
+  }
+
   const task = cron.schedule(
     schedule.cron_expression,
     async () => {
       await executeSchedule(schedule);
     },
     {
-      // TODO: Use site timezone when available (currently hardcoded to IST)
-    timezone: 'Asia/Kolkata',
+      timezone,
     }
   );
 
@@ -119,7 +134,7 @@ export async function reloadSchedule(scheduleId: string): Promise<void> {
     return;
   }
 
-  registerCronJob(schedule);
+  await registerCronJob(schedule);
 }
 
 /**

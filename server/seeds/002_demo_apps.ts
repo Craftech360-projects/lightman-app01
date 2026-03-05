@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import crypto from 'node:crypto';
 
 export async function seed(knex: Knex): Promise<void> {
   // ── Lookup site created by 001_default_data ──────────────────────────
@@ -216,13 +217,17 @@ export async function seed(knex: Knex): Promise<void> {
       name: 'Welcome Audio',
       template_type: 'button-audio',
       config: JSON.stringify({
-        tracks: [
-          { id: 'track-1', label: 'Welcome Message',    url: '/demo-media/intro-video.mp4' },
-          { id: 'track-2', label: 'Heritage Wing Tour', url: '/demo-media/intro-video.mp4' },
-          { id: 'track-3', label: 'Gallery Guide',      url: '/demo-media/intro-video.mp4' },
+        controllerId: 'audio-guide-esp32',
+        buttons: [
+          { buttonId: 1, label: 'Welcome Message',    audioUrl: '/demo-media/intro-video.mp4' },
+          { buttonId: 2, label: 'Heritage Wing Tour', audioUrl: '/demo-media/intro-video.mp4' },
+          { buttonId: 3, label: 'Gallery Guide',      audioUrl: '/demo-media/intro-video.mp4' },
         ],
-        autoplay: false,
-        volume: 0.8,
+        idle: {
+          type: 'image',
+          url: '/demo-media/lobby-entrance.jpg',
+          transitionDuration: 1000,
+        },
       }),
       is_active: true,
     })
@@ -293,6 +298,7 @@ export async function seed(knex: Knex): Promise<void> {
   const devices: Record<string, any> = {};
 
   for (const def of deviceDefs) {
+    const apiKey = crypto.randomBytes(32).toString('hex');
     const [device] = await knex('devices')
       .insert({
         site_id: siteId,
@@ -306,7 +312,7 @@ export async function seed(knex: Knex): Promise<void> {
         status: 'offline',
         x_position: 0,
         y_position: 0,
-        config: JSON.stringify({}),
+        config: JSON.stringify({ apiKey }),
         app_id: def.app_id,
         slug: toSlug(def.display_name),
       })

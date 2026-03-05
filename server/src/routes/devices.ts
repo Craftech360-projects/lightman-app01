@@ -78,23 +78,31 @@ function sendWakeOnLan(macAddress: string): Promise<void> {
 // --- Schemas ---
 
 const DEVICE_TYPES = [
+  'display',
+  'kiosk',
+  'projector',
+  'audio',
+  'lighting',
   'samsung_display',
   'lg_display',
   'windows_pc',
-  'projector',
   'raspberry_pi',
   'esp32_mcu',
   'lighting_dali',
 ] as const;
 
 const createDeviceSchema = z.object({
-  mac_address: z.string().regex(
-    /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/,
-    'Invalid MAC address format (expected XX:XX:XX:XX:XX:XX)'
-  ),
+  mac_address: z.string().optional().transform(v => {
+    if (!v) return undefined;
+    // Strip all separators, validate 12 hex chars, normalize to XX:XX:XX:XX:XX:XX
+    const hex = v.replace(/[:\-.\s]/g, '');
+    if (!/^[0-9A-Fa-f]{12}$/.test(hex)) return undefined;
+    return hex.match(/.{2}/g)!.join(':').toUpperCase();
+  }),
   site_id: z.string().uuid(),
   hostname: z.string().optional(),
   display_name: z.string().optional(),
+  slug: z.string().optional(),
   type: z.enum(DEVICE_TYPES),
   capabilities: z.array(z.string()).optional(),
   ip_address: z.string().optional(),
@@ -187,7 +195,7 @@ router.get('/', authUser, validateQuery(listDevicesSchema), async (req, res, nex
  */
 router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateBody(createDeviceSchema), async (req, res, next) => {
   try {
-    const { mac_address, site_id, hostname, display_name, type, capabilities, ip_address } = req.body;
+    const { mac_address, site_id, hostname, display_name, slug, type, capabilities, ip_address } = req.body;
 
     checkSiteAccess(req, site_id);
 
@@ -196,13 +204,19 @@ router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateB
     // Generate a unique API key for this device
     const apiKey = crypto.randomBytes(32).toString('hex');
 
+    // Generate slug from display_name if not provided
+    const deviceSlug = slug || (display_name
+      ? display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      : undefined);
+
     try {
       const [device] = await db('devices')
         .insert({
-          mac_address,
+          mac_address: mac_address || null,
           site_id,
           hostname: hostname || null,
-          display_name: display_name || hostname || mac_address,
+          display_name: display_name || hostname || mac_address || 'Unnamed Device',
+          slug: deviceSlug || null,
           type,
           capabilities: capabilities || null,
           ip_address: ip_address || null,

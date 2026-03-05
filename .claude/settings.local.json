@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s http://localhost:3401/api/auth/login -H 'Content-Type: application/json' -d '{\"\"email\"\":\"\"admin@lightman.local\"\",\"\"password\"\":\"\"admin123\"\"}')",
+      "Bash(where mosquitto)"
+    ]
+  }
+}
