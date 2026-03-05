@@ -1,0 +1,259 @@
+[2026-03-05T13:25:51.626Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-05T13:25:51.628Z] [INFO ] Server: http://localhost:3401
+[2026-03-05T13:25:51.629Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-05T13:25:51.630Z] [INFO ] Provisioning device: lobby-welcome-screen
+[2026-03-05T13:25:51.718Z] [INFO ] Auto-provisioned {"deviceId":"0cc00ef2-86a9-416a-a061-4dda600c6ff3"}
+[2026-03-05T13:25:51.722Z] [INFO ] Device ID: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (new)
+[2026-03-05T13:25:51.725Z] [INFO ] Log forwarder started (interval: 30000ms, maxBatch: 100)
+[2026-03-05T13:25:51.727Z] [DEBUG] Command registered: system:shutdown
+[2026-03-05T13:25:51.730Z] [DEBUG] Command registered: system:reboot
+[2026-03-05T13:25:51.732Z] [DEBUG] Command registered: system:suspend
+[2026-03-05T13:25:51.734Z] [DEBUG] Command registered: system:shutdown-delayed
+[2026-03-05T13:25:51.736Z] [DEBUG] Command registered: system:cancel-shutdown
+[2026-03-05T13:25:51.738Z] [DEBUG] Command registered: display:brightness
+[2026-03-05T13:25:51.739Z] [DEBUG] Command registered: display:power
+[2026-03-05T13:25:51.741Z] [DEBUG] Command registered: display:rotate
+[2026-03-05T13:25:51.743Z] [DEBUG] Command registered: display:volume
+[2026-03-05T13:25:51.745Z] [DEBUG] Command registered: display:info
+[2026-03-05T13:25:51.747Z] [DEBUG] Command registered: kiosk:screenshot
+[2026-03-05T13:25:51.749Z] [DEBUG] Command registered: kiosk:launch
+[2026-03-05T13:25:51.751Z] [DEBUG] Command registered: kiosk:kill
+[2026-03-05T13:25:51.753Z] [DEBUG] Command registered: kiosk:navigate
+[2026-03-05T13:25:51.755Z] [DEBUG] Command registered: kiosk:restart
+[2026-03-05T13:25:51.756Z] [DEBUG] Command registered: kiosk:status
+[2026-03-05T13:25:51.759Z] [DEBUG] Command registered: maintenance:cleanup
+[2026-03-05T13:25:51.763Z] [DEBUG] Command registered: maintenance:status
+[2026-03-05T13:25:51.767Z] [DEBUG] Command registered: network:ping
+[2026-03-05T13:25:51.769Z] [DEBUG] Command registered: network:bandwidth
+[2026-03-05T13:25:51.771Z] [DEBUG] Command registered: network:dns
+[2026-03-05T13:25:51.773Z] [DEBUG] Command registered: network:interfaces
+[2026-03-05T13:25:51.776Z] [DEBUG] Command registered: agent:update
+[2026-03-05T13:25:51.779Z] [DEBUG] Command registered: agent:rollback
+[2026-03-05T13:25:51.780Z] [DEBUG] Command registered: agent:update-status
+[2026-03-05T13:25:51.782Z] [DEBUG] Command registered: ping
+[2026-03-05T13:25:51.784Z] [DEBUG] Command registered: status
+[2026-03-05T13:25:51.786Z] [DEBUG] Command registered: restart-agent
+[2026-03-05T13:25:51.788Z] [DEBUG] Connecting to "ws://localhost:3401/ws/agent?apiKey=***"
+[2026-03-05T13:25:51.803Z] [INFO ] Health monitor started (interval: 60000ms)
+[2026-03-05T13:25:51.805Z] [INFO ] Watchdog started (interval: 60000ms)
+[2026-03-05T13:25:51.808Z] [INFO ] LIGHTMAN Agent running.
+[2026-03-05T13:25:51.826Z] [INFO ] WebSocket connected
+[2026-03-05T13:25:51.842Z] [INFO ] Server acknowledged connection
+[2026-03-05T13:26:01.079Z] [DEBUG] Health report sent {"cpu":34.78,"mem":84.44,"disk":75.48}
+[2026-03-05T13:26:55.575Z] [DEBUG] Health report sent {"cpu":56.97,"mem":84.37,"disk":75.48}
+[2026-03-05T13:26:56.005Z] [WARN ] Watchdog: kiosk not running, attempting restart
+[2026-03-05T13:26:59.047Z] [INFO ] Launching kiosk: chromium-browser → http://localhost:3401/display
+[2026-03-05T13:26:59.054Z] [ERROR] Kiosk process error: "spawn chromium-browser ENOENT"
+[2026-03-05T13:26:59.091Z] [INFO ] Crash report sent for kiosk
+[2026-03-05T13:27:55.455Z] [DEBUG] Health report sent {"cpu":56.6,"mem":83.2,"disk":75.48}
+[2026-03-05T13:28:55.960Z] [DEBUG] Health report sent {"cpu":56.67,"mem":83.31,"disk":75.48}
+[2026-03-05T13:29:56.358Z] [DEBUG] Health report sent {"cpu":58.04,"mem":83.24,"disk":75.48}
+[2026-03-05T13:30:55.732Z] [DEBUG] Health report sent {"cpu":56.9,"mem":82.78,"disk":75.48}
+[2026-03-05T13:31:56.093Z] [DEBUG] Health report sent {"cpu":58.22,"mem":84.35,"disk":75.48}
+[2026-03-05T13:31:56.672Z] [WARN ] Watchdog: kiosk not running, attempting restart
+[2026-03-05T13:31:59.677Z] [INFO ] Launching kiosk: chromium-browser → http://localhost:3401/display
+[2026-03-05T13:31:59.681Z] [ERROR] Kiosk process error: "spawn chromium-browser ENOENT"
+[2026-03-05T13:32:00.605Z] [INFO ] Crash report sent for kiosk
+[2026-03-05T13:32:23.799Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-05T13:32:23.803Z] [INFO ] Server: http://localhost:3401
+[2026-03-05T13:32:23.805Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-05T13:32:23.807Z] [INFO ] Using cached identity {"deviceId":"0cc00ef2-86a9-416a-a061-4dda600c6ff3"}
+[2026-03-05T13:32:23.810Z] [INFO ] Device ID: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (cached)
+[2026-03-05T13:32:23.813Z] [INFO ] Log forwarder started (interval: 30000ms, maxBatch: 100)
+[2026-03-05T13:32:23.815Z] [DEBUG] Command registered: system:shutdown
+[2026-03-05T13:32:23.816Z] [DEBUG] Command registered: system:reboot
+[2026-03-05T13:32:23.818Z] [DEBUG] Command registered: system:suspend
+[2026-03-05T13:32:23.820Z] [DEBUG] Command registered: system:shutdown-delayed
+[2026-03-05T13:32:23.822Z] [DEBUG] Command registered: system:cancel-shutdown
+[2026-03-05T13:32:23.824Z] [DEBUG] Command registered: display:brightness
+[2026-03-05T13:32:23.826Z] [DEBUG] Command registered: display:power
+[2026-03-05T13:32:23.827Z] [DEBUG] Command registered: display:rotate
+[2026-03-05T13:32:23.829Z] [DEBUG] Command registered: display:volume
+[2026-03-05T13:32:23.831Z] [DEBUG] Command registered: display:info
+[2026-03-05T13:32:23.833Z] [DEBUG] Command registered: kiosk:screenshot
+[2026-03-05T13:32:23.836Z] [DEBUG] Command registered: kiosk:launch
+[2026-03-05T13:32:23.838Z] [DEBUG] Command registered: kiosk:kill
+[2026-03-05T13:32:23.840Z] [DEBUG] Command registered: kiosk:navigate
+[2026-03-05T13:32:23.842Z] [DEBUG] Command registered: kiosk:restart
+[2026-03-05T13:32:23.843Z] [DEBUG] Command registered: kiosk:status
+[2026-03-05T13:32:23.845Z] [DEBUG] Command registered: maintenance:cleanup
+[2026-03-05T13:32:23.847Z] [DEBUG] Command registered: maintenance:status
+[2026-03-05T13:32:23.848Z] [DEBUG] Command registered: network:ping
+[2026-03-05T13:32:23.850Z] [DEBUG] Command registered: network:bandwidth
+[2026-03-05T13:32:23.851Z] [DEBUG] Command registered: network:dns
+[2026-03-05T13:32:23.853Z] [DEBUG] Command registered: network:interfaces
+[2026-03-05T13:32:23.856Z] [DEBUG] Command registered: agent:update
+[2026-03-05T13:32:23.857Z] [DEBUG] Command registered: agent:rollback
+[2026-03-05T13:32:23.859Z] [DEBUG] Command registered: agent:update-status
+[2026-03-05T13:32:23.860Z] [DEBUG] Command registered: ping
+[2026-03-05T13:32:23.862Z] [DEBUG] Command registered: status
+[2026-03-05T13:32:23.864Z] [DEBUG] Command registered: restart-agent
+[2026-03-05T13:32:23.867Z] [DEBUG] Connecting to "ws://localhost:3401/ws/agent?apiKey=***"
+[2026-03-05T13:32:23.899Z] [INFO ] Health monitor started (interval: 60000ms)
+[2026-03-05T13:32:23.905Z] [INFO ] Watchdog started (interval: 60000ms)
+[2026-03-05T13:32:23.907Z] [INFO ] LIGHTMAN Agent running.
+[2026-03-05T13:32:23.944Z] [INFO ] WebSocket connected
+[2026-03-05T13:32:23.960Z] [INFO ] Server acknowledged connection
+[2026-03-05T13:32:24.916Z] [INFO ] Auto-launching kiosk browser...
+[2026-03-05T13:32:24.918Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:25.233Z] [WARN ] Kiosk exited with code 0. Crashes in window: 1/10
+[2026-03-05T13:32:25.245Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:27.256Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:27.505Z] [WARN ] Kiosk exited with code 0. Crashes in window: 2/10
+[2026-03-05T13:32:27.508Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:29.522Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:29.802Z] [WARN ] Kiosk exited with code 0. Crashes in window: 3/10
+[2026-03-05T13:32:29.812Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:31.838Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:32.037Z] [WARN ] Kiosk exited with code 0. Crashes in window: 4/10
+[2026-03-05T13:32:32.039Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:34.728Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:34.746Z] [DEBUG] Health report sent {"cpu":35.12,"mem":85.17,"disk":75.48}
+[2026-03-05T13:32:34.950Z] [WARN ] Kiosk exited with code 0. Crashes in window: 5/10
+[2026-03-05T13:32:34.954Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:36.972Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:37.167Z] [WARN ] Kiosk exited with code 0. Crashes in window: 6/10
+[2026-03-05T13:32:37.173Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:39.185Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:39.498Z] [WARN ] Kiosk exited with code 0. Crashes in window: 7/10
+[2026-03-05T13:32:39.500Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:41.509Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:41.755Z] [WARN ] Kiosk exited with code 0. Crashes in window: 8/10
+[2026-03-05T13:32:41.757Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:43.767Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:43.922Z] [WARN ] Kiosk exited with code 0. Crashes in window: 9/10
+[2026-03-05T13:32:43.924Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:32:45.929Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:32:46.080Z] [WARN ] Kiosk exited with code 0. Crashes in window: 10/10
+[2026-03-05T13:32:46.082Z] [ERROR] Crash loop detected (10 crashes in 300000ms). NOT restarting.
+[2026-03-05T13:33:29.851Z] [DEBUG] Health report sent {"cpu":68.29,"mem":82.07,"disk":75.49}
+[2026-03-05T13:33:55.946Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-05T13:33:55.949Z] [INFO ] Server: http://localhost:3401
+[2026-03-05T13:33:55.950Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-05T13:33:55.952Z] [INFO ] Using cached identity {"deviceId":"0cc00ef2-86a9-416a-a061-4dda600c6ff3"}
+[2026-03-05T13:33:55.954Z] [INFO ] Device ID: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (cached)
+[2026-03-05T13:33:55.956Z] [INFO ] Log forwarder started (interval: 30000ms, maxBatch: 100)
+[2026-03-05T13:33:55.958Z] [DEBUG] Command registered: system:shutdown
+[2026-03-05T13:33:55.959Z] [DEBUG] Command registered: system:reboot
+[2026-03-05T13:33:55.960Z] [DEBUG] Command registered: system:suspend
+[2026-03-05T13:33:55.961Z] [DEBUG] Command registered: system:shutdown-delayed
+[2026-03-05T13:33:55.962Z] [DEBUG] Command registered: system:cancel-shutdown
+[2026-03-05T13:33:55.963Z] [DEBUG] Command registered: display:brightness
+[2026-03-05T13:33:55.965Z] [DEBUG] Command registered: display:power
+[2026-03-05T13:33:55.966Z] [DEBUG] Command registered: display:rotate
+[2026-03-05T13:33:55.967Z] [DEBUG] Command registered: display:volume
+[2026-03-05T13:33:55.969Z] [DEBUG] Command registered: display:info
+[2026-03-05T13:33:55.970Z] [DEBUG] Command registered: kiosk:screenshot
+[2026-03-05T13:33:55.972Z] [DEBUG] Command registered: kiosk:launch
+[2026-03-05T13:33:55.973Z] [DEBUG] Command registered: kiosk:kill
+[2026-03-05T13:33:55.974Z] [DEBUG] Command registered: kiosk:navigate
+[2026-03-05T13:33:55.975Z] [DEBUG] Command registered: kiosk:restart
+[2026-03-05T13:33:55.977Z] [DEBUG] Command registered: kiosk:status
+[2026-03-05T13:33:55.980Z] [DEBUG] Command registered: maintenance:cleanup
+[2026-03-05T13:33:55.983Z] [DEBUG] Command registered: maintenance:status
+[2026-03-05T13:33:55.985Z] [DEBUG] Command registered: network:ping
+[2026-03-05T13:33:55.986Z] [DEBUG] Command registered: network:bandwidth
+[2026-03-05T13:33:55.987Z] [DEBUG] Command registered: network:dns
+[2026-03-05T13:33:55.989Z] [DEBUG] Command registered: network:interfaces
+[2026-03-05T13:33:55.992Z] [DEBUG] Command registered: agent:update
+[2026-03-05T13:33:55.993Z] [DEBUG] Command registered: agent:rollback
+[2026-03-05T13:33:55.995Z] [DEBUG] Command registered: agent:update-status
+[2026-03-05T13:33:55.997Z] [DEBUG] Command registered: ping
+[2026-03-05T13:33:55.999Z] [DEBUG] Command registered: status
+[2026-03-05T13:33:56.002Z] [DEBUG] Command registered: restart-agent
+[2026-03-05T13:33:56.004Z] [DEBUG] Connecting to "ws://localhost:3401/ws/agent?apiKey=***"
+[2026-03-05T13:33:56.031Z] [INFO ] Health monitor started (interval: 60000ms)
+[2026-03-05T13:33:56.035Z] [INFO ] Watchdog started (interval: 60000ms)
+[2026-03-05T13:33:56.037Z] [INFO ] LIGHTMAN Agent running.
+[2026-03-05T13:33:56.066Z] [INFO ] WebSocket connected
+[2026-03-05T13:33:56.089Z] [INFO ] Server acknowledged connection
+[2026-03-05T13:33:57.051Z] [INFO ] Auto-launching kiosk browser...
+[2026-03-05T13:33:57.053Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:33:57.220Z] [WARN ] Kiosk exited with code 0. Crashes in window: 1/10
+[2026-03-05T13:33:57.221Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:33:59.225Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:33:59.371Z] [WARN ] Kiosk exited with code 0. Crashes in window: 2/10
+[2026-03-05T13:33:59.373Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:01.378Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:01.724Z] [WARN ] Kiosk exited with code 0. Crashes in window: 3/10
+[2026-03-05T13:34:01.735Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:03.760Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:03.972Z] [WARN ] Kiosk exited with code 0. Crashes in window: 4/10
+[2026-03-05T13:34:03.976Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:05.754Z] [DEBUG] Health report sent {"cpu":35.23,"mem":81.42,"disk":75.49}
+[2026-03-05T13:34:05.980Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:06.138Z] [WARN ] Kiosk exited with code 0. Crashes in window: 5/10
+[2026-03-05T13:34:06.140Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:08.142Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:08.288Z] [WARN ] Kiosk exited with code 0. Crashes in window: 6/10
+[2026-03-05T13:34:08.290Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:10.293Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:10.422Z] [WARN ] Kiosk exited with code 0. Crashes in window: 7/10
+[2026-03-05T13:34:10.424Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:12.433Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:12.572Z] [WARN ] Kiosk exited with code 0. Crashes in window: 8/10
+[2026-03-05T13:34:12.578Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:14.597Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:14.715Z] [WARN ] Kiosk exited with code 0. Crashes in window: 9/10
+[2026-03-05T13:34:14.718Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:34:16.722Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:34:16.867Z] [WARN ] Kiosk exited with code 0. Crashes in window: 10/10
+[2026-03-05T13:34:16.874Z] [ERROR] Crash loop detected (10 crashes in 300000ms). NOT restarting.
+[2026-03-05T13:35:00.910Z] [DEBUG] Health report sent {"cpu":66.44,"mem":84.47,"disk":75.5}
+[2026-03-05T13:35:59.954Z] [DEBUG] Health report sent {"cpu":61.06,"mem":84.01,"disk":75.5}
+[2026-03-05T13:36:28.527Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-05T13:36:28.530Z] [INFO ] Server: http://localhost:3401
+[2026-03-05T13:36:28.530Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-05T13:36:28.531Z] [INFO ] Using cached identity {"deviceId":"0cc00ef2-86a9-416a-a061-4dda600c6ff3"}
+[2026-03-05T13:36:28.533Z] [INFO ] Device ID: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (cached)
+[2026-03-05T13:36:28.534Z] [INFO ] Log forwarder started (interval: 30000ms, maxBatch: 100)
+[2026-03-05T13:36:28.536Z] [DEBUG] Command registered: system:shutdown
+[2026-03-05T13:36:28.537Z] [DEBUG] Command registered: system:reboot
+[2026-03-05T13:36:28.538Z] [DEBUG] Command registered: system:suspend
+[2026-03-05T13:36:28.539Z] [DEBUG] Command registered: system:shutdown-delayed
+[2026-03-05T13:36:28.540Z] [DEBUG] Command registered: system:cancel-shutdown
+[2026-03-05T13:36:28.542Z] [DEBUG] Command registered: display:brightness
+[2026-03-05T13:36:28.544Z] [DEBUG] Command registered: display:power
+[2026-03-05T13:36:28.545Z] [DEBUG] Command registered: display:rotate
+[2026-03-05T13:36:28.545Z] [DEBUG] Command registered: display:volume
+[2026-03-05T13:36:28.546Z] [DEBUG] Command registered: display:info
+[2026-03-05T13:36:28.548Z] [DEBUG] Command registered: kiosk:screenshot
+[2026-03-05T13:36:28.549Z] [DEBUG] Command registered: kiosk:launch
+[2026-03-05T13:36:28.549Z] [DEBUG] Command registered: kiosk:kill
+[2026-03-05T13:36:28.550Z] [DEBUG] Command registered: kiosk:navigate
+[2026-03-05T13:36:28.550Z] [DEBUG] Command registered: kiosk:restart
+[2026-03-05T13:36:28.551Z] [DEBUG] Command registered: kiosk:status
+[2026-03-05T13:36:28.553Z] [DEBUG] Command registered: maintenance:cleanup
+[2026-03-05T13:36:28.554Z] [DEBUG] Command registered: maintenance:status
+[2026-03-05T13:36:28.555Z] [DEBUG] Command registered: network:ping
+[2026-03-05T13:36:28.556Z] [DEBUG] Command registered: network:bandwidth
+[2026-03-05T13:36:28.557Z] [DEBUG] Command registered: network:dns
+[2026-03-05T13:36:28.558Z] [DEBUG] Command registered: network:interfaces
+[2026-03-05T13:36:28.559Z] [DEBUG] Command registered: agent:update
+[2026-03-05T13:36:28.560Z] [DEBUG] Command registered: agent:rollback
+[2026-03-05T13:36:28.561Z] [DEBUG] Command registered: agent:update-status
+[2026-03-05T13:36:28.563Z] [DEBUG] Command registered: ping
+[2026-03-05T13:36:28.564Z] [DEBUG] Command registered: status
+[2026-03-05T13:36:28.565Z] [DEBUG] Command registered: restart-agent
+[2026-03-05T13:36:28.566Z] [DEBUG] Connecting to "ws://localhost:3401/ws/agent?apiKey=***"
+[2026-03-05T13:36:28.584Z] [INFO ] Health monitor started (interval: 60000ms)
+[2026-03-05T13:36:28.586Z] [INFO ] Watchdog started (interval: 60000ms)
+[2026-03-05T13:36:28.588Z] [INFO ] LIGHTMAN Agent running.
+[2026-03-05T13:36:28.608Z] [INFO ] WebSocket connected
+[2026-03-05T13:36:28.620Z] [INFO ] Server acknowledged connection
+[2026-03-05T13:36:29.597Z] [INFO ] Auto-launching kiosk browser...
+[2026-03-05T13:36:29.598Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:36:38.190Z] [DEBUG] Health report sent {"cpu":35.39,"mem":81.78,"disk":75.46}
+[2026-03-05T13:37:32.905Z] [DEBUG] Health report sent {"cpu":60.15,"mem":81.49,"disk":75.48}
+[2026-03-05T13:38:34.254Z] [DEBUG] Health report sent {"cpu":63.91,"mem":85.4,"disk":75.48}
+[2026-03-05T13:39:12.267Z] [WARN ] Kiosk exited with code 0. Crashes in window: 1/10
+[2026-03-05T13:39:12.269Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:39:14.287Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:39:32.522Z] [DEBUG] Health report sent {"cpu":65.43,"mem":83.25,"disk":75.48}
+[2026-03-05T13:39:36.150Z] [WARN ] Kiosk exited with code 0. Crashes in window: 2/10
+[2026-03-05T13:39:36.152Z] [INFO ] Auto-restarting kiosk in 2s...
+[2026-03-05T13:39:38.156Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-05T13:40:32.987Z] [DEBUG] Health report sent {"cpu":58.76,"mem":82.81,"disk":75.48}
+[2026-03-05T13:41:32.768Z] [DEBUG] Health report sent {"cpu":58.22,"mem":83.07,"disk":75.48}
+[2026-03-05T13:42:33.058Z] [DEBUG] Health report sent {"cpu":57.79,"mem":83.97,"disk":75.49}
+[2026-03-05T13:43:32.421Z] [DEBUG] Health report sent {"cpu":60.44,"mem":83.78,"disk":75.49}

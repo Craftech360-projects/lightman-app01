@@ -146,7 +146,7 @@ async function main(): Promise<void> {
   healthMonitor.start();
   watchdog.start();
 
-  // Send registration message once connected
+  // Send registration message once connected, then auto-launch kiosk
   const registerInterval = setInterval(() => {
     if (wsClient.isConnected()) {
       wsClient.send({
@@ -155,6 +155,14 @@ async function main(): Promise<void> {
         timestamp: Date.now(),
       });
       clearInterval(registerInterval);
+
+      // Auto-launch kiosk browser if kiosk config is present
+      if (config.kiosk) {
+        logger.info('Auto-launching kiosk browser...');
+        kioskManager.launch().catch((err) => {
+          logger.error('Failed to auto-launch kiosk:', err);
+        });
+      }
     }
   }, 1000);
 
