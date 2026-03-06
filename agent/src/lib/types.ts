@@ -8,6 +8,7 @@ export interface AgentConfig {
   identityFile: string;
   kiosk?: KioskConfig;
   screenshot?: ScreenshotConfig;
+  powerSchedule?: PowerScheduleConfig;
 }
 
 // --- Device Identity (persisted locally) ---
@@ -103,6 +104,18 @@ export interface LogEntry {
   level: 'debug' | 'info' | 'warn' | 'error';
   message: string;
   source: string;
+}
+
+// --- Power Schedule ---
+export interface PowerScheduleConfig {
+  /** Cron expression for shutdown (e.g., "0 19 * * *" = 7 PM daily) */
+  shutdownCron?: string;
+  /** Cron expression for startup prep — agent uses this only for logging; actual wake is via WOL */
+  startupCron?: string;
+  /** Timezone for cron expressions (e.g., "Asia/Kolkata"). Defaults to system timezone. */
+  timezone?: string;
+  /** Seconds before shutdown to warn via WebSocket (default: 60) */
+  shutdownWarningSeconds?: number;
 }
 
 // --- Watchdog & Self-Healing ---

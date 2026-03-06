@@ -19,7 +19,9 @@ import { registerMaintenanceCommands } from './commands/maintenance.js';
 import { LogForwarder } from './services/logForwarder.js';
 import { registerRpiCommands } from './commands/rpi.js';
 import { isRaspberryPi } from './lib/rpi.js';
-import type { WsMessage, KioskConfig } from './lib/types.js';
+import { ServiceLauncher } from './services/serviceLauncher.js';
+import { PowerScheduler } from './services/powerScheduler.js';
+import type { WsMessage, KioskConfig, PowerScheduleConfig } from './lib/types.js';
 
 function getAgentVersion(): string {
   try {
@@ -39,6 +41,16 @@ async function main(): Promise<void> {
   logger.info(`Server: ${config.serverUrl}`);
   logger.info(`Device slug: ${config.deviceSlug}`);
 
+  // 1b. Start server & display services
+  const projectRoot = resolve(process.cwd(), '..');
+  const serviceLauncher = new ServiceLauncher(logger, projectRoot);
+  try {
+    await serviceLauncher.startAll();
+  } catch (err) {
+    logger.error('Failed to start services:', err);
+    process.exit(1);
+  }
+
   // 2. Provision (get identity)
   let identity;
   try {
@@ -54,13 +66,14 @@ async function main(): Promise<void> {
 
   // 3. Create WebSocket client
   let commandExecutor: CommandExecutor;
+  let powerScheduler: PowerScheduler;
 
   const wsClient = new WsClient({
     serverUrl: config.serverUrl,
     identity,
     logger,
     onMessage: (msg: WsMessage) => {
-      handleServerMessage(msg, commandExecutor, logger);
+      handleServerMessage(msg, commandExecutor, logger, powerScheduler);
     },
   });
 
@@ -121,6 +134,32 @@ async function main(): Promise<void> {
     logger.info('Raspberry Pi detected, RPi commands registered');
   }
 
+  // Create PowerScheduler for local cron-based shutdown + server-pushed power commands
+  const powerScheduleConfig: PowerScheduleConfig = config.powerSchedule || {
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    shutdownWarningSeconds: 60,
+  };
+  powerScheduler = new PowerScheduler(powerScheduleConfig, logger, wsClient);
+
+  // Register power schedule commands (server can trigger/cancel shutdown and update schedule)
+  commandExecutor.register('power:shutdown-now', async (args) => {
+    const reason = (args?.reason as string) || 'admin-command';
+    powerScheduler.triggerShutdown(reason);
+    return { shutdownTriggered: true, reason };
+  });
+
+  commandExecutor.register('power:cancel-shutdown', async () => {
+    const cancelled = powerScheduler.cancelShutdown();
+    return { cancelled };
+  });
+
+  commandExecutor.register('power:update-schedule', async (args) => {
+    if (args) {
+      powerScheduler.updateSchedule(args as Partial<PowerScheduleConfig>);
+    }
+    return { updated: true };
+  });
+
   // Register built-in commands
   commandExecutor.register('ping', async () => {
     return { pong: true, timestamp: Date.now() };
@@ -145,6 +184,7 @@ async function main(): Promise<void> {
   wsClient.connect();
   healthMonitor.start();
   watchdog.start();
+  powerScheduler.start();
 
   // Send registration message once connected, then auto-launch kiosk
   const registerInterval = setInterval(() => {
@@ -189,10 +229,12 @@ async function main(): Promise<void> {
     }
 
     logForwarder.stop();
+    powerScheduler.stop();
     watchdog.stop();
     healthMonitor.stop();
     kioskManager.destroy();
     wsClient.close();
+    serviceLauncher.stopAll();
     logger.info('Agent stopped.');
     process.exit(0);
   };
@@ -215,7 +257,8 @@ async function main(): Promise<void> {
 function handleServerMessage(
   msg: WsMessage,
   commandExecutor: CommandExecutor,
-  logger: Logger
+  logger: Logger,
+  powerScheduler?: PowerScheduler
 ): void {
   switch (msg.type) {
     case 'connected':
@@ -231,6 +274,13 @@ function handleServerMessage(
           logger.setLevel(logLevel as 'debug' | 'info' | 'warn' | 'error');
           logger.info(`Log level changed to: ${logLevel}`);
         }
+      }
+      break;
+    case 'agent:power-schedule':
+      // Server pushes updated power schedule
+      if (msg.payload && powerScheduler) {
+        logger.info('Received power schedule update from server');
+        powerScheduler.updateSchedule(msg.payload as Partial<PowerScheduleConfig>);
       }
       break;
     default:

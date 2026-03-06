@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, execSync } from 'child_process';
 import type { ChildProcess } from 'child_process';
 import type { KioskConfig, KioskStatus } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
@@ -27,11 +27,19 @@ export class KioskManager {
       await this.kill();
     }
 
+    // Kill any leftover Chrome kiosk instances that use our user-data-dir
+    this.killExistingKioskChrome();
+
+    // Delay to let Chrome fully release profile lock
+    await new Promise((r) => setTimeout(r, 2_000));
+
     const args = [
       '--kiosk',
       '--noerrdialogs',
       '--disable-infobars',
       '--disable-session-crashed-bubble',
+      '--no-first-run',
+      '--no-default-browser-check',
       ...this.config.extraArgs,
       targetUrl,
     ];
@@ -40,8 +48,11 @@ export class KioskManager {
 
     this.process = spawn(this.config.browserPath, args, {
       stdio: 'ignore',
-      detached: false,
+      detached: true,
     });
+
+    // Unref so the agent process isn't held open by Chrome
+    this.process.unref();
 
     this.currentUrl = targetUrl;
     this.startedAt = Date.now();
@@ -146,6 +157,28 @@ export class KioskManager {
   }
 
   // --- Private Methods ---
+
+  private killExistingKioskChrome(): void {
+    try {
+      if (process.platform === 'win32') {
+        // Kill all Chrome instances — on a kiosk machine the agent owns the browser
+        try {
+          execSync('taskkill /IM chrome.exe /F', { stdio: 'ignore', timeout: 5_000 });
+          this.logger.info('Killed existing Chrome instances');
+        } catch {
+          // No Chrome running, that's fine
+        }
+      } else {
+        try {
+          execSync('pkill -f chromium-browser || pkill -f chrome', { stdio: 'ignore', timeout: 5_000 });
+        } catch {
+          // No browser running
+        }
+      }
+    } catch {
+      // Best effort
+    }
+  }
 
   private handleCrash(code: number | null): void {
     // If process was intentionally killed (process set to null), skip

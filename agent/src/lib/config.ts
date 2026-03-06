@@ -18,6 +18,13 @@ const screenshotSchema = z.object({
   uploadEndpoint: z.string().default('/api/devices/{deviceId}/screenshot'),
 });
 
+const powerScheduleSchema = z.object({
+  shutdownCron: z.string().optional(),
+  startupCron: z.string().optional(),
+  timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),
+  shutdownWarningSeconds: z.number().int().min(0).max(600).default(60),
+});
+
 const configSchema = z.object({
   serverUrl: z.string().url(),
   deviceSlug: z.string().min(1),
@@ -27,6 +34,7 @@ const configSchema = z.object({
   identityFile: z.string().default('.lightman-identity.json'),
   kiosk: kioskSchema.optional(),
   screenshot: screenshotSchema.optional(),
+  powerSchedule: powerScheduleSchema.optional(),
 });
 
 export function loadConfig(configPath?: string): AgentConfig {

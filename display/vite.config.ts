@@ -24,6 +24,7 @@ export default defineConfig({
   },
   server: {
     port: 3403,
+    strictPort: true,
     proxy: {
       '/api': 'http://localhost:3401',
       '/storage': 'http://localhost:3401',

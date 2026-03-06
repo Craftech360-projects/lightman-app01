@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Bash(curl -s http://localhost:3401/api/auth/login -H 'Content-Type: application/json' -d '{\"\"email\"\":\"\"admin@lightman.local\"\",\"\"password\"\":\"\"admin123\"\"}')",
-      "Bash(where mosquitto)"
+      "Bash(where mosquitto)",
+      "Bash(powershell.exe -Command \"Get-NetTCPConnection -State Listen | Where-Object {$_LocalPort -in @\\(3000,3001,4000,5000,5173,5174,8080,8000\\)} | Select-Object LocalPort,OwningProcess\")",
+      "Bash(powershell.exe -NoProfile -Command 'Get-NetTCPConnection -State Listen | Where-Object {$_.LocalPort -in @\\(3000,3001,4000,5000,5173,5174,8080,8000\\)} | Select-Object LocalPort,OwningProcess')",
+      "Read(//c/ProgramData/Lightman/chrome-kiosk/**)",
+      "Bash(npx tsc --noEmit)"
     ]
   }
 }
