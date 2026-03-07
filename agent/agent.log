@@ -2701,3 +2701,228 @@ Error: read ECONNRESET
 [2026-03-06T13:45:21.031Z] [DEBUG] Health report sent {"cpu":57.51,"mem":76.37,"disk":75.65}
 [2026-03-06T13:46:25.623Z] [DEBUG] Health report sent {"cpu":57.14,"mem":80.2,"disk":75.65}
 [2026-03-06T13:47:21.116Z] [DEBUG] Health report sent {"cpu":61.14,"mem":79.06,"disk":75.66}
+[2026-03-06T13:48:21.387Z] [DEBUG] Health report sent {"cpu":55.47,"mem":77.25,"disk":75.66}
+[2026-03-06T13:49:21.573Z] [DEBUG] Health report sent {"cpu":62.68,"mem":82.68,"disk":75.66}
+[2026-03-06T13:50:21.520Z] [DEBUG] Health report sent {"cpu":64.18,"mem":86.26,"disk":75.67}
+[2026-03-06T13:51:21.647Z] [DEBUG] Health report sent {"cpu":57.51,"mem":86.11,"disk":75.67}
+[2026-03-06T13:52:21.095Z] [DEBUG] Health report sent {"cpu":57.43,"mem":85.57,"disk":75.67}
+[2026-03-06T13:53:20.818Z] [DEBUG] Health report sent {"cpu":56.41,"mem":83.43,"disk":75.67}
+[2026-03-06T13:54:20.870Z] [DEBUG] Health report sent {"cpu":55.11,"mem":83.82,"disk":75.67}
+[2026-03-06T13:55:21.386Z] [DEBUG] Health report sent {"cpu":56.13,"mem":83.49,"disk":75.67}
+[2026-03-06T13:56:22.060Z] [DEBUG] Health report sent {"cpu":61.6,"mem":85.57,"disk":75.67}
+[2026-03-06T13:57:21.750Z] [DEBUG] Health report sent {"cpu":59.69,"mem":85.31,"disk":75.67}
+[2026-03-06T13:58:21.508Z] [DEBUG] Health report sent {"cpu":56.04,"mem":84.12,"disk":75.68}
+[2026-03-06T13:59:21.055Z] [DEBUG] Health report sent {"cpu":57.19,"mem":83.86,"disk":75.68}
+[2026-03-06T14:00:21.270Z] [DEBUG] Health report sent {"cpu":55.98,"mem":84.88,"disk":75.68}
+[2026-03-06T14:01:21.163Z] [DEBUG] Health report sent {"cpu":61.6,"mem":84.15,"disk":75.7}
+[2026-03-06T14:02:21.161Z] [DEBUG] Health report sent {"cpu":55.71,"mem":84.94,"disk":75.7}
+[2026-03-06T14:03:21.652Z] [DEBUG] Health report sent {"cpu":56.19,"mem":81.65,"disk":75.7}
+[2026-03-06T14:04:21.742Z] [DEBUG] Health report sent {"cpu":58.03,"mem":82.94,"disk":75.7}
+[2026-03-06T14:04:30.168Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-06T14:04:30.171Z] [INFO ] Server: http://localhost:3401
+[2026-03-06T14:04:30.172Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-06T14:04:31.379Z] [INFO ] Starting server (port 3401)...
+[2026-03-06T14:04:31.396Z] [INFO ] Starting display (port 3403)...
+[2026-03-06T14:04:32.006Z] [DEBUG] [server] > lightman-server@1.0.0 dev
+> tsx watch src/index.ts
+[2026-03-06T14:04:32.008Z] [DEBUG] [display] > lightman-display@0.1.0 dev
+> vite
+[2026-03-06T14:04:33.506Z] [DEBUG] [display] [32m[1mVITE[22m v7.3.1[39m  [2mready in [0m[1m1340[22m[2m[0m ms[22m
+[2026-03-06T14:04:33.508Z] [DEBUG] [display] [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3403[22m/display/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2026-03-06T14:04:35.055Z] [DEBUG] [server] LIGHTMAN CMS Server
+  ===================
+[2026-03-06T14:04:35.057Z] [DEBUG] [server] Environment: development
+  API:         http://localhost:3401/api
+  Health:      http://localhost:3401/api/health
+[2026-03-06T14:04:35.084Z] [DEBUG] [server] Storage:     local (./storage)
+[2026-03-06T14:04:35.086Z] [DEBUG] [server] Display WS:  ws://localhost:PORT/ws
+[2026-03-06T14:04:35.088Z] [DEBUG] [server] Admin WS:    ws://localhost:PORT/ws/admin
+  Agent WS:    ws://localhost:PORT/ws/agent
+[2026-03-06T14:04:35.400Z] [DEBUG] [server] Database:    connected
+[2026-03-06T14:04:35.403Z] [DEBUG] [server] Monitors:    offline (60s) + alerts (5m)
+[2026-03-06T14:04:35.518Z] [DEBUG] [server] Scheduler:   2 active schedule(s)
+[2026-03-06T14:04:35.520Z] [DEBUG] [server] MQTT:        skipped (no MQTT_URL)
+  Projector monitor: started (5m interval)
+  SSSP monitor:    started (60s interval)
+  Health:      aggregator (5m snapshots, 7d TTL)
+[2026-03-06T14:04:35.972Z] [DEBUG] [server:err] Unhandled error: [Error: ENOENT: no such file or directory, stat 'C:\Users\abrah\Desktop\all-activities\wipro\lightman-app01\admin\dist\index.html'] {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'stat',
+  path: 'C:\\Users\\abrah\\Desktop\\all-activities\\wipro\\lightman-app01\\admin\\dist\\index.html',
+  expose: false,
+  statusCode: 404,
+  status: 404
+}
+[2026-03-06T14:04:35.980Z] [INFO ] server is ready on port 3401
+[2026-03-06T14:04:35.983Z] [DEBUG] [server] [0mGET / [31m500[0m 5.529 ms - 183[0m
+[2026-03-06T14:04:36.062Z] [INFO ] display is ready on port 3403
+[2026-03-06T14:04:36.063Z] [INFO ] All services started successfully
+[2026-03-06T14:04:36.065Z] [INFO ] Using cached identity {"deviceId":"0cc00ef2-86a9-416a-a061-4dda600c6ff3"}
+[2026-03-06T14:04:36.066Z] [INFO ] Device ID: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (cached)
+[2026-03-06T14:04:36.068Z] [INFO ] Log forwarder started (interval: 30000ms, maxBatch: 100)
+[2026-03-06T14:04:36.069Z] [DEBUG] Command registered: system:shutdown
+[2026-03-06T14:04:36.070Z] [DEBUG] Command registered: system:reboot
+[2026-03-06T14:04:36.072Z] [DEBUG] Command registered: system:suspend
+[2026-03-06T14:04:36.073Z] [DEBUG] Command registered: system:shutdown-delayed
+[2026-03-06T14:04:36.074Z] [DEBUG] Command registered: system:cancel-shutdown
+[2026-03-06T14:04:36.076Z] [DEBUG] Command registered: display:brightness
+[2026-03-06T14:04:36.077Z] [DEBUG] Command registered: display:power
+[2026-03-06T14:04:36.078Z] [DEBUG] Command registered: display:rotate
+[2026-03-06T14:04:36.079Z] [DEBUG] Command registered: display:volume
+[2026-03-06T14:04:36.080Z] [DEBUG] Command registered: display:info
+[2026-03-06T14:04:36.082Z] [DEBUG] Command registered: kiosk:screenshot
+[2026-03-06T14:04:36.083Z] [DEBUG] Command registered: kiosk:launch
+[2026-03-06T14:04:36.084Z] [DEBUG] Command registered: kiosk:kill
+[2026-03-06T14:04:36.085Z] [DEBUG] Command registered: kiosk:navigate
+[2026-03-06T14:04:36.086Z] [DEBUG] Command registered: kiosk:restart
+[2026-03-06T14:04:36.087Z] [DEBUG] Command registered: kiosk:status
+[2026-03-06T14:04:36.088Z] [DEBUG] Command registered: maintenance:cleanup
+[2026-03-06T14:04:36.089Z] [DEBUG] Command registered: maintenance:status
+[2026-03-06T14:04:36.090Z] [DEBUG] Command registered: network:ping
+[2026-03-06T14:04:36.091Z] [DEBUG] Command registered: network:bandwidth
+[2026-03-06T14:04:36.092Z] [DEBUG] Command registered: network:dns
+[2026-03-06T14:04:36.093Z] [DEBUG] Command registered: network:interfaces
+[2026-03-06T14:04:36.095Z] [DEBUG] Command registered: agent:update
+[2026-03-06T14:04:36.096Z] [DEBUG] Command registered: agent:rollback
+[2026-03-06T14:04:36.097Z] [DEBUG] Command registered: agent:update-status
+[2026-03-06T14:04:36.098Z] [DEBUG] Command registered: power:shutdown-now
+[2026-03-06T14:04:36.099Z] [DEBUG] Command registered: power:cancel-shutdown
+[2026-03-06T14:04:36.100Z] [DEBUG] Command registered: power:update-schedule
+[2026-03-06T14:04:36.101Z] [DEBUG] Command registered: ping
+[2026-03-06T14:04:36.102Z] [DEBUG] Command registered: status
+[2026-03-06T14:04:36.103Z] [DEBUG] Command registered: restart-agent
+[2026-03-06T14:04:36.104Z] [DEBUG] Connecting to "ws://localhost:3401/ws/agent?apiKey=***"
+[2026-03-06T14:04:36.112Z] [INFO ] Health monitor started (interval: 60000ms)
+[2026-03-06T14:04:36.113Z] [INFO ] Watchdog started (interval: 60000ms)
+[2026-03-06T14:04:36.114Z] [INFO ] PowerScheduler started (shutdown: "0 19 * * *", tz: Asia/Kolkata)
+[2026-03-06T14:04:36.121Z] [INFO ] LIGHTMAN Agent running.
+[2026-03-06T14:04:36.133Z] [INFO ] WebSocket connected
+[2026-03-06T14:04:36.148Z] [DEBUG] [server] [AgentWS] Agent connected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (Lobby Welcome Screen)
+[2026-03-06T14:04:36.151Z] [INFO ] Server acknowledged connection
+[2026-03-06T14:04:36.761Z] [DEBUG] [server] [DisplayWS] Device connected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (Lobby Welcome Screen)
+[2026-03-06T14:04:37.134Z] [INFO ] Auto-launching kiosk browser...
+[2026-03-06T14:04:37.560Z] [INFO ] Killed existing Chrome instances
+[2026-03-06T14:04:37.683Z] [DEBUG] [display:err] [2m7:34:37 pm[22m [31m[1m[vite][22m[39m [31mws proxy error:[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2026-03-06T14:04:37.686Z] [DEBUG] [display:err] [2m7:34:37 pm[22m [31m[1m[vite][22m[39m [31mws proxy socket error:[39m
+Error: read ECONNRESET
+    at TCP.onStreamRead (node:internal/stream_base_commons:216:20)
+[2026-03-06T14:04:37.690Z] [DEBUG] [server] [DisplayWS] Device disconnected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3
+[2026-03-06T14:04:39.575Z] [INFO ] Launching kiosk: C:\Program Files\Google\Chrome\Application\chrome.exe → http://localhost:3403/display/lobby-welcome-screen
+[2026-03-06T14:04:43.472Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-06T14:04:43.475Z] [INFO ] Server: http://localhost:3401
+[2026-03-06T14:04:43.476Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-06T14:04:44.667Z] [INFO ] Starting server (port 3401)...
+[2026-03-06T14:04:44.686Z] [INFO ] Starting display (port 3403)...
+[2026-03-06T14:04:45.464Z] [DEBUG] [display] > lightman-display@0.1.0 dev
+> vite
+[2026-03-06T14:04:45.466Z] [DEBUG] [server] > lightman-server@1.0.0 dev
+> tsx watch src/index.ts
+[2026-03-06T14:04:47.246Z] [DEBUG] [display] [32m[1mVITE[22m v7.3.1[39m  [2mready in [0m[1m1614[22m[2m[0m ms[22m
+[2026-03-06T14:04:47.250Z] [DEBUG] [display] [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3403[22m/display/[39m
+[2026-03-06T14:04:47.253Z] [DEBUG] [display] [2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2026-03-06T14:04:47.393Z] [DEBUG] [display:err] [2m7:34:47 pm[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/config[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1134:18)
+    at afterConnectMultiple (node:net:1715:7)
+[2026-03-06T14:04:47.414Z] [DEBUG] [display:err] [2m7:34:47 pm[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/config[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1134:18)
+    at afterConnectMultiple (node:net:1715:7)
+[2026-03-06T14:04:50.207Z] [INFO ] LIGHTMAN Agent starting...
+[2026-03-06T14:04:50.208Z] [INFO ] Server: http://localhost:3401
+[2026-03-06T14:04:50.209Z] [INFO ] Device slug: lobby-welcome-screen
+[2026-03-06T14:04:51.401Z] [INFO ] Starting server (port 3401)...
+[2026-03-06T14:04:51.420Z] [INFO ] Starting display (port 3403)...
+[2026-03-06T14:04:52.212Z] [DEBUG] [server] > lightman-server@1.0.0 dev
+> tsx watch src/index.ts
+[2026-03-06T14:04:52.222Z] [DEBUG] [display] > lightman-display@0.1.0 dev
+> vite
+[2026-03-06T14:04:53.842Z] [DEBUG] [display] [32m[1mVITE[22m v7.3.1[39m  [2mready in [0m[1m1430[22m[2m[0m ms[22m
+[2026-03-06T14:04:53.844Z] [DEBUG] [display] [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3403[22m/display/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2026-03-06T14:04:56.703Z] [DEBUG] [server] LIGHTMAN CMS Server
+[2026-03-06T14:04:56.705Z] [DEBUG] [server] ===================
+  Environment: development
+  API:         http://localhost:3401/api
+  Health:      http://localhost:3401/api/health
+[2026-03-06T14:04:56.749Z] [DEBUG] [server] Storage:     local (./storage)
+[2026-03-06T14:04:56.752Z] [DEBUG] [server] Display WS:  ws://localhost:PORT/ws
+  Admin WS:    ws://localhost:PORT/ws/admin
+[2026-03-06T14:04:56.755Z] [DEBUG] [server] Agent WS:    ws://localhost:PORT/ws/agent
+[2026-03-06T14:04:57.121Z] [DEBUG] [server] Database:    connected
+[2026-03-06T14:04:57.124Z] [DEBUG] [server] Monitors:    offline (60s) + alerts (5m)
+[2026-03-06T14:04:57.257Z] [DEBUG] [server] Scheduler:   2 active schedule(s)
+[2026-03-06T14:04:57.259Z] [DEBUG] [server] MQTT:        skipped (no MQTT_URL)
+  Projector monitor: started (5m interval)
+  SSSP monitor:    started (60s interval)
+[2026-03-06T14:04:57.261Z] [DEBUG] [server] Health:      aggregator (5m snapshots, 7d TTL)
+[2026-03-06T14:04:57.522Z] [DEBUG] [server:err] Unhandled error: [Error: ENOENT: no such file or directory, stat 'C:\Users\abrah\Desktop\all-activities\wipro\lightman-app01\admin\dist\index.html'] {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'stat',
+  path: 'C:\\Users\\abrah\\Desktop\\all-activities\\wipro\\lightman-app01\\admin\\dist\\index.html',
+  expose: false,
+  statusCode: 404,
+  status: 404
+}
+[2026-03-06T14:04:57.539Z] [INFO ] server is ready on port 3401
+[2026-03-06T14:04:57.544Z] [DEBUG] [server] [0mGET / [31m500[0m 12.078 ms - 183[0m
+[2026-03-06T14:04:57.577Z] [INFO ] display is ready on port 3403
+[2026-03-06T14:04:57.580Z] [INFO ] All services started successfully
+[2026-03-06T14:04:57.583Z] [INFO ] Using cached identity {"deviceId":"0cc00ef2-86a9-416a-a061-4dda600c6ff3"}
+[2026-03-06T14:04:57.586Z] [INFO ] Device ID: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (cached)
+[2026-03-06T14:04:57.590Z] [INFO ] Log forwarder started (interval: 30000ms, maxBatch: 100)
+[2026-03-06T14:04:57.593Z] [DEBUG] Command registered: system:shutdown
+[2026-03-06T14:04:57.594Z] [DEBUG] Command registered: system:reboot
+[2026-03-06T14:04:57.597Z] [DEBUG] Command registered: system:suspend
+[2026-03-06T14:04:57.598Z] [DEBUG] Command registered: system:shutdown-delayed
+[2026-03-06T14:04:57.599Z] [DEBUG] Command registered: system:cancel-shutdown
+[2026-03-06T14:04:57.604Z] [DEBUG] Command registered: display:brightness
+[2026-03-06T14:04:57.608Z] [DEBUG] Command registered: display:power
+[2026-03-06T14:04:57.610Z] [DEBUG] Command registered: display:rotate
+[2026-03-06T14:04:57.611Z] [DEBUG] Command registered: display:volume
+[2026-03-06T14:04:57.614Z] [DEBUG] Command registered: display:info
+[2026-03-06T14:04:57.616Z] [DEBUG] Command registered: kiosk:screenshot
+[2026-03-06T14:04:57.619Z] [DEBUG] Command registered: kiosk:launch
+[2026-03-06T14:04:57.622Z] [DEBUG] Command registered: kiosk:kill
+[2026-03-06T14:04:57.623Z] [DEBUG] Command registered: kiosk:navigate
+[2026-03-06T14:04:57.625Z] [DEBUG] Command registered: kiosk:restart
+[2026-03-06T14:04:57.626Z] [DEBUG] Command registered: kiosk:status
+[2026-03-06T14:04:57.628Z] [DEBUG] Command registered: maintenance:cleanup
+[2026-03-06T14:04:57.631Z] [DEBUG] Command registered: maintenance:status
+[2026-03-06T14:04:57.633Z] [DEBUG] Command registered: network:ping
+[2026-03-06T14:04:57.635Z] [DEBUG] Command registered: network:bandwidth
+[2026-03-06T14:04:57.638Z] [DEBUG] Command registered: network:dns
+[2026-03-06T14:04:57.639Z] [DEBUG] Command registered: network:interfaces
+[2026-03-06T14:04:57.642Z] [DEBUG] Command registered: agent:update
+[2026-03-06T14:04:57.644Z] [DEBUG] Command registered: agent:rollback
+[2026-03-06T14:04:57.646Z] [DEBUG] Command registered: agent:update-status
+[2026-03-06T14:04:57.648Z] [DEBUG] Command registered: power:shutdown-now
+[2026-03-06T14:04:57.650Z] [DEBUG] Command registered: power:cancel-shutdown
+[2026-03-06T14:04:57.653Z] [DEBUG] Command registered: power:update-schedule
+[2026-03-06T14:04:57.656Z] [DEBUG] Command registered: ping
+[2026-03-06T14:04:57.658Z] [DEBUG] Command registered: status
+[2026-03-06T14:04:57.660Z] [DEBUG] Command registered: restart-agent
+[2026-03-06T14:04:57.662Z] [DEBUG] Connecting to "ws://localhost:3401/ws/agent?apiKey=***"
+[2026-03-06T14:04:57.678Z] [INFO ] Health monitor started (interval: 60000ms)
+[2026-03-06T14:04:57.680Z] [INFO ] Watchdog started (interval: 60000ms)
+[2026-03-06T14:04:57.682Z] [INFO ] PowerScheduler started (shutdown: "0 19 * * *", tz: Asia/Kolkata)
+[2026-03-06T14:04:57.690Z] [INFO ] LIGHTMAN Agent running.
+[2026-03-06T14:04:57.710Z] [INFO ] WebSocket connected
+[2026-03-06T14:04:57.733Z] [DEBUG] [server] [AgentWS] Agent connected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (Lobby Welcome Screen)
+[2026-03-06T14:04:57.739Z] [INFO ] Server acknowledged connection
+[2026-03-06T14:04:58.001Z] [DEBUG] [server] [0mGET /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/config [32m200[0m 68.440 ms - 598[0m
+[2026-03-06T14:04:58.009Z] [DEBUG] [server] [DisplayWS] Device connected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (Lobby Welcome Screen)
+[2026-03-06T14:04:58.016Z] [DEBUG] [server] [0mPOST /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/logs [32m200[0m 55.513 ms - 38[0m
+[2026-03-06T14:04:58.023Z] [DEBUG] [server] [DisplayWS] Device connected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (Lobby Welcome Screen)
+[2026-03-06T14:04:58.043Z] [DEBUG] [server] [0mGET /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/config [36m304[0m 21.924 ms - -[0m
+[2026-03-06T14:04:58.062Z] [DEBUG] [server] [DisplayWS] Device disconnected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3
+[2026-03-06T14:04:58.086Z] [DEBUG] [server] [0mPOST /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/logs [32m200[0m 25.704 ms - 38[0m
+[2026-03-06T14:04:58.101Z] [DEBUG] [server] [0mPOST /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/heartbeat [32m200[0m 18.801 ms - 41[0m
+[2026-03-06T14:04:58.108Z] [DEBUG] [server] [0mPOST /api/devices/0cc00ef2-86a9-416a-a061-4dda600c6ff3/heartbeat [32m200[0m 39.460 ms - 41[0m
+[2026-03-06T14:04:58.116Z] [DEBUG] [server] [DisplayWS] Device connected: 0cc00ef2-86a9-416a-a061-4dda600c6ff3 (Lobby Welcome Screen)
+[2026-03-06T14:04:58.479Z] [INFO ] SIGINT received. Shutting down...

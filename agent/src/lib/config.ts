@@ -32,6 +32,7 @@ const configSchema = z.object({
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   logFile: z.string().default('agent.log'),
   identityFile: z.string().default('.lightman-identity.json'),
+  localServices: z.boolean().default(true),
   kiosk: kioskSchema.optional(),
   screenshot: screenshotSchema.optional(),
   powerSchedule: powerScheduleSchema.optional(),

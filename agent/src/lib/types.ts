@@ -6,6 +6,8 @@ export interface AgentConfig {
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   logFile: string;
   identityFile: string;
+  /** When false, agent runs in kiosk-only mode — no local server/display processes. Default: true */
+  localServices: boolean;
   kiosk?: KioskConfig;
   screenshot?: ScreenshotConfig;
   powerSchedule?: PowerScheduleConfig;

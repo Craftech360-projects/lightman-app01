@@ -41,14 +41,19 @@ async function main(): Promise<void> {
   logger.info(`Server: ${config.serverUrl}`);
   logger.info(`Device slug: ${config.deviceSlug}`);
 
-  // 1b. Start server & display services
-  const projectRoot = resolve(process.cwd(), '..');
-  const serviceLauncher = new ServiceLauncher(logger, projectRoot);
-  try {
-    await serviceLauncher.startAll();
-  } catch (err) {
-    logger.error('Failed to start services:', err);
-    process.exit(1);
+  // 1b. Start local server & display services (dev mode only)
+  let serviceLauncher: ServiceLauncher | null = null;
+  if (config.localServices) {
+    const projectRoot = resolve(process.cwd(), '..');
+    serviceLauncher = new ServiceLauncher(logger, projectRoot);
+    try {
+      await serviceLauncher.startAll();
+    } catch (err) {
+      logger.error('Failed to start services:', err);
+      process.exit(1);
+    }
+  } else {
+    logger.info('Local services disabled (kiosk-only mode)');
   }
 
   // 2. Provision (get identity)
@@ -234,7 +239,7 @@ async function main(): Promise<void> {
     healthMonitor.stop();
     kioskManager.destroy();
     wsClient.close();
-    serviceLauncher.stopAll();
+    serviceLauncher?.stopAll();
     logger.info('Agent stopped.');
     process.exit(0);
   };

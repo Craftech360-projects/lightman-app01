@@ -872,4 +872,57 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
   }
 });
 
+/**
+ * POST /api/devices/:id/wake
+ * Send a Wake-on-LAN magic packet to wake a device.
+ * Requires admin role. Reads MAC from the device's latest health snapshot.
+ */
+router.post(
+  '/:id/wake',
+  authUser,
+  requireRole(['super_admin', 'site_admin']),
+  async (req: Request, res: Response, next) => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const db = getDb();
+
+      const device = await db('devices').where({ id }).first();
+      if (!device) {
+        throw new NotFoundError('Device', id);
+      }
+
+      // Get MAC from latest health snapshot
+      const healthSnapshot = await db('health_snapshots')
+        .where({ device_id: id })
+        .orderBy('created_at', 'desc')
+        .first();
+
+      const mac = healthSnapshot?.data?.network?.mac;
+      if (!mac) {
+        return sendError(res, 'No MAC address found for device. Device must report health at least once.', 400);
+      }
+
+      // Send WOL packet
+      const { sendWolPacket } = await import('../services/wol.js');
+      await sendWolPacket(mac);
+
+      createAuditLog({
+        siteId: device.site_id,
+        userId: req.user!.id,
+        action: 'device.wake',
+        entityType: 'device',
+        entityId: id,
+        details: { mac },
+      });
+
+      sendSuccess(res, {
+        message: `Wake-on-LAN packet sent to ${device.name}`,
+        mac,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 export default router;
