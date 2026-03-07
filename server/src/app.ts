@@ -37,7 +37,12 @@ export function createApp(): express.Application {
   const app = express();
 
   // --- Security ---
-  app.use(helmet());
+  app.use(helmet({
+    hsts: false,
+    contentSecurityPolicy: false,
+    crossOriginOpenerPolicy: false,
+    crossOriginEmbedderPolicy: false,
+  }));
   app.use(cors({
     origin: env.CORS_ORIGIN.split(',').map(o => o.trim()),
     credentials: true,
