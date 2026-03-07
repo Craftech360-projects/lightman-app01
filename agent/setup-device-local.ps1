@@ -32,7 +32,6 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$ServiceName = "LightmanAgent"
 
 # Auto-detect: find the agent folder relative to this script
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -46,7 +45,6 @@ if (!(Test-Path "$AgentDir\package.json")) {
 }
 
 $InstallDir = Split-Path -Parent $AgentDir  # project root
-$NssmDir = "$InstallDir\nssm"
 
 Write-Host ""
 Write-Host "=========================================" -ForegroundColor Cyan
@@ -61,7 +59,7 @@ Write-Host ""
 # ============================================================
 # 1. CONFIGURE WAKE-ON-LAN
 # ============================================================
-Write-Host "[1/6] Configuring Wake-on-LAN..." -ForegroundColor Yellow
+Write-Host "[1/4] Configuring Wake-on-LAN..." -ForegroundColor Yellow
 
 # Disable Fast Startup (breaks WOL)
 Write-Host "  - Disabling Fast Startup..."
@@ -91,7 +89,7 @@ Write-Host "  Done." -ForegroundColor Green
 # ============================================================
 # 2. CHECK/INSTALL NODE.JS
 # ============================================================
-Write-Host "[2/6] Checking Node.js..." -ForegroundColor Yellow
+Write-Host "[2/4] Checking Node.js..." -ForegroundColor Yellow
 
 $nodeVersion = $null
 try { $nodeVersion = (node --version 2>$null) } catch {}
@@ -120,17 +118,19 @@ if ($nodeVersion) {
 # ============================================================
 # 3. INSTALL AGENT DEPENDENCIES
 # ============================================================
-Write-Host "[3/6] Installing agent dependencies..." -ForegroundColor Yellow
+Write-Host "[3/4] Installing agent dependencies..." -ForegroundColor Yellow
 
 Push-Location $AgentDir
-npm install --production 2>$null
+$ErrorActionPreference = "Continue"
+npm install --omit=dev 2>&1 | Out-Host
+$ErrorActionPreference = "Stop"
 Pop-Location
 Write-Host "  Done." -ForegroundColor Green
 
 # ============================================================
 # 4. GENERATE AGENT CONFIG
 # ============================================================
-Write-Host "[4/6] Generating agent configuration..." -ForegroundColor Yellow
+Write-Host "[4/4] Generating agent configuration..." -ForegroundColor Yellow
 
 $chromePath = "C:\Program Files\Google\Chrome\Application\chrome.exe"
 if (!(Test-Path $chromePath)) {
@@ -152,7 +152,7 @@ $config = @{
     deviceSlug = $DeviceSlug
     healthIntervalMs = 60000
     logLevel = "info"
-    logFile = "agent.log"
+    logFile = "agent.log"[System.IO.File]::WriteAllText("$AgentDir\agent.config.json", $config, (New-Object System.Text.UTF8Encoding $false))
     identityFile = ".lightman-identity.json"
     localServices = $false
     kiosk = @{
@@ -176,77 +176,16 @@ $config = @{
     }
 } | ConvertTo-Json -Depth 4
 
-$config | Set-Content -Path "$AgentDir\agent.config.json" -Encoding UTF8
+[System.IO.File]::WriteAllText("$AgentDir\agent.config.json", $config, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "  Config written to: $AgentDir\agent.config.json" -ForegroundColor Green
 Write-Host "  Kiosk URL: $displayUrl"
 Write-Host "  Browser: $chromePath"
 
 # ============================================================
-# 5. INSTALL NSSM + WINDOWS SERVICE
+# NSSM Windows Service (commented out - add later for auto-start)
+# To install as a service later, download NSSM from https://nssm.cc
+# and run: nssm install LightmanAgent node "node_modules\.bin\tsx src\index.ts"
 # ============================================================
-Write-Host "[5/6] Setting up Windows Service..." -ForegroundColor Yellow
-
-if (!(Test-Path $NssmDir)) {
-    New-Item -ItemType Directory -Path $NssmDir -Force | Out-Null
-}
-
-$nssmExe = "$NssmDir\nssm.exe"
-if (!(Test-Path $nssmExe)) {
-    Write-Host "  Downloading NSSM..."
-    $nssmZip = "$env:TEMP\nssm.zip"
-    Invoke-WebRequest -Uri "https://nssm.cc/release/nssm-2.24.zip" -OutFile $nssmZip -UseBasicParsing
-    Expand-Archive -Path $nssmZip -DestinationPath "$env:TEMP\nssm-extract" -Force
-    Copy-Item "$env:TEMP\nssm-extract\nssm-2.24\win64\nssm.exe" $nssmExe
-    Remove-Item $nssmZip -Force
-    Remove-Item "$env:TEMP\nssm-extract" -Recurse -Force
-}
-
-# Remove existing service if present
-$existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-if ($existingService) {
-    Write-Host "  Removing existing service..."
-    & $nssmExe stop $ServiceName 2>$null
-    & $nssmExe remove $ServiceName confirm 2>$null
-    Start-Sleep -Seconds 2
-}
-
-$nodePath = (Get-Command node).Source
-
-Write-Host "  Installing service: $ServiceName"
-& $nssmExe install $ServiceName $nodePath
-& $nssmExe set $ServiceName AppParameters "node_modules\.bin\tsx src\index.ts"
-& $nssmExe set $ServiceName AppDirectory $AgentDir
-& $nssmExe set $ServiceName DisplayName "LIGHTMAN Agent"
-& $nssmExe set $ServiceName Description "LIGHTMAN museum display agent - kiosk management and monitoring"
-& $nssmExe set $ServiceName Start SERVICE_AUTO_START
-& $nssmExe set $ServiceName AppStdout "$AgentDir\service-stdout.log"
-& $nssmExe set $ServiceName AppStderr "$AgentDir\service-stderr.log"
-& $nssmExe set $ServiceName AppStdoutCreationDisposition 4
-& $nssmExe set $ServiceName AppStderrCreationDisposition 4
-& $nssmExe set $ServiceName AppRotateFiles 1
-& $nssmExe set $ServiceName AppRotateBytes 5242880
-& $nssmExe set $ServiceName AppRestartDelay 5000
-& $nssmExe set $ServiceName AppExit Default Restart
-
-Write-Host "  Service installed." -ForegroundColor Green
-
-# ============================================================
-# 6. START SERVICE
-# ============================================================
-Write-Host "[6/6] Starting agent service..." -ForegroundColor Yellow
-
-& $nssmExe start $ServiceName
-
-Start-Sleep -Seconds 5
-$svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-if ($svc -and $svc.Status -eq "Running") {
-    Write-Host "  Service is running!" -ForegroundColor Green
-} else {
-    Write-Host "  WARNING: Service may not have started. Check logs at:" -ForegroundColor DarkYellow
-    Write-Host "    $AgentDir\service-stdout.log"
-    Write-Host "    $AgentDir\service-stderr.log"
-    Write-Host "    $AgentDir\agent.log"
-}
 
 # ============================================================
 # DONE
@@ -259,14 +198,12 @@ Write-Host ""
 Write-Host "  Device slug:  $DeviceSlug"
 Write-Host "  Server:       $ServerUrl"
 Write-Host "  Display URL:  $displayUrl"
-Write-Host "  Service:      $ServiceName (auto-start on boot)"
 Write-Host "  Agent dir:    $AgentDir"
+Write-Host ""
+Write-Host "  To start the agent now, run:" -ForegroundColor Yellow
+Write-Host "    cd $AgentDir" -ForegroundColor White
+Write-Host "    npx tsx src/index.ts" -ForegroundColor White
 Write-Host ""
 Write-Host "  IMPORTANT: Enable Wake-on-LAN in BIOS manually!" -ForegroundColor Yellow
 Write-Host "  (Usually F2/Del at boot > Power Management > WOL)" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "  Next steps:"
-Write-Host "  1. Check admin panel at $ServerUrl - device should appear"
-Write-Host "  2. Assign an app to the device from admin"
-Write-Host "  3. Enable WOL in BIOS for remote wake support"
 Write-Host ""
