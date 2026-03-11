@@ -14,18 +14,43 @@ const router = Router();
 // --- Schemas ---
 
 const TEMPLATE_TYPES = [
+  // Catalog apps
+  'app01-monophone-audio',
+  'app01-monophone-audio-multi',
+  'app02-monophone-video',
+  'app03-touch-carousel',
+  'app04-media-loop',
+  'app05-interactive-map',
+  'app06-media-browser',
+  // Shared / utility
+  'proximity',
+  'touch-scroll',
+  'multi-screen',
+  'diagnostics',
+  // Legacy (accepted, normalized on save)
   'video-loop',
   'slideshow',
   'media-explorer',
   'button-audio',
   'monophone-audio',
   'video-sync',
-  'proximity',
-  'touch-scroll',
   'nav-map',
-  'multi-screen',
-  'diagnostics',
 ] as const;
+
+// Map legacy template names to catalog names
+const TEMPLATE_LEGACY_MAP: Record<string, string> = {
+  'monophone-audio': 'app01-monophone-audio',
+  'button-audio': 'app01-monophone-audio-multi',
+  'video-sync': 'app02-monophone-video',
+  'slideshow': 'app03-touch-carousel',
+  'video-loop': 'app04-media-loop',
+  'nav-map': 'app05-interactive-map',
+  'media-explorer': 'app06-media-browser',
+};
+
+function normalizeTemplateType(type: string): string {
+  return TEMPLATE_LEGACY_MAP[type] || type;
+}
 
 const createAppSchema = z.object({
   site_id: z.string().uuid(),
@@ -99,8 +124,9 @@ router.post(
   validateBody(createAppSchema),
   async (req, res, next) => {
     try {
-      const { site_id, name, template_type, config } = req.body;
+      const { site_id, name, template_type: rawType, config } = req.body;
       checkSiteAccess(req, site_id);
+      const template_type = normalizeTemplateType(rawType);
 
       const db = getDb();
       const [app] = await db('apps')

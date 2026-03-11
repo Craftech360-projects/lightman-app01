@@ -1,10 +1,25 @@
-export { VideoLoopTemplate } from './VideoLoopTemplate';
-export { SlideshowTemplate } from './SlideshowTemplate';
-export { MonophoneAudioTemplate } from './MonophoneAudioTemplate';
-export { ButtonAudioTemplate } from './ButtonAudioTemplate';
-export { VideoSyncTemplate } from './VideoSyncTemplate';
-export { NavMapTemplate } from './NavMapTemplate';
-export { TouchScrollTemplate } from './TouchScrollTemplate';
-export { MediaExplorerTemplate } from './MediaExplorerTemplate';
-export { ProximityTemplate } from './ProximityTemplate';
-export { MultiScreenTemplate } from './MultiScreenTemplate';
+// ==========================================
+// Catalog App Templates
+// ==========================================
+
+export { MonophoneAudioTemplate } from './app01-monophone-audio';
+export { ButtonAudioTemplate } from './app01-monophone-audio';
+export { MonophoneVideoTemplate } from './app02-monophone-video';
+export { TouchCarouselTemplate } from './app03-touch-carousel';
+export { MediaLoopTemplate } from './app04-media-loop';
+export { InteractiveMapTemplate } from './app05-interactive-map';
+export { MediaBrowserTemplate } from './app06-media-browser';
+
+// ==========================================
+// Shared / Utility Templates
+// ==========================================
+
+export { ProximityTemplate } from './shared';
+export { MultiScreenTemplate } from './shared';
+export { TouchScrollTemplate } from './shared';
+
+// ==========================================
+// Registry
+// ==========================================
+
+export { TEMPLATE_REGISTRY, TEMPLATE_ALIASES, resolveTemplateType } from './registry';

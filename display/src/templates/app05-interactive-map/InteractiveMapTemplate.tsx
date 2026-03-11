@@ -11,16 +11,16 @@ import type { NavMapConfig } from '@/lib/types';
 // Types
 // ==========================================
 
-interface NavMapTemplateProps {
+interface InteractiveMapTemplateProps {
   config: NavMapConfig;
   instanceId: string;
 }
 
 // ==========================================
-// NavMapTemplate
+// InteractiveMapTemplate
 // ==========================================
 
-function NavMapTemplate(props: NavMapTemplateProps) {
+function InteractiveMapTemplate(props: InteractiveMapTemplateProps) {
   useAppShell();
   var navConfig = props.config;
 
@@ -56,5 +56,5 @@ function NavMapTemplate(props: NavMapTemplateProps) {
   );
 }
 
-export { NavMapTemplate };
-export type { NavMapTemplateProps };
+export { InteractiveMapTemplate };
+export type { InteractiveMapTemplateProps };

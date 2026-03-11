@@ -18,17 +18,27 @@ import {
 } from 'lucide-react';
 
 const TEMPLATE_LABELS: Record<string, string> = {
-  'video-loop': 'Video Loop',
-  'slideshow': 'Slideshow',
-  'media-explorer': 'Media Explorer',
-  'button-audio': 'Button Audio',
-  'monophone-audio': 'Monophone Audio',
-  'video-sync': 'Video Sync',
+  // Catalog apps
+  'app01-monophone-audio': 'APP 01 — Monophone Audio',
+  'app01-monophone-audio-multi': 'APP 01 — Monophone Audio (Multi)',
+  'app02-monophone-video': 'APP 02 — Monophone Video',
+  'app03-touch-carousel': 'APP 03 — Touch Carousel',
+  'app04-media-loop': 'APP 04 — Media Loop',
+  'app05-interactive-map': 'APP 05 — Interactive Map',
+  'app06-media-browser': 'APP 06 — Media Browser',
+  // Shared / utility
   'proximity': 'Proximity Trigger',
   'touch-scroll': 'Touch Scroll',
-  'nav-map': 'Navigation Map',
   'multi-screen': 'Multi-Screen',
   'diagnostics': 'Diagnostics',
+  // Legacy (for old records)
+  'video-loop': 'Video Loop (legacy)',
+  'slideshow': 'Slideshow (legacy)',
+  'media-explorer': 'Media Explorer (legacy)',
+  'button-audio': 'Button Audio (legacy)',
+  'monophone-audio': 'Monophone Audio (legacy)',
+  'video-sync': 'Video Sync (legacy)',
+  'nav-map': 'Navigation Map (legacy)',
 };
 
 function formatDate(ts: string): string {

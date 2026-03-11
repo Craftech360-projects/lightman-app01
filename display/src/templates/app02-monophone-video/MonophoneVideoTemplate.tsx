@@ -10,16 +10,16 @@ import type { VideoSyncConfig } from '@/lib/types';
 // Types
 // ==========================================
 
-interface VideoSyncTemplateProps {
+interface MonophoneVideoTemplateProps {
   config: VideoSyncConfig;
   instanceId: string;
 }
 
 // ==========================================
-// VideoSyncTemplate
+// MonophoneVideoTemplate
 // ==========================================
 
-function VideoSyncTemplate(props: VideoSyncTemplateProps) {
+function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   var appShell = useAppShell();
   var cfg = props.config;
 
@@ -171,5 +171,5 @@ function VideoSyncTemplate(props: VideoSyncTemplateProps) {
   );
 }
 
-export { VideoSyncTemplate };
-export type { VideoSyncTemplateProps };
+export { MonophoneVideoTemplate };
+export type { MonophoneVideoTemplateProps };

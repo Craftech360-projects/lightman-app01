@@ -9,10 +9,10 @@ export interface AppConfig {
 }
 
 // ==========================================
-// Video Loop (TPL-08)
+// APP 04 — Media Loop (was Video Loop / TPL-08)
 // ==========================================
 export interface VideoLoopConfig extends AppConfig {
-  templateType: 'video-loop';
+  templateType: 'video-loop' | 'app04-media-loop';
   videoUrl: string;
   muted: boolean;
   volume: number; // 0-100
@@ -23,10 +23,10 @@ export interface VideoLoopConfig extends AppConfig {
 }
 
 // ==========================================
-// Slideshow (TPL-01)
+// APP 03 — Touch Carousel (was Slideshow / TPL-01)
 // ==========================================
 export interface SlideshowConfig extends AppConfig {
-  templateType: 'slideshow';
+  templateType: 'slideshow' | 'app03-touch-carousel';
   playlistId: string;
   defaultDuration: number; // seconds
   transition: TransitionType;
@@ -40,10 +40,10 @@ export interface SlideshowConfig extends AppConfig {
 }
 
 // ==========================================
-// Monophone Audio (TPL-03)
+// APP 01 — Monophone Audio (TPL-03)
 // ==========================================
 export interface MonophoneAudioConfig extends AppConfig {
-  templateType: 'monophone-audio';
+  templateType: 'monophone-audio' | 'app01-monophone-audio';
   audioUrl: string;
   idleImageUrl?: string;
   idleVideoUrl?: string;
@@ -53,10 +53,10 @@ export interface MonophoneAudioConfig extends AppConfig {
 }
 
 // ==========================================
-// Button Select Audio (TPL-04)
+// APP 01 Multi — Button Select Audio (TPL-04)
 // ==========================================
 export interface ButtonAudioConfig extends AppConfig {
-  templateType: 'button-audio';
+  templateType: 'button-audio' | 'app01-monophone-audio-multi';
   controllerId: string;
   buttons: ButtonItem[];
   idle: IdleConfig;
@@ -71,10 +71,10 @@ export interface ButtonItem {
 }
 
 // ==========================================
-// Video + Monophone Sync (TPL-05)
+// APP 02 — Monophone Video (was Video Sync / TPL-05)
 // ==========================================
 export interface VideoSyncConfig extends AppConfig {
-  templateType: 'video-sync';
+  templateType: 'video-sync' | 'app02-monophone-video';
   videoUrl: string;
   controllerId: string;
   fit: 'cover' | 'contain';
@@ -83,10 +83,10 @@ export interface VideoSyncConfig extends AppConfig {
 }
 
 // ==========================================
-// Navigation Map (TPL-06)
+// APP 05 — Interactive Map (was Navigation Map / TPL-06)
 // ==========================================
 export interface NavMapConfig extends AppConfig {
-  templateType: 'nav-map';
+  templateType: 'nav-map' | 'app05-interactive-map';
   mapImageUrl: string;
   hotspots: MapHotspot[];
   idle: IdleConfig;
@@ -116,10 +116,10 @@ export interface TouchScrollConfig extends AppConfig {
 }
 
 // ==========================================
-// Media Explorer (TPL-02)
+// APP 06 — Media Browser (was Media Explorer / TPL-02)
 // ==========================================
 export interface MediaExplorerConfig extends AppConfig {
-  templateType: 'media-explorer';
+  templateType: 'media-explorer' | 'app06-media-browser';
   playlistId: string;
   categories?: string[];
   idle: IdleConfig;
@@ -158,6 +158,15 @@ export interface MultiScreenConfig extends AppConfig {
   fit: 'cover' | 'contain';
   backgroundColor: string;
 }
+
+// ==========================================
+// Catalog Name Aliases
+// ==========================================
+export type MediaLoopConfig = VideoLoopConfig;
+export type TouchCarouselConfig = SlideshowConfig;
+export type MonophoneVideoConfig = VideoSyncConfig;
+export type InteractiveMapConfig = NavMapConfig;
+export type MediaBrowserConfig = MediaExplorerConfig;
 
 // ==========================================
 // Shared Types

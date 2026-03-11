@@ -36,7 +36,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
   const { data: playlistDetail } = useQuery({
     queryKey: ['playlist-detail', existingPlaylistId],
     queryFn: () => api.get<{ items: Array<{ contentId: string }> }>(`/playlists/${existingPlaylistId}`),
-    enabled: !!existingPlaylistId && ['media-explorer'].includes(template),
+    enabled: !!existingPlaylistId && ['media-explorer', 'app06-media-browser'].includes(template),
   });
 
   // One-time sync: when playlist detail loads, seed _selectedContentIds from it
@@ -515,6 +515,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
 
   switch (template) {
     case 'video-loop':
+    case 'app04-media-loop':
       return (
         <div className="space-y-3">
           {contentPicker('videoUrl', 'Video', videos, 'Select a video...')}
@@ -534,6 +535,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
       );
 
     case 'slideshow':
+    case 'app03-touch-carousel':
       return (
         <div className="space-y-3">
           {slideshowTimeline()}
@@ -554,6 +556,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
       );
 
     case 'media-explorer':
+    case 'app06-media-browser':
       return (
         <div className="space-y-3">
           {contentMultiSelect('Content')}
@@ -562,6 +565,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
       );
 
     case 'button-audio':
+    case 'app01-monophone-audio-multi':
       return (
         <div className="space-y-3">
           {textField('controllerId', 'Hardware Controller ID')}
@@ -570,6 +574,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
       );
 
     case 'monophone-audio':
+    case 'app01-monophone-audio':
       return (
         <div className="space-y-3">
           {textField('controllerId', 'Controller ID')}
@@ -579,6 +584,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
       );
 
     case 'video-sync':
+    case 'app02-monophone-video':
       return (
         <div className="space-y-3">
           {textField('controllerId', 'Controller ID')}
@@ -605,6 +611,7 @@ export function TemplateConfigPanel({ template, config, onChange, siteId }: Temp
       );
 
     case 'nav-map':
+    case 'app05-interactive-map':
       return (
         <div className="space-y-3">
           {contentPicker('mapImageUrl', 'Map Image', images, 'Select a map image...')}

@@ -15,16 +15,16 @@ import type { SlideshowConfig } from '@/lib/types';
 // Types
 // ==========================================
 
-interface SlideshowTemplateProps {
+interface TouchCarouselTemplateProps {
   config: SlideshowConfig;
   instanceId: string;
 }
 
 // ==========================================
-// SlideshowTemplate
+// TouchCarouselTemplate
 // ==========================================
 
-function SlideshowTemplate(props: SlideshowTemplateProps) {
+function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   var appShell = useAppShell();
   var slideshowConfig = props.config;
 
@@ -144,5 +144,5 @@ function SlideshowTemplate(props: SlideshowTemplateProps) {
   );
 }
 
-export { SlideshowTemplate };
-export type { SlideshowTemplateProps };
+export { TouchCarouselTemplate };
+export type { TouchCarouselTemplateProps };

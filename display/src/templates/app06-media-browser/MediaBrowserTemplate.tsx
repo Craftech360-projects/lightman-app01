@@ -13,16 +13,16 @@ import type { MediaExplorerConfig } from '@/lib/types';
 // Types
 // ==========================================
 
-interface MediaExplorerTemplateProps {
+interface MediaBrowserTemplateProps {
   config: MediaExplorerConfig;
   instanceId: string;
 }
 
 // ==========================================
-// MediaExplorerTemplate
+// MediaBrowserTemplate
 // ==========================================
 
-function MediaExplorerTemplate(props: MediaExplorerTemplateProps) {
+function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   useAppShell();
   var explorerConfig = props.config;
 
@@ -193,5 +193,5 @@ function MediaExplorerTemplate(props: MediaExplorerTemplateProps) {
   );
 }
 
-export { MediaExplorerTemplate };
-export type { MediaExplorerTemplateProps };
+export { MediaBrowserTemplate };
+export type { MediaBrowserTemplateProps };

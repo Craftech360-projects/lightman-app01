@@ -11,16 +11,16 @@ import type { VideoLoopConfig } from '@/lib/types';
 // Types
 // ==========================================
 
-interface VideoLoopTemplateProps {
+interface MediaLoopTemplateProps {
   config: VideoLoopConfig;
   instanceId: string;
 }
 
 // ==========================================
-// VideoLoopTemplate
+// MediaLoopTemplate
 // ==========================================
 
-function VideoLoopTemplate(props: VideoLoopTemplateProps) {
+function MediaLoopTemplate(props: MediaLoopTemplateProps) {
   var appShell = useAppShell();
   var videoConfig = props.config;
 
@@ -93,5 +93,5 @@ function VideoLoopTemplate(props: VideoLoopTemplateProps) {
   );
 }
 
-export { VideoLoopTemplate };
-export type { VideoLoopTemplateProps };
+export { MediaLoopTemplate };
+export type { MediaLoopTemplateProps };

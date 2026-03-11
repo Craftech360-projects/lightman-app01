@@ -124,7 +124,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Lobby Video Loop',
-      template_type: 'video-loop',
+      template_type: 'app04-media-loop',
       config: JSON.stringify({
         videoUrl: '/demo-media/intro-video.mp4',
         muted: true,
@@ -147,7 +147,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Heritage Gallery Slideshow',
-      template_type: 'slideshow',
+      template_type: 'app03-touch-carousel',
       config: JSON.stringify({
         playlistId: playlist.id,
         defaultDuration: 8,
@@ -168,7 +168,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Floor Navigation Map',
-      template_type: 'nav-map',
+      template_type: 'app05-interactive-map',
       config: JSON.stringify({
         mapImageUrl: '/demo-media/floor-map.jpg',
         hotspots: [
@@ -194,7 +194,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Modern Art Explorer',
-      template_type: 'media-explorer',
+      template_type: 'app06-media-browser',
       config: JSON.stringify({
         items: [
           { id: 'item-1', title: 'Exhibit Hall',       url: '/demo-media/exhibit-hall.jpg',      type: 'image' },
@@ -215,7 +215,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Welcome Audio',
-      template_type: 'button-audio',
+      template_type: 'app01-monophone-audio-multi',
       config: JSON.stringify({
         controllerId: 'audio-guide-esp32',
         buttons: [

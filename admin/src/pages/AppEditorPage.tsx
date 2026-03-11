@@ -18,36 +18,42 @@ import {
 
 // Default appConfig values per template
 const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
+  // Catalog apps
+  'app01-monophone-audio': { controllerId: '', audioUrl: '', idleImageUrl: '' },
+  'app01-monophone-audio-multi': { controllerId: '' },
+  'app02-monophone-video': { controllerId: '', videoUrl: '' },
+  'app03-touch-carousel': { _timelineItems: [], defaultDuration: 8, transition: 'fade', transitionDuration: 500, fit: 'cover', shuffle: false, loop: true, idle: null, schedule: null },
+  'app04-media-loop': { videoUrl: '', muted: false, volume: 100, fit: 'cover', idle: null, schedule: null },
+  'app05-interactive-map': { mapImageUrl: '' },
+  'app06-media-browser': { _selectedContentIds: [], inactivityTimeout: 30 },
+  // Shared / utility
+  'proximity': { controllerId: '', activationDistance: 100, contentUrl: '' },
+  'touch-scroll': { contentUrl: '', autoScroll: false, autoScrollSpeed: 1 },
+  'multi-screen': { exhibitId: '', screenIndex: 0, totalScreens: 2 },
+  'diagnostics': {},
+  // Legacy keys (for editing old apps)
   'video-loop': { videoUrl: '', muted: false, volume: 100, fit: 'cover', idle: null, schedule: null },
   'slideshow': { _timelineItems: [], defaultDuration: 8, transition: 'fade', transitionDuration: 500, fit: 'cover', shuffle: false, loop: true, idle: null, schedule: null },
   'media-explorer': { _selectedContentIds: [], inactivityTimeout: 30 },
   'button-audio': { controllerId: '' },
   'monophone-audio': { controllerId: '', audioUrl: '', idleImageUrl: '' },
   'video-sync': { controllerId: '', videoUrl: '' },
-  'proximity': { controllerId: '', activationDistance: 100, contentUrl: '' },
-  'touch-scroll': { contentUrl: '', autoScroll: false, autoScrollSpeed: 1 },
   'nav-map': { mapImageUrl: '' },
-  'multi-screen': { exhibitId: '', screenIndex: 0, totalScreens: 2 },
-  'diagnostics': {},
 };
 
 const TEMPLATE_OPTIONS = [
-  { group: 'Single File', items: [
-    { value: 'video-loop', label: 'Video Loop' },
+  { group: 'Standard Apps', items: [
+    { value: 'app01-monophone-audio', label: 'APP 01 — Monophone Audio' },
+    { value: 'app01-monophone-audio-multi', label: 'APP 01 — Monophone Audio (Multi-Button)' },
+    { value: 'app02-monophone-video', label: 'APP 02 — Monophone Video' },
+    { value: 'app03-touch-carousel', label: 'APP 03 — Touch Carousel' },
+    { value: 'app04-media-loop', label: 'APP 04 — Media Loop' },
+    { value: 'app05-interactive-map', label: 'APP 05 — Interactive Map' },
+    { value: 'app06-media-browser', label: 'APP 06 — Media Browser' },
   ]},
-  { group: 'Slideshow & Gallery', items: [
-    { value: 'slideshow', label: 'Slideshow' },
-    { value: 'media-explorer', label: 'Media Explorer' },
-  ]},
-  { group: 'Hardware Triggered', items: [
-    { value: 'button-audio', label: 'Button Audio' },
-    { value: 'monophone-audio', label: 'Monophone Audio' },
-    { value: 'video-sync', label: 'Video Sync' },
+  { group: 'Shared / Utility', items: [
     { value: 'proximity', label: 'Proximity Trigger' },
-  ]},
-  { group: 'Specialized', items: [
     { value: 'touch-scroll', label: 'Touch Scroll' },
-    { value: 'nav-map', label: 'Navigation Map' },
     { value: 'multi-screen', label: 'Multi-Screen' },
   ]},
   { group: 'System', items: [
@@ -93,7 +99,7 @@ export function AppEditorPage() {
     const merged = { ...defaults, ...app.config };
 
     // For slideshow apps with a playlistId, fetch playlist items and build _timelineItems
-    if (app.template_type === 'slideshow' && app.config.playlistId) {
+    if ((app.template_type === 'slideshow' || app.template_type === 'app03-touch-carousel') && app.config.playlistId) {
       api.get<{ items: PlaylistItem[] }>(`/playlists/${app.config.playlistId}`)
         .then((playlist) => {
           const items = (playlist.items || [])
@@ -129,7 +135,7 @@ export function AppEditorPage() {
       }
       const timelineItems = finalConfig._timelineItems as TimelineItem[] | undefined;
 
-      if (templateType === 'slideshow' && timelineItems && timelineItems.length > 0) {
+      if ((templateType === 'slideshow' || templateType === 'app03-touch-carousel') && timelineItems && timelineItems.length > 0) {
         const existingPlaylistId = finalConfig.playlistId as string | undefined;
         let playlistId: string;
 
@@ -172,7 +178,7 @@ export function AppEditorPage() {
       // --- Media Explorer: use _selectedContentIds for playlist ---
       const selectedContentIds = finalConfig._selectedContentIds as string[] | undefined;
 
-      if (templateType === 'media-explorer' && selectedContentIds && selectedContentIds.length > 0) {
+      if ((templateType === 'media-explorer' || templateType === 'app06-media-browser') && selectedContentIds && selectedContentIds.length > 0) {
         const existingPlaylistId = finalConfig.playlistId as string | undefined;
         let playlistId: string;
 
