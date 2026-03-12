@@ -240,7 +240,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="video/*,image/*,.pdf,.doc,.docx"
+              accept="video/*,image/*,audio/*,.pdf,.doc,.docx"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleFileSelect(f);

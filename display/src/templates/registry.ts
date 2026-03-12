@@ -5,7 +5,6 @@ import type { ComponentType } from 'react';
 // ==========================================
 
 import { MonophoneAudioTemplate } from './app01-monophone-audio';
-import { ButtonAudioTemplate } from './app01-monophone-audio';
 import { MonophoneVideoTemplate } from './app02-monophone-video';
 import { TouchCarouselTemplate } from './app03-touch-carousel';
 import { MediaLoopTemplate } from './app04-media-loop';
@@ -28,7 +27,7 @@ import { TouchScrollTemplate } from './shared';
 export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   // Catalog apps
   'app01-monophone-audio': MonophoneAudioTemplate,
-  'app01-monophone-audio-multi': ButtonAudioTemplate,
+  'app01-monophone-audio-multi': MonophoneAudioTemplate,
   'app02-monophone-video': MonophoneVideoTemplate,
   'app03-touch-carousel': TouchCarouselTemplate,
   'app04-media-loop': MediaLoopTemplate,
@@ -41,18 +40,10 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
 };
 
 // ==========================================
-// Legacy Aliases — backward compat for old DB values
+// Aliases (empty — legacy names removed)
 // ==========================================
 
-export const TEMPLATE_ALIASES: Record<string, string> = {
-  'monophone-audio': 'app01-monophone-audio',
-  'button-audio': 'app01-monophone-audio-multi',
-  'video-sync': 'app02-monophone-video',
-  'slideshow': 'app03-touch-carousel',
-  'video-loop': 'app04-media-loop',
-  'nav-map': 'app05-interactive-map',
-  'media-explorer': 'app06-media-browser',
-};
+export const TEMPLATE_ALIASES: Record<string, string> = {};
 
 // ==========================================
 // Resolver

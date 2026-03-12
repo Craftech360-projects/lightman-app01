@@ -7,12 +7,17 @@ import {
   Clock,
   AlertTriangle,
   ArrowRight,
-  RefreshCw,
+  CheckCircle2,
+  XCircle,
+  WifiOff,
+  AppWindow,
+  Zap,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { api } from '../lib/api';
 import { adminWs } from '../lib/ws';
 import { useSiteStore } from '../stores/site';
+import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -62,12 +67,6 @@ function formatRelativeTime(dateStr: string): string {
   return `${months}mo ago`;
 }
 
-const statusDotColor: Record<string, string> = {
-  online: 'bg-emerald-400',
-  error: 'bg-red-400',
-  offline: 'bg-surface-400',
-};
-
 const severityToBadge: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = {
   critical: 'danger',
   high: 'danger',
@@ -81,14 +80,11 @@ const severityToBadge: Record<string, 'danger' | 'warning' | 'info' | 'neutral'>
 
 export function DashboardPage() {
   const activeSiteId = useSiteStore((s) => s.activeSiteId);
+  const userName = useAuthStore((s) => s.user?.name);
   const addToast = useToastStore((s) => s.addToast);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  // -- Filters for device grid ---
-  const [zoneFilter, setZoneFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const [onboardingDismissed, setOnboardingDismissed] = useState(() => {
     try {
       return localStorage.getItem('lightman_onboarding_dismissed') === 'true';
@@ -145,7 +141,7 @@ export function DashboardPage() {
     queryKey: ['auditLogs', activeSiteId],
     queryFn: async () => {
       const res = await api.get<{ logs: AuditLog[]; total: number }>(
-        `/audit-logs?site_id=${activeSiteId}&limit=20`
+        `/audit-logs?site_id=${activeSiteId}&limit=6`
       );
       return res.logs;
     },
@@ -204,34 +200,47 @@ export function DashboardPage() {
 
   const onlineCount = devices.filter((d) => d.status === 'online').length;
   const offlineCount = devices.filter((d) => d.status === 'offline').length;
+  const errorCount = devices.filter((d) => d.status === 'error').length;
   const enabledSchedules = schedules.filter((s) => s.is_enabled).length;
+  const unassignedDevices = devices.filter((d) => !d.app_id).length;
   const openAlertCount = alertSummary
     ? alertSummary.critical + alertSummary.high + alertSummary.medium + alertSummary.low
     : 0;
   const highSeverityCount = alertSummary
     ? alertSummary.critical + alertSummary.high
     : 0;
-  const mediumSeverityCount = alertSummary ? alertSummary.medium : 0;
 
-  // Unique values for filter dropdowns
-  const deviceTypes = useMemo(
-    () => [...new Set(devices.map((d) => d.type))].sort(),
-    [devices]
-  );
-  const deviceZones = useMemo(
-    () => [...new Set(devices.map((d) => d.floor_id).filter(Boolean) as string[])].sort(),
-    [devices]
-  );
+  // Devices that need attention: errors first, then recently offline
+  const attentionDevices = useMemo(() => {
+    const errors = devices.filter((d) => d.status === 'error');
+    const offline = devices.filter((d) => d.status === 'offline');
+    return [...errors, ...offline].slice(0, 8);
+  }, [devices]);
 
-  const filteredDevices = useMemo(() => {
-    let result = devices;
-    if (zoneFilter) result = result.filter((d) => d.floor_id === zoneFilter);
-    if (typeFilter) result = result.filter((d) => d.type === typeFilter);
-    if (statusFilter) result = result.filter((d) => d.status === statusFilter);
-    return result;
-  }, [devices, zoneFilter, typeFilter, statusFilter]);
+  // Device name map for alerts
+  const deviceNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of devices) map.set(d.id, d.display_name);
+    return map;
+  }, [devices]);
 
-  const latestAlerts = alerts.slice(0, 10);
+  // Filter audit logs to today + yesterday only
+  const recentLogs = useMemo(() => {
+    const now = new Date();
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    yesterday.setHours(0, 0, 0, 0);
+    return auditLogs.filter((log) => new Date(log.created_at) >= yesterday);
+  }, [auditLogs]);
+
+  // Only show top 5 critical/high alerts on dashboard
+  const topAlerts = useMemo(() => {
+    const sorted = [...alerts].sort((a, b) => {
+      const order: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+      return (order[a.severity] ?? 4) - (order[b.severity] ?? 4);
+    });
+    return sorted.slice(0, 5);
+  }, [alerts]);
 
   // -- Onboarding checklist ---
 
@@ -241,10 +250,14 @@ export function DashboardPage() {
     { label: 'Apps configured', done: apps.length > 0, href: '/apps' },
     { label: 'Devices registered', done: devices.length > 0, href: '/devices' },
     { label: 'Apps assigned to devices', done: devices.some((d) => d.app_id), href: '/devices' },
+    { label: 'Schedules created', done: schedules.length > 0, href: '/schedules' },
   ];
   const completedSteps = onboardingSteps.filter((s) => s.done).length;
   const allComplete = completedSteps === onboardingSteps.length;
   const showOnboarding = !onboardingDismissed && !allComplete;
+
+  // Device status percentage for ring visual
+  const onlinePct = devices.length > 0 ? Math.round((onlineCount / devices.length) * 100) : 0;
 
   // -- Loading / No site ---
 
@@ -274,12 +287,16 @@ export function DashboardPage() {
   // -- Render ---
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-surface-900">Dashboard</h1>
+    <div className="space-y-5">
+      {/* Header */}
+      <div>
+        <h1 className="text-xl font-semibold text-surface-900">
+          {userName ? `Welcome back, ${userName.split(' ')[0]}` : 'Dashboard'}
+        </h1>
+        <p className="text-[13px] text-surface-400 mt-0.5">Here&apos;s what&apos;s happening across your site.</p>
+      </div>
 
-      {/* --------------------------------------------------------- */}
-      {/* 0. Getting Started Onboarding Checklist                    */}
-      {/* --------------------------------------------------------- */}
+      {/* Onboarding */}
       {showOnboarding && (
         <div className="border border-primary-200 rounded-lg bg-primary-50/50 p-4">
           <div className="flex items-center justify-between mb-3">
@@ -294,7 +311,6 @@ export function DashboardPage() {
               Dismiss
             </button>
           </div>
-          {/* Progress bar */}
           <div className="h-1.5 bg-surface-200 rounded-full overflow-hidden mb-3">
             <div
               className="h-full bg-primary-600 rounded-full transition-all duration-500"
@@ -302,7 +318,7 @@ export function DashboardPage() {
             />
           </div>
           <p className="text-xs text-surface-500 mb-3">{completedSteps} of {onboardingSteps.length} complete</p>
-          <div className="space-y-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {onboardingSteps.map((step) => (
               <Link
                 key={step.label}
@@ -328,255 +344,261 @@ export function DashboardPage() {
       )}
 
       {/* --------------------------------------------------------- */}
-      {/* 1. Status Overview Cards                                   */}
+      {/* Row 1: Device ring + Stat tiles                            */}
       {/* --------------------------------------------------------- */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard
-          icon={<Monitor className="h-4 w-4" />}
-          title="Total Devices"
-          value={devices.length}
-          subtitle={`${onlineCount} online / ${offlineCount} offline`}
-        />
-        <StatCard
-          icon={<FileImage className="h-4 w-4" />}
-          title="Active Content"
-          value={contentItems.length}
-          subtitle="content items"
-        />
-        <StatCard
-          icon={<Clock className="h-4 w-4" />}
-          title="Running Schedules"
-          value={enabledSchedules}
-          subtitle={`of ${schedules.length} total`}
-        />
-        <StatCard
-          icon={<AlertTriangle className="h-4 w-4" />}
-          title="Open Alerts"
-          value={openAlertCount}
-          subtitle={
-            highSeverityCount > 0 || mediumSeverityCount > 0
-              ? `${highSeverityCount} high, ${mediumSeverityCount} medium`
-              : 'all clear'
-          }
-          subtitleClassName={
-            highSeverityCount > 0
-              ? 'text-red-500'
-              : mediumSeverityCount > 0
-                ? 'text-amber-500'
-                : undefined
-          }
-        />
+      <div className="grid grid-cols-1 lg:grid-cols-[240px,1fr] gap-4">
+        {/* Device health ring */}
+        <button
+          onClick={() => navigate('/devices')}
+          className="border border-surface-200 rounded-lg bg-white p-5 flex flex-col items-center justify-center hover:bg-surface-50 transition-colors"
+        >
+          {/* SVG ring */}
+          <div className="relative h-28 w-28 mb-3">
+            <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90">
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke="#f1f5f9" strokeWidth="3" />
+              {/* Online arc (green) */}
+              <circle
+                cx="18" cy="18" r="15.5" fill="none"
+                stroke="#34d399" strokeWidth="3"
+                strokeDasharray={`${onlinePct * 0.974} ${97.4 - onlinePct * 0.974}`}
+                strokeLinecap="round"
+              />
+              {/* Error arc (red) — stacked after online */}
+              {errorCount > 0 && (
+                <circle
+                  cx="18" cy="18" r="15.5" fill="none"
+                  stroke="#f87171" strokeWidth="3"
+                  strokeDasharray={`${(errorCount / devices.length) * 97.4} ${97.4 - (errorCount / devices.length) * 97.4}`}
+                  strokeDashoffset={`${-(onlinePct * 0.974)}`}
+                  strokeLinecap="round"
+                />
+              )}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold text-surface-900">{onlineCount}</span>
+              <span className="text-[10px] text-surface-400 uppercase tracking-wider">online</span>
+            </div>
+          </div>
+          {/* Legend */}
+          <div className="flex items-center gap-4 text-xs text-surface-500">
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              {onlineCount} online
+            </span>
+            {errorCount > 0 && (
+              <span className="flex items-center gap-1 text-red-500">
+                <span className="h-2 w-2 rounded-full bg-red-400" />
+                {errorCount} error
+              </span>
+            )}
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-surface-300" />
+              {offlineCount} off
+            </span>
+          </div>
+          <span className="text-xs text-surface-400 mt-2">{devices.length} total devices</span>
+        </button>
+
+        {/* Stat tiles grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatTile
+            label="Apps"
+            value={apps.length}
+            icon={<AppWindow className="h-4 w-4" />}
+            accent="text-primary-600 bg-primary-50"
+            onClick={() => navigate('/apps')}
+          />
+          <StatTile
+            label="Content"
+            value={contentItems.length}
+            icon={<FileImage className="h-4 w-4" />}
+            accent="text-violet-600 bg-violet-50"
+            onClick={() => navigate('/content')}
+          />
+          <StatTile
+            label="Schedules"
+            value={enabledSchedules}
+            sub={schedules.length > enabledSchedules ? `${schedules.length} total` : undefined}
+            icon={<Clock className="h-4 w-4" />}
+            accent="text-sky-600 bg-sky-50"
+            onClick={() => navigate('/schedules')}
+          />
+          <StatTile
+            label="Alerts"
+            value={openAlertCount}
+            sub={highSeverityCount > 0 ? `${highSeverityCount} critical/high` : 'all clear'}
+            icon={<AlertTriangle className="h-4 w-4" />}
+            accent={openAlertCount > 0 ? 'text-red-600 bg-red-50' : 'text-emerald-600 bg-emerald-50'}
+            onClick={() => navigate('/alerts')}
+          />
+
+          {/* Second row in the tile grid */}
+          {unassignedDevices > 0 && (
+            <div
+              onClick={() => navigate('/devices')}
+              className="col-span-2 border border-amber-200 rounded-lg bg-amber-50/60 p-3 flex items-center gap-3 cursor-pointer hover:bg-amber-50 transition-colors"
+            >
+              <Monitor className="h-4 w-4 text-amber-600 shrink-0" />
+              <div>
+                <span className="text-sm font-semibold text-amber-700">{unassignedDevices}</span>
+                <span className="text-[13px] text-amber-600 ml-1.5">device{unassignedDevices > 1 ? 's' : ''} without app</span>
+              </div>
+              <ArrowRight className="h-3.5 w-3.5 text-amber-400 ml-auto" />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* --------------------------------------------------------- */}
-      {/* 2. Device Health Grid + 5. Quick Actions (side panel)      */}
+      {/* Row 2: Needs attention + Active Alerts (compact inline)    */}
       {/* --------------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr,260px] gap-4">
-        {/* Device Health Grid */}
-        <div className="border border-surface-200 rounded-lg bg-white">
-          <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-surface-900">Device Health</h2>
-            <Link
-              to="/devices"
-              className="text-[13px] text-surface-400 hover:text-surface-700 inline-flex items-center gap-1"
-            >
-              View all
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+      <style>{`
+        @keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .animate-pulse-dot { animation: pulse-dot 1.5s ease-in-out infinite; }
+      `}</style>
 
-          {/* Filter bar */}
-          <div className="px-4 py-2 border-b border-surface-100 flex flex-wrap items-center gap-2">
-            <select
-              value={zoneFilter}
-              onChange={(e) => setZoneFilter(e.target.value)}
-              className="h-7 px-2 rounded border border-surface-200 bg-white text-[13px] text-surface-600"
-            >
-              <option value="">All zones</option>
-              {deviceZones.map((z) => (
-                <option key={z} value={z}>
-                  {z}
-                </option>
-              ))}
-            </select>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-7 px-2 rounded border border-surface-200 bg-white text-[13px] text-surface-600"
-            >
-              <option value="">All types</option>
-              {deviceTypes.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-7 px-2 rounded border border-surface-200 bg-white text-[13px] text-surface-600"
-            >
-              <option value="">All statuses</option>
-              <option value="online">Online</option>
-              <option value="offline">Offline</option>
-              <option value="error">Error</option>
-            </select>
-          </div>
-
-          {/* Device cards grid */}
-          <div className="p-3">
-            {filteredDevices.length === 0 ? (
-              <p className="text-[13px] text-surface-400 text-center py-6">
-                No devices match the current filters.
-              </p>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
-                {filteredDevices.map((device) => (
-                  <button
-                    key={device.id}
-                    onClick={() => navigate(`/devices/${device.id}`)}
-                    className="border border-surface-200 rounded-lg p-2.5 text-left hover:bg-surface-50 transition-colors"
-                  >
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <span
-                        className={clsx(
-                          'h-2 w-2 rounded-full shrink-0',
-                          statusDotColor[device.status] ?? 'bg-surface-300'
-                        )}
-                      />
-                      <span className="text-[13px] font-medium text-surface-800 truncate">
-                        {device.display_name}
-                      </span>
-                    </div>
-                    <span className="text-xs text-surface-400">{device.type}</span>
-                  </button>
-                ))}
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        {/* Needs Attention — compact chip list */}
+        <div className="border border-surface-200 rounded-lg bg-white px-3 py-2.5">
+          <div className="flex items-center justify-between mb-1.5">
+            <h2 className="text-xs font-semibold text-surface-500 uppercase tracking-wider">Needs Attention</h2>
+            {attentionDevices.length > 0 && (
+              <Link to="/devices" className="text-[11px] text-surface-400 hover:text-surface-600">
+                View all
+              </Link>
             )}
           </div>
-        </div>
-
-        {/* Device summary panel */}
-        <div className="space-y-4">
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
-            <h3 className="text-xs font-medium text-surface-400 uppercase mb-3">
-              Device Status
-            </h3>
-            <div className="space-y-2">
-              <DeviceStatusRow label="Online" count={onlineCount} color="bg-emerald-400" />
-              <DeviceStatusRow
-                label="Error"
-                count={devices.filter((d) => d.status === 'error').length}
-                color="bg-red-400"
-              />
-              <DeviceStatusRow label="Offline" count={offlineCount} color="bg-surface-400" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* --------------------------------------------------------- */}
-      {/* 3. Active Alerts + 4. Recent Activity (bottom row)         */}
-      {/* --------------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Active Alerts Panel */}
-        <div className="border border-surface-200 rounded-lg bg-white">
-          <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-surface-900">Active Alerts</h2>
-            <Link
-              to="/alerts"
-              className="text-[13px] text-surface-400 hover:text-surface-700 inline-flex items-center gap-1"
-            >
-              View all
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          {latestAlerts.length === 0 ? (
-            <div className="p-4 text-center">
-              <p className="text-[13px] text-surface-400">No open alerts</p>
+          {attentionDevices.length === 0 ? (
+            <div className="flex items-center gap-1.5 py-1">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="text-[13px] text-surface-500">All devices healthy</span>
             </div>
           ) : (
-            <div className="divide-y divide-surface-100">
-              {latestAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className="px-4 py-2.5 flex items-start gap-3 hover:bg-surface-50 transition-colors"
+            <div className="flex flex-wrap gap-1.5">
+              {attentionDevices.slice(0, 6).map((device) => (
+                <button
+                  key={device.id}
+                  onClick={() => navigate(`/devices/${device.id}`)}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] font-medium transition-colors',
+                    device.status === 'error'
+                      ? 'bg-red-50 text-red-700 hover:bg-red-100'
+                      : 'bg-surface-100 text-surface-600 hover:bg-surface-200'
+                  )}
                 >
-                  <Badge variant={severityToBadge[alert.severity] ?? 'neutral'} className="mt-0.5 shrink-0">
-                    {alert.severity}
-                  </Badge>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] text-surface-700 truncate">{alert.message}</p>
-                    <p className="text-xs text-surface-400">
-                      {formatRelativeTime(alert.created_at)}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 text-xs"
-                    onClick={() => ackMutation.mutate(alert.id)}
-                    disabled={ackMutation.isPending}
-                  >
-                    Ack
-                  </Button>
-                </div>
+                  <span className={clsx(
+                    'h-1.5 w-1.5 rounded-full animate-pulse-dot',
+                    device.status === 'error' ? 'bg-red-500' : 'bg-surface-400'
+                  )} />
+                  {device.display_name}
+                </button>
               ))}
+              {attentionDevices.length > 6 && (
+                <Link
+                  to="/devices"
+                  className="inline-flex items-center px-2 py-1 rounded-md text-[12px] font-medium bg-surface-100 text-surface-500 hover:bg-surface-200"
+                >
+                  +{attentionDevices.length - 6} more
+                </Link>
+              )}
             </div>
           )}
         </div>
 
-        {/* Recent Activity Feed */}
+        {/* Active Alerts — compact chip list */}
+        <div className="border border-surface-200 rounded-lg bg-white px-3 py-2.5">
+          <div className="flex items-center justify-between mb-1.5">
+            <h2 className="text-xs font-semibold text-surface-500 uppercase tracking-wider flex items-center gap-1.5">
+              Active Alerts
+              {openAlertCount > 0 && (
+                <span className="bg-red-100 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full animate-pulse-dot">
+                  {openAlertCount}
+                </span>
+              )}
+            </h2>
+            {topAlerts.length > 0 && (
+              <Link to="/alerts" className="text-[11px] text-surface-400 hover:text-surface-600">
+                View all
+              </Link>
+            )}
+          </div>
+          {topAlerts.length === 0 ? (
+            <div className="flex items-center gap-1.5 py-1">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="text-[13px] text-surface-500">No open alerts</span>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {topAlerts.slice(0, 3).map((alert) => {
+                const dName = alert.device_id ? deviceNameMap.get(alert.device_id) : null;
+                const isCritical = alert.severity === 'critical' || alert.severity === 'high';
+                return (
+                  <div
+                    key={alert.id}
+                    className="flex items-center gap-2 py-0.5"
+                  >
+                    <span className={clsx(
+                      'h-1.5 w-1.5 rounded-full shrink-0',
+                      isCritical ? 'bg-red-500 animate-pulse-dot' : 'bg-amber-400'
+                    )} />
+                    <span className="text-[12px] text-surface-700 truncate flex-1">
+                      {alert.message}
+                    </span>
+                    {dName && (
+                      <span className="text-[11px] text-surface-400 shrink-0 hidden sm:inline">{dName}</span>
+                    )}
+                    <button
+                      onClick={() => ackMutation.mutate(alert.id)}
+                      disabled={ackMutation.isPending}
+                      className="text-[11px] text-surface-400 hover:text-primary-600 shrink-0"
+                    >
+                      Ack
+                    </button>
+                  </div>
+                );
+              })}
+              {topAlerts.length > 3 && (
+                <Link to="/alerts" className="text-[11px] text-primary-600 hover:text-primary-700">
+                  +{topAlerts.length - 3} more alerts
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* --------------------------------------------------------- */}
+      {/* Row 3: Recent Activity (compact single-line feed)          */}
+      {/* --------------------------------------------------------- */}
+      {recentLogs.length > 0 && (
         <div className="border border-surface-200 rounded-lg bg-white">
           <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
             <h2 className="text-sm font-medium text-surface-900">Recent Activity</h2>
-            <button
-              onClick={() => auditQuery.refetch()}
-              className="text-surface-400 hover:text-surface-600 transition-colors"
-              title="Refresh"
-            >
-              <RefreshCw
-                className={clsx('h-3.5 w-3.5', auditQuery.isFetching && 'animate-spin')}
-              />
-            </button>
+            <span className="text-[11px] text-surface-400">Last 24 hours</span>
           </div>
-          {auditLogs.length === 0 ? (
-            <div className="p-4 text-center">
-              <p className="text-[13px] text-surface-400">No recent activity</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-surface-100">
-              {auditLogs.map((entry) => (
-                <div key={entry.id} className="px-4 py-2.5 flex items-center gap-3">
-                  <div className="h-6 w-6 rounded-full bg-surface-200 flex items-center justify-center text-[10px] font-medium text-surface-600 shrink-0">
-                    {entry.user_name
-                      ? entry.user_name
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')
-                          .slice(0, 2)
-                      : '?'}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] text-surface-700 truncate">
-                      <span className="font-medium text-surface-800">
-                        {entry.user_name ?? 'System'}
-                      </span>{' '}
-                      {entry.action}{' '}
-                      {entry.entity_type && (
-                        <span className="text-surface-500">{entry.entity_type}</span>
-                      )}
-                    </p>
-                  </div>
-                  <span className="text-xs text-surface-400 shrink-0 whitespace-nowrap">
+          <div className="px-4 py-2">
+            <div className="space-y-1">
+              {recentLogs.map((entry) => (
+                <div key={entry.id} className="flex items-center gap-2 py-1">
+                  <Zap className="h-3 w-3 text-surface-300 shrink-0" />
+                  <span className="text-[13px] text-surface-600 truncate flex-1">
+                    <span className="font-medium text-surface-800">
+                      {entry.user_name ?? 'System'}
+                    </span>{' '}
+                    {entry.action}
+                    {entry.entity_type && (
+                      <> <span className="text-surface-400">{entry.entity_type}</span></>
+                    )}
+                  </span>
+                  <span className="text-xs text-surface-400 shrink-0">
                     {formatRelativeTime(entry.created_at)}
                   </span>
                 </div>
               ))}
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -585,49 +607,32 @@ export function DashboardPage() {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function StatCard({
-  icon,
-  title,
-  value,
-  subtitle,
-  subtitleClassName,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  value: number;
-  subtitle: string;
-  subtitleClassName?: string;
-}) {
-  return (
-    <div className="border border-surface-200 rounded-lg bg-white p-3">
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-medium text-surface-400">{title}</span>
-        <span className="text-surface-400">{icon}</span>
-      </div>
-      <div className="text-2xl font-semibold text-surface-900">{value}</div>
-      <p className={clsx('text-xs text-surface-400 mt-0.5', subtitleClassName)}>
-        {subtitle}
-      </p>
-    </div>
-  );
-}
-
-function DeviceStatusRow({
+function StatTile({
   label,
-  count,
-  color,
+  value,
+  sub,
+  icon,
+  accent,
+  onClick,
 }: {
   label: string;
-  count: number;
-  color: string;
+  value: number;
+  sub?: string;
+  icon: React.ReactNode;
+  accent: string;
+  onClick?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="inline-flex items-center gap-1.5 text-[13px] text-surface-600">
-        <span className={clsx('h-1.5 w-1.5 rounded-full', color)} />
-        {label}
-      </span>
-      <span className="text-[13px] font-medium text-surface-800">{count}</span>
-    </div>
+    <button
+      onClick={onClick}
+      className="border border-surface-200 rounded-lg bg-white p-3 text-left hover:bg-surface-50 hover:border-surface-300 transition-colors"
+    >
+      <div className={clsx('h-8 w-8 rounded-lg flex items-center justify-center mb-2', accent)}>
+        {icon}
+      </div>
+      <div className="text-xl font-bold text-surface-900">{value}</div>
+      <div className="text-xs text-surface-500 mt-0.5">{label}</div>
+      {sub && <div className="text-[11px] text-surface-400 mt-0.5">{sub}</div>}
+    </button>
   );
 }

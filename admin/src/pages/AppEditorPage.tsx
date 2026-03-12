@@ -19,8 +19,8 @@ import {
 // Default appConfig values per template
 const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   // Catalog apps
-  'app01-monophone-audio': { controllerId: '', audioUrl: '', idleImageUrl: '' },
-  'app01-monophone-audio-multi': { controllerId: '' },
+  'app01-monophone-audio': { mode: 'single', controllerId: '', audioUrl: '', idleImageUrl: '', idleVideoUrl: '', delay: 1, loop: false, fadeOutDuration: 1000 },
+  'app01-monophone-audio-multi': { mode: 'multi', controllerId: '', buttons: [], welcomeMessage: '', delay: 1, loop: false, fadeOutDuration: 1000, silenceGap: 3 },
   'app02-monophone-video': { controllerId: '', videoUrl: '' },
   'app03-touch-carousel': { _timelineItems: [], defaultDuration: 8, transition: 'fade', transitionDuration: 500, fit: 'cover', shuffle: false, loop: true, idle: null, schedule: null },
   'app04-media-loop': { videoUrl: '', muted: false, volume: 100, fit: 'cover', idle: null, schedule: null },
@@ -31,19 +31,11 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'touch-scroll': { contentUrl: '', autoScroll: false, autoScrollSpeed: 1 },
   'multi-screen': { exhibitId: '', screenIndex: 0, totalScreens: 2 },
   'diagnostics': {},
-  // Legacy keys (for editing old apps)
-  'video-loop': { videoUrl: '', muted: false, volume: 100, fit: 'cover', idle: null, schedule: null },
-  'slideshow': { _timelineItems: [], defaultDuration: 8, transition: 'fade', transitionDuration: 500, fit: 'cover', shuffle: false, loop: true, idle: null, schedule: null },
-  'media-explorer': { _selectedContentIds: [], inactivityTimeout: 30 },
-  'button-audio': { controllerId: '' },
-  'monophone-audio': { controllerId: '', audioUrl: '', idleImageUrl: '' },
-  'video-sync': { controllerId: '', videoUrl: '' },
-  'nav-map': { mapImageUrl: '' },
 };
 
 const TEMPLATE_OPTIONS = [
   { group: 'Standard Apps', items: [
-    { value: 'app01-monophone-audio', label: 'APP 01 — Monophone Audio' },
+    { value: 'app01-monophone-audio', label: 'APP 01 — Monophone Audio (Single)' },
     { value: 'app01-monophone-audio-multi', label: 'APP 01 — Monophone Audio (Multi-Button)' },
     { value: 'app02-monophone-video', label: 'APP 02 — Monophone Video' },
     { value: 'app03-touch-carousel', label: 'APP 03 — Touch Carousel' },
@@ -219,7 +211,8 @@ export function AppEditorPage() {
         delete (finalConfig as Record<string, unknown>)._selectedContentIds;
       }
 
-      // Clean up null idle/schedule before sending
+      // Clean up transient/null fields before sending
+      delete (finalConfig as Record<string, unknown>)._appName;
       if (finalConfig.idle === null) {
         delete (finalConfig as Record<string, unknown>).idle;
       }
@@ -245,7 +238,7 @@ export function AppEditorPage() {
       queryClient.invalidateQueries({ queryKey: ['apps', activeSiteId] });
       queryClient.invalidateQueries({ queryKey: ['app', id] });
       if (isNew) {
-        navigate(`/apps/${savedApp.id}`, { replace: true });
+        navigate('/apps', { replace: true });
       }
     },
     onError: (err) => {
@@ -380,7 +373,7 @@ export function AppEditorPage() {
           <div className="p-4">
             <TemplateConfigPanel
               template={templateType}
-              config={appConfig}
+              config={{ ...appConfig, _appName: name }}
               onChange={setAppConfig}
               siteId={activeSiteId || ''}
             />

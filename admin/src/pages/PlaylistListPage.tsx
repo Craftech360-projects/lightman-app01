@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ListMusic, Plus, Trash2, X, Monitor } from 'lucide-react';
+import { ListMusic, Plus, Trash2, X, Monitor, Search } from 'lucide-react';
 import clsx from 'clsx';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
@@ -201,12 +201,19 @@ export function PlaylistListPage() {
   const [deleteTarget, setDeleteTarget] = useState<Playlist | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [displayTarget, setDisplayTarget] = useState<{ id: string; name: string } | null>(null);
+  const [search, setSearch] = useState('');
 
   const { data: playlists = [], isLoading } = useQuery({
     queryKey: ['playlists', activeSiteId],
     queryFn: () => api.get<Playlist[]>(`/playlists?site_id=${activeSiteId}`),
     enabled: !!activeSiteId,
   });
+
+  const filtered = useMemo(() => {
+    if (!search) return playlists;
+    const q = search.toLowerCase();
+    return playlists.filter((p) => p.name.toLowerCase().includes(q));
+  }, [playlists, search]);
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -244,6 +251,20 @@ export function PlaylistListPage() {
         </Button>
       </div>
 
+      {/* Search */}
+      {playlists.length > 0 && (
+        <div className="relative max-w-xs">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            placeholder="Search playlists..."
+          />
+        </div>
+      )}
+
       {/* Loading */}
       {isLoading && (
         <div className="flex items-center justify-center py-16">
@@ -252,7 +273,7 @@ export function PlaylistListPage() {
       )}
 
       {/* Empty state */}
-      {!isLoading && playlists.length === 0 && (
+      {!isLoading && filtered.length === 0 && (
         <EmptyState
           icon={ListMusic}
           title="No playlists"
@@ -267,7 +288,7 @@ export function PlaylistListPage() {
       )}
 
       {/* Table */}
-      {!isLoading && playlists.length > 0 && (
+      {!isLoading && filtered.length > 0 && (
         <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
           <table className="w-full">
             <thead className="bg-surface-50 border-b border-surface-200">
@@ -286,7 +307,7 @@ export function PlaylistListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {playlists.map((playlist) => (
+              {filtered.map((playlist) => (
                 <tr
                   key={playlist.id}
                   onClick={() => navigate(`/playlists/${playlist.id}`)}
@@ -346,9 +367,9 @@ export function PlaylistListPage() {
       )}
 
       {/* Footer count */}
-      {!isLoading && playlists.length > 0 && (
+      {!isLoading && filtered.length > 0 && (
         <div className="text-[13px] text-surface-400">
-          {playlists.length} playlist{playlists.length === 1 ? '' : 's'}
+          {filtered.length} of {playlists.length} playlist{playlists.length === 1 ? '' : 's'}
         </div>
       )}
 

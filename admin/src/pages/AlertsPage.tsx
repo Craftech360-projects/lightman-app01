@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
@@ -20,7 +21,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
-import type { Alert } from '../lib/types';
+import type { Alert, Device } from '../lib/types';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -141,6 +142,7 @@ export function AlertsPage() {
   const activeSiteId = useSiteStore((s) => s.activeSiteId);
   const addToast = useToastStore((s) => s.addToast);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   // Filters
   const [severity, setSeverity] = useState<SeverityFilter>('all');
@@ -192,6 +194,19 @@ export function AlertsPage() {
     },
     enabled: !!activeSiteId,
   });
+
+  // Fetch devices for name lookup
+  const { data: devices = [] } = useQuery({
+    queryKey: ['devices', activeSiteId],
+    queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
+    enabled: !!activeSiteId,
+  });
+
+  const deviceNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of devices) map.set(d.id, d.display_name);
+    return map;
+  }, [devices]);
 
   const alerts = data?.alerts ?? [];
   const total = data?.total ?? 0;
@@ -489,6 +504,8 @@ export function AlertsPage() {
                     isSelected={selected.has(alert.id)}
                     onToggleExpand={() => toggleExpand(alert.id)}
                     onToggleSelect={() => toggleOne(alert.id)}
+                    deviceName={alert.device_id ? deviceNameMap.get(alert.device_id) : undefined}
+                    onNavigateDevice={alert.device_id ? () => navigate(`/devices/${alert.device_id}`) : undefined}
                   />
                 );
               })}
@@ -540,9 +557,11 @@ interface AlertRowProps {
   isSelected: boolean;
   onToggleExpand: () => void;
   onToggleSelect: () => void;
+  deviceName?: string;
+  onNavigateDevice?: () => void;
 }
 
-function AlertRow({ alert, isExpanded, isSelected, onToggleExpand, onToggleSelect }: AlertRowProps) {
+function AlertRow({ alert, isExpanded, isSelected, onToggleExpand, onToggleSelect, deviceName, onNavigateDevice }: AlertRowProps) {
   return (
     <>
       <tr
@@ -572,10 +591,22 @@ function AlertRow({ alert, isExpanded, isSelected, onToggleExpand, onToggleSelec
             {severityLabel(alert.severity)}
           </Badge>
         </td>
-        <td className="px-3 py-2 text-[13px] text-surface-600 hidden md:table-cell">
-          {alert.device_id
-            ? <span className="font-mono text-xs">{alert.device_id.slice(0, 8)}</span>
-            : '--'}
+        <td className="px-3 py-2 text-[13px] hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+          {alert.device_id ? (
+            onNavigateDevice ? (
+              <button
+                onClick={onNavigateDevice}
+                className="text-primary-600 hover:text-primary-700 hover:underline truncate max-w-[140px] block"
+                title={deviceName || alert.device_id}
+              >
+                {deviceName || alert.device_id.slice(0, 8)}
+              </button>
+            ) : (
+              <span className="text-surface-600 font-mono text-xs">{alert.device_id.slice(0, 8)}</span>
+            )
+          ) : (
+            <span className="text-surface-400">--</span>
+          )}
         </td>
         <td className="px-3 py-2 text-[13px] text-surface-600 hidden sm:table-cell">
           {typeLabel(alert.type)}

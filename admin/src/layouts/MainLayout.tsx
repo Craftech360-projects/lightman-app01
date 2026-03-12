@@ -34,20 +34,49 @@ interface NavItem {
   roles?: string[];
 }
 
-const navItems: NavItem[] = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/devices', icon: Monitor, label: 'Devices' },
-  { to: '/apps', icon: AppWindow, label: 'Apps' },
-  { to: '/content', icon: FileImage, label: 'Media' },
-  { to: '/playlists', icon: ListMusic, label: 'Playlists' },
-  { to: '/exhibitions', icon: Landmark, label: 'Exhibitions' },
-  { to: '/schedules', icon: Clock, label: 'Schedules' },
-  { to: '/map', icon: Map, label: 'Floor Map' },
-  { to: '/groups', icon: Group, label: 'Groups' },
-  { to: '/alerts', icon: Bell, label: 'Alerts' },
-  { to: '/logs', icon: ScrollText, label: 'Audit Logs' },
-  { to: '/users', icon: Users, label: 'Users', roles: ['super_admin'] },
-  { to: '/settings', icon: Settings, label: 'Settings', roles: ['super_admin', 'site_admin'] },
+interface NavSection {
+  title?: string;
+  items: NavItem[];
+}
+
+const navSections: NavSection[] = [
+  {
+    items: [
+      { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
+    ],
+  },
+  {
+    title: 'Content',
+    items: [
+      { to: '/apps', icon: AppWindow, label: 'Apps' },
+      { to: '/content', icon: FileImage, label: 'Media' },
+      { to: '/playlists', icon: ListMusic, label: 'Playlists' },
+      { to: '/exhibitions', icon: Landmark, label: 'Exhibitions' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { to: '/devices', icon: Monitor, label: 'Devices' },
+      { to: '/schedules', icon: Clock, label: 'Schedules' },
+      { to: '/map', icon: Map, label: 'Floor Map' },
+      { to: '/groups', icon: Group, label: 'Groups' },
+    ],
+  },
+  {
+    title: 'Monitoring',
+    items: [
+      { to: '/alerts', icon: Bell, label: 'Alerts' },
+      { to: '/logs', icon: ScrollText, label: 'Audit Logs' },
+    ],
+  },
+  {
+    title: 'Admin',
+    items: [
+      { to: '/users', icon: Users, label: 'Users', roles: ['super_admin'] },
+      { to: '/settings', icon: Settings, label: 'Settings', roles: ['super_admin', 'site_admin'] },
+    ],
+  },
 ];
 
 export function MainLayout() {
@@ -91,10 +120,15 @@ export function MainLayout() {
     navigate('/login');
   };
 
-  const filteredNav = navItems.filter((item) => {
-    if (!item.roles) return true;
-    return user && item.roles.includes(user.role);
-  });
+  const filteredSections = navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        if (!item.roles) return true;
+        return user && item.roles.includes(user.role);
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <div className="flex h-screen bg-surface-50">
@@ -120,30 +154,41 @@ export function MainLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {filteredNav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                clsx(
-                  'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary-600 text-white'
-                    : 'text-surface-300 hover:bg-surface-800 hover:text-white'
-                )
-              }
-            >
-              <item.icon className="h-5 w-5 shrink-0" />
-              {item.label}
-              {item.to === '/alerts' && alertCount > 0 && (
-                <span className="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-0.5">
-                  {alertCount}
-                </span>
+        <nav className="flex-1 px-3 py-3 overflow-y-auto">
+          {filteredSections.map((section, idx) => (
+            <div key={section.title ?? idx} className={idx > 0 ? 'mt-4' : ''}>
+              {section.title && (
+                <p className="px-3 mb-1 text-[10px] font-semibold uppercase tracking-widest text-surface-500">
+                  {section.title}
+                </p>
               )}
-            </NavLink>
+              <div className="space-y-0.5">
+                {section.items.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      clsx(
+                        'flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors',
+                        isActive
+                          ? 'bg-primary-600 text-white'
+                          : 'text-surface-300 hover:bg-surface-800 hover:text-white'
+                      )
+                    }
+                  >
+                    <item.icon className="h-4 w-4 shrink-0" />
+                    {item.label}
+                    {item.to === '/alerts' && alertCount > 0 && (
+                      <span className="ml-auto bg-red-500 text-white text-[10px] rounded-full px-1.5 py-0.5 leading-none">
+                        {alertCount}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
 

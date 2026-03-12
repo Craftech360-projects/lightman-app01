@@ -7,7 +7,13 @@
       "Bash(powershell.exe -NoProfile -Command 'Get-NetTCPConnection -State Listen | Where-Object {$_.LocalPort -in @\\(3000,3001,4000,5000,5173,5174,8080,8000\\)} | Select-Object LocalPort,OwningProcess')",
       "Read(//c/ProgramData/Lightman/chrome-kiosk/**)",
       "Bash(npx tsc --noEmit)",
-      "Bash(npm run build:display)"
+      "Bash(npm run build:display)",
+      "Bash(node -e \":*)",
+      "Bash(git -C /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01 status --short | grep -E \"template-configs|SearchableContentPicker\")",
+      "Bash(git -C /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01 log --oneline -20)",
+      "Bash(wc -l /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01/display/src/templates/app03-touch-carousel/*.tsx /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01/display/src/templates/app03-touch-carousel/*.ts 2>/dev/null)",
+      "WebFetch(domain:doc-04-9s-sheets.googleusercontent.com)",
+      "WebFetch(domain:docs.google.com)"
     ]
   }
 }

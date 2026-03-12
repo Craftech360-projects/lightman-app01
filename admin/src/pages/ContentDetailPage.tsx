@@ -2,9 +2,11 @@ import { useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import {
+  AppWindow,
   ChevronRight,
   FileText,
   Download,
+  ListMusic,
   Upload,
   X,
   FileImage,
@@ -13,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
 import { useAuthStore } from '../stores/auth';
 import { formatFileSize, formatDateTime } from '../lib/utils';
@@ -240,7 +243,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="video/*,image/*,.pdf,.doc,.docx"
+              accept="video/*,image/*,audio/*,.pdf,.doc,.docx"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) setFile(f);
@@ -282,10 +285,17 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
 // Main Content Detail Page
 // ---------------------------------------------------------------------------
 
+interface UsedByEntry {
+  id: string;
+  name: string;
+  type: 'app' | 'playlist';
+}
+
 export function ContentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const activeSiteId = useSiteStore((s) => s.activeSiteId);
 
   const [uploadVersionOpen, setUploadVersionOpen] = useState(false);
   const addToast = useToastStore((s) => s.addToast);
@@ -310,6 +320,14 @@ export function ContentDetailPage() {
     queryKey: ['content-versions', id],
     queryFn: () => api.get<ContentVersion[]>(`/content/${id}/versions`),
     enabled: !!id,
+  });
+
+  // Fetch "used by" references
+  const { data: usedBy = [] } = useQuery({
+    queryKey: ['content-used-by', id],
+    queryFn: () => api.get<UsedByEntry[]>(`/content/${id}/used-by`),
+    enabled: !!id,
+    retry: false,
   });
 
   // Rollback mutation
@@ -555,6 +573,29 @@ export function ContentDetailPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Used By card */}
+          <div className="border border-surface-200 rounded-lg bg-white p-4">
+            <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
+              Used By
+            </h3>
+            {usedBy.length === 0 ? (
+              <p className="text-[13px] text-surface-400">Not used by any apps or playlists.</p>
+            ) : (
+              <div className="space-y-1">
+                {usedBy.map((ref) => (
+                  <button
+                    key={ref.id}
+                    onClick={() => navigate(ref.type === 'app' ? `/apps/${ref.id}` : `/playlists/${ref.id}`)}
+                    className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-md text-[13px] text-primary-600 hover:text-primary-700 hover:bg-surface-100 transition-colors"
+                  >
+                    {ref.type === 'app' ? <AppWindow className="h-3.5 w-3.5" /> : <ListMusic className="h-3.5 w-3.5" />}
+                    {ref.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Quick actions card */}

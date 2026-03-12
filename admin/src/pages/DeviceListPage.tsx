@@ -31,7 +31,7 @@ const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: s
 };
 
 function StatusDot({ status }: { status: Device['status'] }) {
-  const cfg = STATUS_CONFIG[status];
+  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.offline;
   return (
     <span className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] font-medium ${cfg.bg} ${cfg.text}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
@@ -67,6 +67,10 @@ export function DeviceListPage() {
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkAgentConfirm, setBulkAgentConfirm] = useState<{
     command: string;
+    label: string;
+  } | null>(null);
+  const [bulkPowerConfirm, setBulkPowerConfirm] = useState<{
+    action: 'power_on' | 'power_off' | 'restart';
     label: string;
   } | null>(null);
 
@@ -278,7 +282,7 @@ export function DeviceListPage() {
         {selected.size > 0 && (
           <div className="flex items-center gap-1">
             <button
-              onClick={() => bulkAction('power_on')}
+              onClick={() => setBulkPowerConfirm({ action: 'power_on', label: 'Power On' })}
               disabled={bulkLoading}
               className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
             >
@@ -286,7 +290,7 @@ export function DeviceListPage() {
               Power On
             </button>
             <button
-              onClick={() => bulkAction('power_off')}
+              onClick={() => setBulkPowerConfirm({ action: 'power_off', label: 'Power Off' })}
               disabled={bulkLoading}
               className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
             >
@@ -294,7 +298,7 @@ export function DeviceListPage() {
               Power Off
             </button>
             <button
-              onClick={() => bulkAction('restart')}
+              onClick={() => setBulkPowerConfirm({ action: 'restart', label: 'Restart' })}
               disabled={bulkLoading}
               className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
             >
@@ -427,8 +431,17 @@ export function DeviceListPage() {
                   <td className="px-3 py-2">
                     <div className="text-[13px] font-medium text-surface-900">{device.display_name}</div>
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-500 hidden md:table-cell">
-                    {device.app_name || '--'}
+                  <td className="px-3 py-2 text-[13px] hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+                    {device.app_id ? (
+                      <button
+                        onClick={() => navigate(`/apps/${device.app_id}`)}
+                        className="text-primary-600 hover:text-primary-700 hover:underline"
+                      >
+                        {device.app_name || 'View app'}
+                      </button>
+                    ) : (
+                      <span className="text-surface-400">--</span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-[13px] text-surface-600">
                     {device.type}
@@ -465,6 +478,23 @@ export function DeviceListPage() {
           Showing {filtered.length} of {devices.length} device(s)
         </div>
       )}
+
+      {/* Bulk power confirm dialog */}
+      <ConfirmDialog
+        open={!!bulkPowerConfirm}
+        title={`${bulkPowerConfirm?.label || ''} Selected Devices?`}
+        message={`This will send ${bulkPowerConfirm?.label || ''} to ${selected.size} selected device(s).`}
+        confirmLabel={bulkPowerConfirm?.label || 'Confirm'}
+        variant={bulkPowerConfirm?.action === 'power_off' ? 'danger' : 'primary'}
+        loading={bulkLoading}
+        onConfirm={() => {
+          if (bulkPowerConfirm) {
+            bulkAction(bulkPowerConfirm.action);
+            setBulkPowerConfirm(null);
+          }
+        }}
+        onCancel={() => setBulkPowerConfirm(null)}
+      />
 
       {/* Bulk agent confirm dialog */}
       <ConfirmDialog

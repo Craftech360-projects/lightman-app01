@@ -12,7 +12,7 @@ export interface AppConfig {
 // APP 04 — Media Loop (was Video Loop / TPL-08)
 // ==========================================
 export interface VideoLoopConfig extends AppConfig {
-  templateType: 'video-loop' | 'app04-media-loop';
+  templateType: 'app04-media-loop';
   videoUrl: string;
   muted: boolean;
   volume: number; // 0-100
@@ -26,7 +26,7 @@ export interface VideoLoopConfig extends AppConfig {
 // APP 03 — Touch Carousel (was Slideshow / TPL-01)
 // ==========================================
 export interface SlideshowConfig extends AppConfig {
-  templateType: 'slideshow' | 'app03-touch-carousel';
+  templateType: 'app03-touch-carousel';
   playlistId: string;
   defaultDuration: number; // seconds
   transition: TransitionType;
@@ -40,27 +40,28 @@ export interface SlideshowConfig extends AppConfig {
 }
 
 // ==========================================
-// APP 01 — Monophone Audio (TPL-03)
+// APP 01 — Monophone Audio (unified single + multi)
 // ==========================================
 export interface MonophoneAudioConfig extends AppConfig {
-  templateType: 'monophone-audio' | 'app01-monophone-audio';
-  audioUrl: string;
+  templateType: 'app01-monophone-audio' | 'app01-monophone-audio-multi';
+  mode: 'single' | 'multi';
+  controllerId: string; // ESP32 controller ID
+  delay: number; // startup delay in seconds (default 1)
+  loop: boolean; // whether story auto-replays after ending
+  fadeOutDuration: number; // ms (single mode)
+  // Single-mode fields
+  audioUrl?: string;
   idleImageUrl?: string;
   idleVideoUrl?: string;
-  controllerId: string; // ESP32 controller ID
-  fadeOutDuration: number; // ms
+  // Multi-mode fields
+  buttons?: ButtonItem[];
+  welcomeMessage?: string; // optional intro audio URL before button selection (multi mode)
+  silenceGap?: number; // seconds of silence after story ends before welcome replays (default 3)
   idle: IdleConfig;
 }
 
-// ==========================================
-// APP 01 Multi — Button Select Audio (TPL-04)
-// ==========================================
-export interface ButtonAudioConfig extends AppConfig {
-  templateType: 'button-audio' | 'app01-monophone-audio-multi';
-  controllerId: string;
-  buttons: ButtonItem[];
-  idle: IdleConfig;
-}
+// Legacy alias
+export type ButtonAudioConfig = MonophoneAudioConfig;
 
 export interface ButtonItem {
   buttonId: number;
@@ -74,7 +75,7 @@ export interface ButtonItem {
 // APP 02 — Monophone Video (was Video Sync / TPL-05)
 // ==========================================
 export interface VideoSyncConfig extends AppConfig {
-  templateType: 'video-sync' | 'app02-monophone-video';
+  templateType: 'app02-monophone-video';
   videoUrl: string;
   controllerId: string;
   fit: 'cover' | 'contain';
@@ -86,7 +87,7 @@ export interface VideoSyncConfig extends AppConfig {
 // APP 05 — Interactive Map (was Navigation Map / TPL-06)
 // ==========================================
 export interface NavMapConfig extends AppConfig {
-  templateType: 'nav-map' | 'app05-interactive-map';
+  templateType: 'app05-interactive-map';
   mapImageUrl: string;
   hotspots: MapHotspot[];
   idle: IdleConfig;
@@ -119,7 +120,7 @@ export interface TouchScrollConfig extends AppConfig {
 // APP 06 — Media Browser (was Media Explorer / TPL-02)
 // ==========================================
 export interface MediaExplorerConfig extends AppConfig {
-  templateType: 'media-explorer' | 'app06-media-browser';
+  templateType: 'app06-media-browser';
   playlistId: string;
   categories?: string[];
   idle: IdleConfig;
@@ -158,15 +159,6 @@ export interface MultiScreenConfig extends AppConfig {
   fit: 'cover' | 'contain';
   backgroundColor: string;
 }
-
-// ==========================================
-// Catalog Name Aliases
-// ==========================================
-export type MediaLoopConfig = VideoLoopConfig;
-export type TouchCarouselConfig = SlideshowConfig;
-export type MonophoneVideoConfig = VideoSyncConfig;
-export type InteractiveMapConfig = NavMapConfig;
-export type MediaBrowserConfig = MediaExplorerConfig;
 
 // ==========================================
 // Shared Types

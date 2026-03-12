@@ -255,20 +255,32 @@ router.get('/provision/:slug', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Device not found', slug });
     }
 
-    // Check if request IP matches the registered IP
+    // Check if request IP matches the registered IP.
+    // Only auto-provision if this IP is NOT already used by a different device
+    // (prevents same-browser/same-IP collisions during testing or multi-device setups).
     const requestIp = req.ip || req.socket.remoteAddress || '';
     const normalizedReqIp = normalizeIp(requestIp);
     const normalizedDeviceIp = device.ip_address ? normalizeIp(device.ip_address) : '';
 
     if (normalizedDeviceIp && normalizedReqIp === normalizedDeviceIp) {
-      // IP matches - auto-provision
-      const config = typeof device.config === 'string'
-        ? JSON.parse(device.config)
-        : device.config || {};
-      return res.json({
-        deviceId: device.id,
-        apiKey: config.apiKey || null,
-      });
+      // Check no other device shares this IP (same browser/machine scenario)
+      const otherWithSameIp = await db('devices')
+        .where('ip_address', normalizedReqIp)
+        .whereNot('id', device.id)
+        .where('site_id', device.site_id)
+        .first();
+
+      if (!otherWithSameIp) {
+        // IP matches and is unique to this device — safe to auto-provision
+        const config = typeof device.config === 'string'
+          ? JSON.parse(device.config)
+          : device.config || {};
+        return res.json({
+          deviceId: device.id,
+          apiKey: config.apiKey || null,
+        });
+      }
+      // IP matches but is shared — fall through to pairing to avoid wrong device
     }
 
     // IP doesn't match - generate pairing code

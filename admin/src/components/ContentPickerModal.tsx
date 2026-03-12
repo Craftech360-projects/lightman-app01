@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { Search, Music, Film, Image, FileText } from 'lucide-react';
 import { formatFileSize } from '../lib/utils';
 import type { Content } from '../lib/types';
 
@@ -8,18 +9,33 @@ interface ContentPickerModalProps {
   onClose: () => void;
 }
 
+function TypeIcon({ type }: { type: string }) {
+  const cls = 'h-3.5 w-3.5 shrink-0';
+  if (type === 'audio') return <Music className={`${cls} text-violet-500`} />;
+  if (type === 'video') return <Film className={`${cls} text-blue-500`} />;
+  if (type === 'image') return <Image className={`${cls} text-emerald-500`} />;
+  return <FileText className={`${cls} text-surface-400`} />;
+}
+
 export function ContentPickerModal({ contentItems, onConfirm, onClose }: ContentPickerModalProps) {
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('');
 
+  // Sort by most recently created so new uploads appear first
+  const sorted = useMemo(() => {
+    return [...contentItems].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
+  }, [contentItems]);
+
   const filtered = useMemo(() => {
-    return contentItems.filter((c) => {
+    return sorted.filter((c) => {
       if (search && !c.name.toLowerCase().includes(search.toLowerCase())) return false;
       if (typeFilter && c.type !== typeFilter) return false;
       return true;
     });
-  }, [contentItems, search, typeFilter]);
+  }, [sorted, search, typeFilter]);
 
   const toggle = (id: string) => {
     setSelected((prev) =>
@@ -32,6 +48,12 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
       onConfirm(selected);
     }
   };
+
+  // Collect unique types for filter chips
+  const availableTypes = useMemo(() => {
+    const types = new Set(contentItems.map((c) => c.type));
+    return Array.from(types).sort();
+  }, [contentItems]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -54,26 +76,51 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
           </button>
         </div>
 
-        {/* Search + filter */}
-        <div className="px-4 py-2 border-b border-surface-100 flex gap-2 shrink-0">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search content..."
-            className="h-8 flex-1 px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
-            autoFocus
-          />
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="h-8 w-24 px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
-          >
-            <option value="">All</option>
-            <option value="image">Images</option>
-            <option value="video">Videos</option>
-          </select>
+        {/* Search */}
+        <div className="px-4 py-2 border-b border-surface-100 shrink-0">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name..."
+              className="h-8 w-full pl-8 pr-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              autoFocus
+            />
+          </div>
         </div>
+
+        {/* Type filter chips */}
+        {availableTypes.length > 1 && (
+          <div className="px-4 py-1.5 border-b border-surface-100 flex gap-1 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() => setTypeFilter('')}
+              className={`px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                !typeFilter
+                  ? 'bg-primary-100 text-primary-700'
+                  : 'bg-surface-100 text-surface-500 hover:bg-surface-200'
+              }`}
+            >
+              All
+            </button>
+            {availableTypes.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTypeFilter(typeFilter === t ? '' : t)}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-medium capitalize transition-colors ${
+                  typeFilter === t
+                    ? 'bg-primary-100 text-primary-700'
+                    : 'bg-surface-100 text-surface-500 hover:bg-surface-200'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Content list */}
         <div className="flex-1 overflow-y-auto">
@@ -85,7 +132,9 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
           {filtered.map((item) => (
             <label
               key={item.id}
-              className="flex items-center gap-2.5 px-4 py-2 hover:bg-surface-50 cursor-pointer border-b border-surface-100 last:border-b-0"
+              className={`flex items-center gap-2.5 px-4 py-2 hover:bg-surface-50 cursor-pointer border-b border-surface-100 last:border-b-0 ${
+                selected.includes(item.id) ? 'bg-primary-50' : ''
+              }`}
             >
               <input
                 type="checkbox"
@@ -93,6 +142,7 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
                 onChange={() => toggle(item.id)}
                 className="rounded border-surface-300 text-primary-600 focus:ring-primary-500"
               />
+              <TypeIcon type={item.type} />
               <span className="text-[13px] text-surface-700 truncate flex-1">{item.name}</span>
               <span className="text-[11px] text-surface-400 shrink-0">{item.type}</span>
               <span className="text-[11px] text-surface-400 shrink-0">{formatFileSize(item.file_size)}</span>
@@ -103,7 +153,9 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
         {/* Footer */}
         <div className="px-4 py-3 border-t border-surface-200 flex items-center justify-between shrink-0">
           <span className="text-[11px] text-surface-400">
-            {selected.length > 0 ? `${selected.length} selected` : 'Select items to add'}
+            {selected.length > 0
+              ? `${selected.length} selected`
+              : `${filtered.length} of ${contentItems.length} items`}
           </span>
           <div className="flex gap-2">
             <button

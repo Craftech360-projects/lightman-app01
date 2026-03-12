@@ -12,6 +12,7 @@ import { AgentCommandDialog } from '../components/agent/AgentCommandDialog';
 import type { Device, Alert, App } from '../lib/types';
 import {
   AppWindow,
+  Calendar,
   ChevronRight,
   Check,
   Copy,
@@ -30,6 +31,14 @@ import {
   Cpu,
   ScrollText,
 } from 'lucide-react';
+
+interface ScheduleBasic {
+  id: string;
+  name: string;
+  schedule_type: string;
+  is_enabled: boolean;
+  cron_expression: string;
+}
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
@@ -182,6 +191,19 @@ export function DeviceDetailPage() {
     enabled: !!activeSiteId && !!id,
   });
 
+  // Fetch schedules affecting this device
+  const { data: deviceSchedules = [] } = useQuery({
+    queryKey: ['device-schedules', activeSiteId, id],
+    queryFn: async () => {
+      const res = await api.get<ScheduleBasic[]>(
+        `/schedules?site_id=${activeSiteId}&device_id=${id}`
+      );
+      return res;
+    },
+    enabled: !!activeSiteId && !!id,
+    retry: false,
+  });
+
   // Save device name mutation
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -233,8 +255,19 @@ export function DeviceDetailPage() {
     },
   });
 
-  // Copy URL feedback state
+  // Copy feedback states
   const [urlCopied, setUrlCopied] = useState(false);
+  const [slugCopied, setSlugCopied] = useState(false);
+
+  const copySlug = () => {
+    if (!device?.slug) return;
+    navigator.clipboard.writeText(device.slug).then(() => {
+      setSlugCopied(true);
+      setTimeout(() => setSlugCopied(false), 2000);
+    }).catch(() => {
+      addToast('error', 'Failed to copy slug');
+    });
+  };
 
   const copyDisplayUrl = () => {
     if (!device || !device.slug) return;
@@ -443,7 +476,18 @@ export function DeviceDetailPage() {
                 </div>
                 <div>
                   <div className="text-xs text-surface-500">Slug</div>
-                  <div className="text-[13px] text-surface-700 font-mono">{device.slug || '--'}</div>
+                  <div className="text-[13px] text-surface-700 font-mono flex items-center gap-1">
+                    {device.slug || '--'}
+                    {device.slug && (
+                      <button
+                        onClick={copySlug}
+                        className="h-5 w-5 inline-flex items-center justify-center rounded text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+                        title="Copy slug"
+                      >
+                        {slugCopied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <div className="text-xs text-surface-500">MAC Address</div>
@@ -518,6 +562,43 @@ export function DeviceDetailPage() {
               )}
             </div>
           </div>
+
+          {/* Schedules affecting this device */}
+          {deviceSchedules.length > 0 && (
+            <div className="border border-surface-200 rounded-lg bg-white">
+              <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+                <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-surface-400" />
+                  Schedules
+                  <span className="text-xs text-surface-400 font-normal ml-1">({deviceSchedules.length})</span>
+                </h2>
+                <button
+                  onClick={() => navigate('/schedules')}
+                  className="text-[13px] text-primary-600 hover:text-primary-700"
+                >
+                  View all
+                </button>
+              </div>
+              <div className="divide-y divide-surface-100">
+                {deviceSchedules.map((sched) => (
+                  <button
+                    key={sched.id}
+                    onClick={() => navigate(`/schedules/${sched.id}`)}
+                    className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-surface-50 transition-colors text-left"
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${sched.is_enabled ? 'bg-emerald-400' : 'bg-surface-300'}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-medium text-surface-800 truncate">{sched.name}</div>
+                      <div className="text-xs text-surface-400">{sched.schedule_type} &middot; {sched.cron_expression}</div>
+                    </div>
+                    <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${sched.is_enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-surface-100 text-surface-500'}`}>
+                      {sched.is_enabled ? 'Active' : 'Disabled'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Device logs section */}
           <div className="border border-surface-200 rounded-lg bg-white">
