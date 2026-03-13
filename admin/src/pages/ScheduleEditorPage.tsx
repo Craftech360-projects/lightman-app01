@@ -5,7 +5,6 @@ import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
 import { api } from '../lib/api';
 import { Button } from '../components/ui/Button';
-import { Badge } from '../components/ui/Badge';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { cronToHuman } from './ScheduleListPage';
@@ -24,7 +23,6 @@ import {
   CheckCircle,
   AlertCircle,
   Pencil,
-  ExternalLink,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';

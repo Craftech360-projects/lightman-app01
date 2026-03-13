@@ -8,6 +8,8 @@ import { usePlaylist } from '@/hooks/usePlaylist';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
+import { useCarouselInteraction } from '@/hooks/useCarouselInteraction';
+import { CarouselStrip } from './CarouselStrip';
 import { config } from '@/lib/config';
 import type { SlideshowConfig } from '@/lib/types';
 
@@ -29,12 +31,19 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   var slideshowConfig = props.config;
 
   var hasIdle = slideshowConfig.idle && slideshowConfig.idle.url;
+  var isSlideshowMode = slideshowConfig.displayMode === 'slideshow';
+
+  var carousel = useCarouselInteraction({
+    carouselTimeout: (slideshowConfig.carouselTimeout || 5) * 1000,
+    inactivityTimeout: (slideshowConfig.inactivityTimeout || 30) * 1000,
+  });
 
   var playlist = usePlaylist({
     playlistId: slideshowConfig.playlistId,
     defaultDuration: slideshowConfig.defaultDuration || 8,
     shuffle: slideshowConfig.shuffle || false,
     loop: slideshowConfig.loop !== undefined ? slideshowConfig.loop : true,
+    autoAdvance: isSlideshowMode ? true : carousel.isAutoPlaying,
   });
 
   var idleTimeout = config().idleTimeout || 300000;
@@ -91,15 +100,28 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appShell.isIdle]);
 
-  // Handle video ended (advance to next item)
+  // Handle video ended — only advance if auto-playing
   var handleVideoEnded = useCallback(function () {
-    playlist.onItemComplete();
-  }, [playlist.onItemComplete]);
+    if (isSlideshowMode || carousel.isAutoPlaying) {
+      playlist.onItemComplete();
+    }
+  }, [carousel.isAutoPlaying, playlist.onItemComplete]);
 
   var handleError = useCallback(function (error: Error) {
     setStatus('error');
     appShell.send('error', { type: 'playback', message: error.message });
   }, [setStatus, appShell]);
+
+  // Touch/click on main content → show carousel
+  var handleContentTouch = useCallback(function () {
+    carousel.showCarousel();
+  }, [carousel.showCarousel]);
+
+  // Thumbnail tap → jump to slide + reset carousel timer
+  var handleThumbnailTap = useCallback(function (index: number) {
+    playlist.goTo(index);
+    carousel.resetCarouselTimer();
+  }, [playlist.goTo, carousel.resetCarouselTimer]);
 
   if (playlist.isLoading) return null; // AppShell shows loading
   if (!playlist.currentItem) return null;
@@ -110,34 +132,51 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      <TransitionLayer
-        contentKey={currentItem.id + '-' + playlist.currentIndex}
-        transition={slideshowConfig.transition || 'fade'}
-        transitionDuration={slideshowConfig.transitionDuration || 800}
+      <div
+        style={{ width: '100%', height: '100%' }}
+        onTouchStart={isSlideshowMode ? undefined : handleContentTouch}
+        onMouseDown={isSlideshowMode ? undefined : handleContentTouch}
       >
-        {currentItem.type === 'video' ? (
-          <VideoPlayer
-            src={currentItem.url}
-            muted={true}
-            fit={fit}
-            backgroundColor={bg}
-            loop={false}
-            autoPlay={true}
-            onEnded={handleVideoEnded}
-            onError={handleError}
-          />
-        ) : (
-          <ImageSlide
-            src={currentItem.url}
-            fit={fit}
-            backgroundColor={bg}
-          />
-        )}
-      </TransitionLayer>
+        <TransitionLayer
+          contentKey={currentItem.id + '-' + playlist.currentIndex}
+          transition={slideshowConfig.transition || 'fade'}
+          transitionDuration={slideshowConfig.transitionDuration || 800}
+        >
+          {currentItem.type === 'video' ? (
+            <VideoPlayer
+              src={currentItem.url}
+              muted={true}
+              fit={fit}
+              backgroundColor={bg}
+              loop={false}
+              autoPlay={true}
+              onEnded={handleVideoEnded}
+              onError={handleError}
+            />
+          ) : (
+            <ImageSlide
+              src={currentItem.url}
+              fit={fit}
+              backgroundColor={bg}
+            />
+          )}
+        </TransitionLayer>
+      </div>
       {hasIdle && slideshowConfig.idle && (
         <IdleScreen
           isIdle={idle.isIdle}
           idle={slideshowConfig.idle}
+        />
+      )}
+      {!isSlideshowMode && (
+        <CarouselStrip
+          items={playlist.items}
+          currentIndex={playlist.currentIndex}
+          isVisible={carousel.isCarouselVisible}
+          thumbSize={slideshowConfig.carouselHeight || 80}
+          onThumbnailTap={handleThumbnailTap}
+          onInteraction={carousel.resetCarouselTimer}
+          onTouchActiveChange={carousel.setTouchActive}
         />
       )}
     </div>

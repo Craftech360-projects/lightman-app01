@@ -1,27 +1,101 @@
-import { useFieldHelpers, useConfigData, SlideshowTimeline, IdleScreenToggle, FIT_OPTIONS, TRANSITION_OPTIONS, type ConfigPanelProps } from './SharedConfigFields';
+import { useFieldHelpers, useConfigData, SlideshowTimeline, IdleScreenToggle, FIT_OPTIONS, TRANSITION_OPTIONS, type ConfigPanelProps, LABEL_CLS, INPUT_CLS } from './SharedConfigFields';
+
+const DISPLAY_MODE_OPTIONS = [
+  { value: 'carousel', label: 'Carousel (interactive)' },
+  { value: 'slideshow', label: 'Slideshow (auto-play only)' },
+];
+
+const AUDIO_OUTPUT_OPTIONS = [
+  { value: 'none', label: 'No Audio' },
+  { value: 'monophone', label: 'Monophone (audio via handset)' },
+  { value: 'screen', label: 'Screen Speakers' },
+  { value: 'directional-speaker', label: 'Directional / Shower Speaker' },
+];
 
 export function App03CarouselConfig({ config, onChange, siteId }: ConfigPanelProps) {
   const { numberField, selectField, checkboxField } = useFieldHelpers(config, onChange);
   const { contentItems, videos, images } = useConfigData(siteId);
 
+  const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+  const isCarouselMode = (config.displayMode as string) !== 'slideshow';
+
   return (
     <div className="space-y-3">
-      <SlideshowTimeline config={config} onChange={onChange} contentItems={contentItems} />
-      <div className="grid grid-cols-2 gap-3 max-w-sm">
+      <div className="max-w-lg">
+        {selectField('displayMode', 'Display Mode', DISPLAY_MODE_OPTIONS)}
+      </div>
+      <SlideshowTimeline config={config} onChange={onChange} contentItems={contentItems} siteId={siteId} />
+      <div className="grid grid-cols-2 gap-3 max-w-lg">
         {numberField('defaultDuration', 'Default Duration (sec)')}
         {selectField('transition', 'Default Transition', TRANSITION_OPTIONS)}
       </div>
-      <div className="grid grid-cols-2 gap-3 max-w-sm">
+      <div className="grid grid-cols-2 gap-3 max-w-lg">
         {numberField('transitionDuration', 'Transition (ms)')}
         {selectField('fit', 'Fit', FIT_OPTIONS)}
       </div>
-      <div className="grid grid-cols-2 gap-3 max-w-sm">
-        {numberField('carouselTimeout', 'Carousel Auto-Hide (sec)', { min: 1, max: 30 })}
-        {numberField('inactivityTimeout', 'Resume Auto-Play After (sec)', { min: 5, max: 120 })}
+      <div className="grid grid-cols-2 gap-3 max-w-lg">
+        <div>
+          <label className={LABEL_CLS}>Background Color</label>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={(config.backgroundColor as string) || '#000000'}
+              onChange={(e) => set('backgroundColor', e.target.value)}
+              className="h-8 w-10 rounded border border-surface-300 cursor-pointer p-0.5"
+            />
+            <input
+              type="text"
+              value={(config.backgroundColor as string) || '#000000'}
+              onChange={(e) => set('backgroundColor', e.target.value)}
+              className={`${INPUT_CLS} max-w-[120px] font-mono`}
+              placeholder="#000000"
+            />
+          </div>
+        </div>
+        {isCarouselMode && numberField('carouselHeight', 'Carousel Thumb Size (px)', { min: 60, max: 200 })}
       </div>
+      {isCarouselMode && (
+        <div className="grid grid-cols-2 gap-3 max-w-lg">
+          {numberField('carouselTimeout', 'Carousel Auto-Hide (sec)', { min: 1, max: 30 })}
+          {numberField('inactivityTimeout', 'Resume Auto-Play After (sec)', { min: 5, max: 120 })}
+        </div>
+      )}
       <div className="flex gap-4">
         {checkboxField('shuffle', 'Shuffle')}
         {checkboxField('loop', 'Loop')}
+      </div>
+
+      {/* Captions */}
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold text-surface-600 uppercase tracking-wider border-b border-surface-200 pb-1">Captions</h3>
+        {checkboxField('showCaptions', 'Show Captions / Titles')}
+        {config.showCaptions && selectField('captionPosition', 'Caption Position', [
+          { value: 'bottom', label: 'Bottom' },
+          { value: 'top', label: 'Top' },
+          { value: 'overlay', label: 'Overlay on Image' },
+        ])}
+      </div>
+
+      {/* Monophone / Audio */}
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold text-surface-600 uppercase tracking-wider border-b border-surface-200 pb-1">
+          Audio <span className="font-normal text-surface-400">(for installations with monophone/speaker)</span>
+        </h3>
+        {selectField('audioOutput', 'Audio Output', AUDIO_OUTPUT_OPTIONS)}
+        {(config.audioOutput as string) === 'monophone' && (
+          <>
+            <div className="max-w-lg">
+              <label className={LABEL_CLS}>Controller ID</label>
+              <input
+                type="text"
+                value={(config.controllerId as string) || ''}
+                onChange={(e) => set('controllerId', e.target.value)}
+                placeholder="e.g. ESP32-001"
+                className={INPUT_CLS}
+              />
+            </div>
+          </>
+        )}
       </div>
       <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
     </div>

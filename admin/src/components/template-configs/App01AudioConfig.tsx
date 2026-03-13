@@ -300,8 +300,14 @@ function WelcomeUpload({ siteId, contentItems, appName, config, onChange }: {
   );
 }
 
+const AUDIO_OUTPUT_OPTIONS = [
+  { value: 'monophone', label: 'Monophone (audio via handset)' },
+  { value: 'screen', label: 'Screen Speakers' },
+  { value: 'directional-speaker', label: 'Directional / Shower Speaker' },
+];
+
 export function App01AudioConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { textField, numberField, selectField, checkboxField } = useFieldHelpers(config, onChange);
+  const { textField, numberField, selectField, checkboxField, note } = useFieldHelpers(config, onChange);
   const { contentItems, videos, images } = useConfigData(siteId);
   const audioMode = (config.mode as string) || 'single';
   const buttons = (config.buttons as ButtonEntry[]) || [];
@@ -314,11 +320,19 @@ export function App01AudioConfig({ config, onChange, siteId }: ConfigPanelProps)
         { value: 'multi', label: 'Multi-Button (physical buttons select stories)' },
       ])}
       {textField('controllerId', 'Hardware Controller ID', { placeholder: 'e.g. ESP32-001' })}
-      <div className="grid grid-cols-2 gap-3 max-w-sm">
+      <div className="grid grid-cols-2 gap-3 max-w-lg">
         {numberField('delay', 'Startup Delay (sec)', { min: 0, max: 10 })}
         {checkboxField('loop', 'Auto-replay when story ends')}
       </div>
       {numberField('fadeOutDuration', 'Fade Out (ms)', { min: 0, max: 5000 })}
+
+      {/* Audio Output */}
+      {selectField('audioOutput', 'Audio Output', AUDIO_OUTPUT_OPTIONS)}
+      {(config.audioOutput as string) === 'directional-speaker' && note('Audio plays on overhead directional/shower speaker instead of monophone.')}
+
+      {/* Reset Delay */}
+      {numberField('resetDelay', 'Reset Delay (sec)', { min: 0, max: 60 })}
+      {note('Cooldown after hangup before the next pickup triggers playback. Prevents immediate re-trigger.')}
 
       {audioMode === 'single' && (
         <>

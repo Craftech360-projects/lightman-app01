@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback, useEffect, memo } from 'react';
 import { Upload, Loader2, Check } from 'lucide-react';
 import { api } from '../../lib/api';
-import { formatFileSize } from '../../lib/utils';
 import { ContentPickerModal } from '../ContentPickerModal';
 import { SearchableContentPicker, SearchableContentMultiPicker } from '../SearchableContentPicker';
 import { useAuthStore } from '../../stores/auth';
@@ -71,7 +70,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
         value={(config[key] as string) || ''}
         onChange={(e) => set(key, e.target.value)}
         placeholder={opts?.placeholder}
-        className={`${INPUT_CLS} max-w-sm ${opts?.mono ? 'font-mono' : ''}`}
+        className={`${INPUT_CLS} max-w-md ${opts?.mono ? 'font-mono' : ''}`}
       />
     </div>
   );
@@ -85,7 +84,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
         onChange={(e) => set(key, e.target.value === '' ? '' : Number(e.target.value))}
         min={opts?.min}
         max={opts?.max}
-        className={`${INPUT_CLS} max-w-[160px]`}
+        className={`${INPUT_CLS} max-w-[180px]`}
       />
     </div>
   );
@@ -96,7 +95,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
       <select
         value={(config[key] as string) || ''}
         onChange={(e) => set(key, e.target.value)}
-        className={`${INPUT_CLS} max-w-[200px]`}
+        className={`${INPUT_CLS} max-w-[240px]`}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
@@ -289,7 +288,7 @@ export function ExhibitionPicker({ configKey, label, exhibitions, config, onChan
       <select
         value={(config[configKey] as string) || ''}
         onChange={(e) => onChange({ ...config, [configKey]: e.target.value })}
-        className={`${INPUT_CLS} max-w-sm`}
+        className={`${INPUT_CLS} max-w-lg`}
       >
         <option value="">Select an exhibition...</option>
         {exhibitions.map((ex) => (
@@ -387,30 +386,155 @@ function IdleScreenPicker({ config, onChange, images, videos, siteId }: {
 // Slideshow timeline editor
 // ==========================================
 
-export function SlideshowTimeline({ config, onChange, contentItems }: {
+interface TimelineItem {
+  contentId: string;
+  contentName: string;
+  contentType: 'image' | 'video';
+  thumbnailUrl?: string;
+  duration: number;
+  transition: string;
+}
+
+// ==========================================
+// Lazy thumbnail with in-memory cache
+// ==========================================
+
+const thumbCache = new Map<string, string>(); // src → objectURL or original src
+
+const LazyThumb = memo(function LazyThumb({ src, alt }: { src: string; alt?: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [blobUrl, setBlobUrl] = useState<string | null>(thumbCache.get(src) ?? null);
+  const [visible, setVisible] = useState(false);
+
+  // IntersectionObserver — only start loading when scrolled into view
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || blobUrl) return;          // already cached, skip
+    const observer = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setVisible(true); observer.disconnect(); } },
+      { rootMargin: '100px' },           // start 100px before visible
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [blobUrl]);
+
+  // Fetch + cache once visible
+  useEffect(() => {
+    if (!visible || blobUrl) return;
+    let cancelled = false;
+    fetch(src)
+      .then((r) => r.blob())
+      .then((blob) => {
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        thumbCache.set(src, url);
+        setBlobUrl(url);
+      })
+      .catch(() => {
+        // fallback: use original src directly
+        if (!cancelled) { thumbCache.set(src, src); setBlobUrl(src); }
+      });
+    return () => { cancelled = true; };
+  }, [visible, src, blobUrl]);
+
+  return (
+    <div ref={containerRef} className="w-full h-full">
+      {blobUrl ? (
+        <img src={blobUrl} alt={alt || ''} className="w-full h-full object-cover" decoding="async" />
+      ) : (
+        <div className="w-full h-full bg-surface-200 animate-pulse" />
+      )}
+    </div>
+  );
+});
+
+const TRANS_OPTS = [
+  { value: 'fade', label: 'Fade' },
+  { value: 'slide-left', label: 'Slide Left' },
+  { value: 'slide-right', label: 'Slide Right' },
+  { value: 'dissolve', label: 'Dissolve' },
+  { value: 'none', label: 'None' },
+];
+
+const TimelineRow = memo(function TimelineRow({ item, idx, total, onMove, onUpdate, onRemove, onInsert }: {
+  item: TimelineItem;
+  idx: number;
+  total: number;
+  onMove: (from: number, to: number) => void;
+  onUpdate: (index: number, field: string, value: unknown) => void;
+  onRemove: (index: number) => void;
+  onInsert: (index: number) => void;
+}) {
+  return (
+    <div>
+      {idx > 0 && (
+        <div className="flex justify-center py-0.5 border-t border-surface-100">
+          <button type="button" onClick={() => onInsert(idx)}
+            className="text-[11px] text-surface-400 hover:text-primary-600 px-2 py-0.5" title="Insert item here">
+            + insert
+          </button>
+        </div>
+      )}
+      <div className="flex items-center gap-2 px-3 py-2 hover:bg-surface-50 border-t border-surface-100 first:border-t-0">
+        <div className="flex flex-col gap-0.5 shrink-0">
+          <button type="button" onClick={() => onMove(idx, idx - 1)} disabled={idx === 0}
+            className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-[10px] leading-none" title="Move up">▲</button>
+          <button type="button" onClick={() => onMove(idx, idx + 1)} disabled={idx === total - 1}
+            className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-[10px] leading-none" title="Move down">▼</button>
+        </div>
+        <span className="text-[11px] text-surface-400 w-4 text-center shrink-0">{idx + 1}</span>
+        <div className="w-10 h-10 rounded overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
+          {item.contentType === 'video' ? (
+            <div className="w-full h-full bg-surface-200 flex items-center justify-center">
+              <svg className="h-4 w-4 text-surface-400" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </div>
+          ) : item.thumbnailUrl ? (
+            <LazyThumb src={item.thumbnailUrl} />
+          ) : (
+            <div className="w-full h-full bg-surface-200 flex items-center justify-center">
+              <svg className="h-4 w-4 text-surface-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            </div>
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <span className="text-[13px] text-surface-700 truncate block">{item.contentName}</span>
+          <span className="text-[11px] text-surface-400">{item.contentType}</span>
+        </div>
+        <input type="number" value={item.duration} onChange={(e) => onUpdate(idx, 'duration', Number(e.target.value) || 1)}
+          min={1} max={300} className="h-7 w-16 px-1.5 rounded border border-surface-300 bg-white text-[12px] text-surface-700 text-center focus:outline-none focus:ring-1 focus:ring-primary-500" title="Duration (sec)" />
+        <span className="text-[11px] text-surface-400 shrink-0">sec</span>
+        <select value={item.transition} onChange={(e) => onUpdate(idx, 'transition', e.target.value)}
+          className="h-7 w-24 px-1 rounded border border-surface-300 bg-white text-[12px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500" title="Transition">
+          {TRANS_OPTS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
+        </select>
+        <button type="button" onClick={() => onRemove(idx)} className="p-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove">
+          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+  );
+});
+
+export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
   config: Record<string, unknown>;
   onChange: (config: Record<string, unknown>) => void;
   contentItems: Content[];
+  siteId?: string;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerInsertIndex, setPickerInsertIndex] = useState(-1);
-
-  interface TimelineItem {
-    contentId: string;
-    contentName: string;
-    contentType: 'image' | 'video';
-    thumbnailUrl?: string;
-    duration: number;
-    transition: string;
-  }
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const token = useAuthStore((s) => s.token);
+  const queryClient = useQueryClient();
 
   const items: TimelineItem[] = (config._timelineItems as TimelineItem[]) || [];
   const defaultDur = (config.defaultDuration as number) || 8;
   const defaultTrans = (config.transition as string) || 'fade';
 
-  const setItems = (newItems: TimelineItem[]) => {
+  const setItems = useCallback((newItems: TimelineItem[]) => {
     onChange({ ...config, _timelineItems: newItems });
-  };
+  }, [config, onChange]);
 
   const addItems = (contentIds: string[]) => {
     const newItems = contentIds.map((cId) => {
@@ -427,85 +551,141 @@ export function SlideshowTimeline({ config, onChange, contentItems }: {
     setItems([...items, ...newItems]);
   };
 
-  const removeItem = (index: number) => {
+  const removeItem = useCallback((index: number) => {
     setItems(items.filter((_, i) => i !== index));
-  };
+  }, [items, setItems]);
 
-  const updateItem = (index: number, field: string, value: unknown) => {
+  const updateItem = useCallback((index: number, field: string, value: unknown) => {
     setItems(items.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
-  };
+  }, [items, setItems]);
 
-  const moveItem = (from: number, to: number) => {
+  const moveItem = useCallback((from: number, to: number) => {
     if (to < 0 || to >= items.length) return;
     const newItems = [...items];
     const [moved] = newItems.splice(from, 1);
     newItems.splice(to, 0, moved);
     setItems(newItems);
-  };
+  }, [items, setItems]);
 
-  const transOpts = [
-    { value: 'fade', label: 'Fade' },
-    { value: 'slide-left', label: 'Slide Left' },
-    { value: 'slide-right', label: 'Slide Right' },
-    { value: 'dissolve', label: 'Dissolve' },
-    { value: 'none', label: 'None' },
-  ];
+  const handleInsert = useCallback((index: number) => {
+    setPickerInsertIndex(index);
+    setPickerOpen(true);
+  }, []);
+
+  // Inline upload handler — uploads files and adds them to timeline
+  const handleUploadFiles = async (files: FileList) => {
+    if (!siteId || files.length === 0) return;
+    setUploading(true);
+    const appName = (config._appName as string) || '';
+    const newTimelineItems: TimelineItem[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        const prefix = appName ? `${appName}-` : '';
+        const autoName = `${prefix}${baseName}`;
+
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('name', autoName);
+        formData.append('site_id', siteId);
+
+        const result = await new Promise<{ id: string; url: string; type: string; name: string }>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/content');
+          if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+          xhr.addEventListener('load', () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              const json = JSON.parse(xhr.responseText);
+              resolve(json.data);
+            } else {
+              try {
+                const json = JSON.parse(xhr.responseText);
+                reject(new Error(json.error || 'Upload failed'));
+              } catch {
+                reject(new Error('Upload failed'));
+              }
+            }
+          });
+          xhr.addEventListener('error', () => reject(new Error('Network error')));
+          xhr.send(formData);
+        });
+
+        const contentType = (result.type === 'video' ? 'video' : 'image') as 'image' | 'video';
+        newTimelineItems.push({
+          contentId: result.id,
+          contentName: result.name || autoName,
+          contentType,
+          thumbnailUrl: result.url,
+          duration: defaultDur,
+          transition: defaultTrans,
+        });
+      } catch (err) {
+        alert(`Failed to upload ${file.name}: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      }
+    }
+
+    if (newTimelineItems.length > 0) {
+      setItems([...items, ...newTimelineItems]);
+      queryClient.invalidateQueries({ queryKey: ['content', siteId] });
+    }
+    setUploading(false);
+    if (uploadRef.current) uploadRef.current.value = '';
+  };
 
   return (
     <div>
       <label className={LABEL_CLS}>Timeline</label>
-      <div className="border border-surface-200 rounded-md">
+      <div className="border border-surface-200 rounded-md max-h-[420px] overflow-y-auto">
         {items.length === 0 && (
           <div className="px-3 py-6 text-center text-[13px] text-surface-400">
-            No items in timeline. Click &quot;Add Content&quot; to start.
+            No items in timeline. Click &quot;Add Content&quot; to pick existing media, or &quot;Upload Files&quot; to upload and add directly.
           </div>
         )}
         {items.map((item, idx) => (
-          <div key={idx}>
-            {idx > 0 && (
-              <div className="flex justify-center py-0.5 border-t border-surface-100">
-                <button
-                  type="button"
-                  onClick={() => { setPickerInsertIndex(idx); setPickerOpen(true); }}
-                  className="text-[11px] text-surface-400 hover:text-primary-600 px-2 py-0.5"
-                  title="Insert item here"
-                >
-                  + insert
-                </button>
-              </div>
-            )}
-            <div className="flex items-center gap-2 px-3 py-2 hover:bg-surface-50 border-t border-surface-100 first:border-t-0">
-              <div className="flex flex-col gap-0.5 shrink-0">
-                <button type="button" onClick={() => moveItem(idx, idx - 1)} disabled={idx === 0}
-                  className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-[10px] leading-none" title="Move up">▲</button>
-                <button type="button" onClick={() => moveItem(idx, idx + 1)} disabled={idx === items.length - 1}
-                  className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-[10px] leading-none" title="Move down">▼</button>
-              </div>
-              <span className="text-[11px] text-surface-400 w-4 text-center shrink-0">{idx + 1}</span>
-              <div className="flex-1 min-w-0">
-                <span className="text-[13px] text-surface-700 truncate block">{item.contentName}</span>
-              </div>
-              <span className="text-[11px] text-surface-400 shrink-0">{item.contentType}</span>
-              <input type="number" value={item.duration} onChange={(e) => updateItem(idx, 'duration', Number(e.target.value) || 1)}
-                min={1} max={300} className="h-7 w-16 px-1.5 rounded border border-surface-300 bg-white text-[12px] text-surface-700 text-center focus:outline-none focus:ring-1 focus:ring-primary-500" title="Duration (sec)" />
-              <span className="text-[11px] text-surface-400 shrink-0">sec</span>
-              <select value={item.transition} onChange={(e) => updateItem(idx, 'transition', e.target.value)}
-                className="h-7 w-24 px-1 rounded border border-surface-300 bg-white text-[12px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500" title="Transition">
-                {transOpts.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
-              </select>
-              <button type="button" onClick={() => removeItem(idx)} className="p-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove">
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-              </button>
-            </div>
-          </div>
+          <TimelineRow
+            key={`${item.contentId}-${idx}`}
+            item={item}
+            idx={idx}
+            total={items.length}
+            onMove={moveItem}
+            onUpdate={updateItem}
+            onRemove={removeItem}
+            onInsert={handleInsert}
+          />
         ))}
       </div>
 
-      <button type="button" onClick={() => { setPickerInsertIndex(-1); setPickerOpen(true); }}
-        className="mt-2 h-7 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1">
-        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
-        Add Content
-      </button>
+      <div className="flex items-center gap-2 mt-2">
+        <button type="button" onClick={() => { setPickerInsertIndex(-1); setPickerOpen(true); }}
+          className="h-7 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1">
+          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
+          Add Content
+        </button>
+        {siteId && (
+          <>
+            <button type="button" disabled={uploading} onClick={() => uploadRef.current?.click()}
+              className="h-7 px-3 rounded-md border border-primary-200 text-[13px] text-primary-600 hover:bg-primary-50 hover:border-primary-300 inline-flex items-center gap-1 disabled:opacity-50">
+              {uploading ? (
+                <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading...</>
+              ) : (
+                <><Upload className="h-3.5 w-3.5" /> Upload Files</>
+              )}
+            </button>
+            <input
+              ref={uploadRef}
+              type="file"
+              multiple
+              className="hidden"
+              accept="image/*,video/*"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) handleUploadFiles(e.target.files);
+              }}
+            />
+          </>
+        )}
+      </div>
 
       {items.length > 0 && (
         <p className="text-[11px] text-surface-400 mt-1">
@@ -556,6 +736,7 @@ export const FIT_OPTIONS = [
 
 export const TRANSITION_OPTIONS = [
   { value: 'fade', label: 'Fade' },
+  { value: 'dissolve', label: 'Dissolve' },
   { value: 'slide', label: 'Slide' },
   { value: 'none', label: 'None' },
 ];

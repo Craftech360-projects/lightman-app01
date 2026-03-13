@@ -115,30 +115,39 @@ export function SearchableContentPicker({
       <label className="block text-xs font-medium text-surface-500 mb-1">{label}</label>
 
       {/* Trigger button */}
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-left flex items-center gap-2 hover:border-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 transition-colors"
-      >
-        {selectedItem ? (
-          <>
-            <ContentTypeIcon type={selectedItem.type} />
-            <span className="truncate flex-1 text-surface-700">{selectedItem.name}</span>
-            <span className="text-[11px] text-surface-400 shrink-0">
-              {formatFileSize(selectedItem.file_size)}
-            </span>
-            <X
-              className="h-3.5 w-3.5 text-surface-400 hover:text-surface-600 shrink-0"
-              onClick={handleClear}
-            />
-          </>
-        ) : (
-          <>
-            <span className="truncate flex-1 text-surface-400">{placeholder}</span>
-            <ChevronDown className="h-3.5 w-3.5 text-surface-400 shrink-0" />
-          </>
+      <div className="flex items-center gap-1.5 max-w-lg">
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          className="h-9 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-left flex items-center gap-2 hover:border-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 transition-colors"
+        >
+          {selectedItem ? (
+            <>
+              <ContentTypeIcon type={selectedItem.type} />
+              <span className="truncate flex-1 text-surface-700">{selectedItem.name}</span>
+              <span className="text-[11px] text-surface-400 shrink-0">
+                {formatFileSize(selectedItem.file_size)}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-surface-400 shrink-0" />
+            </>
+          ) : (
+            <>
+              <span className="truncate flex-1 text-surface-400">{placeholder}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-surface-400 shrink-0" />
+            </>
+          )}
+        </button>
+        {selectedItem && (
+          <button
+            type="button"
+            onClick={handleClear}
+            aria-label="Clear selection"
+            className="h-9 w-9 shrink-0 flex items-center justify-center rounded-md border border-surface-300 bg-white text-surface-400 hover:text-red-500 hover:border-red-300 hover:bg-red-50 transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
         )}
-      </button>
+      </div>
 
       {items.length === 0 && !open && (
         <p className="text-[11px] text-surface-400 mt-1">No matching content uploaded yet.</p>
@@ -146,7 +155,7 @@ export function SearchableContentPicker({
 
       {/* Dropdown panel */}
       {open && (
-        <div className="absolute z-50 mt-1 w-full max-w-sm bg-white border border-surface-200 rounded-lg shadow-lg flex flex-col max-h-[340px]">
+        <div className="absolute z-50 mt-1 w-full max-w-lg bg-white border border-surface-200 rounded-lg shadow-lg flex flex-col max-h-[400px]">
           {/* Search bar */}
           <div className="px-2.5 py-2 border-b border-surface-100 flex gap-2 shrink-0">
             <div className="relative flex-1">
@@ -205,11 +214,20 @@ export function SearchableContentPicker({
                 key={item.id}
                 type="button"
                 onClick={() => handleSelect(item.url)}
-                className={`w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-surface-50 transition-colors border-b border-surface-100 last:border-b-0 ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-surface-50 transition-colors border-b border-surface-100 last:border-b-0 ${
                   item.url === value ? 'bg-primary-50' : ''
                 }`}
               >
-                <ContentTypeIcon type={item.type} />
+                {/* Thumbnail preview */}
+                <div className="w-9 h-9 rounded overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
+                  {item.type === 'image' ? (
+                    <img src={item.url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                  ) : item.type === 'video' ? (
+                    <Film className="h-4 w-4 text-blue-400" />
+                  ) : (
+                    <ContentTypeIcon type={item.type} />
+                  )}
+                </div>
                 <span className="text-[13px] text-surface-700 truncate flex-1">
                   {item.name}
                 </span>
@@ -288,7 +306,7 @@ export function SearchableContentMultiPicker({
     <div>
       <label className="block text-xs font-medium text-surface-500 mb-1">{label}</label>
 
-      <div className="max-w-sm border border-surface-200 rounded-md">
+      <div className="max-w-lg border border-surface-200 rounded-md">
         {/* Search + filter */}
         <div className="px-2.5 py-2 border-b border-surface-100 flex gap-2">
           <div className="relative flex-1">

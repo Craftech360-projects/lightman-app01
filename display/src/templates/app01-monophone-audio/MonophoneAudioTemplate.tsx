@@ -190,13 +190,13 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
     if (src) {
       audio.src = src;
+      audio.load();
     }
     audio.volume = 1;
 
     var actualDelay = useDelay !== false ? delayMs : 0;
 
-    delayTimerRef.current = setTimeout(function () {
-      delayTimerRef.current = null;
+    var attemptPlay = function () {
       if (!mountedRef.current || !audio) return;
       // Check handset is still up before playing
       if (!isPickedUpRef.current && mode !== 'single') return;
@@ -215,12 +215,36 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
           setIsPlaying(true);
         }).catch(function (err) {
           console.error('[MonophoneAudio] Audio play failed:', err);
+          // Retry once on autoplay policy rejection — user may not have interacted yet
+          if (err.name === 'NotAllowedError') {
+            var retryOnInteraction = function () {
+              if (!mountedRef.current || !audio) return;
+              audio.play().then(function () {
+                if (!mountedRef.current) return;
+                isPlayingRef.current = true;
+                setIsPlaying(true);
+              }).catch(function () { /* give up */ });
+              document.removeEventListener('pointerdown', retryOnInteraction);
+              document.removeEventListener('keydown', retryOnInteraction);
+            };
+            document.addEventListener('pointerdown', retryOnInteraction, { once: true });
+            document.addEventListener('keydown', retryOnInteraction, { once: true });
+          }
         });
       } else {
         isPlayingRef.current = true;
         setIsPlaying(true);
       }
-    }, actualDelay);
+    };
+
+    if (actualDelay > 0) {
+      delayTimerRef.current = setTimeout(function () {
+        delayTimerRef.current = null;
+        attemptPlay();
+      }, actualDelay);
+    } else {
+      attemptPlay();
+    }
   }, [delayMs, cancelAllTimers, mode]);
 
   // ---- Handle audio ended ----
@@ -366,7 +390,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
         setStatus('playing');
         setCurrentContent(activeButton.audioUrl);
       } else if (isPickedUp) {
-        setStatus('active');
+        setStatus('playing');
         setCurrentContent(undefined);
       } else {
         setStatus('idle');
@@ -548,7 +572,6 @@ function MultiModeView(props: {
   var isPlaying = props.isPlaying;
   var onButtonTap = props.onButtonTap;
   var onStop = props.onStop;
-  var isPickedUp = props.isPickedUp;
 
   var visibleButtons = (cfg.buttons || []).slice(0, MAX_BUTTONS);
   var useDoubleColumn = visibleButtons.length >= COLUMN_THRESHOLD;
@@ -713,6 +736,7 @@ function MultiModeView(props: {
             <WaveformBars isPlaying={isPlaying} />
             <div
               onClick={onStop}
+              onTouchEnd={function (e) { e.preventDefault(); onStop(); }}
               style={{
                 marginTop: '24px',
                 padding: '10px 28px',
@@ -813,11 +837,16 @@ function ButtonCard(props: ButtonCardProps) {
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat',
     opacity: 0.2,
+    pointerEvents: 'none' as const,
     transform: 'translateZ(0)',
   };
 
   return (
-    <div style={cardStyle} onClick={onTap}>
+    <div
+      style={cardStyle}
+      onClick={onTap}
+      onTouchEnd={function (e) { e.preventDefault(); onTap(); }}
+    >
       {button.imageUrl && (
         <div
           style={{
@@ -826,10 +855,10 @@ function ButtonCard(props: ButtonCardProps) {
           }}
         />
       )}
-      <div style={buttonNumberStyle}>
+      <div style={{ ...buttonNumberStyle, pointerEvents: 'none' as const }}>
         <span style={numberTextStyle}>{button.buttonId}</span>
       </div>
-      <div style={labelStyle}>{button.label}</div>
+      <div style={{ ...labelStyle, pointerEvents: 'none' as const }}>{button.label}</div>
     </div>
   );
 }
@@ -1088,12 +1117,27 @@ function TestSimulator(props: TestSimulatorProps) {
           <span style={{ fontWeight: '700', letterSpacing: '0.5px' }}>
             TEST SIM
           </span>
-          <span
+          <button
             onClick={onToggle}
-            style={{ cursor: 'pointer', opacity: 0.5, fontSize: '16px' }}
+            style={{
+              width: '36px',
+              height: '36px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '50%',
+              border: 'none',
+              backgroundColor: 'rgba(255, 255, 255, 0.15)',
+              color: '#fff',
+              fontSize: '20px',
+              fontWeight: '300',
+              cursor: 'pointer',
+              transition: 'background-color 150ms ease',
+              WebkitTapHighlightColor: 'transparent',
+            }}
           >
             ×
-          </span>
+          </button>
         </div>
 
         {/* Status */}

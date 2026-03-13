@@ -8,8 +8,6 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  XCircle,
-  WifiOff,
   AppWindow,
   Zap,
 } from 'lucide-react';
@@ -19,8 +17,6 @@ import { adminWs } from '../lib/ws';
 import { useSiteStore } from '../stores/site';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
-import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import type { Device, Content, Alert, AuditLog } from '../lib/types';
 
@@ -66,13 +62,6 @@ function formatRelativeTime(dateStr: string): string {
   const months = Math.floor(days / 30);
   return `${months}mo ago`;
 }
-
-const severityToBadge: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = {
-  critical: 'danger',
-  high: 'danger',
-  medium: 'warning',
-  low: 'info',
-};
 
 // ---------------------------------------------------------------------------
 // Component

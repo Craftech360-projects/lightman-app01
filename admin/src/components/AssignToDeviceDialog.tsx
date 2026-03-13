@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Monitor, ListMusic, X } from 'lucide-react';
 import { api } from '../lib/api';
@@ -121,6 +121,16 @@ export function AssignToDeviceDialog({
     mutation.mutate();
   }, [selectedDeviceId, mutation]);
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, handleClose]);
+
   if (!open) return null;
 
   return (
@@ -138,9 +148,10 @@ export function AssignToDeviceDialog({
           <button
             onClick={handleClose}
             disabled={mutation.isPending}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            aria-label="Close dialog"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 

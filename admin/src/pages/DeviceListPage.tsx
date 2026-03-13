@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
 import { api } from '../lib/api';
@@ -21,6 +21,8 @@ import {
   Camera,
   Cpu,
   Terminal,
+  Trash2,
+  Pencil,
 } from 'lucide-react';
 
 // Status configuration
@@ -191,6 +193,39 @@ export function DeviceListPage() {
     }
   };
 
+  // Single device delete
+  const [deleteTarget, setDeleteTarget] = useState<Device | null>(null);
+  const deleteDeviceMutation = useMutation({
+    mutationFn: (deviceId: string) => api.delete(`/devices/${deviceId}`),
+    onSuccess: () => {
+      addToast('success', 'Device deleted');
+      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
+      setDeleteTarget(null);
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Failed to delete');
+    },
+  });
+
+  // Bulk delete
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+  const bulkDelete = async () => {
+    if (selected.size === 0) return;
+    setBulkLoading(true);
+    const ids = Array.from(selected);
+    try {
+      await Promise.all(ids.map((id) => api.delete(`/devices/${id}`)));
+      addToast('success', `${ids.length} device(s) deleted`);
+      setSelected(new Set());
+      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setBulkLoading(false);
+      setBulkDeleteConfirm(false);
+    }
+  };
+
   // No site selected
   if (!activeSiteId) {
     return (
@@ -336,6 +371,19 @@ export function DeviceListPage() {
               <Camera className="h-3.5 w-3.5 text-teal-500" />
               Screenshot
             </button>
+
+            {/* Delete separator */}
+            <div className="w-px h-5 bg-surface-200 mx-1" />
+
+            <button
+              onClick={() => setBulkDeleteConfirm(true)}
+              disabled={bulkLoading}
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white text-[13px] font-medium text-red-600 hover:bg-red-50 hover:border-red-300 disabled:opacity-50"
+              title="Delete selected devices"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
           </div>
         )}
       </div>
@@ -408,6 +456,7 @@ export function DeviceListPage() {
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden sm:table-cell">
                   Last Seen
                 </th>
+                <th className="w-10 px-3 py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
@@ -465,6 +514,24 @@ export function DeviceListPage() {
                   <td className="px-3 py-2 text-[13px] text-surface-400 hidden sm:table-cell">
                     {formatHeartbeat(device.last_seen)}
                   </td>
+                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => navigate(`/devices/${device.id}`)}
+                        className="p-1 text-surface-300 hover:text-primary-600 transition-colors"
+                        title="Edit device"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget(device)}
+                        className="p-1 text-surface-300 hover:text-red-500 transition-colors"
+                        title="Delete device"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -510,6 +577,30 @@ export function DeviceListPage() {
           }
         }}
         onCancel={() => setBulkAgentConfirm(null)}
+      />
+
+      {/* Single device delete confirm */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete Device?"
+        message={`This will permanently delete "${deleteTarget?.display_name || ''}". This action cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        loading={deleteDeviceMutation.isPending}
+        onConfirm={() => { if (deleteTarget) deleteDeviceMutation.mutate(deleteTarget.id); }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      {/* Bulk delete confirm */}
+      <ConfirmDialog
+        open={bulkDeleteConfirm}
+        title="Delete Selected Devices?"
+        message={`This will permanently delete ${selected.size} selected device(s). This action cannot be undone.`}
+        confirmLabel="Delete All"
+        variant="danger"
+        loading={bulkLoading}
+        onConfirm={bulkDelete}
+        onCancel={() => setBulkDeleteConfirm(false)}
       />
     </div>
   );

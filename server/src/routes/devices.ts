@@ -556,7 +556,7 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
  * Hard delete a device (CASCADE removes group memberships).
  * Super admin only.
  */
-router.delete('/:id', authUser, requireRole(['super_admin']), async (req, res, next) => {
+router.delete('/:id', authUser, requireRole(['super_admin', 'site_admin']), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const db = getDb();

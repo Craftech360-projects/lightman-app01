@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import {
@@ -15,7 +15,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
 import { useAuthStore } from '../stores/auth';
 import { formatFileSize, formatDateTime } from '../lib/utils';
@@ -102,6 +101,18 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
   const addToast = useToastStore((s) => s.addToast);
   const token = useAuthStore((s) => s.token);
 
+  // Close on Escape key (only when not uploading)
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !uploading) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, uploading, onClose]);
+
   const reset = useCallback(() => {
     setFile(null);
     setProgress(0);
@@ -185,9 +196,10 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
           <button
             onClick={handleClose}
             disabled={uploading}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            aria-label="Close dialog"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -295,8 +307,6 @@ export function ContentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const activeSiteId = useSiteStore((s) => s.activeSiteId);
-
   const [uploadVersionOpen, setUploadVersionOpen] = useState(false);
   const addToast = useToastStore((s) => s.addToast);
 

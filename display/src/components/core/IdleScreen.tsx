@@ -68,6 +68,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
     height: '100%',
     zIndex: 50,
     opacity: isVisible ? 1 : 0,
+    pointerEvents: isVisible ? 'auto' : 'none',
     transition: 'opacity ' + transitionDuration + 'ms ease-in-out',
     transform: 'translateZ(0)',
   };

@@ -1,10 +1,18 @@
 /**
  * APP 03 — Touch Carousel Gallery
- * ~18 installations across multiple zones
+ * ~11 installations across multiple zones
  *
- * Auto-playing slideshow with dissolve transitions. Touch reveals bottom
- * carousel strip (iOS Photos-style). Swipe thumbnails to jump. Auto-hides
- * after inactivity.
+ * Two display modes:
+ * - carousel (default): Auto-play slideshow with dissolve transitions. Touch reveals
+ *   bottom carousel strip (iOS Photos-style). Swipe thumbnails to jump. Auto-hides
+ *   after inactivity.
+ * - slideshow: Auto-play slides with transitions, no interactive carousel strip.
+ *
+ * NOTE: Scrollable content (C-AV01, D-AV02, D-AV06) belongs to Touch Scroll template.
+ *       Video loops (H-AV23) belong to APP 04 Media Loop.
+ *       Media browsers (F-AV08) belong to APP 06 Media Browser.
+ *       Sensor-triggered (H-AV17) belongs to Proximity Trigger template.
+ *       Button-triggered video (G-AV12a) belongs to APP 02 Monophone Video.
  */
 
 export interface InstallationDef {
@@ -16,22 +24,19 @@ export interface InstallationDef {
 }
 
 export const INSTALLATIONS: InstallationDef[] = [
-  { avCode: 'C-AV01', name: 'MHHP Role in National Building', zone: 'Prologue', screen: 'Projector 1920x1200', notes: 'Timed animated scroll with transparent background.' },
-  { avCode: 'C-AV02', name: 'MHHP Role in National Building', zone: 'Prologue', screen: '13" touch', notes: 'Photos + videos mix.' },
+  // Confirmed carousel-mode installations
+  { avCode: 'C-AV02', name: 'MHHP Role in National Building', zone: 'Prologue', screen: '13" touch', notes: 'Photos + videos mix. Carousel on touch.' },
   { avCode: 'C-AV03', name: 'Dr. Gulbanoo Premji', zone: 'Prologue', screen: '13" touch' },
-  { avCode: 'D-AV02', name: 'Digitized Artefacts/Speeches', zone: 'Ambition', screen: '13" touch', notes: 'Continuous scroll of speech document. 30s inactivity dissolve to first frame.' },
-  { avCode: 'D-AV06', name: 'Bamboo Quotes', zone: 'Ambition', screen: '13" touch', notes: 'Scrollable quotes for quotes not on physical bamboos.' },
   { avCode: 'F-AV03', name: 'PS PAI Images', zone: 'Consumer Care', screen: '13" touch', notes: '10-15s dissolve photo slideshow with carousel on touch.' },
   { avCode: 'F-AV14', name: 'LD Waxson Images', zone: 'Consumer Care', screen: '13" touch' },
   { avCode: 'F-AV18A', name: 'Nirapara Photos/Videos', zone: 'Consumer Care', screen: '13" touch' },
   { avCode: 'F-AV20', name: 'Lighting Product Images/Brochures/Videos', zone: 'Consumer Care', screen: '13" touch' },
   { avCode: 'F-AV21', name: 'Furniture Product Images/Brochures/Videos', zone: 'Consumer Care', screen: '13" touch' },
   { avCode: 'F-AV23', name: 'Product Images/Brochures/Videos', zone: 'Consumer Care', screen: '13" touch' },
-  { avCode: 'G-AV12a', name: 'Infrastructure/Manufacturing Facilities Videos', zone: 'WIN', screen: '55" 4K touch', notes: 'Buttons or touchscreen — panel under rework.' },
-  { avCode: 'H-AV10a', name: 'GE Interactive Artbook', zone: 'IT Post 2000', screen: '24" touch', notes: 'Interactive animated artbook with web-like touch exploration.' },
-  { avCode: 'H-AV10c', name: 'Nortel Interactive Artbook', zone: 'IT Post 2000', screen: '24" touch', notes: 'Interactive animated artbook.' },
-  { avCode: 'H-AV11', name: 'Tandem and Sun Microsystems', zone: 'IT Post 2000', screen: '24" touch x 2', notes: 'Interactive animated artbook.' },
-  { avCode: 'H-AV12d', name: 'Intel Interactive Artbook', zone: 'IT Post 2000', screen: '24" touch', notes: 'Interactive animated artbook.' },
-  { avCode: 'H-AV17', name: 'Bill Gates', zone: 'IT Pre 2000', screen: '24"', notes: 'Could be sensor-triggered: still frame -> sensor -> fade -> video -> still.' },
-  { avCode: 'H-AV23', name: 'IP Patents and Growth', zone: 'IT Post 2000', screen: '24"', notes: 'Looped video with infographics — 12 keyframe animation.' },
+  // Query — needs UX decision (may be APP 06 Media Browser or custom)
+  { avCode: 'H-AV10a', name: 'GE Interactive Artbook', zone: 'IT Post 2000', screen: '24" touch', notes: 'QUERY: Interactive animated artbook — carousel, Media Browser, or custom?' },
+  { avCode: 'H-AV10c', name: 'Nortel Interactive Artbook', zone: 'IT Post 2000', screen: '24" touch', notes: 'QUERY: Interactive animated artbook.' },
+  { avCode: 'H-AV11', name: 'Tandem and Sun Microsystems', zone: 'IT Post 2000', screen: '24" touch x 2', notes: 'QUERY: Interactive animated artbook.' },
+  { avCode: 'H-AV12d', name: 'Intel Interactive Artbook', zone: 'IT Post 2000', screen: '24" touch', notes: 'QUERY: Interactive animated artbook — subtitled, no audio.' },
+  { avCode: 'F-AV06', name: 'Santoor Statistics/Growth', zone: 'Consumer Care', screen: '24" touch 9:16', notes: 'QUERY: 2D/3D HTML5 interactive — may need custom.' },
 ];

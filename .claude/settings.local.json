@@ -13,7 +13,12 @@
       "Bash(git -C /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01 log --oneline -20)",
       "Bash(wc -l /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01/display/src/templates/app03-touch-carousel/*.tsx /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01/display/src/templates/app03-touch-carousel/*.ts 2>/dev/null)",
       "WebFetch(domain:doc-04-9s-sheets.googleusercontent.com)",
-      "WebFetch(domain:docs.google.com)"
+      "WebFetch(domain:docs.google.com)",
+      "Bash(cd \"C:\\\\Users\\\\abrah\\\\Desktop\\\\all-activities\\\\wipro\\\\lightman-app01\\\\display\" && npm run build 2>&1 | tail -20)",
+      "Bash(cd \"C:\\\\Users\\\\abrah\\\\Desktop\\\\all-activities\\\\wipro\\\\lightman-app01\\\\admin\" && npm run build 2>&1 | tail -20)",
+      "Bash(cd \"C:\\\\Users\\\\abrah\\\\Desktop\\\\all-activities\\\\wipro\\\\lightman-app01\\\\admin\" && npm run build 2>&1 | tail -25)",
+      "Bash(cd \"C:\\\\Users\\\\abrah\\\\Desktop\\\\all-activities\\\\wipro\\\\lightman-app01\\\\display\" && npm run build 2>&1 | tail -15)",
+      "Bash(npx tsc:*)"
     ]
   }
 }

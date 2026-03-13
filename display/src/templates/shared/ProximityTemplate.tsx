@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useState } from 'react';
 import { useAppShell } from '@/components/core/AppShell';
 import { VideoPlayer } from '@/components/core/VideoPlayer';
 import { ImageSlide } from '@/components/core/ImageSlide';
@@ -28,11 +28,22 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
   var appShell = useAppShell();
   var cfg = props.config;
 
+  var triggerMode = cfg.triggerMode || 'hardware';
+  var useHardware = triggerMode === 'hardware' || triggerMode === 'both';
+  var useTouch = triggerMode === 'touch' || triggerMode === 'both';
+
   var proximity = useProximity({
     controllerId: cfg.controllerId,
     activationDistance: cfg.activationDistance,
     deactivationDelay: cfg.deactivationDelay,
+    enabled: useHardware,
   });
+
+  // Touch trigger state
+  var [touchTriggered, setTouchTriggered] = useState(false);
+
+  // Effective presence: real sensor OR touch
+  var isPresent = (useHardware && proximity.isPresent) || (useTouch && touchTriggered);
 
   var playlist = usePlaylist({
     playlistId: cfg.playlistId || '',
@@ -59,7 +70,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
 
   // ---- Update heartbeat based on presence ----
   useEffect(function () {
-    if (proximity.isPresent) {
+    if (isPresent) {
       setStatus('playing');
       if (cfg.contentType === 'video' && cfg.videoUrl) {
         setCurrentContent(cfg.videoUrl);
@@ -75,7 +86,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
       setCurrentContent(undefined);
     }
   }, [
-    proximity.isPresent,
+    isPresent,
     cfg.contentType,
     cfg.videoUrl,
     cfg.imageUrl,
@@ -87,8 +98,11 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
   // ---- Callbacks ----
 
   var handleVideoEnded = useCallback(function () {
-    // Video is set to loop, so this rarely fires
-  }, []);
+    // If touch-triggered, reset on video end so user can tap again
+    if (useTouch && !useHardware) {
+      setTouchTriggered(false);
+    }
+  }, [useTouch, useHardware]);
 
   var handleVideoError = useCallback(function (error: Error) {
     setStatus('error');
@@ -100,6 +114,12 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
     playlist.onItemComplete();
   }, [playlist.onItemComplete]);
 
+  // ---- Touch trigger handler ----
+  var handleScreenTap = useCallback(function () {
+    if (!useTouch) return;
+    setTouchTriggered(function (prev) { return !prev; });
+  }, [useTouch]);
+
   // ---- Styles ----
 
   var containerStyle: React.CSSProperties = {
@@ -109,6 +129,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
     backgroundColor: cfg.backgroundColor || '#000',
     overflow: 'hidden',
     transform: 'translateZ(0)',
+    cursor: useTouch ? 'pointer' : 'default',
   };
 
   var contentLayerStyle: React.CSSProperties = {
@@ -117,10 +138,10 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
     left: 0,
     width: '100%',
     height: '100%',
-    opacity: proximity.isPresent ? 1 : 0,
+    opacity: isPresent ? 1 : 0,
     transition: 'opacity 600ms ease-in-out',
-    pointerEvents: proximity.isPresent ? 'auto' : 'none',
-    zIndex: proximity.isPresent ? 5 : 1,
+    pointerEvents: isPresent ? 'auto' : 'none',
+    zIndex: isPresent ? 5 : 1,
     transform: 'translateZ(0)',
   };
 
@@ -188,7 +209,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
   // ---- Render ----
 
   return (
-    <div style={containerStyle}>
+    <div style={containerStyle} onClick={handleScreenTap}>
       {/* Active content layer - fades in/out based on presence */}
       <div style={contentLayerStyle}>
         {renderActiveContent()}
@@ -197,9 +218,28 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
       {/* Idle screen overlay */}
       {cfg.idle && (
         <IdleScreen
-          isIdle={!proximity.isPresent}
+          isIdle={!isPresent}
           idle={cfg.idle}
         />
+      )}
+
+      {/* Touch hint when in touch/both mode and idle */}
+      {useTouch && !isPresent && (
+        <div style={{
+          position: 'absolute',
+          bottom: '40px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 10,
+          color: 'rgba(255,255,255,0.7)',
+          fontSize: '14px',
+          fontFamily: 'system-ui, sans-serif',
+          textAlign: 'center',
+          animation: 'pulse 2s ease-in-out infinite',
+          pointerEvents: 'none',
+        }}>
+          Tap to activate
+        </div>
       )}
     </div>
   );

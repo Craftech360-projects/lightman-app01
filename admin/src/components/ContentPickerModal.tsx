@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, Music, Film, Image, FileText } from 'lucide-react';
 import { formatFileSize } from '../lib/utils';
 import type { Content } from '../lib/types';
@@ -21,6 +21,15 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('');
+
+  // Close on Escape key
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
 
   // Sort by most recently created so new uploads appear first
   const sorted = useMemo(() => {
@@ -64,15 +73,16 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
       />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-lg border border-surface-200 w-full max-w-md mx-4 flex flex-col max-h-[70vh]">
+      <div className="relative bg-white rounded-lg border border-surface-200 w-full max-w-2xl mx-4 flex flex-col max-h-[70vh]">
         {/* Header */}
         <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between shrink-0">
           <h3 className="text-sm font-medium text-surface-900">Add Content</h3>
           <button
             onClick={onClose}
-            className="p-1 text-surface-400 hover:text-surface-600"
+            aria-label="Close dialog"
+            className="h-8 w-8 flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
         </div>
 
@@ -142,7 +152,16 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
                 onChange={() => toggle(item.id)}
                 className="rounded border-surface-300 text-primary-600 focus:ring-primary-500"
               />
-              <TypeIcon type={item.type} />
+              {/* Thumbnail */}
+              <div className="w-10 h-10 rounded overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
+                {item.type === 'image' ? (
+                  <img src={item.url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                ) : item.type === 'video' ? (
+                  <Film className="h-4 w-4 text-blue-400" />
+                ) : (
+                  <TypeIcon type={item.type} />
+                )}
+              </div>
               <span className="text-[13px] text-surface-700 truncate flex-1">{item.name}</span>
               <span className="text-[11px] text-surface-400 shrink-0">{item.type}</span>
               <span className="text-[11px] text-surface-400 shrink-0">{formatFileSize(item.file_size)}</span>

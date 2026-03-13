@@ -1,11 +1,13 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSiteStore } from '../stores/site';
+import { useToastStore } from '../stores/toast';
 import { api } from '../lib/api';
 import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { App } from '../lib/types';
 import {
   Search,
@@ -26,8 +28,9 @@ import {
   ChevronDown,
   ChevronRight,
   CheckCircle,
-  Circle,
   MapPin,
+  Trash2,
+  Pencil,
 } from 'lucide-react';
 
 // ==========================================
@@ -221,9 +224,24 @@ function guessZone(name: string): string {
 export function AppListPage() {
   const navigate = useNavigate();
   const activeSiteId = useSiteStore((s) => s.activeSiteId);
+  const addToast = useToastStore((s) => s.addToast);
+  const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<App | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: (appId: string) => api.delete(`/apps/${appId}`),
+    onSuccess: () => {
+      addToast('success', 'Installation deleted');
+      queryClient.invalidateQueries({ queryKey: ['apps', activeSiteId] });
+      setDeleteTarget(null);
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Failed to delete');
+    },
+  });
 
   const { data: apps = [], isLoading } = useQuery({
     queryKey: ['apps', activeSiteId],
@@ -406,6 +424,7 @@ export function AppListPage() {
               isExpanded={expandedGroups.has(groupKey)}
               onToggle={() => toggle(groupKey)}
               onAppClick={(id) => navigate(`/apps/${id}`)}
+              onAppDelete={(app) => setDeleteTarget(app)}
             />
           ))}
         </div>
@@ -417,6 +436,18 @@ export function AppListPage() {
           Showing {filtered.length} of {apps.length} installation{apps.length !== 1 ? 's' : ''}
         </p>
       )}
+
+      {/* Delete confirmation */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete Installation?"
+        message={`This will permanently delete "${deleteTarget?.name || ''}". Any devices assigned to it will be unassigned.`}
+        confirmLabel="Delete"
+        variant="danger"
+        loading={deleteMutation.isPending}
+        onConfirm={() => { if (deleteTarget) deleteMutation.mutate(deleteTarget.id); }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
@@ -449,12 +480,13 @@ function StatCard({ label, value, icon: Icon, color, bg }: {
 // Accordion Group
 // ==========================================
 
-function AccordionGroup({ groupKey, apps, isExpanded, onToggle, onAppClick }: {
+function AccordionGroup({ groupKey, apps, isExpanded, onToggle, onAppClick, onAppDelete }: {
   groupKey: string;
   apps: App[];
   isExpanded: boolean;
   onToggle: () => void;
   onAppClick: (id: string) => void;
+  onAppDelete: (app: App) => void;
 }) {
   const meta = getTemplateMeta(groupKey);
   const Icon = meta.icon;
@@ -555,7 +587,7 @@ function AccordionGroup({ groupKey, apps, isExpanded, onToggle, onAppClick }: {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
                       {zoneApps.map((app) => (
-                        <InstallationCard key={app.id} app={app} groupKey={groupKey} onClick={() => onAppClick(app.id)} />
+                        <InstallationCard key={app.id} app={app} groupKey={groupKey} onClick={() => onAppClick(app.id)} onDelete={() => onAppDelete(app)} />
                       ))}
                     </div>
                   </div>
@@ -565,7 +597,7 @@ function AccordionGroup({ groupKey, apps, isExpanded, onToggle, onAppClick }: {
               // Flat grid (single zone or "Other")
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
                 {apps.map((app) => (
-                  <InstallationCard key={app.id} app={app} groupKey={groupKey} onClick={() => onAppClick(app.id)} />
+                  <InstallationCard key={app.id} app={app} groupKey={groupKey} onClick={() => onAppClick(app.id)} onDelete={() => onAppDelete(app)} />
                 ))}
               </div>
             )}
@@ -580,7 +612,7 @@ function AccordionGroup({ groupKey, apps, isExpanded, onToggle, onAppClick }: {
 // Installation Card (compact)
 // ==========================================
 
-function InstallationCard({ app, groupKey, onClick }: { app: App; groupKey: string; onClick: () => void }) {
+function InstallationCard({ app, groupKey, onClick, onDelete }: { app: App; groupKey: string; onClick: () => void; onDelete: () => void }) {
   const meta = getTemplateMeta(groupKey);
 
   // Determine sub-type badge for audio single vs multi
@@ -612,15 +644,31 @@ function InstallationCard({ app, groupKey, onClick }: { app: App; groupKey: stri
           </div>
         </div>
 
-        {/* Footer: devices + date */}
+        {/* Footer: devices + date + edit/delete */}
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1 text-[11px] text-surface-400">
             <Monitor className="h-3 w-3" />
             {app.device_count || 0}
           </span>
-          <span className="text-[11px] text-surface-400">
-            {formatDate(app.created_at)}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-surface-400">
+              {formatDate(app.created_at)}
+            </span>
+            <button
+              onClick={(e) => { e.stopPropagation(); onClick(); }}
+              className="p-1 text-surface-300 hover:text-primary-600 opacity-0 group-hover:opacity-100 transition-all"
+              title="Edit installation"
+            >
+              <Pencil className="h-3 w-3" />
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+              className="p-1 text-surface-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+              title="Delete installation"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

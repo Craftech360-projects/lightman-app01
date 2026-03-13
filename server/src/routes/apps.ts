@@ -82,6 +82,7 @@ router.get('/', authUser, validateQuery(listAppsSchema), async (req, res, next) 
         db.raw('COALESCE(dc.device_count, 0)::int as device_count')
       )
       .where('apps.site_id', site_id)
+      .andWhere('apps.is_active', true)
       .orderBy('apps.created_at', 'desc');
 
     sendSuccess(res, apps);
@@ -140,7 +141,7 @@ router.get('/:id', authUser, async (req, res, next) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const db = getDb();
 
-    const app = await db('apps').where('apps.id', id).first();
+    const app = await db('apps').where('apps.id', id).andWhere('apps.is_active', true).first();
 
     if (!app) {
       throw new NotFoundError('App', id);
@@ -232,7 +233,7 @@ router.put(
 router.delete(
   '/:id',
   authUser,
-  requireRole(['super_admin']),
+  requireRole(['super_admin', 'site_admin', 'content_manager']),
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;

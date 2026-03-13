@@ -18,6 +18,8 @@ export interface VideoLoopConfig extends AppConfig {
   volume: number; // 0-100
   fit: 'cover' | 'contain';
   backgroundColor: string;
+  subtitlesEnabled?: boolean;   // show subtitles if available (default false)
+  subtitlesUrl?: string;        // URL to VTT/SRT subtitle file
   idle?: IdleConfig;
   schedule?: ScheduleConfig;
 }
@@ -35,6 +37,14 @@ export interface SlideshowConfig extends AppConfig {
   backgroundColor: string;
   shuffle: boolean;
   loop: boolean;
+  displayMode?: 'carousel' | 'slideshow'; // default 'carousel'
+  carouselTimeout?: number;     // seconds before carousel strip auto-hides (default 5)
+  inactivityTimeout?: number;   // seconds before resuming auto-play (default 30)
+  carouselHeight?: number;      // px height of carousel strip thumbnails (default 100)
+  showCaptions?: boolean;       // show captions/titles for media items (default false)
+  captionPosition?: 'bottom' | 'top' | 'overlay'; // where captions appear (default 'bottom')
+  audioOutput?: 'none' | 'monophone' | 'screen' | 'directional-speaker'; // audio output for video items
+  controllerId?: string;        // ESP32 controller ID (for monophone)
   idle?: IdleConfig;
   schedule?: ScheduleConfig;
 }
@@ -49,6 +59,8 @@ export interface MonophoneAudioConfig extends AppConfig {
   delay: number; // startup delay in seconds (default 1)
   loop: boolean; // whether story auto-replays after ending
   fadeOutDuration: number; // ms (single mode)
+  audioOutput?: 'monophone' | 'screen' | 'directional-speaker'; // where audio plays (default 'monophone')
+  resetDelay?: number; // seconds cooldown after hangup before next pickup triggers (default 0)
   // Single-mode fields
   audioUrl?: string;
   idleImageUrl?: string;
@@ -76,11 +88,22 @@ export interface ButtonItem {
 // ==========================================
 export interface VideoSyncConfig extends AppConfig {
   templateType: 'app02-monophone-video';
-  videoUrl: string;
+  videoUrl: string;           // Main video — plays AFTER trigger
   controllerId: string;
   fit: 'cover' | 'contain';
   backgroundColor: string;
-  idle: IdleConfig;
+  idle?: IdleConfig;
+  triggerMode?: 'hardware' | 'touch' | 'both'; // default 'hardware'
+  idleType?: 'image' | 'video';  // what to show BEFORE trigger (default 'image')
+  idleImageUrl?: string;          // poster/still frame shown before trigger (when idleType='image')
+  idleVideoUrl?: string;          // looping video shown before trigger (when idleType='video')
+  transition?: 'fade-color' | 'fade-black' | 'dissolve';
+  transitionDuration?: number;    // ms, duration of transition effect (default 600)
+  fadeOutDuration?: number;       // ms, dissolve-to-black duration after playback ends (default 1000)
+  delay?: number;                 // startup delay in seconds
+  titleText?: string;             // text/title overlay on idle frame (optional)
+  audioOutput?: 'monophone' | 'screen' | 'directional-speaker' | 'muted'; // where audio plays (default 'monophone')
+  resetDelay?: number;            // seconds cooldown after video ends before next trigger (default 0)
 }
 
 // ==========================================
@@ -90,14 +113,30 @@ export interface NavMapConfig extends AppConfig {
   templateType: 'app05-interactive-map';
   mapImageUrl: string;
   hotspots: MapHotspot[];
+  sections?: MapSection[];         // Navigation sections (e.g. Origin, Business, Culture, Philanthropy)
+  showYouAreHere?: boolean;        // Show "You Are Here" marker (default true)
+  youAreHereLabel?: string;        // Label for the marker (default "You Are Here")
+  youAreHereX?: number;            // X position percentage 0-100
+  youAreHereY?: number;            // Y position percentage 0-100
+  showTimeEstimates?: boolean;     // Show time estimates per section (default true)
+  showAnimatedPathways?: boolean;  // Show animated pathways to POIs (default false)
   idle: IdleConfig;
   inactivityTimeout: number; // ms
+}
+
+export interface MapSection {
+  id: string;
+  label: string;
+  color: string;
+  timeEstimate?: string; // e.g. "15 min"
 }
 
 export interface MapHotspot {
   id: string;
   label: string;
   description?: string;
+  sectionId?: string; // which section this POI belongs to
+  imageUrl?: string;  // optional image in popup
   x: number; // percentage 0-100
   y: number; // percentage 0-100
   width: number;
@@ -109,10 +148,14 @@ export interface MapHotspot {
 // ==========================================
 export interface TouchScrollConfig extends AppConfig {
   templateType: 'touch-scroll';
-  contentUrl: string; // URL to fetch scroll content
+  contentUrl?: string; // URL to fetch scroll content (legacy)
+  playlistId?: string; // playlist-based content (preferred)
   autoScroll: boolean;
   autoScrollSpeed: number; // pixels per second
-  idle: IdleConfig;
+  backgroundColor?: string;
+  fit?: 'cover' | 'contain';
+  resetToFirstFrame?: boolean; // scroll back to top after inactivity timeout
+  idle?: IdleConfig;
   inactivityTimeout: number; // ms
 }
 
@@ -123,6 +166,12 @@ export interface MediaExplorerConfig extends AppConfig {
   templateType: 'app06-media-browser';
   playlistId: string;
   categories?: string[];
+  searchEnabled?: boolean;          // Enable search/filter functionality
+  audioEnabled?: boolean;           // Enable audio playback
+  pdfEnabled?: boolean;             // Enable PDF viewing
+  videoEnabled?: boolean;           // Enable video playback
+  audioOutput?: 'none' | 'monophone' | 'screen' | 'directional-speaker'; // where audio plays
+  controllerId?: string;            // ESP32 controller ID (for monophone)
   idle: IdleConfig;
   inactivityTimeout: number; // ms
 }
@@ -142,6 +191,7 @@ export interface ProximityConfig extends AppConfig {
   fit: 'cover' | 'contain';
   backgroundColor: string;
   idle: IdleConfig;
+  triggerMode?: 'hardware' | 'touch' | 'both'; // default 'hardware'
 }
 
 // ==========================================
