@@ -67,11 +67,11 @@ const ACTIONS_BY_TYPE: Record<ScheduleType, { value: string; label: string }[]> 
 };
 
 const TYPE_META: Record<ScheduleType, { icon: typeof Power; color: string; bgColor: string; label: string }> = {
-  power: { icon: Power, color: 'text-amber-600', bgColor: 'bg-amber-50', label: 'Power' },
-  content: { icon: FileText, color: 'text-blue-600', bgColor: 'bg-blue-50', label: 'Content' },
-  playlist: { icon: Music, color: 'text-emerald-600', bgColor: 'bg-emerald-50', label: 'Playlist' },
+  power: { icon: Power, color: 'text-amber-600', bgColor: 'bg-amber-500/5', label: 'Power' },
+  content: { icon: FileText, color: 'text-blue-600', bgColor: 'bg-blue-500/5', label: 'Content' },
+  playlist: { icon: Music, color: 'text-emerald-600', bgColor: 'bg-emerald-500/5', label: 'Playlist' },
   maintenance: { icon: Settings, color: 'text-surface-600', bgColor: 'bg-surface-100', label: 'Maintenance' },
-  event: { icon: CalendarDays, color: 'text-red-600', bgColor: 'bg-red-50', label: 'Event' },
+  event: { icon: CalendarDays, color: 'text-red-600', bgColor: 'bg-red-500/5', label: 'Event' },
 };
 
 interface CronParts {
@@ -274,7 +274,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
         <button
           type="button"
           onClick={() => setMode('preset')}
-          className={`h-7 px-3 rounded-md text-[13px] font-medium transition-colors ${
+          className={`h-7 px-3 rounded-xl text-[13px] font-medium transition-colors ${
             mode === 'preset'
               ? 'bg-primary-50 text-primary-700'
               : 'text-surface-600 hover:bg-surface-100'
@@ -285,7 +285,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
         <button
           type="button"
           onClick={() => setMode('custom')}
-          className={`h-7 px-3 rounded-md text-[13px] font-medium transition-colors ${
+          className={`h-7 px-3 rounded-xl text-[13px] font-medium transition-colors ${
             mode === 'custom'
               ? 'bg-primary-50 text-primary-700'
               : 'text-surface-600 hover:bg-surface-100'
@@ -303,10 +303,10 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
               key={preset.key}
               type="button"
               onClick={() => handlePreset(preset.key)}
-              className={`h-8 px-3 rounded-md border text-[13px] font-medium transition-colors ${
+              className={`h-8 px-3 rounded-xl border text-[13px] font-medium transition-colors ${
                 activePreset === preset.key
                   ? 'border-primary-300 bg-primary-50 text-primary-700'
-                  : 'border-surface-300 bg-white text-surface-600 hover:bg-surface-50'
+                  : 'border-surface-300 card-bg text-surface-600 hover:bg-surface-50'
               }`}
             >
               {preset.label}
@@ -324,7 +324,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
               <select
                 value={parts.hour}
                 onChange={(e) => updatePart('hour', e.target.value)}
-                className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
               >
                 <option value="*">Every hour</option>
                 {Array.from({ length: 24 }, (_, i) => (
@@ -339,7 +339,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
               <select
                 value={parts.minute}
                 onChange={(e) => updatePart('minute', e.target.value)}
-                className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
               >
                 <option value="*">Every minute</option>
                 {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
@@ -359,10 +359,10 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
                   key={d.value}
                   type="button"
                   onClick={() => toggleDow(d.value)}
-                  className={`h-8 w-10 rounded-md border text-[13px] font-medium transition-colors ${
+                  className={`h-8 w-10 rounded-xl border text-[13px] font-medium transition-colors ${
                     dowSet.has(d.value)
                       ? 'border-primary-300 bg-primary-50 text-primary-700'
-                      : 'border-surface-300 bg-white text-surface-600 hover:bg-surface-50'
+                      : 'border-surface-300 card-bg text-surface-600 hover:bg-surface-50'
                   }`}
                 >
                   {d.label}
@@ -379,7 +379,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
             <select
               value={parts.dom}
               onChange={(e) => updatePart('dom', e.target.value)}
-              className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               <option value="*">Every day</option>
               {Array.from({ length: 31 }, (_, i) => (
@@ -393,7 +393,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
       )}
 
       {/* Preview + raw */}
-      <div className="rounded-md border border-surface-200 bg-surface-50 p-3">
+      <div className="rounded-xl border border-[var(--glass-border)] bg-surface-50 p-3">
         <div className="flex items-center justify-between mb-1">
           <span className="text-xs font-medium text-surface-500">Preview</span>
           <button
@@ -410,7 +410,7 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
             type="text"
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="mt-2 h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="mt-2 h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="* * * * *"
           />
         )}
@@ -523,9 +523,9 @@ function ScheduleAwareMultiSelect({
         </div>
       )}
 
-      <div className="border border-surface-300 rounded-md bg-white max-h-[320px] overflow-y-auto">
+      <div className="border border-surface-300 rounded-xl card-bg max-h-[320px] overflow-y-auto">
         {/* Select all */}
-        <label className="flex items-center gap-2 px-3 py-1.5 border-b border-surface-200 hover:bg-surface-50 cursor-pointer">
+        <label className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--glass-border)] hover:bg-surface-50 cursor-pointer">
           <input
             type="checkbox"
             checked={selected.length === options.length && options.length > 0}
@@ -546,7 +546,7 @@ function ScheduleAwareMultiSelect({
             <div
               key={opt.id}
               className={`border-b border-surface-100 last:border-b-0 ${
-                hasSchedules ? 'bg-amber-50/30' : ''
+                hasSchedules ? 'bg-amber-500/5' : ''
               }`}
             >
               {/* Checkbox row */}
@@ -560,7 +560,7 @@ function ScheduleAwareMultiSelect({
                 <span className="text-[13px] text-surface-700 flex-1">{opt.name}</span>
 
                 {hasSchedules && (
-                  <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] font-semibold text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded">
                     {schedules.length} schedule{schedules.length > 1 ? 's' : ''}
                   </span>
                 )}
@@ -575,7 +575,7 @@ function ScheduleAwareMultiSelect({
                     return (
                       <div
                         key={s.id}
-                        className="flex items-center gap-2 rounded-md border border-surface-200 bg-white px-2 py-1.5 group/sched"
+                        className="flex items-center gap-2 rounded-xl border border-surface-200 card-bg px-2 py-1.5 group/sched"
                       >
                         <div className={`h-5 w-5 rounded ${meta.bgColor} flex items-center justify-center shrink-0`}>
                           <TypeIcon className={`h-3 w-3 ${meta.color}`} />
@@ -645,7 +645,7 @@ function ExistingSchedulesPanel({
   }, [schedules]);
 
   return (
-    <div className="border border-surface-200 rounded-lg bg-white">
+    <div className="bryzos-card rounded-3xl">
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
@@ -680,7 +680,7 @@ function ExistingSchedulesPanel({
                     <div
                       key={s.id}
                       onClick={() => onEdit(s.id)}
-                      className={`flex items-center gap-2 rounded-md border px-2.5 py-2 cursor-pointer transition-all group/item ${
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 cursor-pointer transition-all group/item ${
                         s.id === editingId
                           ? 'border-primary-300 bg-primary-50/50 ring-1 ring-primary-200'
                           : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50'
@@ -875,7 +875,7 @@ export function ScheduleEditorPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">
           {isEdit ? 'Edit Schedule' : 'New Schedule'}
         </h1>
         <EmptyState
@@ -934,7 +934,7 @@ export function ScheduleEditorPage() {
       <div className="flex flex-col lg:flex-row gap-4">
         {/* Left: Form */}
         <form onSubmit={handleSubmit} className="flex-1 min-w-0 max-w-2xl">
-          <div className="border border-surface-200 rounded-lg bg-white divide-y divide-surface-200">
+          <div className="bryzos-card rounded-3xl divide-y divide-[var(--glass-border)]">
 
             {/* Section: Basic Info */}
             <div className="p-4 space-y-3">
@@ -946,7 +946,7 @@ export function ScheduleEditorPage() {
                   type="text"
                   value={form.name}
                   onChange={(e) => updateField('name', e.target.value)}
-                  className="h-8 w-full px-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  className="h-8 w-full px-3 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   placeholder="e.g. Morning Power On"
                 />
               </div>
@@ -957,7 +957,7 @@ export function ScheduleEditorPage() {
                   <select
                     value={form.type}
                     onChange={(e) => handleTypeChange(e.target.value as ScheduleType)}
-                    className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   >
                     {SCHEDULE_TYPES.map((t) => (
                       <option key={t.value} value={t.value}>{t.label}</option>
@@ -969,7 +969,7 @@ export function ScheduleEditorPage() {
                   <select
                     value={form.action}
                     onChange={(e) => updateField('action', e.target.value)}
-                    className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
                   >
                     {availableActions.map((a) => (
                       <option key={a.value} value={a.value}>{a.label}</option>
@@ -996,7 +996,7 @@ export function ScheduleEditorPage() {
                 <select
                   value={form.target_type}
                   onChange={(e) => handleTargetTypeChange(e.target.value as ScheduleTargetType)}
-                  className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
                 >
                   {TARGET_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>{t.label}</option>
@@ -1048,7 +1048,7 @@ export function ScheduleEditorPage() {
                     value={form.payload}
                     onChange={(e) => updateField('payload', e.target.value)}
                     rows={5}
-                    className="w-full px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 font-mono placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 resize-y"
+                    className="w-full px-3 py-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 font-mono placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 resize-y"
                     placeholder='{"content_id": "...", "transition": "fade"}'
                   />
                 </div>
@@ -1088,8 +1088,8 @@ export function ScheduleEditorPage() {
 
           {/* Quick tip */}
           {!isEdit && allSchedules.length > 0 && (
-            <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50/50 p-3">
-              <p className="text-[11px] text-blue-700 font-medium mb-1">Avoid duplicates</p>
+            <div className="mt-3 rounded-2xl border border-blue-500/20 bg-blue-500/5 p-3">
+              <p className="text-[11px] text-blue-500 font-medium mb-1">Avoid duplicates</p>
               <p className="text-[11px] text-blue-600 leading-relaxed">
                 Devices with existing schedules are marked with an amber badge in the target list.
                 Hover to see schedule details and click the edit icon to modify them.

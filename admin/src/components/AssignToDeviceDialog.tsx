@@ -139,9 +139,9 @@ export function AssignToDeviceDialog({
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
 
       {/* Dialog */}
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <h2 className="text-sm font-medium text-surface-900">
             Display on Device
           </h2>
@@ -149,7 +149,7 @@ export function AssignToDeviceDialog({
             onClick={handleClose}
             disabled={mutation.isPending}
             aria-label="Close dialog"
-            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
@@ -162,7 +162,7 @@ export function AssignToDeviceDialog({
             <label className="block text-xs font-medium text-surface-500 mb-1">
               Content
             </label>
-            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-md bg-surface-50 border border-surface-200">
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-surface-50 border border-surface-200">
               {isVideo ? (
                 <Monitor className="h-4 w-4 text-surface-400 shrink-0" />
               ) : (
@@ -188,7 +188,7 @@ export function AssignToDeviceDialog({
               value={selectedDeviceId}
               onChange={(e) => setSelectedDeviceId(e.target.value)}
               disabled={devicesLoading}
-              className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               <option value="">
                 {devicesLoading ? 'Loading devices...' : 'Select a device...'}
@@ -203,7 +203,7 @@ export function AssignToDeviceDialog({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button
             variant="secondary"
             size="sm"

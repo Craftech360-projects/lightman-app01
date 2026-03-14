@@ -27,8 +27,8 @@ import {
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Online' },
-  error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-700', label: 'Error' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Online' },
+  error: { dot: 'bg-red-400', bg: 'bg-red-500/5', text: 'text-red-500', label: 'Error' },
   offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
 };
 
@@ -230,7 +230,7 @@ export function DeviceListPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">Devices</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">Devices</h1>
         <EmptyState
           icon={Monitor}
           title="No Site Selected"
@@ -244,7 +244,7 @@ export function DeviceListPage() {
     <div className="space-y-4">
       {/* Header row */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Devices</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Devices</h1>
         <div className="flex items-center gap-2">
           {selected.size > 0 && (
             <span className="text-[13px] text-surface-500">
@@ -253,7 +253,7 @@ export function DeviceListPage() {
           )}
           <button
             onClick={() => navigate('/devices/new')}
-            className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md bg-primary-600 text-white text-[13px] font-medium hover:bg-primary-700 shadow-sm transition-colors"
+            className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl bg-primary-600 text-white text-[13px] font-medium hover:bg-primary-700 shadow-sm transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Device
@@ -262,6 +262,7 @@ export function DeviceListPage() {
       </div>
 
       {/* Filter bar + bulk actions */}
+      <div className="bryzos-card rounded-3xl p-4">
       <div className="flex flex-wrap items-center gap-2">
         {/* Search */}
         <div className="relative flex-1 min-w-[200px] max-w-xs">
@@ -270,7 +271,7 @@ export function DeviceListPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 bg-surface-50 text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="Search devices..."
           />
         </div>
@@ -279,7 +280,7 @@ export function DeviceListPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-8 w-[120px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[120px] px-2 rounded-xl border border-surface-300 bg-surface-50 text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Status</option>
           <option value="online">Online</option>
@@ -291,7 +292,7 @@ export function DeviceListPage() {
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="h-8 w-[130px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[130px] px-2 rounded-xl border border-surface-300 bg-surface-50 text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Type</option>
           {deviceTypes.map((t) => (
@@ -303,7 +304,7 @@ export function DeviceListPage() {
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-8 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -319,7 +320,7 @@ export function DeviceListPage() {
             <button
               onClick={() => setBulkPowerConfirm({ action: 'power_on', label: 'Power On' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
             >
               <Power className="h-3.5 w-3.5 text-emerald-500" />
               Power On
@@ -327,7 +328,7 @@ export function DeviceListPage() {
             <button
               onClick={() => setBulkPowerConfirm({ action: 'power_off', label: 'Power Off' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
             >
               <PowerOff className="h-3.5 w-3.5 text-red-500" />
               Power Off
@@ -335,7 +336,7 @@ export function DeviceListPage() {
             <button
               onClick={() => setBulkPowerConfirm({ action: 'restart', label: 'Restart' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5 text-amber-500" />
               Restart
@@ -347,7 +348,7 @@ export function DeviceListPage() {
             <button
               onClick={() => setBulkAgentConfirm({ command: 'system:reboot', label: 'Reboot' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
               title="Send reboot command to selected agents"
             >
               <Cpu className="h-3.5 w-3.5 text-sky-500" />
@@ -356,7 +357,7 @@ export function DeviceListPage() {
             <button
               onClick={() => bulkAgentAction('kiosk:restart', 'Restart Browser')}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
               title="Restart browser on selected agents"
             >
               <Terminal className="h-3.5 w-3.5 text-violet-500" />
@@ -365,7 +366,7 @@ export function DeviceListPage() {
             <button
               onClick={() => bulkAgentAction('kiosk:screenshot', 'Screenshot')}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
               title="Capture screenshots from selected agents"
             >
               <Camera className="h-3.5 w-3.5 text-teal-500" />
@@ -378,7 +379,7 @@ export function DeviceListPage() {
             <button
               onClick={() => setBulkDeleteConfirm(true)}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white text-[13px] font-medium text-red-600 hover:bg-red-50 hover:border-red-300 disabled:opacity-50"
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-red-500/20 bg-surface-50 text-[13px] font-medium text-red-500 hover:bg-red-500/5 hover:border-red-500/30 disabled:opacity-50"
               title="Delete selected devices"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -386,6 +387,7 @@ export function DeviceListPage() {
             </button>
           </div>
         )}
+      </div>
       </div>
 
       {/* Loading */}
@@ -409,7 +411,7 @@ export function DeviceListPage() {
             hasActiveFilters ? (
               <button
                 onClick={clearFilters}
-                className="h-8 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+                className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
               >
                 Clear filters
               </button>
@@ -420,7 +422,7 @@ export function DeviceListPage() {
 
       {/* Data table */}
       {!isLoading && filtered.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
             <thead className="bg-surface-50 border-b border-surface-200">
               <tr>
@@ -497,7 +499,7 @@ export function DeviceListPage() {
                   </td>
                   <td className="px-3 py-2 hidden md:table-cell">
                     {device.agent_connected ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-500">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                         {device.agent_version ? `v${device.agent_version}` : 'Yes'}
                       </span>

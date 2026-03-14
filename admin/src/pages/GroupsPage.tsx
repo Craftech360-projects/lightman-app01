@@ -24,8 +24,8 @@ const BULK_LABELS: Record<BulkActionType, string> = {
 
 // Status dot (shared with device pages)
 const STATUS_CFG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Online' },
-  error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-700', label: 'Error' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Online' },
+  error: { dot: 'bg-red-400', bg: 'bg-red-500/5', text: 'text-red-500', label: 'Error' },
   offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
 };
 
@@ -43,8 +43,8 @@ function formatDate(iso: string): string {
 }
 
 // Close button shared style
-const closeBtnCls = 'h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50';
-const iconBtnCls = (color: string) => `h-7 w-7 inline-flex items-center justify-center rounded-md ${color}`;
+const closeBtnCls = 'h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50';
+const iconBtnCls = (color: string) => `h-7 w-7 inline-flex items-center justify-center rounded-xl ${color}`;
 
 // ---------------------------------------------------------------------------
 // Confirm Dialog
@@ -57,12 +57,12 @@ function ConfirmDialog({ open, title, message, confirmLabel, variant = 'danger',
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onCancel} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
         <div className="p-4 space-y-3">
           <h2 className="text-sm font-medium text-surface-900">{title}</h2>
           <p className="text-[13px] text-surface-600">{message}</p>
         </div>
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading}>Cancel</Button>
           <Button variant={variant} size="sm" onClick={onConfirm} loading={loading}>{confirmLabel}</Button>
         </div>
@@ -97,8 +97,8 @@ function GroupFormDialog({ open, editGroup, loading, onSubmit, onClose }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <h2 className="text-sm font-medium text-surface-900">{editGroup ? 'Edit Group' : 'New Group'}</h2>
           <button onClick={onClose} disabled={loading} className={closeBtnCls}><X className="h-4 w-4" /></button>
         </div>
@@ -107,7 +107,7 @@ function GroupFormDialog({ open, editGroup, loading, onSubmit, onClose }: {
             <label className="block text-xs font-medium text-surface-500 mb-1">Name <span className="text-red-500">*</span></label>
             <input type="text" value={form.name} autoFocus
               onChange={(e) => { setForm((p) => ({ ...p, name: e.target.value })); if (nameError) setNameError(''); }}
-              className={`h-8 w-full px-2.5 rounded-md border ${nameError ? 'border-red-400' : 'border-surface-300'} bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500`}
+              className={`h-8 w-full px-2.5 rounded-xl border ${nameError ? 'border-red-400' : 'border-surface-300'} card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500`}
               placeholder="Group name" />
             {nameError && <p className="text-[11px] text-red-500 mt-0.5">{nameError}</p>}
           </div>
@@ -115,7 +115,7 @@ function GroupFormDialog({ open, editGroup, loading, onSubmit, onClose }: {
             <label className="block text-xs font-medium text-surface-500 mb-1">Description</label>
             <input type="text" value={form.description}
               onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-              className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
               placeholder="Optional description" />
           </div>
           <div className="flex items-center justify-end gap-2 pt-2">
@@ -172,8 +172,8 @@ function ManageMembersDialog({ open, group, allDevices, loading, onSave, onClose
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-lg mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-lg mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <h2 className="text-sm font-medium text-surface-900">Manage Members &mdash; {group.name}</h2>
           <button onClick={onClose} disabled={loading} className={closeBtnCls}><X className="h-4 w-4" /></button>
         </div>
@@ -181,10 +181,10 @@ function ManageMembersDialog({ open, group, allDevices, loading, onSave, onClose
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
             <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-              className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
               placeholder="Search devices..." />
           </div>
-          <div className="border border-surface-200 rounded-md max-h-[280px] overflow-y-auto divide-y divide-surface-100">
+          <div className="border border-surface-200 rounded-xl max-h-[280px] overflow-y-auto divide-y divide-surface-100">
             {filtered.length === 0 && <div className="py-6 text-center text-[13px] text-surface-400">No devices found</div>}
             {filtered.map((d) => (
               <label key={d.id} className="flex items-center gap-2.5 px-3 py-2 hover:bg-surface-50 cursor-pointer">
@@ -199,7 +199,7 @@ function ManageMembersDialog({ open, group, allDevices, loading, onSave, onClose
           </div>
           <div className="text-xs text-surface-400">{selected.size} device(s) selected</div>
         </div>
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={onClose} disabled={loading}>Cancel</Button>
           <Button size="sm" onClick={handleSave} loading={loading} disabled={!hasChanges}>Save Members</Button>
         </div>
@@ -315,7 +315,7 @@ export function GroupsPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">Device Groups</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">Device Groups</h1>
         <EmptyState icon={Users} title="No Site Selected" description="Please select a site from the header to view device groups." />
       </div>
     );
@@ -325,7 +325,7 @@ export function GroupsPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Device Groups</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Device Groups</h1>
         <Button size="sm" onClick={openCreate}><Plus className="h-3.5 w-3.5" />New Group</Button>
       </div>
 
@@ -334,11 +334,11 @@ export function GroupsPage() {
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="Search groups..." />
         </div>
         {search && (
-          <button onClick={() => setSearch('')} className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100">
+          <button onClick={() => setSearch('')} className="h-8 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100">
             <X className="h-3.5 w-3.5" />Clear
           </button>
         )}
@@ -352,7 +352,7 @@ export function GroupsPage() {
         <EmptyState icon={Users}
           title={search ? 'No Matching Groups' : 'No Device Groups'}
           description={search ? 'Try adjusting your search.' : 'Create your first device group to organize and control devices together.'}
-          action={search ? <button onClick={() => setSearch('')} className="h-8 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50">Clear search</button> : undefined}
+          action={search ? <button onClick={() => setSearch('')} className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50">Clear search</button> : undefined}
         />
       )}
 
@@ -360,9 +360,9 @@ export function GroupsPage() {
       {!isLoading && filtered.length > 0 && (
         <div className="flex gap-4">
           <div className={selectedGroupId ? 'flex-1 min-w-0' : 'w-full'}>
-            <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+            <div className="bryzos-card rounded-3xl overflow-hidden">
               <table className="w-full">
-                <thead className="bg-surface-50 border-b border-surface-200">
+                <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
                   <tr>
                     <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Name</th>
                     <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden md:table-cell">Description</th>
@@ -387,10 +387,10 @@ export function GroupsPage() {
                       <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           <button onClick={() => openEdit(g)} title="Edit group" className={iconBtnCls('text-surface-400 hover:text-surface-700 hover:bg-surface-100')}><Pencil className="h-3.5 w-3.5" /></button>
-                          <button onClick={() => setBulkAction({ group: g, action: 'power_on' })} title="Power on all" className={iconBtnCls('text-emerald-500 hover:text-emerald-600 hover:bg-emerald-50')}><Power className="h-3.5 w-3.5" /></button>
-                          <button onClick={() => setBulkAction({ group: g, action: 'power_off' })} title="Power off all" className={iconBtnCls('text-red-400 hover:text-red-600 hover:bg-red-50')}><PowerOff className="h-3.5 w-3.5" /></button>
-                          <button onClick={() => setBulkAction({ group: g, action: 'restart' })} title="Restart all" className={iconBtnCls('text-amber-500 hover:text-amber-600 hover:bg-amber-50')}><RotateCcw className="h-3.5 w-3.5" /></button>
-                          <button onClick={() => setConfirmDelete(g)} title="Delete group" className={iconBtnCls('text-red-400 hover:text-red-600 hover:bg-red-50')}><Trash2 className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => setBulkAction({ group: g, action: 'power_on' })} title="Power on all" className={iconBtnCls('text-emerald-500 hover:text-emerald-600 hover:bg-emerald-500/5')}><Power className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => setBulkAction({ group: g, action: 'power_off' })} title="Power off all" className={iconBtnCls('text-red-400 hover:text-red-600 hover:bg-red-500/5')}><PowerOff className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => setBulkAction({ group: g, action: 'restart' })} title="Restart all" className={iconBtnCls('text-amber-500 hover:text-amber-600 hover:bg-amber-500/5')}><RotateCcw className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => setConfirmDelete(g)} title="Delete group" className={iconBtnCls('text-red-400 hover:text-red-600 hover:bg-red-500/5')}><Trash2 className="h-3.5 w-3.5" /></button>
                         </div>
                       </td>
                     </tr>
@@ -403,19 +403,19 @@ export function GroupsPage() {
 
           {/* Detail panel */}
           {selectedGroupId && (
-            <div className="w-[360px] shrink-0 border border-surface-200 rounded-lg bg-white self-start">
+            <div className="w-[360px] shrink-0 bryzos-card rounded-3xl self-start">
               {detailLoading && <div className="flex items-center justify-center py-12"><Spinner className="text-surface-400" /></div>}
               {!detailLoading && groupDetail && (<>
-                <div className="px-4 py-3 border-b border-surface-200">
+                <div className="px-4 py-3 border-b border-[var(--glass-border)]">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-medium text-surface-900 truncate">{groupDetail.name}</h3>
                     <button onClick={() => setSelectedGroupId(null)} className={closeBtnCls}><X className="h-4 w-4" /></button>
                   </div>
                   {groupDetail.description && <p className="text-[13px] text-surface-500 mt-1">{groupDetail.description}</p>}
                 </div>
-                <div className="px-4 py-2.5 border-b border-surface-200 flex items-center justify-between">
+                <div className="px-4 py-2.5 border-b border-[var(--glass-border)] flex items-center justify-between">
                   <span className="text-xs font-medium text-surface-500">Members ({groupDetail.members.length})</span>
-                  <button onClick={openMembers} className="h-7 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-primary-600 hover:text-primary-700 hover:bg-primary-50 font-medium">
+                  <button onClick={openMembers} className="h-7 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-primary-600 hover:text-primary-700 hover:bg-primary-50 font-medium">
                     <Plus className="h-3.5 w-3.5" />Manage
                   </button>
                 </div>
@@ -434,7 +434,7 @@ export function GroupsPage() {
                         </div>
                         <StatusDot status={d.status} />
                         <button onClick={() => handleRemoveMember(d.id)} title="Remove from group"
-                          className="h-6 w-6 inline-flex items-center justify-center rounded text-surface-300 hover:text-red-500 hover:bg-red-50">
+                          className="h-6 w-6 inline-flex items-center justify-center rounded text-surface-300 hover:text-red-500 hover:bg-red-500/5">
                           <X className="h-3 w-3" />
                         </button>
                       </div>

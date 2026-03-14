@@ -12,7 +12,7 @@ import type { Content, Exhibition } from '../../lib/types';
 // ==========================================
 
 export const INPUT_CLS =
-  'h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500';
+  'h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500';
 export const LABEL_CLS = 'block text-xs font-medium text-surface-500 mb-1';
 
 // ==========================================
@@ -501,10 +501,10 @@ const TimelineRow = memo(function TimelineRow({ item, idx, total, onMove, onUpda
           <span className="text-[11px] text-surface-400">{item.contentType}</span>
         </div>
         <input type="number" value={item.duration} onChange={(e) => onUpdate(idx, 'duration', Number(e.target.value) || 1)}
-          min={1} max={300} className="h-7 w-16 px-1.5 rounded border border-surface-300 bg-white text-[12px] text-surface-700 text-center focus:outline-none focus:ring-1 focus:ring-primary-500" title="Duration (sec)" />
+          min={1} max={300} className="h-7 w-16 px-1.5 rounded border border-surface-300 bg-surface-100 text-[12px] text-surface-700 text-center focus:outline-none focus:ring-1 focus:ring-primary-500" title="Duration (sec)" />
         <span className="text-[11px] text-surface-400 shrink-0">sec</span>
         <select value={item.transition} onChange={(e) => onUpdate(idx, 'transition', e.target.value)}
-          className="h-7 w-24 px-1 rounded border border-surface-300 bg-white text-[12px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500" title="Transition">
+          className="h-7 w-24 px-1 rounded border border-surface-300 bg-surface-100 text-[12px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500" title="Transition">
           {TRANS_OPTS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
         </select>
         <button type="button" onClick={() => onRemove(idx)} className="p-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove">
@@ -637,7 +637,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
   return (
     <div>
       <label className={LABEL_CLS}>Timeline</label>
-      <div className="border border-surface-200 rounded-md max-h-[420px] overflow-y-auto">
+      <div className="border border-surface-200 rounded-xl max-h-[420px] overflow-y-auto">
         {items.length === 0 && (
           <div className="px-3 py-6 text-center text-[13px] text-surface-400">
             No items in timeline. Click &quot;Add Content&quot; to pick existing media, or &quot;Upload Files&quot; to upload and add directly.
@@ -659,14 +659,14 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
 
       <div className="flex items-center gap-2 mt-2">
         <button type="button" onClick={() => { setPickerInsertIndex(-1); setPickerOpen(true); }}
-          className="h-7 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1">
+          className="h-7 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1">
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
           Add Content
         </button>
         {siteId && (
           <>
             <button type="button" disabled={uploading} onClick={() => uploadRef.current?.click()}
-              className="h-7 px-3 rounded-md border border-primary-200 text-[13px] text-primary-600 hover:bg-primary-50 hover:border-primary-300 inline-flex items-center gap-1 disabled:opacity-50">
+              className="h-7 px-3 rounded-xl border border-primary-200 text-[13px] text-primary-600 hover:bg-primary-50 hover:border-primary-300 inline-flex items-center gap-1 disabled:opacity-50">
               {uploading ? (
                 <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading...</>
               ) : (

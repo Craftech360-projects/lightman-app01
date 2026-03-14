@@ -73,14 +73,14 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
       />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-lg border border-surface-200 w-full max-w-2xl mx-4 flex flex-col max-h-[70vh]">
+      <div className="relative bryzos-card rounded-3xl w-full max-w-2xl mx-4 flex flex-col max-h-[70vh]">
         {/* Header */}
-        <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between shrink-0">
+        <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between shrink-0">
           <h3 className="text-sm font-medium text-surface-900">Add Content</h3>
           <button
             onClick={onClose}
             aria-label="Close dialog"
-            className="h-8 w-8 flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+            className="h-8 w-8 flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
           >
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
           </button>
@@ -95,7 +95,7 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name..."
-              className="h-8 w-full pl-8 pr-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full pl-8 pr-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
               autoFocus
             />
           </div>
@@ -170,7 +170,7 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 border-t border-surface-200 flex items-center justify-between shrink-0">
+        <div className="px-4 py-3 border-t border-[var(--glass-border)] flex items-center justify-between shrink-0">
           <span className="text-[11px] text-surface-400">
             {selected.length > 0
               ? `${selected.length} selected`
@@ -179,14 +179,14 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
           <div className="flex gap-2">
             <button
               onClick={onClose}
-              className="h-7 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+              className="h-7 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
             >
               Cancel
             </button>
             <button
               onClick={handleConfirm}
               disabled={selected.length === 0}
-              className="h-7 px-3 rounded-md bg-primary-600 text-white text-[13px] font-medium hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="h-7 px-3 rounded-xl bg-primary-600 text-white text-[13px] font-medium hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Add {selected.length > 0 ? `(${selected.length})` : ''}
             </button>

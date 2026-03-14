@@ -7,11 +7,11 @@ interface BadgeProps {
 }
 
 const variants = {
-  success: 'bg-emerald-100 text-emerald-700',
-  warning: 'bg-amber-100 text-amber-700',
-  danger: 'bg-red-100 text-red-700',
-  info: 'bg-sky-100 text-sky-700',
-  neutral: 'bg-surface-100 text-surface-600',
+  success: 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20',
+  warning: 'bg-amber-500/10 text-amber-500 border border-amber-500/20',
+  danger: 'bg-red-500/10 text-red-500 border border-red-500/20',
+  info: 'bg-sky-500/10 text-sky-500 border border-sky-500/20',
+  neutral: 'bg-surface-200 text-surface-600 border border-surface-300',
 };
 
 export function Badge({ variant, children, className }: BadgeProps) {

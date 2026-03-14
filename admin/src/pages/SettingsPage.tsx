@@ -1,6 +1,25 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Settings, Globe, Link2, Server, Shield, Copy, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  Settings,
+  Globe,
+  Link2,
+  Server,
+  Shield,
+  Copy,
+  Check,
+  Building2,
+  Clock,
+  MapPin,
+  Wifi,
+  Key,
+  Radio,
+  Hash,
+  Calendar,
+  Activity,
+  ChevronRight,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
@@ -19,35 +38,71 @@ const TIMEZONES = [
 ];
 
 const INPUT_CLASS =
-  'h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500';
+  'h-10 w-full px-4 rounded-xl border border-surface-200 bg-surface-50 text-sm text-surface-800 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all';
+
+// Animation
+const fadeIn = {
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] as const },
+};
 
 // -- Section wrapper --------------------------------------------------------
 
 interface SectionProps {
   icon: React.ElementType;
   title: string;
+  subtitle?: string;
   action?: React.ReactNode;
   danger?: boolean;
   children: React.ReactNode;
 }
 
-function Section({ icon: Icon, title, action, danger, children }: SectionProps) {
+function Section({ icon: Icon, title, subtitle, action, danger, children }: SectionProps) {
   return (
-    <div
+    <motion.div
+      {...fadeIn}
       className={
         danger
-          ? 'border border-red-200 rounded-lg bg-red-50/50'
-          : 'border border-surface-200 rounded-lg bg-white'
+          ? 'border border-red-200 rounded-3xl bg-red-50/50'
+          : 'bryzos-card rounded-3xl'
       }
     >
-      <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-        <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
-          <Icon className="h-4 w-4 text-surface-400" />
-          {title}
-        </h2>
+      <div className="px-6 py-5 border-b border-[var(--glass-border)] flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${
+            danger ? 'bg-red-100' : 'bg-primary-100'
+          }`}>
+            <Icon className={`h-5 w-5 ${danger ? 'text-red-500' : 'text-primary-600'}`} />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-surface-900 uppercase tracking-wider">{title}</h2>
+            {subtitle && <p className="text-xs text-surface-400 mt-0.5">{subtitle}</p>}
+          </div>
+        </div>
         {action}
       </div>
-      <div className="p-4">{children}</div>
+      <div className="p-6">{children}</div>
+    </motion.div>
+  );
+}
+
+// -- Field wrapper ----------------------------------------------------------
+
+function Field({ icon: Icon, label, children, hint }: {
+  icon?: React.ElementType;
+  label: string;
+  children: React.ReactNode;
+  hint?: string;
+}) {
+  return (
+    <div>
+      <label className="flex items-center gap-1.5 text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2">
+        {Icon && <Icon className="h-3 w-3" />}
+        {label}
+      </label>
+      {children}
+      {hint && <p className="text-[11px] text-surface-400 mt-1.5">{hint}</p>}
     </div>
   );
 }
@@ -80,9 +135,7 @@ function SiteInfoForm({ site }: { site: Site }) {
       queryClient.invalidateQueries({ queryKey: ['site', site.id] });
       addToast('success', 'Site information updated');
     },
-    onError: (err: Error) => {
-      addToast('error', err.message);
-    },
+    onError: (err: Error) => addToast('error', err.message),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -92,10 +145,9 @@ function SiteInfoForm({ site }: { site: Site }) {
   };
 
   return (
-    <Section icon={Globe} title="Site Information">
-      <form onSubmit={handleSubmit} className="space-y-3 max-w-lg">
-        <div>
-          <label className="block text-xs font-medium text-surface-500 mb-1">Site Name</label>
+    <Section icon={Globe} title="Site Information" subtitle="Basic details about your museum site">
+      <form onSubmit={handleSubmit} className="space-y-5 max-w-xl">
+        <Field icon={Building2} label="Site Name" hint="The display name used throughout the admin panel">
           <input
             type="text"
             value={name}
@@ -103,25 +155,22 @@ function SiteInfoForm({ site }: { site: Site }) {
             className={INPUT_CLASS}
             placeholder="Museum name"
           />
-        </div>
+        </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">Timezone</label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <Field icon={Clock} label="Timezone" hint="Used for schedule calculations">
             <select
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
               className={INPUT_CLASS}
             >
               {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
+                <option key={tz} value={tz}>{tz}</option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">Address</label>
+          </Field>
+
+          <Field icon={MapPin} label="Address">
             <input
               type="text"
               value={address}
@@ -129,11 +178,11 @@ function SiteInfoForm({ site }: { site: Site }) {
               className={INPUT_CLASS}
               placeholder="Building address"
             />
-          </div>
+          </Field>
         </div>
 
-        <div className="pt-1">
-          <Button size="sm" type="submit" loading={mutation.isPending}>
+        <div className="pt-2">
+          <Button type="submit" loading={mutation.isPending} className="h-10 px-6 rounded-xl">
             Save Site Info
           </Button>
         </div>
@@ -190,9 +239,7 @@ function IntegrationForm({ site }: { site: Site }) {
       queryClient.invalidateQueries({ queryKey: ['site', site.id] });
       addToast('success', 'Integration settings updated');
     },
-    onError: (err: Error) => {
-      addToast('error', err.message);
-    },
+    onError: (err: Error) => addToast('error', err.message),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -201,10 +248,9 @@ function IntegrationForm({ site }: { site: Site }) {
   };
 
   return (
-    <Section icon={Link2} title="Integration Settings">
-      <form onSubmit={handleSubmit} className="space-y-3 max-w-lg">
-        <div>
-          <label className="block text-xs font-medium text-surface-500 mb-1">MQTT Broker</label>
+    <Section icon={Link2} title="Integrations" subtitle="External system connections and protocols">
+      <form onSubmit={handleSubmit} className="space-y-5 max-w-xl">
+        <Field icon={Wifi} label="MQTT Broker" hint="Message broker for device communication">
           <input
             type="text"
             value={form.mqttBrokerUrl}
@@ -212,26 +258,20 @@ function IntegrationForm({ site }: { site: Site }) {
             className={INPUT_CLASS}
             placeholder="mqtt://localhost:1883"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label className="block text-xs font-medium text-surface-500 mb-1">
-            PJLink Default Password
-          </label>
+        <Field icon={Key} label="PJLink Password" hint="Default password for projector control">
           <input
             type="text"
             value={form.pjlinkPassword}
             onChange={(e) => updateField('pjlinkPassword', e.target.value)}
             className={INPUT_CLASS}
-            placeholder="PJLink password for projectors"
+            placeholder="PJLink password"
           />
-        </div>
+        </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">
-              DALI Gateway Host
-            </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <Field icon={Radio} label="DALI Gateway Host">
             <input
               type="text"
               value={form.daliGatewayHost}
@@ -239,11 +279,9 @@ function IntegrationForm({ site }: { site: Site }) {
               className={INPUT_CLASS}
               placeholder="192.168.1.100"
             />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">
-              DALI Gateway Port
-            </label>
+          </Field>
+
+          <Field icon={Hash} label="DALI Gateway Port">
             <input
               type="number"
               value={form.daliGatewayPort}
@@ -251,11 +289,11 @@ function IntegrationForm({ site }: { site: Site }) {
               className={INPUT_CLASS}
               placeholder="8080"
             />
-          </div>
+          </Field>
         </div>
 
-        <div className="pt-1">
-          <Button size="sm" type="submit" loading={mutation.isPending}>
+        <div className="pt-2">
+          <Button type="submit" loading={mutation.isPending} className="h-10 px-6 rounded-xl">
             Save Integration Settings
           </Button>
         </div>
@@ -275,52 +313,59 @@ function SystemInfo({ site }: { site: Site }) {
   };
 
   return (
-    <Section icon={Server} title="System Information">
-      <div className="space-y-3 max-w-lg">
+    <Section icon={Server} title="System" subtitle="Read-only system information">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Site ID */}
-        <div>
-          <label className="block text-xs font-medium text-surface-500 mb-1">Site ID</label>
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] text-surface-600 font-mono select-all">{site.id}</span>
+        <div className="sm:col-span-2">
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-surface-400 uppercase tracking-wider mb-2">
+            <Hash className="h-3 w-3" />
+            Site ID
+          </label>
+          <div className="flex items-center gap-2 h-10 px-4 rounded-xl bg-surface-50 border border-surface-200">
+            <span className="text-sm text-surface-600 font-mono select-all truncate flex-1">{site.id}</span>
             <button
               type="button"
               onClick={handleCopy}
-              title="Copy Site ID"
-              className="h-6 w-6 inline-flex items-center justify-center rounded text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+              className="h-7 w-7 rounded-lg flex items-center justify-center text-surface-400 hover:text-surface-600 hover:bg-surface-200/50 transition-all shrink-0"
             >
-              {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          {/* Created date */}
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">Created</label>
-            <span className="text-[13px] text-surface-600">
-              {formatDateTime(site.created_at)}
-            </span>
+        {/* Created */}
+        <div>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-surface-400 uppercase tracking-wider mb-2">
+            <Calendar className="h-3 w-3" />
+            Created
+          </label>
+          <div className="h-10 px-4 rounded-xl bg-surface-50 border border-surface-200 flex items-center">
+            <span className="text-sm text-surface-600">{formatDateTime(site.created_at)}</span>
           </div>
+        </div>
 
-          {/* Status */}
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">Status</label>
+        {/* Status */}
+        <div>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-surface-400 uppercase tracking-wider mb-2">
+            <Activity className="h-3 w-3" />
+            Status
+          </label>
+          <div className="h-10 px-4 rounded-xl bg-surface-50 border border-surface-200 flex items-center">
             <Badge variant={site.is_active ? 'success' : 'neutral'}>
               {site.is_active ? 'Active' : 'Inactive'}
             </Badge>
           </div>
         </div>
 
-        {/* Server version */}
+        {/* Server Version */}
         <div>
-          <label className="block text-xs font-medium text-surface-500 mb-1">
-            Server Version
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-surface-400 uppercase tracking-wider mb-2">
+            <Server className="h-3 w-3" />
+            Server
           </label>
-          <span className="text-[13px] text-surface-600 font-mono">v1.0.0</span>
+          <div className="h-10 px-4 rounded-xl bg-surface-50 border border-surface-200 flex items-center">
+            <span className="text-sm text-surface-600 font-mono">v1.0.0</span>
+          </div>
         </div>
       </div>
     </Section>
@@ -332,9 +377,20 @@ function SystemInfo({ site }: { site: Site }) {
 function DangerZone() {
   return (
     <Section icon={Shield} title="Danger Zone" danger>
-      <p className="text-[13px] text-red-600">
-        This site cannot be deleted from the UI. Contact system administrator.
-      </p>
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <p className="text-sm font-medium text-red-700">Delete this site</p>
+          <p className="text-xs text-red-500/70 mt-0.5">
+            This site cannot be deleted from the UI. Contact your system administrator.
+          </p>
+        </div>
+        <button
+          disabled
+          className="h-9 px-4 rounded-xl border border-red-200 text-sm font-medium text-red-400 cursor-not-allowed opacity-50"
+        >
+          Delete Site
+        </button>
+      </div>
     </Section>
   );
 }
@@ -350,7 +406,6 @@ export function SettingsPage() {
     enabled: !!activeSiteId,
   });
 
-  // No site selected
   if (!activeSiteId) {
     return (
       <EmptyState
@@ -361,16 +416,10 @@ export function SettingsPage() {
     );
   }
 
-  // Loading
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-16">
-        <Spinner size="lg" className="text-surface-400" />
-      </div>
-    );
+    return <div className="flex items-center justify-center py-16"><Spinner size="lg" className="text-surface-400" /></div>;
   }
 
-  // Error
   if (isError || !site) {
     return (
       <EmptyState
@@ -382,8 +431,20 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-surface-900">Settings</h1>
+    <div className="space-y-6 max-w-[1400px] mx-auto">
+      {/* Page header */}
+      <div>
+        <nav className="flex items-center gap-1.5 text-xs text-surface-400 mb-1">
+          <span>Admin</span>
+          <ChevronRight className="h-3 w-3" />
+          <span className="text-surface-600">Settings</span>
+        </nav>
+        <h1 className="text-lg font-bold text-surface-900 tracking-tight">Site Settings</h1>
+        <p className="text-sm text-surface-400 mt-0.5">
+          Configure your museum site, integrations, and system preferences.
+        </p>
+      </div>
+
       <SiteInfoForm site={site} />
       <IntegrationForm site={site} />
       <SystemInfo site={site} />

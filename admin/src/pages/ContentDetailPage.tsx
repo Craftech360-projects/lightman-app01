@@ -41,7 +41,7 @@ function getTypeBadgeVariant(type: string): 'info' | 'success' | 'neutral' {
 function ContentPreview({ content }: { content: Content }) {
   if (content.type === 'image') {
     return (
-      <div className="bg-surface-100 rounded-lg overflow-hidden flex items-center justify-center">
+      <div className="bg-surface-100 rounded-xl overflow-hidden flex items-center justify-center">
         <img
           src={content.url}
           alt={content.name}
@@ -53,7 +53,7 @@ function ContentPreview({ content }: { content: Content }) {
 
   if (content.type === 'video') {
     return (
-      <div className="bg-black rounded-lg overflow-hidden">
+      <div className="bg-black rounded-xl overflow-hidden">
         <video
           src={content.url}
           controls
@@ -66,13 +66,13 @@ function ContentPreview({ content }: { content: Content }) {
 
   // Document fallback
   return (
-    <div className="bg-surface-100 rounded-lg flex flex-col items-center justify-center py-12">
+    <div className="bg-surface-100 rounded-xl flex flex-col items-center justify-center py-12">
       <FileText className="h-12 w-12 text-surface-400 mb-3" />
       <p className="text-[13px] text-surface-600 mb-3">{content.name}</p>
       <a
         href={content.url}
         download
-        className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50"
+        className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 card-bg text-[13px] font-medium text-surface-700 hover:bg-surface-50"
       >
         <Download className="h-3.5 w-3.5" />
         Download
@@ -190,14 +190,14 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <h2 className="text-sm font-medium text-surface-900">Upload New Version</h2>
           <button
             onClick={handleClose}
             disabled={uploading}
             aria-label="Close dialog"
-            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
@@ -212,7 +212,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
-            className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 transition-colors ${
+            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 transition-colors ${
               dragOver
                 ? 'border-primary-400 bg-primary-50'
                 : file
@@ -280,7 +280,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={handleClose} disabled={uploading}>
             Cancel
           </Button>
@@ -420,8 +420,8 @@ export function ContentDetailPage() {
           <ContentPreview content={content} />
 
           {/* Current Version */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
               <h2 className="text-sm font-medium text-surface-900">Version</h2>
               <Button size="sm" variant="secondary" onClick={() => setUploadVersionOpen(true)}>
                 <Upload className="h-3.5 w-3.5" />
@@ -448,15 +448,15 @@ export function ContentDetailPage() {
           </div>
 
           {/* Version History */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
               <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
                 <History className="h-3.5 w-3.5 text-surface-400" />
                 Version History
               </h2>
               <button
                 onClick={() => refetchVersions()}
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100"
                 title="Refresh versions"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -505,7 +505,7 @@ export function ContentDetailPage() {
                           <button
                             onClick={() => handleRollback(v.version_number)}
                             disabled={rollbackMutation.isPending}
-                            className="h-7 px-2 inline-flex items-center gap-1 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-50"
+                            className="h-7 px-2 inline-flex items-center gap-1 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-50"
                           >
                             <RotateCcw className="h-3 w-3" />
                             Rollback
@@ -522,7 +522,7 @@ export function ContentDetailPage() {
         {/* Sidebar */}
         <div className="space-y-4">
           {/* Metadata card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Details
             </h3>
@@ -567,7 +567,7 @@ export function ContentDetailPage() {
           </div>
 
           {/* Created info card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Created
             </h3>
@@ -586,7 +586,7 @@ export function ContentDetailPage() {
           </div>
 
           {/* Used By card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Used By
             </h3>
@@ -598,7 +598,7 @@ export function ContentDetailPage() {
                   <button
                     key={ref.id}
                     onClick={() => navigate(ref.type === 'app' ? `/apps/${ref.id}` : `/playlists/${ref.id}`)}
-                    className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-md text-[13px] text-primary-600 hover:text-primary-700 hover:bg-surface-100 transition-colors"
+                    className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-xl text-[13px] text-primary-600 hover:text-primary-700 hover:bg-surface-100 transition-colors"
                   >
                     {ref.type === 'app' ? <AppWindow className="h-3.5 w-3.5" /> : <ListMusic className="h-3.5 w-3.5" />}
                     {ref.name}
@@ -609,7 +609,7 @@ export function ContentDetailPage() {
           </div>
 
           {/* Quick actions card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Actions
             </h3>
@@ -617,14 +617,14 @@ export function ContentDetailPage() {
               <a
                 href={content.url}
                 download
-                className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
+                className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download current version
               </a>
               <button
                 onClick={() => setUploadVersionOpen(true)}
-                className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
+                className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload new version

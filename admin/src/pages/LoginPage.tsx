@@ -29,19 +29,22 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-900 px-4">
+    <div className="min-h-screen flex items-center justify-center page-bg px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white tracking-wide">LIGHTMAN</h1>
-          <p className="text-surface-400 mt-2">Museum Content Management System</p>
+          <div className="inline-flex items-center justify-center h-14 w-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-400 shadow-xl shadow-primary-500/30 mb-4">
+            <span className="text-white text-xl font-bold">L</span>
+          </div>
+          <h1 className="text-3xl font-bold text-surface-900 tracking-wide">LIGHTMAN</h1>
+          <p className="text-surface-500 mt-2">Museum Content Management System</p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="bg-white rounded-xl shadow-xl p-8 space-y-6"
+          className="bryzos-card rounded-3xl p-8 space-y-6"
         >
           <div>
-            <label className="block text-sm font-medium text-surface-700 mb-1.5">
+            <label className="block text-sm font-medium text-surface-600 mb-1.5">
               Email
             </label>
             <input
@@ -49,13 +52,13 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full rounded-lg border border-surface-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full rounded-xl border border-surface-200 bg-surface-50 text-surface-900 px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
               placeholder="admin@lightman.local"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-surface-700 mb-1.5">
+            <label className="block text-sm font-medium text-surface-600 mb-1.5">
               Password
             </label>
             <div className="relative">
@@ -64,7 +67,7 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full rounded-lg border border-surface-300 px-3 py-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="w-full rounded-xl border border-surface-200 bg-surface-50 text-surface-900 px-4 py-3 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
                 placeholder="Enter your password"
               />
               <button
@@ -78,7 +81,7 @@ export function LoginPage() {
           </div>
 
           {error && (
-            <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm">
+            <div className="rounded-xl bg-red-50 border border-red-200 text-red-600 px-4 py-3 text-sm">
               {error}
             </div>
           )}

@@ -64,14 +64,14 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
   return (
     <div className="space-y-4">
       {/* Agent status bar */}
-      <div className="border border-surface-200 rounded-lg bg-white px-4 py-3 flex items-center justify-between">
+      <div className="bryzos-card rounded-3xl px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Cpu className="h-4 w-4 text-surface-400" />
           <div>
             <div className="text-[13px] font-medium text-surface-900 flex items-center gap-2">
               Agent
               {agentInfo?.agent_connected ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-medium">
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-500 bg-emerald-500/5 px-1.5 py-0.5 rounded font-medium">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Connected
                 </span>
@@ -93,7 +93,7 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
         {onOpenCommandDialog && (
           <button
             onClick={onOpenCommandDialog}
-            className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[12px] font-medium text-surface-700 hover:bg-surface-50 transition-colors"
+            className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 card-bg text-[12px] font-medium text-surface-700 hover:bg-surface-50 transition-colors"
           >
             <Terminal className="h-3.5 w-3.5" />
             Send Command
@@ -102,7 +102,7 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       </div>
 
       {/* Health gauges */}
-      <div className="border border-surface-200 rounded-lg bg-white p-4">
+      <div className="bryzos-card rounded-3xl p-4">
         <h3 className="text-xs font-medium text-surface-500 uppercase tracking-wider mb-3">
           System Health
         </h3>
@@ -110,7 +110,7 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       </div>
 
       {/* Quick actions */}
-      <div className="border border-surface-200 rounded-lg bg-white p-4">
+      <div className="bryzos-card rounded-3xl p-4">
         <h3 className="text-xs font-medium text-surface-500 uppercase tracking-wider mb-3">
           Quick Actions
         </h3>
@@ -123,9 +123,9 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
                 key={action.command}
                 onClick={() => handleQuickAction(action)}
                 disabled={isRunning || !agentInfo?.agent_connected}
-                className={`h-9 px-3 inline-flex items-center justify-center gap-2 rounded-md text-[12px] font-medium transition-colors disabled:opacity-50 ${
+                className={`h-9 px-3 inline-flex items-center justify-center gap-2 rounded-xl text-[12px] font-medium transition-colors disabled:opacity-50 ${
                   action.variant === 'danger'
-                    ? 'border border-red-200 text-red-700 hover:bg-red-50'
+                    ? 'border border-red-500/20 text-red-500 hover:bg-red-500/5'
                     : 'border border-surface-200 text-surface-700 hover:bg-surface-50'
                 }`}
               >
@@ -142,7 +142,7 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       </div>
 
       {/* Screenshots */}
-      <div className="border border-surface-200 rounded-lg bg-white p-4">
+      <div className="bryzos-card rounded-3xl p-4">
         <ScreenshotViewer deviceId={deviceId} />
       </div>
     </div>

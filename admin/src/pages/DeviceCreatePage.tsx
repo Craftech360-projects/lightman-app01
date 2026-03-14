@@ -99,8 +99,8 @@ export function DeviceCreatePage() {
       </nav>
 
       {/* Device Info card */}
-      <div className="border border-surface-200 rounded-lg bg-white">
-        <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+      <div className="bryzos-card rounded-3xl">
+        <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
           <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
             <Monitor className="h-3.5 w-3.5 text-surface-400" />
             New Device
@@ -125,7 +125,7 @@ export function DeviceCreatePage() {
               value={displayName}
               onChange={(e) => handleNameChange(e.target.value)}
               placeholder="e.g. Lobby Screen 1"
-              className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full max-w-sm px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             />
           </div>
 
@@ -137,7 +137,7 @@ export function DeviceCreatePage() {
               value={slug}
               onChange={(e) => handleSlugChange(e.target.value)}
               placeholder="e.g. lobby-screen-1"
-              className={`h-8 w-full max-w-sm px-2.5 rounded-md border bg-white text-[13px] text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-1 ${
+              className={`h-8 w-full max-w-sm px-2.5 rounded-xl border card-bg text-[13px] text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-1 ${
                 slugError
                   ? 'border-red-300 focus:ring-red-500'
                   : 'border-surface-300 focus:ring-primary-500'
@@ -166,7 +166,7 @@ export function DeviceCreatePage() {
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
               >
                 <option value="display">Display</option>
                 <option value="kiosk">Kiosk</option>
@@ -182,7 +182,7 @@ export function DeviceCreatePage() {
                 value={macAddress}
                 onChange={(e) => setMacAddress(e.target.value)}
                 placeholder="e.g. AA:BB:CC:DD:EE:FF"
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
               <p className="text-[11px] text-surface-400 mt-1">
                 Required for Wake-on-LAN. Leave blank if unknown.

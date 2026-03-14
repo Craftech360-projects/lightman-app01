@@ -119,7 +119,7 @@ export function SearchableContentPicker({
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="h-9 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-left flex items-center gap-2 hover:border-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 transition-colors"
+          className="h-9 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-left flex items-center gap-2 hover:border-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500 transition-colors"
         >
           {selectedItem ? (
             <>
@@ -142,7 +142,7 @@ export function SearchableContentPicker({
             type="button"
             onClick={handleClear}
             aria-label="Clear selection"
-            className="h-9 w-9 shrink-0 flex items-center justify-center rounded-md border border-surface-300 bg-white text-surface-400 hover:text-red-500 hover:border-red-300 hover:bg-red-50 transition-colors"
+            className="h-9 w-9 shrink-0 flex items-center justify-center rounded-xl border border-surface-300 bg-surface-100 text-surface-400 hover:text-red-500 hover:border-red-500/20 hover:bg-red-500/5 transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
@@ -155,7 +155,7 @@ export function SearchableContentPicker({
 
       {/* Dropdown panel */}
       {open && (
-        <div className="absolute z-50 mt-1 w-full max-w-lg bg-white border border-surface-200 rounded-lg shadow-lg flex flex-col max-h-[400px]">
+        <div className="absolute z-50 mt-1 w-full max-w-lg bryzos-card rounded-xl shadow-lg flex flex-col max-h-[400px]">
           {/* Search bar */}
           <div className="px-2.5 py-2 border-b border-surface-100 flex gap-2 shrink-0">
             <div className="relative flex-1">
@@ -166,7 +166,7 @@ export function SearchableContentPicker({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by name..."
-                className="h-7 w-full pl-7 pr-2 rounded-md border border-surface-300 bg-white text-[12px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-7 w-full pl-7 pr-2 rounded-xl border border-surface-300 bg-surface-100 text-[12px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
             </div>
           </div>
@@ -306,7 +306,7 @@ export function SearchableContentMultiPicker({
     <div>
       <label className="block text-xs font-medium text-surface-500 mb-1">{label}</label>
 
-      <div className="max-w-lg border border-surface-200 rounded-md">
+      <div className="max-w-lg border border-surface-200 rounded-xl">
         {/* Search + filter */}
         <div className="px-2.5 py-2 border-b border-surface-100 flex gap-2">
           <div className="relative flex-1">
@@ -316,7 +316,7 @@ export function SearchableContentMultiPicker({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search content..."
-              className="h-7 w-full pl-7 pr-2 rounded-md border border-surface-300 bg-white text-[12px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-7 w-full pl-7 pr-2 rounded-xl border border-surface-300 bg-white text-[12px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             />
           </div>
         </div>

@@ -94,12 +94,12 @@ function ConfirmDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onCancel} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
         <div className="p-4 space-y-3">
           <h2 className="text-sm font-medium text-surface-900">{title}</h2>
           <p className="text-[13px] text-surface-600">{message}</p>
         </div>
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading}>
             Cancel
           </Button>
@@ -221,16 +221,16 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <h2 className="text-sm font-medium text-surface-900">
             {editUser ? 'Edit User' : 'New User'}
           </h2>
           <button
             onClick={onClose}
             disabled={loading}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -248,7 +248,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               value={form.name}
               onChange={(e) => updateField('name', e.target.value)}
               className={clsx(
-                'h-8 w-full px-3 rounded-md border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+                'h-8 w-full px-3 rounded-xl border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
                 errors.name ? 'border-red-400' : 'border-surface-300'
               )}
               placeholder="Full name"
@@ -268,7 +268,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               value={form.email}
               onChange={(e) => updateField('email', e.target.value)}
               className={clsx(
-                'h-8 w-full px-3 rounded-md border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+                'h-8 w-full px-3 rounded-xl border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
                 errors.email ? 'border-red-400' : 'border-surface-300'
               )}
               placeholder="user@example.com"
@@ -288,7 +288,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               value={form.password}
               onChange={(e) => updateField('password', e.target.value)}
               className={clsx(
-                'h-8 w-full px-3 rounded-md border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+                'h-8 w-full px-3 rounded-xl border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
                 errors.password ? 'border-red-400' : 'border-surface-300'
               )}
               placeholder={editUser ? 'Leave blank to keep unchanged' : 'Min 8 characters'}
@@ -304,7 +304,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
             <select
               value={form.role}
               onChange={(e) => updateField('role', e.target.value as UserRole)}
-              className="h-8 w-full px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
             >
               {ALL_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -327,7 +327,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               {sites.length === 0 ? (
                 <p className="text-[11px] text-surface-400">No sites available</p>
               ) : (
-                <div className="border border-surface-200 rounded-md max-h-[120px] overflow-y-auto divide-y divide-surface-100">
+                <div className="border border-surface-200 rounded-xl max-h-[120px] overflow-y-auto divide-y divide-surface-100">
                   {sites.map((site) => (
                     <label
                       key={site.id}
@@ -554,7 +554,7 @@ export function UsersPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Users</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Users</h1>
         <Button size="sm" onClick={openCreate}>
           <UserPlus className="h-3.5 w-3.5" />
           New User
@@ -570,7 +570,7 @@ export function UsersPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="Search by name or email..."
           />
         </div>
@@ -579,7 +579,7 @@ export function UsersPage() {
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          className="h-8 w-[140px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Role</option>
           {ALL_ROLES.map((r) => (
@@ -591,7 +591,7 @@ export function UsersPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-8 w-[120px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[120px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Status</option>
           <option value="active">Active</option>
@@ -602,7 +602,7 @@ export function UsersPage() {
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-8 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -631,7 +631,7 @@ export function UsersPage() {
             hasActiveFilters ? (
               <button
                 onClick={clearFilters}
-                className="h-8 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+                className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
               >
                 Clear filters
               </button>
@@ -642,9 +642,9 @@ export function UsersPage() {
 
       {/* Table */}
       {!usersLoading && filtered.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Name
@@ -710,7 +710,7 @@ export function UsersPage() {
                       className={clsx(
                         'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium',
                         user.is_active
-                          ? 'bg-emerald-100 text-emerald-700'
+                          ? 'bg-emerald-500/10 text-emerald-500'
                           : 'bg-surface-100 text-surface-500'
                       )}
                     >
@@ -731,7 +731,7 @@ export function UsersPage() {
                       <button
                         onClick={() => openEdit(user)}
                         title="Edit user"
-                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-700 hover:bg-surface-100"
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-700 hover:bg-surface-100"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -752,10 +752,10 @@ export function UsersPage() {
                         }}
                         title={user.is_active ? 'Deactivate user' : 'Activate user'}
                         className={clsx(
-                          'h-7 w-7 inline-flex items-center justify-center rounded-md',
+                          'h-7 w-7 inline-flex items-center justify-center rounded-xl',
                           user.is_active
-                            ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-50'
-                            : 'text-emerald-500 hover:text-emerald-600 hover:bg-emerald-50'
+                            ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-500/5'
+                            : 'text-emerald-500 hover:text-emerald-600 hover:bg-emerald-500/5'
                         )}
                       >
                         <Power className="h-3.5 w-3.5" />
@@ -765,7 +765,7 @@ export function UsersPage() {
                       <button
                         onClick={() => setConfirmDelete(user)}
                         title="Delete user"
-                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-red-400 hover:text-red-600 hover:bg-red-50"
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-red-400 hover:text-red-600 hover:bg-red-500/5"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

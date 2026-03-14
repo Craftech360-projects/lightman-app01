@@ -145,7 +145,7 @@ function DeviceMarker({
 
       {/* Hover tooltip */}
       {hovered && !isEditMode && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-44 bg-surface-900 text-white rounded-md shadow-lg p-2 pointer-events-none z-30">
+        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-44 bg-surface-900 text-white rounded-xl shadow-lg p-2 pointer-events-none z-30">
           <div className="text-[11px] font-medium truncate">{device.display_name}</div>
           <div className="text-[10px] text-surface-300 mt-0.5">
             {device.type} &middot; {colors.label}
@@ -186,10 +186,10 @@ function DevicePopup({
       <div className="absolute inset-0 bg-black/20" />
       {/* Card */}
       <div
-        className="relative bg-white border border-surface-200 rounded-lg shadow-lg w-72 z-10"
+        className="relative bryzos-card rounded-3xl shadow-lg w-72 z-10"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-3 py-2.5 border-b border-surface-200 flex items-center justify-between">
+        <div className="px-3 py-2.5 border-b border-[var(--glass-border)] flex items-center justify-between">
           <span className="text-[13px] font-medium text-surface-900 truncate pr-2">
             {device.display_name}
           </span>
@@ -217,7 +217,7 @@ function DevicePopup({
           <div className="pt-2 border-t border-surface-100 flex items-center gap-1.5">
             <button
               onClick={onNavigate}
-              className="h-7 flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-surface-300 text-[13px] text-surface-700 hover:bg-surface-50"
+              className="h-7 flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-surface-300 text-[13px] text-surface-700 hover:bg-surface-50"
             >
               <ExternalLink className="h-3 w-3" />
               Details
@@ -225,14 +225,14 @@ function DevicePopup({
             <button
               onClick={() => onPower('power_on')}
               disabled={powerLoading}
-              className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md border border-surface-300 text-[13px] text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl border border-surface-300 text-[13px] text-surface-700 hover:bg-surface-50 disabled:opacity-50"
             >
               <Power className="h-3 w-3 text-emerald-500" />
             </button>
             <button
               onClick={() => onPower('power_off')}
               disabled={powerLoading}
-              className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md border border-surface-300 text-[13px] text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              className="h-7 px-2.5 inline-flex items-center gap-1 rounded-xl border border-surface-300 text-[13px] text-surface-700 hover:bg-surface-50 disabled:opacity-50"
             >
               <PowerOff className="h-3 w-3 text-red-500" />
             </button>
@@ -319,8 +319,8 @@ function FloorDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <span className="text-sm font-medium text-surface-900">
             {isEdit ? 'Edit Floor' : 'Add Floor'}
           </span>
@@ -344,7 +344,7 @@ function FloorDialog({
                 required
                 autoFocus
                 placeholder="e.g. Ground Floor"
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
             </div>
             <div>
@@ -357,7 +357,7 @@ function FloorDialog({
                 onChange={(e) => setLevel(e.target.value)}
                 required
                 placeholder="0"
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
             </div>
             <div>
@@ -369,11 +369,11 @@ function FloorDialog({
                 value={bgImage}
                 onChange={(e) => setBgImage(e.target.value)}
                 placeholder="Optional — e.g. floors/ground.png"
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
             </div>
           </div>
-          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
             <Button size="sm" variant="secondary" type="button" onClick={onClose}>
               Cancel
             </Button>
@@ -403,8 +403,8 @@ function DeleteFloorDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <span className="text-sm font-medium text-surface-900">Delete Floor</span>
           <button
             onClick={onClose}
@@ -419,7 +419,7 @@ function DeleteFloorDialog({
             positions on this floor will be lost.
           </p>
         </div>
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button size="sm" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -847,7 +847,7 @@ export function FloorMapPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">Floor Map</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">Floor Map</h1>
         <EmptyState
           icon={MapIcon}
           title="No Site Selected"
@@ -869,7 +869,7 @@ export function FloorMapPage() {
       {/* Header row */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold text-surface-900">Floor Map</h1>
+          <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Floor Map</h1>
 
           {/* Floor selector */}
           {floors.length > 0 && (
@@ -877,7 +877,7 @@ export function FloorMapPage() {
               <select
                 value={selectedFloorId || ''}
                 onChange={(e) => handleFloorChange(e.target.value)}
-                className="h-8 w-[180px] pl-2.5 pr-7 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500 appearance-none"
+                className="h-8 w-[180px] pl-2.5 pr-7 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500 appearance-none"
               >
                 {floors.map((f) => (
                   <option key={f.id} value={f.id}>
@@ -896,7 +896,7 @@ export function FloorMapPage() {
               setFloorDialogOpen(true);
             }}
             title="Add floor"
-            className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-surface-300 text-surface-400 hover:text-surface-600 hover:bg-surface-50"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-xl border border-surface-300 text-surface-400 hover:text-surface-600 hover:bg-surface-50"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
@@ -908,14 +908,14 @@ export function FloorMapPage() {
                   setFloorDialogOpen(true);
                 }}
                 title="Edit floor"
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-surface-300 text-surface-400 hover:text-surface-600 hover:bg-surface-50"
+                className="h-8 w-8 inline-flex items-center justify-center rounded-xl border border-surface-300 text-surface-400 hover:text-surface-600 hover:bg-surface-50"
               >
                 <Pencil className="h-3.5 w-3.5" />
               </button>
               <button
                 onClick={() => setDeleteFloorTarget(selectedFloor)}
                 title="Delete floor"
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-surface-300 text-surface-400 hover:text-red-500 hover:bg-surface-50"
+                className="h-8 w-8 inline-flex items-center justify-center rounded-xl border border-surface-300 text-surface-400 hover:text-red-500 hover:bg-surface-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -949,10 +949,10 @@ export function FloorMapPage() {
           <button
             onClick={toggleEditMode}
             className={clsx(
-              'h-8 px-3 inline-flex items-center gap-1.5 rounded-md border text-[13px] font-medium transition-colors',
+              'h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border text-[13px] font-medium transition-colors',
               isEditMode
                 ? 'border-primary-300 bg-primary-50 text-primary-700'
-                : 'border-surface-300 bg-white text-surface-700 hover:bg-surface-50',
+                : 'border-surface-300 card-bg text-surface-700 hover:bg-surface-50',
             )}
           >
             {isEditMode ? (
@@ -991,7 +991,7 @@ export function FloorMapPage() {
         <div className="flex gap-4">
           {/* Map area */}
           <div className="flex-1 min-w-0">
-            <div className="border border-surface-200 rounded-lg bg-white overflow-hidden">
+            <div className="bryzos-card rounded-3xl overflow-hidden">
               {/* Map container with 16:9 aspect ratio */}
               <div
                 ref={mapRef}
@@ -1065,7 +1065,7 @@ export function FloorMapPage() {
               </div>
 
               {/* Map footer — legend */}
-              <div className="px-3 py-2 border-t border-surface-200 flex items-center gap-4">
+              <div className="px-3 py-2 border-t border-[var(--glass-border)] flex items-center gap-4">
                 {Object.entries(STATUS_COLORS).map(([status, cfg]) => (
                   <div key={status} className="flex items-center gap-1.5">
                     <span className={clsx('h-2 w-2 rounded-full', cfg.bg)} />
@@ -1082,8 +1082,8 @@ export function FloorMapPage() {
 
           {/* Unplaced devices sidebar */}
           <div className="w-56 flex-shrink-0">
-            <div className="border border-surface-200 rounded-lg bg-white">
-              <div className="px-3 py-2.5 border-b border-surface-200 flex items-center justify-between">
+            <div className="bryzos-card rounded-3xl">
+              <div className="px-3 py-2.5 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <span className="text-xs font-medium text-surface-500 uppercase">
                   Unplaced
                 </span>

@@ -63,7 +63,7 @@ export function ChangePasswordPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface-50 px-4">
       <div className="w-full max-w-sm">
-        <div className="bg-white rounded-lg border border-surface-200 shadow-sm p-6">
+        <div className="bryzos-card rounded-3xl shadow-sm p-6">
           <h1 className="text-lg font-semibold text-surface-900 mb-1">Change Password</h1>
           <p className="text-[13px] text-surface-500 mb-5">
             You must change your password before continuing.
@@ -78,7 +78,7 @@ export function ChangePasswordPage() {
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 autoFocus
               />
@@ -92,7 +92,7 @@ export function ChangePasswordPage() {
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 minLength={8}
               />
@@ -106,7 +106,7 @@ export function ChangePasswordPage() {
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 minLength={8}
               />

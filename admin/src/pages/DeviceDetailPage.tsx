@@ -42,8 +42,8 @@ interface ScheduleBasic {
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Online' },
-  error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-700', label: 'Error' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Online' },
+  error: { dot: 'bg-red-400', bg: 'bg-red-500/5', text: 'text-red-500', label: 'Error' },
   offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
 };
 
@@ -73,10 +73,10 @@ function formatTimestamp(ts: string | null): string {
 
 function SeverityBadge({ severity }: { severity: Alert['severity'] }) {
   const styles: Record<Alert['severity'], string> = {
-    critical: 'bg-red-50 text-red-700',
-    high: 'bg-red-50 text-red-600',
-    medium: 'bg-amber-50 text-amber-700',
-    low: 'bg-sky-50 text-sky-700',
+    critical: 'bg-red-500/5 text-red-500',
+    high: 'bg-red-500/5 text-red-500',
+    medium: 'bg-amber-500/5 text-amber-500',
+    low: 'bg-sky-500/5 text-sky-500',
   };
   return (
     <span className={`inline-flex px-1.5 py-0.5 rounded text-[11px] font-medium ${styles[severity]}`}>
@@ -87,9 +87,9 @@ function SeverityBadge({ severity }: { severity: Alert['severity'] }) {
 
 function LogLevelBadge({ level }: { level: DeviceLog['level'] }) {
   const styles: Record<DeviceLog['level'], string> = {
-    error: 'bg-red-50 text-red-700',
-    warn: 'bg-amber-50 text-amber-700',
-    info: 'bg-sky-50 text-sky-700',
+    error: 'bg-red-500/5 text-red-500',
+    warn: 'bg-amber-500/5 text-amber-500',
+    info: 'bg-sky-500/5 text-sky-500',
     debug: 'bg-surface-100 text-surface-500',
   };
   return (
@@ -302,7 +302,7 @@ export function DeviceDetailPage() {
           <ChevronRight className="h-3.5 w-3.5 text-surface-400" />
           <span className="text-surface-900">Not Found</span>
         </nav>
-        <div className="border border-surface-200 rounded-lg bg-white p-8 text-center">
+        <div className="bryzos-card rounded-3xl p-8 text-center">
           <Monitor className="h-8 w-8 text-surface-300 mx-auto mb-2" />
           <p className="text-[13px] text-surface-500">Device not found or no longer available.</p>
           <button
@@ -329,7 +329,7 @@ export function DeviceDetailPage() {
 
       {/* Display URL banner */}
       {device.slug && (
-        <div className="border border-primary-200 rounded-lg bg-primary-50 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="border border-primary-500/20 rounded-3xl bg-primary-500/5 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Link2 className="h-4 w-4 text-primary-500 shrink-0" />
             <div className="min-w-0">
@@ -341,7 +341,7 @@ export function DeviceDetailPage() {
           </div>
           <button
             onClick={copyDisplayUrl}
-            className="shrink-0 h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md border border-primary-300 bg-white text-[13px] font-medium text-primary-700 hover:bg-primary-100 transition-colors"
+            className="shrink-0 h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-primary-300 card-bg text-[13px] font-medium text-primary-700 hover:bg-primary-500/10 transition-colors"
           >
             {urlCopied ? (
               <>
@@ -360,11 +360,11 @@ export function DeviceDetailPage() {
 
       {/* Pairing code banner */}
       {device.pairing_code && device.status !== 'online' && (
-        <div className="border border-amber-200 rounded-lg bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="border border-amber-500/20 rounded-3xl bg-amber-500/5 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Radio className="h-4 w-4 text-amber-500 shrink-0" />
             <div>
-              <div className="text-xs font-medium text-amber-700 mb-0.5">Pairing Code</div>
+              <div className="text-xs font-medium text-amber-500 mb-0.5">Pairing Code</div>
               <div className="text-xl font-bold text-amber-900 font-mono tracking-widest">
                 {device.pairing_code}
               </div>
@@ -390,7 +390,7 @@ export function DeviceDetailPage() {
       )}
 
       {/* Tab navigation */}
-      <div className="flex gap-0 border-b border-surface-200">
+      <div className="flex gap-0 border-b border-[var(--glass-border)]">
         <button
           onClick={() => setActiveTab('overview')}
           className={`px-4 py-2 text-[13px] font-medium border-b-2 transition-colors ${
@@ -438,8 +438,8 @@ export function DeviceDetailPage() {
         {/* Main content (left) */}
         <div className="space-y-4">
           {/* Info section */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
               <h2 className="text-sm font-medium text-surface-900">Device Info</h2>
               <div className="flex items-center gap-2">
                 <StatusBadge status={device.status} />
@@ -464,7 +464,7 @@ export function DeviceDetailPage() {
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  className="h-8 w-full max-w-sm px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
                 />
               </div>
 
@@ -506,8 +506,8 @@ export function DeviceDetailPage() {
           </div>
 
           {/* App Assignment section — simplified to app picker */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
               <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
                 <AppWindow className="h-3.5 w-3.5 text-surface-400" />
                 App Assignment
@@ -530,7 +530,7 @@ export function DeviceDetailPage() {
                 <select
                   value={selectedAppId || ''}
                   onChange={(e) => setSelectedAppId(e.target.value || null)}
-                  className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  className="h-8 w-full max-w-sm px-2.5 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
                 >
                   <option value="">No app assigned</option>
                   {activeApps.map((app) => (
@@ -565,8 +565,8 @@ export function DeviceDetailPage() {
 
           {/* Schedules affecting this device */}
           {deviceSchedules.length > 0 && (
-            <div className="border border-surface-200 rounded-lg bg-white">
-              <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
+            <div className="bryzos-card rounded-3xl">
+              <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-surface-400" />
                   Schedules
@@ -591,7 +591,7 @@ export function DeviceDetailPage() {
                       <div className="text-[13px] font-medium text-surface-800 truncate">{sched.name}</div>
                       <div className="text-xs text-surface-400">{sched.schedule_type} &middot; {sched.cron_expression}</div>
                     </div>
-                    <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${sched.is_enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-surface-100 text-surface-500'}`}>
+                    <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${sched.is_enabled ? 'bg-emerald-500/5 text-emerald-500' : 'bg-surface-100 text-surface-500'}`}>
                       {sched.is_enabled ? 'Active' : 'Disabled'}
                     </span>
                   </button>
@@ -601,8 +601,8 @@ export function DeviceDetailPage() {
           )}
 
           {/* Device logs section */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between gap-3">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between gap-3">
               <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
                 <ScrollText className="h-3.5 w-3.5 text-surface-400" />
                 Device Logs
@@ -615,7 +615,7 @@ export function DeviceDetailPage() {
                 <select
                   value={logLevel}
                   onChange={(e) => { setLogLevel(e.target.value); setLogPage(1); }}
-                  className="h-7 px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  className="h-7 px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
                 >
                   <option value="">All Levels</option>
                   <option value="error">Error</option>
@@ -626,10 +626,10 @@ export function DeviceDetailPage() {
                 {/* Auto-refresh toggle */}
                 <button
                   onClick={() => setLogAutoRefresh((prev) => !prev)}
-                  className={`h-7 px-2.5 rounded-md border text-[13px] font-medium transition-colors ${
+                  className={`h-7 px-2.5 rounded-xl border text-[13px] font-medium transition-colors ${
                     logAutoRefresh
                       ? 'border-primary-300 bg-primary-50 text-primary-700'
-                      : 'border-surface-300 bg-white text-surface-500 hover:text-surface-700'
+                      : 'border-surface-300 card-bg text-surface-500 hover:text-surface-700'
                   }`}
                   title={logAutoRefresh ? 'Auto-refresh ON (5s)' : 'Auto-refresh OFF'}
                 >
@@ -650,7 +650,7 @@ export function DeviceDetailPage() {
               )}
               {!logsLoading && logs.length > 0 && (
                 <table className="w-full">
-                  <thead className="bg-surface-50 border-b border-surface-200">
+                  <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
                     <tr>
                       <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[70px]">
                         Level
@@ -681,7 +681,7 @@ export function DeviceDetailPage() {
                 </table>
               )}
               {!logsLoading && logsTotal > LOG_PER_PAGE && (
-                <div className="px-4 py-2.5 border-t border-surface-200 flex items-center justify-between">
+                <div className="px-4 py-2.5 border-t border-[var(--glass-border)] flex items-center justify-between">
                   <span className="text-xs text-surface-500">
                     Page {logPage} of {logTotalPages}
                   </span>
@@ -689,14 +689,14 @@ export function DeviceDetailPage() {
                     <button
                       onClick={() => setLogPage((p) => Math.max(1, p - 1))}
                       disabled={logPage <= 1}
-                      className="h-7 px-2.5 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="h-7 px-2.5 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       Prev
                     </button>
                     <button
                       onClick={() => setLogPage((p) => Math.min(logTotalPages, p + 1))}
                       disabled={logPage >= logTotalPages}
-                      className="h-7 px-2.5 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="h-7 px-2.5 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       Next
                     </button>
@@ -707,13 +707,13 @@ export function DeviceDetailPage() {
           </div>
 
           {/* Alerts section */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)]">
               <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5 text-surface-400" />
                 Alerts
                 {alerts.length > 0 && (
-                  <span className="ml-1.5 bg-red-50 text-red-700 text-[11px] font-medium px-1.5 py-0.5 rounded-full">
+                  <span className="ml-1.5 bg-red-500/5 text-red-500 text-[11px] font-medium px-1.5 py-0.5 rounded-full">
                     {alerts.length}
                   </span>
                 )}
@@ -753,7 +753,7 @@ export function DeviceDetailPage() {
         {/* Sidebar (right) */}
         <div className="space-y-4">
           {/* Status card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4 space-y-3">
+          <div className="bryzos-card rounded-3xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-surface-500 uppercase">Status</span>
               <StatusBadge status={device.status} />
@@ -783,13 +783,13 @@ export function DeviceDetailPage() {
           </div>
 
           {/* Actions card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">Actions</h3>
             <div className="space-y-1.5">
               <button
                 onClick={() => powerMutation.mutate('power_on')}
                 disabled={powerMutation.isPending}
-                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
+                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
               >
                 <Power className="h-3.5 w-3.5 text-emerald-500" />
                 Power On
@@ -797,7 +797,7 @@ export function DeviceDetailPage() {
               <button
                 onClick={() => powerMutation.mutate('power_off')}
                 disabled={powerMutation.isPending}
-                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
+                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
               >
                 <PowerOff className="h-3.5 w-3.5 text-red-500" />
                 Power Off
@@ -805,7 +805,7 @@ export function DeviceDetailPage() {
               <button
                 onClick={() => powerMutation.mutate('restart')}
                 disabled={powerMutation.isPending}
-                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
+                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-amber-500" />
                 Restart App
@@ -814,7 +814,7 @@ export function DeviceDetailPage() {
                 <button
                   onClick={() => wakeMutation.mutate()}
                   disabled={wakeMutation.isPending}
-                  className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
+                  className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
                 >
                   <Radio className="h-3.5 w-3.5 text-sky-500" />
                   {wakeMutation.isPending ? 'Sending...' : 'Wake Device'}
@@ -824,11 +824,11 @@ export function DeviceDetailPage() {
           </div>
 
           {/* Agent status card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4 space-y-3">
+          <div className="bryzos-card rounded-3xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-surface-500 uppercase">Agent</span>
               {device.agent_connected ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-medium">
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-500 bg-emerald-500/5 px-1.5 py-0.5 rounded font-medium">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Connected
                 </span>
@@ -854,7 +854,7 @@ export function DeviceDetailPage() {
           </div>
 
           {/* Metadata card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">Metadata</h3>
             <div className="space-y-2">
               <div>

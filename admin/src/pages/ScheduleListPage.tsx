@@ -98,11 +98,11 @@ function getFrequencyGroup(cron: string): { key: string; label: string; order: n
 // ---------------------------------------------------------------------------
 
 const TYPE_META: Record<ScheduleType, { icon: typeof Power; color: string; bgColor: string; label: string }> = {
-  power: { icon: Power, color: 'text-amber-600', bgColor: 'bg-amber-50', label: 'Power' },
-  content: { icon: FileText, color: 'text-blue-600', bgColor: 'bg-blue-50', label: 'Content' },
-  playlist: { icon: Music, color: 'text-emerald-600', bgColor: 'bg-emerald-50', label: 'Playlist' },
+  power: { icon: Power, color: 'text-amber-600', bgColor: 'bg-amber-500/5', label: 'Power' },
+  content: { icon: FileText, color: 'text-blue-600', bgColor: 'bg-blue-500/5', label: 'Content' },
+  playlist: { icon: Music, color: 'text-emerald-600', bgColor: 'bg-emerald-500/5', label: 'Playlist' },
   maintenance: { icon: Settings, color: 'text-surface-600', bgColor: 'bg-surface-100', label: 'Maintenance' },
-  event: { icon: CalendarDays, color: 'text-red-600', bgColor: 'bg-red-50', label: 'Event' },
+  event: { icon: CalendarDays, color: 'text-red-600', bgColor: 'bg-red-500/5', label: 'Event' },
 };
 
 const TYPE_BADGE_VARIANT: Record<ScheduleType, 'info' | 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -126,7 +126,7 @@ function DeleteDialog({ open, name, loading, onConfirm, onCancel }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onCancel} />
-      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-sm mx-4">
+      <div className="relative card-bg rounded-xl shadow-xl w-full max-w-sm mx-4">
         <div className="p-5">
           <h3 className="text-sm font-semibold text-surface-900 mb-2">Delete Schedule</h3>
           <p className="text-[13px] text-surface-600">
@@ -134,7 +134,7 @@ function DeleteDialog({ open, name, loading, onConfirm, onCancel }: {
             This action cannot be undone.
           </p>
         </div>
-        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-surface-200 bg-surface-50 rounded-b-xl">
+        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-[var(--glass-border)] bg-surface-50 rounded-b-xl">
           <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading}>Cancel</Button>
           <Button variant="danger" size="sm" onClick={onConfirm} loading={loading}>
             <Trash2 className="h-3.5 w-3.5" />
@@ -263,7 +263,7 @@ export function ScheduleListPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">Schedules</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">Schedules</h1>
         <EmptyState icon={Calendar} title="No Site Selected" description="Please select a site from the header to view schedules." />
       </div>
     );
@@ -274,7 +274,7 @@ export function ScheduleListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-surface-900">Schedules</h1>
+          <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Schedules</h1>
           {!isLoading && schedules.length > 0 && (
             <p className="text-[13px] text-surface-400 mt-0.5">{stats.enabled} of {stats.total} schedule{stats.total !== 1 ? 's' : ''} enabled</p>
           )}
@@ -288,36 +288,36 @@ export function ScheduleListPage() {
       {/* Stats cards */}
       {!isLoading && schedules.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="border border-surface-200 rounded-xl bg-white p-3.5">
+          <div className="bryzos-card rounded-3xl p-3.5">
             <div className="flex items-center gap-2 mb-2">
-              <div className="h-7 w-7 rounded-lg bg-primary-50 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-primary-500/5 flex items-center justify-center">
                 <Calendar className="h-3.5 w-3.5 text-primary-600" />
               </div>
               <span className="text-[11px] font-medium text-surface-400 uppercase tracking-wider">Total</span>
             </div>
             <span className="text-2xl font-bold text-surface-900">{stats.total}</span>
           </div>
-          <div className="border border-surface-200 rounded-xl bg-white p-3.5">
+          <div className="bryzos-card rounded-3xl p-3.5">
             <div className="flex items-center gap-2 mb-2">
-              <div className="h-7 w-7 rounded-lg bg-emerald-50 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-emerald-500/5 flex items-center justify-center">
                 <Zap className="h-3.5 w-3.5 text-emerald-600" />
               </div>
               <span className="text-[11px] font-medium text-surface-400 uppercase tracking-wider">Active</span>
             </div>
             <span className="text-2xl font-bold text-emerald-600">{stats.enabled}</span>
           </div>
-          <div className="border border-surface-200 rounded-xl bg-white p-3.5">
+          <div className="bryzos-card rounded-3xl p-3.5">
             <div className="flex items-center gap-2 mb-2">
-              <div className="h-7 w-7 rounded-lg bg-amber-50 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-amber-500/5 flex items-center justify-center">
                 <Power className="h-3.5 w-3.5 text-amber-600" />
               </div>
               <span className="text-[11px] font-medium text-surface-400 uppercase tracking-wider">Power</span>
             </div>
             <span className="text-2xl font-bold text-surface-900">{stats.power}</span>
           </div>
-          <div className="border border-surface-200 rounded-xl bg-white p-3.5">
+          <div className="bryzos-card rounded-3xl p-3.5">
             <div className="flex items-center gap-2 mb-2">
-              <div className="h-7 w-7 rounded-lg bg-blue-50 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-blue-500/5 flex items-center justify-center">
                 <FileText className="h-3.5 w-3.5 text-blue-600" />
               </div>
               <span className="text-[11px] font-medium text-surface-400 uppercase tracking-wider">Content</span>
@@ -356,7 +356,7 @@ export function ScheduleListPage() {
           {hasActiveFilters && (
             <button
               onClick={clearFilters}
-              className="h-7 px-2 inline-flex items-center gap-1 rounded-md text-[12px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+              className="h-7 px-2 inline-flex items-center gap-1 rounded-xl text-[12px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
             >
               <X className="h-3 w-3" />
               Clear
@@ -384,7 +384,7 @@ export function ScheduleListPage() {
           }
           action={
             hasActiveFilters ? (
-              <button onClick={clearFilters} className="h-8 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50">
+              <button onClick={clearFilters} className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50">
                 Clear filters
               </button>
             ) : (
@@ -404,7 +404,7 @@ export function ScheduleListPage() {
             <div key={group.key}>
               {/* Frequency group header */}
               <div className="flex items-center gap-2 mb-3">
-                <div className="h-6 w-6 rounded-md bg-surface-100 flex items-center justify-center">
+                <div className="h-6 w-6 rounded-xl bg-surface-100 flex items-center justify-center">
                   <Repeat className="h-3.5 w-3.5 text-surface-500" />
                 </div>
                 <span className="text-[13px] font-semibold text-surface-700">{group.label}</span>
@@ -421,7 +421,7 @@ export function ScheduleListPage() {
                     <div
                       key={schedule.id}
                       onClick={() => navigate(`/schedules/${schedule.id}/edit`)}
-                      className={`group border rounded-xl bg-white hover:shadow-md transition-all cursor-pointer overflow-hidden ${
+                      className={`group border rounded-xl card-bg hover:shadow-md transition-all cursor-pointer overflow-hidden ${
                         schedule.is_enabled ? 'border-surface-200 hover:border-surface-300' : 'border-surface-200 opacity-60 hover:opacity-100'
                       }`}
                     >
@@ -472,7 +472,7 @@ export function ScheduleListPage() {
                             <button
                               onClick={() => executeMutation.mutate(schedule.id)}
                               disabled={executeMutation.isPending}
-                              className="h-6 px-2 inline-flex items-center gap-1 rounded-md text-[11px] font-medium text-surface-500 hover:text-primary-600 hover:bg-primary-50 transition-colors"
+                              className="h-6 px-2 inline-flex items-center gap-1 rounded-xl text-[11px] font-medium text-surface-500 hover:text-primary-600 hover:bg-primary-500/5 transition-colors"
                               title="Run Now"
                             >
                               <Play className="h-3 w-3" />
@@ -480,7 +480,7 @@ export function ScheduleListPage() {
                             </button>
                             <button
                               onClick={() => setDeleteTarget(schedule)}
-                              className="h-6 w-6 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                              className="h-6 w-6 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-red-500 hover:bg-red-500/5 transition-colors"
                               title="Delete"
                             >
                               <Trash2 className="h-3 w-3" />

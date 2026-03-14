@@ -120,13 +120,13 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
           <h2 className="text-sm font-medium text-surface-900">Create Exhibition</h2>
           <button
             onClick={handleClose}
             disabled={mutation.isPending}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -143,7 +143,7 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Exhibition name"
                 autoFocus
-                className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-8 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               />
             </div>
 
@@ -157,7 +157,7 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional description"
                 rows={2}
-                className="w-full px-3 py-2 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+                className="w-full px-3 py-2 rounded-xl border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
               />
             </div>
 
@@ -171,7 +171,7 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  className="h-8 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 />
               </div>
               <div>
@@ -182,13 +182,13 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  className="h-8 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
             <Button
               type="button"
               variant="secondary"
@@ -244,7 +244,7 @@ export function ExhibitionListPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Exhibitions</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Exhibitions</h1>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-3.5 w-3.5" />
           Create Exhibition
@@ -275,9 +275,9 @@ export function ExhibitionListPage() {
 
       {/* Table */}
       {!isLoading && exhibitions.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Name

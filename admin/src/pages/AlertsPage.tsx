@@ -293,7 +293,7 @@ export function AlertsPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">Alerts</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">Alerts</h1>
         <EmptyState
           icon={Bell}
           title="No Site Selected"
@@ -307,7 +307,7 @@ export function AlertsPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Alerts</h1>
+        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Alerts</h1>
         {selected.size > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-[13px] text-surface-500">{selected.size} selected</span>
@@ -328,7 +328,7 @@ export function AlertsPage() {
       {newAlertCount > 0 && (
         <button
           onClick={dismissBanner}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-primary-50 border border-primary-200 text-[13px] font-medium text-primary-700 hover:bg-primary-100 transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-primary-500/5 border border-primary-500/20 text-[13px] font-medium text-primary-500 hover:bg-primary-500/10 transition-colors"
         >
           <Bell className="h-3.5 w-3.5" />
           {newAlertCount} new alert{newAlertCount > 1 ? 's' : ''} available — click to refresh
@@ -344,7 +344,7 @@ export function AlertsPage() {
             setSeverity(e.target.value as SeverityFilter);
             resetPage();
           }}
-          className="h-8 w-[120px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[120px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           {SEVERITY_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
@@ -360,7 +360,7 @@ export function AlertsPage() {
             setAlertType(e.target.value as TypeFilter);
             resetPage();
           }}
-          className="h-8 w-[170px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[170px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           {TYPE_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
@@ -370,7 +370,7 @@ export function AlertsPage() {
         </select>
 
         {/* Status toggle */}
-        <div className="flex items-center border border-surface-300 rounded-md overflow-hidden">
+        <div className="flex items-center border border-surface-300 rounded-xl overflow-hidden">
           {STATUS_OPTIONS.map((opt) => (
             <button
               key={opt}
@@ -398,7 +398,7 @@ export function AlertsPage() {
             setDateFrom(e.target.value);
             resetPage();
           }}
-          className="h-8 w-[140px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
           placeholder="From"
         />
 
@@ -410,7 +410,7 @@ export function AlertsPage() {
             setDateTo(e.target.value);
             resetPage();
           }}
-          className="h-8 w-[140px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-8 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
           placeholder="To"
         />
 
@@ -418,7 +418,7 @@ export function AlertsPage() {
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-8 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -447,7 +447,7 @@ export function AlertsPage() {
             hasActiveFilters ? (
               <button
                 onClick={clearFilters}
-                className="h-8 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+                className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
               >
                 Clear filters
               </button>
@@ -458,9 +458,9 @@ export function AlertsPage() {
 
       {/* Table */}
       {!isLoading && alerts.length > 0 && (
-        <div ref={tableRef} className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div ref={tableRef} className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="w-10 px-3 py-2">
                   <input
@@ -524,7 +524,7 @@ export function AlertsPage() {
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="h-7 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
+              className="h-7 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               Prev
@@ -535,7 +535,7 @@ export function AlertsPage() {
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="h-7 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
+              className="h-7 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" />
