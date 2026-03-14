@@ -12,6 +12,7 @@ import {
   X,
   FileImage,
   Monitor,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
@@ -320,15 +321,23 @@ function ContentGridCard({
   item,
   onClick,
   onDisplay,
+  onDelete,
+  selected,
+  onSelect,
 }: {
   item: Content;
   onClick: () => void;
   onDisplay?: () => void;
+  onDelete: () => void;
+  selected: boolean;
+  onSelect: (e: React.MouseEvent) => void;
 }) {
   return (
     <button
       onClick={onClick}
-      className="text-left border border-surface-200 rounded-lg overflow-hidden hover:border-surface-300 hover:shadow-sm transition-all bg-white group"
+      className={`text-left border rounded-lg overflow-hidden hover:shadow-sm transition-all bg-white group ${
+        selected ? 'border-primary-500 ring-2 ring-primary-200' : 'border-surface-200 hover:border-surface-300'
+      }`}
     >
       {/* Thumbnail area */}
       <div className="aspect-video bg-surface-100 flex items-center justify-center relative overflow-hidden">
@@ -345,28 +354,70 @@ function ContentGridCard({
           <FileText className="h-8 w-8 text-surface-400" />
         )}
 
-        {/* Display on device button (video only) */}
-        {item.type === 'video' && onDisplay && (
+        {/* Checkbox */}
+        <div
+          className={`absolute top-1.5 left-1.5 ${selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}
+          onClick={onSelect}
+          onKeyDown={(e) => { if (e.key === 'Enter') onSelect(e as any); }}
+          role="checkbox"
+          aria-checked={selected}
+          tabIndex={0}
+        >
+          <div className={`h-5 w-5 rounded border-2 flex items-center justify-center transition-colors ${
+            selected ? 'bg-primary-600 border-primary-600 text-white' : 'bg-white/90 border-surface-300 hover:border-surface-400'
+          }`}>
+            {selected && (
+              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </div>
+        </div>
+
+        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          {/* Display on device button (video only) */}
+          {item.type === 'video' && onDisplay && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDisplay();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.stopPropagation();
+                  onDisplay();
+                }
+              }}
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-surface-400 hover:text-surface-600 hover:bg-white shadow-sm"
+              title="Display on device"
+              aria-label="Display on device"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+            </div>
+          )}
+          {/* Delete button */}
           <div
             role="button"
             tabIndex={0}
             onClick={(e) => {
               e.stopPropagation();
-              onDisplay();
+              onDelete();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.stopPropagation();
-                onDisplay();
+                onDelete();
               }
             }}
-            className="absolute top-1.5 right-1.5 h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-surface-400 hover:text-surface-600 hover:bg-white opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-            title="Display on device"
-            aria-label="Display on device"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-red-400 hover:text-red-600 hover:bg-white shadow-sm"
+            title="Delete"
+            aria-label="Delete"
           >
-            <Monitor className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5" />
           </div>
-        )}
+        </div>
       </div>
 
       {/* Card body */}
@@ -395,6 +446,11 @@ export function ContentListPage() {
   const [typeFilter, setTypeFilter] = useState<ContentTypeFilter>('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [displayTarget, setDisplayTarget] = useState<{ url: string; name: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const addToast = useToastStore((s) => s.addToast);
 
   const queryKey = ['content', activeSiteId, typeFilter, search];
 
@@ -414,6 +470,60 @@ export function ContentListPage() {
   });
 
   const items = data ?? [];
+
+  const toggleSelect = useCallback((id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    if (selectedIds.size === items.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(items.map((i) => i.id)));
+    }
+  }, [items, selectedIds.size]);
+
+  const handleDelete = useCallback(async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/content/${deleteTarget.id}`);
+      addToast('success', `"${deleteTarget.name}" deleted successfully`);
+      setDeleteTarget(null);
+      setSelectedIds((prev) => { const next = new Set(prev); next.delete(deleteTarget.id); return next; });
+      refetch();
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleteTarget, addToast, refetch]);
+
+  const handleBulkDelete = useCallback(async () => {
+    setDeleting(true);
+    try {
+      const ids = Array.from(selectedIds);
+      await Promise.all(ids.map((id) => api.delete(`/content/${id}`)));
+      addToast('success', `${ids.length} item(s) deleted successfully`);
+      setSelectedIds(new Set());
+      setBulkDeleteOpen(false);
+      refetch();
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Bulk delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }, [selectedIds, addToast, refetch]);
 
   const hasActiveFilters = search || typeFilter;
 
@@ -442,6 +552,37 @@ export function ContentListPage() {
           Upload
         </Button>
       </div>
+
+      {/* Selection toolbar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 px-3 py-2 bg-primary-50 border border-primary-200 rounded-lg">
+          <span className="text-[13px] font-medium text-primary-700">
+            {selectedIds.size} selected
+          </span>
+          <button
+            onClick={toggleSelectAll}
+            className="text-[13px] text-primary-600 hover:text-primary-700 font-medium"
+          >
+            {selectedIds.size === items.length ? 'Deselect all' : 'Select all'}
+          </button>
+          <div className="flex-1" />
+          <Button
+            size="sm"
+            onClick={() => setBulkDeleteOpen(true)}
+            className="bg-red-600 hover:bg-red-700 text-white"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete ({selectedIds.size})
+          </Button>
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+            title="Clear selection"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center gap-2">
@@ -560,6 +701,9 @@ export function ContentListPage() {
                   ? () => setDisplayTarget({ url: item.url, name: item.name })
                   : undefined
               }
+              onDelete={() => setDeleteTarget({ id: item.id, name: item.name })}
+              selected={selectedIds.has(item.id)}
+              onSelect={(e) => toggleSelect(item.id, e)}
             />
           ))}
         </div>
@@ -571,6 +715,14 @@ export function ContentListPage() {
           <table className="w-full">
             <thead className="bg-surface-50 border-b border-surface-200">
               <tr>
+                <th className="px-3 py-2 w-10">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIds.size === items.length}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
+                  />
+                </th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Name
                 </th>
@@ -597,8 +749,18 @@ export function ContentListPage() {
                 <tr
                   key={item.id}
                   onClick={() => navigate(`/content/${item.id}`)}
-                  className="hover:bg-surface-50 cursor-pointer transition-colors"
+                  className={`cursor-pointer transition-colors ${
+                    selectedIds.has(item.id) ? 'bg-primary-50 hover:bg-primary-100' : 'hover:bg-surface-50'
+                  }`}
                 >
+                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(item.id)}
+                      onChange={(e) => toggleSelect(item.id, e as any)}
+                      className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
+                    />
+                  </td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2">
                       <div className="h-7 w-7 rounded bg-surface-100 flex items-center justify-center shrink-0">
@@ -621,18 +783,28 @@ export function ContentListPage() {
                     {formatDate(item.created_at)}
                   </td>
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    {item.type === 'video' && (
+                    <div className="flex items-center gap-1">
+                      {item.type === 'video' && (
+                        <button
+                          onClick={() =>
+                            setDisplayTarget({ url: item.url, name: item.name })
+                          }
+                          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+                          title="Display on device"
+                          aria-label="Display on device"
+                        >
+                          <Monitor className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
-                        onClick={() =>
-                          setDisplayTarget({ url: item.url, name: item.name })
-                        }
-                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
-                        title="Display on device"
-                        aria-label="Display on device"
+                        onClick={() => setDeleteTarget({ id: item.id, name: item.name })}
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        title="Delete"
+                        aria-label="Delete"
                       >
-                        <Monitor className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -659,6 +831,64 @@ export function ContentListPage() {
         contentUrl={displayTarget?.url}
         contentName={displayTarget?.name}
       />
+
+      {/* Delete confirmation dialog */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/30" onClick={() => !deleting && setDeleteTarget(null)} />
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+            <div className="p-4">
+              <h3 className="text-sm font-medium text-surface-900">Delete Content</h3>
+              <p className="mt-2 text-[13px] text-surface-600">
+                Are you sure you want to delete <strong>"{deleteTarget.name}"</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+              <Button variant="secondary" size="sm" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleDelete}
+                disabled={deleting}
+                loading={deleting}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk delete confirmation dialog */}
+      {bulkDeleteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/30" onClick={() => !deleting && setBulkDeleteOpen(false)} />
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+            <div className="p-4">
+              <h3 className="text-sm font-medium text-surface-900">Delete {selectedIds.size} Items</h3>
+              <p className="mt-2 text-[13px] text-surface-600">
+                Are you sure you want to delete <strong>{selectedIds.size} selected item(s)</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+              <Button variant="secondary" size="sm" onClick={() => setBulkDeleteOpen(false)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleBulkDelete}
+                disabled={deleting}
+                loading={deleting}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                Delete {selectedIds.size} Items
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
