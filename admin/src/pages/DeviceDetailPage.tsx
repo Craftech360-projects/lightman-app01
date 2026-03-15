@@ -243,18 +243,6 @@ export function DeviceDetailPage() {
     },
   });
 
-  // Wake-on-LAN mutation
-  const wakeMutation = useMutation({
-    mutationFn: () =>
-      api.post(`/devices/${id}/power`, { action: 'wake' }),
-    onSuccess: () => {
-      addToast('success', 'Wake-on-LAN packet sent');
-    },
-    onError: (err) => {
-      addToast('error', err instanceof Error ? err.message : 'Wake failed');
-    },
-  });
-
   // Copy feedback states
   const [urlCopied, setUrlCopied] = useState(false);
   const [slugCopied, setSlugCopied] = useState(false);
@@ -810,16 +798,6 @@ export function DeviceDetailPage() {
                 <RotateCcw className="h-3.5 w-3.5 text-amber-500" />
                 Restart App
               </button>
-              {device.mac_address && (
-                <button
-                  onClick={() => wakeMutation.mutate()}
-                  disabled={wakeMutation.isPending}
-                  className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-xl text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
-                >
-                  <Radio className="h-3.5 w-3.5 text-sky-500" />
-                  {wakeMutation.isPending ? 'Sending...' : 'Wake Device'}
-                </button>
-              )}
             </div>
           </div>
 

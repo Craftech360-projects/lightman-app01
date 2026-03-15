@@ -1,7 +1,6 @@
 /// <reference path="../types/express.d.ts" />
 import { Router, Request, Response } from 'express';
 import crypto from 'node:crypto';
-import { createSocket } from 'node:dgram';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../lib/errors.js';
@@ -33,46 +32,10 @@ function generatePairingCode(): string {
   return digits;
 }
 
-function sendWakeOnLan(macAddress: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    try {
-      // Create magic packet
-      const mac = macAddress.replace(/[:-]/g, '');
-      if (mac.length !== 12) {
-        return reject(new Error('Invalid MAC address'));
-      }
+import { sendWolPacket } from '../services/wol.js';
 
-      const macBuffer = Buffer.from(mac, 'hex');
-      const magicPacket = Buffer.alloc(102);
-
-      // 6 bytes of 0xFF
-      for (let i = 0; i < 6; i++) {
-        magicPacket[i] = 0xff;
-      }
-
-      // 16 repetitions of MAC address
-      for (let i = 0; i < 16; i++) {
-        macBuffer.copy(magicPacket, 6 + i * 6);
-      }
-
-      const socket = createSocket('udp4');
-      socket.once('error', (err) => {
-        socket.close();
-        reject(err);
-      });
-
-      socket.bind(() => {
-        socket.setBroadcast(true);
-        socket.send(magicPacket, 0, magicPacket.length, 9, '255.255.255.255', (err) => {
-          socket.close();
-          if (err) reject(err);
-          else resolve();
-        });
-      });
-    } catch (err) {
-      reject(err);
-    }
-  });
+async function sendWakeOnLan(macAddress: string): Promise<void> {
+  return sendWolPacket(macAddress);
 }
 
 // --- Schemas ---
@@ -662,13 +625,11 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
     checkSiteAccess(req, existingDevice.site_id);
 
     const { action } = req.body as { action: 'power_on' | 'power_off' | 'restart' | 'wake' };
+    console.log(`[Power] Device ${existingDevice.display_name} (${id}) - action: ${action}`);
 
-    // --- Wake-on-LAN handling ---
-    if (action === 'wake') {
-      if (!existingDevice.mac_address) {
-        sendError(res, 400, 'Device has no MAC address registered', 'NO_MAC_ADDRESS');
-        return;
-      }
+    // --- Wake-on-LAN: send on power_on or wake if device has a MAC ---
+    if ((action === 'power_on' || action === 'wake') && existingDevice.mac_address) {
+      console.log(`[Power] Sending WOL packet for ${existingDevice.display_name} (${existingDevice.mac_address})`);
       await sendWakeOnLan(existingDevice.mac_address);
 
       createAuditLog({
@@ -680,12 +641,15 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
         details: { mac_address: existingDevice.mac_address },
       });
 
-      sendSuccess(res, {
-        message: 'Wake-on-LAN packet sent',
-        device_id: id,
-        action,
-      });
-      return;
+      if (action === 'wake') {
+        sendSuccess(res, {
+          message: 'Wake-on-LAN packet sent',
+          device_id: id,
+          action,
+        });
+        return;
+      }
+      // For power_on, continue to also send WebSocket/agent command
     }
 
     // --- PJLink projector handling ---

@@ -4,18 +4,11 @@ import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   Monitor,
-  FileImage,
-  Clock,
-  AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
   CheckCircle2,
-  AppWindow,
   Zap,
-  TrendingUp,
   Activity,
   ChevronDown,
-  Eye,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { api } from '../lib/api';
@@ -210,8 +203,6 @@ export function DashboardPage() {
   const auditLogs = auditQuery.data ?? [];
 
   const onlineCount = devices.filter((d) => d.status === 'online').length;
-  const offlineCount = devices.filter((d) => d.status === 'offline').length;
-  const errorCount = devices.filter((d) => d.status === 'error').length;
   const enabledSchedules = schedules.filter((s) => s.is_enabled).length;
   const unassignedDevices = devices.filter((d) => !d.app_id).length;
   const openAlertCount = alertSummary

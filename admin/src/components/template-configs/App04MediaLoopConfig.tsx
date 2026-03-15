@@ -61,7 +61,7 @@ export function App04MediaLoopConfig({ config, onChange, siteId }: ConfigPanelPr
       <div className="space-y-2">
         <h3 className="text-xs font-semibold text-surface-600 uppercase tracking-wider border-b border-surface-200 pb-1">Subtitles</h3>
         {checkboxField('subtitlesEnabled', 'Enable Subtitles')}
-        {config.subtitlesEnabled && contentPicker('subtitlesUrl', 'Subtitles File (VTT/SRT)', contentItems, 'Select subtitles file...', config, onChange, siteId)}
+        {!!(config.subtitlesEnabled) && contentPicker('subtitlesUrl', 'Subtitles File (VTT/SRT)', contentItems, 'Select subtitles file...', config, onChange, siteId)}
       </div>
       <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
     </div>

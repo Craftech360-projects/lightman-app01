@@ -6,7 +6,7 @@
     Use this when you've already copied the lightman-app01 folder to the machine.
     Run this script ONCE as Administrator on each kiosk device.
 .PARAMETER ServerUrl
-    URL of the central LIGHTMAN server (e.g., http://192.168.1.100:3401)
+    URL of the central LIGHTMAN server. Default: http://192.168.0.253:3401
 .PARAMETER DeviceSlug
     Unique slug for this device (e.g., lobby-screen-01)
 .PARAMETER ShutdownCron
@@ -18,14 +18,13 @@
 .PARAMETER SkipService
     Skip NSSM service installation (for testing/dev). Agent must be started manually.
 .EXAMPLE
-    .\setup-device-local.ps1 -ServerUrl "http://192.168.1.100:3401" -DeviceSlug "kiosk-01"
+    .\setup-device-local.ps1 -DeviceSlug "kiosk-01"
 .EXAMPLE
-    .\setup-device-local.ps1 -ServerUrl "http://192.168.1.100:3401" -DeviceSlug "kiosk-01" -SkipService
+    .\setup-device-local.ps1 -ServerUrl "http://192.168.0.253:3401" -DeviceSlug "kiosk-01" -SkipService
 #>
 
 param(
-    [Parameter(Mandatory=$true)]
-    [string]$ServerUrl,
+    [string]$ServerUrl = "http://192.168.0.253:3401",
 
     [Parameter(Mandatory=$true)]
     [string]$DeviceSlug,

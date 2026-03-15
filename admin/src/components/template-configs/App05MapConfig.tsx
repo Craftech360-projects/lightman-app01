@@ -1,4 +1,4 @@
-import { useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle, type ConfigPanelProps, LABEL_CLS, INPUT_CLS } from './SharedConfigFields';
+import { useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle, type ConfigPanelProps, INPUT_CLS } from './SharedConfigFields';
 
 export function App05MapConfig({ config, onChange, siteId }: ConfigPanelProps) {
   const { numberField, textField, checkboxField, note } = useFieldHelpers(config, onChange);
@@ -13,7 +13,7 @@ export function App05MapConfig({ config, onChange, siteId }: ConfigPanelProps) {
       <div className="space-y-2">
         <h3 className="text-xs font-semibold text-surface-600 uppercase tracking-wider border-b border-surface-200 pb-1">You Are Here Marker</h3>
         {checkboxField('showYouAreHere', 'Show "You Are Here" marker')}
-        {config.showYouAreHere && (
+        {!!(config.showYouAreHere) && (
           <div className="grid grid-cols-2 gap-3 max-w-lg">
             {textField('youAreHereLabel', 'Marker Label', { placeholder: 'You Are Here' })}
             {numberField('youAreHereX', 'X Position (%)', { min: 0, max: 100 })}

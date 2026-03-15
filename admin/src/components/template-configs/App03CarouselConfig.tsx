@@ -69,7 +69,7 @@ export function App03CarouselConfig({ config, onChange, siteId }: ConfigPanelPro
       <div className="space-y-2">
         <h3 className="text-xs font-semibold text-surface-600 uppercase tracking-wider border-b border-surface-200 pb-1">Captions</h3>
         {checkboxField('showCaptions', 'Show Captions / Titles')}
-        {config.showCaptions && selectField('captionPosition', 'Caption Position', [
+        {!!(config.showCaptions) && selectField('captionPosition', 'Caption Position', [
           { value: 'bottom', label: 'Bottom' },
           { value: 'top', label: 'Top' },
           { value: 'overlay', label: 'Overlay on Image' },

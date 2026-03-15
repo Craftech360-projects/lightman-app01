@@ -22,6 +22,7 @@ import {
   ScrollText,
   Users,
   Settings,
+  BookOpen,
   LogOut,
   Menu,
   X,
@@ -53,6 +54,7 @@ const navItems: NavItem[] = [
   { to: '/logs', icon: ScrollText, label: 'Logs' },
   { to: '/users', icon: Users, label: 'Users', roles: ['super_admin'] },
   { to: '/settings', icon: Settings, label: 'Settings', roles: ['super_admin', 'site_admin'] },
+  { to: '/installation-guide', icon: BookOpen, label: 'Setup Guide', roles: ['super_admin', 'site_admin'] },
 ];
 
 export function MainLayout() {

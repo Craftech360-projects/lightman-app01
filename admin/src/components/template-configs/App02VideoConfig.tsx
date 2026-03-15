@@ -20,7 +20,7 @@ const AUDIO_OUTPUT_OPTIONS = [
 
 export function App02VideoConfig({ config, onChange, siteId }: ConfigPanelProps) {
   const { textField, numberField, selectField, note } = useFieldHelpers(config, onChange);
-  const { contentItems, videos, images } = useConfigData(siteId);
+  const { videos, images } = useConfigData(siteId);
 
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
   const triggerMode = (config.triggerMode as string) || 'touch';

@@ -28,7 +28,6 @@ import {
   Layers,
   LayoutGrid,
   Wrench,
-  Check,
   Sparkles,
   Settings,
 } from 'lucide-react';

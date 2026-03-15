@@ -3,6 +3,7 @@ import { getDb } from '../lib/db.js';
 import { broadcastToDevices } from './displayWs.js';
 import { pushToAdmins } from './adminWs.js';
 import { createAuditLog } from './auditLog.js';
+import { sendWolPacket } from './wol.js';
 
 // --- Types ---
 
@@ -165,7 +166,23 @@ export async function executeSchedule(
 
     // Execute action
     switch (schedule.action) {
-      case 'power_on':
+      case 'power_on': {
+        // Send WOL packets to all devices with MAC addresses
+        const devicesWithMac = await db('devices')
+          .whereIn('id', deviceIds)
+          .whereNotNull('mac_address')
+          .select('id', 'display_name', 'mac_address');
+
+        for (const device of devicesWithMac) {
+          try {
+            console.log(`[Scheduler] Sending WOL to ${device.display_name} (${device.mac_address})`);
+            await sendWolPacket(device.mac_address);
+          } catch (err) {
+            console.error(`[Scheduler] WOL failed for ${device.display_name}:`, err);
+          }
+        }
+
+        // Also send WebSocket activate command for devices already online
         broadcastToDevices(deviceIds, {
           type: 'command:activate',
           payload: {
@@ -175,6 +192,7 @@ export async function executeSchedule(
           timestamp: Date.now(),
         });
         break;
+      }
 
       case 'power_off':
         await db('devices')

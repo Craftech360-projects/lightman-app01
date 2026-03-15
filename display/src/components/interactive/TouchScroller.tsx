@@ -276,7 +276,7 @@ export function TouchScroller({
     container.addEventListener('wheel', handleWheel, { passive: false });
 
     return function () {
-      container.removeEventListener('wheel', handleWheel);
+      container?.removeEventListener('wheel', handleWheel);
     };
   }, [handleWheel]);
 

@@ -24,6 +24,7 @@ import { AppListPage } from './pages/AppListPage';
 import { AppEditorPage } from './pages/AppEditorPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { InstallationGuidePage } from './pages/InstallationGuidePage';
 import { ToastContainer } from './components/ui/Toast';
 
 const queryClient = new QueryClient({
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="logs" element={<LogsPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="installation-guide" element={<InstallationGuidePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
