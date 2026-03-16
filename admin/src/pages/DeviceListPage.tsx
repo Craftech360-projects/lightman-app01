@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { sendAgentCommand } from '../lib/agentApi';
 import { adminWs } from '../lib/ws';
 import { Spinner } from '../components/ui/Spinner';
+import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { Device } from '../lib/types';
@@ -27,16 +28,16 @@ import {
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Online' },
-  error: { dot: 'bg-red-400', bg: 'bg-red-500/5', text: 'text-red-500', label: 'Error' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-600', label: 'Online' },
+  error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-600', label: 'Error' },
   offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
 };
 
 function StatusDot({ status }: { status: Device['status'] }) {
   const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.offline;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] font-medium ${cfg.bg} ${cfg.text}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium ${cfg.bg} ${cfg.text}`}>
+      <span className={`h-2 w-2 rounded-full ${cfg.dot}`} />
       {cfg.label}
     </span>
   );
@@ -226,11 +227,15 @@ export function DeviceListPage() {
     }
   };
 
+  // Stats
+  const onlineCount = devices.filter(d => d.status === 'online').length;
+  const errorCount = devices.filter(d => d.status === 'error').length;
+
   // No site selected
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider mb-4">Devices</h1>
+        <h1 className="text-3xl font-bold text-surface-900 mb-4">Devices</h1>
         <EmptyState
           icon={Monitor}
           title="No Site Selected"
@@ -241,158 +246,156 @@ export function DeviceListPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Header row */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Devices</h1>
-        <div className="flex items-center gap-2">
-          {selected.size > 0 && (
-            <span className="text-[13px] text-surface-500">
-              {selected.size} selected
-            </span>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-surface-900 leading-tight">Devices</h1>
+          {!isLoading && devices.length > 0 && (
+            <p className="text-base text-surface-500 mt-1">
+              {devices.length} total &middot; {onlineCount} online
+              {errorCount > 0 && <span className="text-red-500"> &middot; {errorCount} error</span>}
+              {selected.size > 0 && <span className="text-primary-600 font-medium"> &middot; {selected.size} selected</span>}
+            </p>
           )}
-          <button
-            onClick={() => navigate('/devices/new')}
-            className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl bg-primary-600 text-white text-[13px] font-medium hover:bg-primary-700 shadow-sm transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Device
-          </button>
         </div>
+        <Button onClick={() => navigate('/devices/new')} className="h-11 px-6 rounded-xl text-base font-semibold">
+          <Plus className="h-5 w-5" />
+          Add Device
+        </Button>
       </div>
 
-      {/* Filter bar + bulk actions */}
-      <div className="bryzos-card rounded-3xl p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 bg-surface-50 text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
-            placeholder="Search devices..."
-          />
-        </div>
+      {/* Search + Filters */}
+      {!isLoading && devices.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-11 w-full pl-11 pr-10 rounded-xl border border-surface-200 bg-white text-base text-surface-800 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
+              placeholder="Search devices..."
+            />
+            {search && (
+              <button onClick={() => setSearch('')} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-600">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
 
-        {/* Status filter */}
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-8 w-[120px] px-2 rounded-xl border border-surface-300 bg-surface-50 text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
-          <option value="">Status</option>
-          <option value="online">Online</option>
-          <option value="offline">Offline</option>
-          <option value="error">Error</option>
-        </select>
-
-        {/* Type filter */}
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="h-8 w-[130px] px-2 rounded-xl border border-surface-300 bg-surface-50 text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
-          <option value="">Type</option>
-          {deviceTypes.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-
-        {/* Clear filters */}
-        {hasActiveFilters && (
-          <button
-            onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-11 px-3.5 rounded-xl border border-surface-200 bg-white text-base text-surface-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
           >
-            <X className="h-3.5 w-3.5" />
-            Clear
-          </button>
-        )}
+            <option value="">All Status</option>
+            <option value="online">Online</option>
+            <option value="offline">Offline</option>
+            <option value="error">Error</option>
+          </select>
 
-        {/* Spacer */}
-        <div className="flex-1" />
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="h-11 px-3.5 rounded-xl border border-surface-200 bg-white text-base text-surface-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
+          >
+            <option value="">All Types</option>
+            {deviceTypes.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
 
-        {/* Bulk actions */}
-        {selected.size > 0 && (
-          <div className="flex items-center gap-1">
+          {hasActiveFilters && (
+            <button
+              onClick={clearFilters}
+              className="h-11 px-4 inline-flex items-center gap-1.5 rounded-xl text-sm text-surface-500 hover:text-surface-700 hover:bg-surface-100 transition-all"
+            >
+              <X className="h-4 w-4" />
+              Clear
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Bulk actions bar */}
+      {selected.size > 0 && (
+        <div className="rounded-xl border border-primary-200 bg-primary-50/50 px-5 py-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-primary-700 mr-2">{selected.size} selected</span>
+          <div className="flex items-center gap-1.5">
             <button
               onClick={() => setBulkPowerConfirm({ action: 'power_on', label: 'Power On' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
             >
-              <Power className="h-3.5 w-3.5 text-emerald-500" />
+              <Power className="h-4 w-4 text-emerald-500" />
               Power On
             </button>
             <button
               onClick={() => setBulkPowerConfirm({ action: 'power_off', label: 'Power Off' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
             >
-              <PowerOff className="h-3.5 w-3.5 text-red-500" />
+              <PowerOff className="h-4 w-4 text-red-500" />
               Power Off
             </button>
             <button
               onClick={() => setBulkPowerConfirm({ action: 'restart', label: 'Restart' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
             >
-              <RotateCcw className="h-3.5 w-3.5 text-amber-500" />
+              <RotateCcw className="h-4 w-4 text-amber-500" />
               Restart
             </button>
 
-            {/* Agent bulk actions separator */}
-            <div className="w-px h-5 bg-surface-200 mx-1" />
+            <div className="w-px h-6 bg-surface-200 mx-1" />
 
             <button
               onClick={() => setBulkAgentConfirm({ command: 'system:reboot', label: 'Reboot' })}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
               title="Send reboot command to selected agents"
             >
-              <Cpu className="h-3.5 w-3.5 text-sky-500" />
+              <Cpu className="h-4 w-4 text-sky-500" />
               Reboot
             </button>
             <button
               onClick={() => bulkAgentAction('kiosk:restart', 'Restart Browser')}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
               title="Restart browser on selected agents"
             >
-              <Terminal className="h-3.5 w-3.5 text-violet-500" />
+              <Terminal className="h-4 w-4 text-violet-500" />
               Browser
             </button>
             <button
               onClick={() => bulkAgentAction('kiosk:screenshot', 'Screenshot')}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 bg-surface-50 text-[13px] font-medium text-surface-700 hover:bg-surface-100 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
               title="Capture screenshots from selected agents"
             >
-              <Camera className="h-3.5 w-3.5 text-teal-500" />
+              <Camera className="h-4 w-4 text-teal-500" />
               Screenshot
             </button>
 
-            {/* Delete separator */}
-            <div className="w-px h-5 bg-surface-200 mx-1" />
+            <div className="w-px h-6 bg-surface-200 mx-1" />
 
             <button
               onClick={() => setBulkDeleteConfirm(true)}
               disabled={bulkLoading}
-              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-xl border border-red-500/20 bg-surface-50 text-[13px] font-medium text-red-500 hover:bg-red-500/5 hover:border-red-500/30 disabled:opacity-50"
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white text-sm font-medium text-red-500 hover:bg-red-50 disabled:opacity-50 transition-all"
               title="Delete selected devices"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
               Delete
             </button>
           </div>
-        )}
-      </div>
-      </div>
+        </div>
+      )}
 
       {/* Loading */}
       {isLoading && (
-        <div className="flex items-center justify-center py-16">
+        <div className="flex items-center justify-center py-20">
           <Spinner size="lg" className="text-surface-400" />
         </div>
       )}
@@ -411,7 +414,7 @@ export function DeviceListPage() {
             hasActiveFilters ? (
               <button
                 onClick={clearFilters}
-                className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+                className="h-10 px-5 rounded-xl border border-surface-200 text-sm text-surface-600 hover:bg-surface-50"
               >
                 Clear filters
               </button>
@@ -422,11 +425,11 @@ export function DeviceListPage() {
 
       {/* Data table */}
       {!isLoading && filtered.length > 0 && (
-        <div className="bryzos-card rounded-3xl overflow-hidden">
+        <div className="rounded-2xl bg-white border border-surface-200 overflow-hidden shadow-sm">
           <table className="w-full">
             <thead className="bg-surface-50 border-b border-surface-200">
               <tr>
-                <th className="w-10 px-3 py-2">
+                <th className="w-12 px-4 py-3">
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -434,31 +437,31 @@ export function DeviceListPage() {
                       if (el) el.indeterminate = someSelected;
                     }}
                     onChange={toggleAll}
-                    className="h-3.5 w-3.5 rounded border-surface-300 cursor-pointer"
+                    className="h-4 w-4 rounded border-surface-300 cursor-pointer"
                   />
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[80px]">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider w-[100px]">
                   Status
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider">
                   Name
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden md:table-cell">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden md:table-cell">
                   App
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider">
                   Type
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden md:table-cell w-[90px]">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden md:table-cell w-[100px]">
                   Agent
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden lg:table-cell">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden lg:table-cell">
                   Zone
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden sm:table-cell">
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden sm:table-cell">
                   Last Seen
                 </th>
-                <th className="w-10 px-3 py-2" />
+                <th className="w-12 px-4 py-3" />
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
@@ -466,71 +469,71 @@ export function DeviceListPage() {
                 <tr
                   key={device.id}
                   onClick={() => navigate(`/devices/${device.id}`)}
-                  className="hover:bg-surface-50 transition-colors cursor-pointer"
+                  className="hover:bg-surface-50 transition-colors cursor-pointer group"
                 >
-                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                     <input
                       type="checkbox"
                       checked={selected.has(device.id)}
                       onChange={() => toggleOne(device.id)}
-                      className="h-3.5 w-3.5 rounded border-surface-300 cursor-pointer"
+                      className="h-4 w-4 rounded border-surface-300 cursor-pointer"
                     />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-3.5">
                     <StatusDot status={device.status} />
                   </td>
-                  <td className="px-3 py-2">
-                    <div className="text-[13px] font-medium text-surface-900">{device.display_name}</div>
+                  <td className="px-4 py-3.5">
+                    <div className="text-base font-semibold text-surface-900 group-hover:text-primary-600 transition-colors">{device.display_name}</div>
                   </td>
-                  <td className="px-3 py-2 text-[13px] hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-4 py-3.5 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
                     {device.app_id ? (
                       <button
                         onClick={() => navigate(`/apps/${device.app_id}`)}
-                        className="text-primary-600 hover:text-primary-700 hover:underline"
+                        className="text-base text-primary-600 hover:text-primary-700 hover:underline"
                       >
                         {device.app_name || 'View app'}
                       </button>
                     ) : (
-                      <span className="text-surface-400">--</span>
+                      <span className="text-base text-surface-400">--</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">
+                  <td className="px-4 py-3.5 text-base text-surface-600 capitalize">
                     {device.type}
                   </td>
-                  <td className="px-3 py-2 hidden md:table-cell">
+                  <td className="px-4 py-3.5 hidden md:table-cell">
                     {device.agent_connected ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-500">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      <span className="inline-flex items-center gap-1.5 text-sm text-emerald-600">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
                         {device.agent_version ? `v${device.agent_version}` : 'Yes'}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] text-surface-400">
-                        <span className="h-1.5 w-1.5 rounded-full bg-surface-300" />
+                      <span className="inline-flex items-center gap-1.5 text-sm text-surface-400">
+                        <span className="h-2 w-2 rounded-full bg-surface-300" />
                         --
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-500 hidden lg:table-cell">
+                  <td className="px-4 py-3.5 text-base text-surface-500 hidden lg:table-cell">
                     {device.floor_id || '--'}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-400 hidden sm:table-cell">
+                  <td className="px-4 py-3.5 text-sm text-surface-400 hidden sm:table-cell">
                     {formatHeartbeat(device.last_seen)}
                   </td>
-                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center gap-1">
+                  <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
                         onClick={() => navigate(`/devices/${device.id}`)}
-                        className="p-1 text-surface-300 hover:text-primary-600 transition-colors"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-surface-400 hover:text-primary-600 hover:bg-primary-100 transition-all"
                         title="Edit device"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         onClick={() => setDeleteTarget(device)}
-                        className="p-1 text-surface-300 hover:text-red-500 transition-colors"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-surface-400 hover:text-red-500 hover:bg-red-50 transition-all"
                         title="Delete device"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </td>
@@ -543,7 +546,7 @@ export function DeviceListPage() {
 
       {/* Footer count */}
       {!isLoading && filtered.length > 0 && (
-        <div className="text-[13px] text-surface-400">
+        <div className="text-sm text-surface-400">
           Showing {filtered.length} of {devices.length} device(s)
         </div>
       )}

@@ -96,8 +96,8 @@ function ConfirmDialog({
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onCancel} />
       <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
         <div className="p-4 space-y-3">
-          <h2 className="text-sm font-medium text-surface-900">{title}</h2>
-          <p className="text-[13px] text-surface-600">{message}</p>
+          <h2 className="text-lg font-bold text-surface-900">{title}</h2>
+          <p className="text-base text-surface-600">{message}</p>
         </div>
         <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading}>
@@ -224,7 +224,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
       <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
-          <h2 className="text-sm font-medium text-surface-900">
+          <h2 className="text-lg font-bold text-surface-900">
             {editUser ? 'Edit User' : 'New User'}
           </h2>
           <button
@@ -240,7 +240,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
         <form onSubmit={handleSubmit} className="p-4 space-y-3">
           {/* Name */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Name <span className="text-red-500">*</span>
             </label>
             <input
@@ -248,19 +248,19 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               value={form.name}
               onChange={(e) => updateField('name', e.target.value)}
               className={clsx(
-                'h-8 w-full px-3 rounded-xl border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+                'h-10 w-full px-3 rounded-xl border text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
                 errors.name ? 'border-red-400' : 'border-surface-300'
               )}
               placeholder="Full name"
             />
             {errors.name && (
-              <p className="text-[11px] text-red-500 mt-0.5">{errors.name}</p>
+              <p className="text-sm text-red-500 mt-0.5">{errors.name}</p>
             )}
           </div>
 
           {/* Email */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Email <span className="text-red-500">*</span>
             </label>
             <input
@@ -268,19 +268,19 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               value={form.email}
               onChange={(e) => updateField('email', e.target.value)}
               className={clsx(
-                'h-8 w-full px-3 rounded-xl border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+                'h-10 w-full px-3 rounded-xl border text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
                 errors.email ? 'border-red-400' : 'border-surface-300'
               )}
               placeholder="user@example.com"
             />
             {errors.email && (
-              <p className="text-[11px] text-red-500 mt-0.5">{errors.email}</p>
+              <p className="text-sm text-red-500 mt-0.5">{errors.email}</p>
             )}
           </div>
 
           {/* Password */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Password {!editUser && <span className="text-red-500">*</span>}
             </label>
             <input
@@ -288,23 +288,23 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
               value={form.password}
               onChange={(e) => updateField('password', e.target.value)}
               className={clsx(
-                'h-8 w-full px-3 rounded-xl border text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
+                'h-10 w-full px-3 rounded-xl border text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500',
                 errors.password ? 'border-red-400' : 'border-surface-300'
               )}
               placeholder={editUser ? 'Leave blank to keep unchanged' : 'Min 8 characters'}
             />
             {errors.password && (
-              <p className="text-[11px] text-red-500 mt-0.5">{errors.password}</p>
+              <p className="text-sm text-red-500 mt-0.5">{errors.password}</p>
             )}
           </div>
 
           {/* Role */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">Role</label>
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">Role</label>
             <select
               value={form.role}
               onChange={(e) => updateField('role', e.target.value as UserRole)}
-              className="h-8 w-full px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="h-10 w-full px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
             >
               {ALL_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -312,7 +312,7 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
                 </option>
               ))}
             </select>
-            <p className="text-[11px] text-surface-400 mt-0.5 flex items-center gap-1">
+            <p className="text-sm text-surface-400 mt-0.5 flex items-center gap-1">
               <Info className="h-3 w-3 shrink-0" />
               {ROLE_DESCRIPTIONS[form.role]}
             </p>
@@ -321,11 +321,11 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
           {/* Sites (only for non-super_admin) */}
           {showSites && (
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Sites
               </label>
               {sites.length === 0 ? (
-                <p className="text-[11px] text-surface-400">No sites available</p>
+                <p className="text-sm text-surface-400">No sites available</p>
               ) : (
                 <div className="border border-surface-200 rounded-xl max-h-[120px] overflow-y-auto divide-y divide-surface-100">
                   {sites.map((site) => (
@@ -339,8 +339,8 @@ function UserFormDialog({ open, editUser, sites, loading, onSubmit, onClose }: U
                         onChange={() => toggleSite(site.id)}
                         className="h-3.5 w-3.5 rounded border-surface-300"
                       />
-                      <span className="text-[13px] text-surface-700">{site.name}</span>
-                      <span className="text-[11px] text-surface-400 ml-auto">{site.code}</span>
+                      <span className="text-base text-surface-700">{site.name}</span>
+                      <span className="text-sm text-surface-400 ml-auto">{site.code}</span>
                     </label>
                   ))}
                 </div>
@@ -554,7 +554,7 @@ export function UsersPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Users</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Users</h1>
         <Button size="sm" onClick={openCreate}>
           <UserPlus className="h-3.5 w-3.5" />
           New User
@@ -570,7 +570,7 @@ export function UsersPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="Search by name or email..."
           />
         </div>
@@ -579,7 +579,7 @@ export function UsersPage() {
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          className="h-8 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Role</option>
           {ALL_ROLES.map((r) => (
@@ -591,7 +591,7 @@ export function UsersPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-8 w-[120px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[120px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Status</option>
           <option value="active">Active</option>
@@ -602,7 +602,7 @@ export function UsersPage() {
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-xl text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-10 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -631,7 +631,7 @@ export function UsersPage() {
             hasActiveFilters ? (
               <button
                 onClick={clearFilters}
-                className="h-8 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+                className="h-10 px-3 rounded-xl border border-surface-300 text-base text-surface-600 hover:bg-surface-50"
               >
                 Clear filters
               </button>
@@ -673,18 +673,18 @@ export function UsersPage() {
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2">
                       <div className="h-7 w-7 rounded-full bg-surface-200 flex items-center justify-center shrink-0">
-                        <span className="text-[11px] font-medium text-surface-600">
+                        <span className="text-sm font-medium text-surface-600">
                           {getInitials(user.name)}
                         </span>
                       </div>
-                      <span className="text-[13px] font-medium text-surface-900 truncate max-w-[160px]">
+                      <span className="text-base font-medium text-surface-900 truncate max-w-[160px]">
                         {user.name}
                       </span>
                     </div>
                   </td>
 
                   {/* Email */}
-                  <td className="px-3 py-2 text-[13px] text-surface-600 truncate max-w-[180px]">
+                  <td className="px-3 py-2 text-base text-surface-600 truncate max-w-[180px]">
                     {user.email}
                   </td>
 
@@ -696,7 +696,7 @@ export function UsersPage() {
                   </td>
 
                   {/* Sites */}
-                  <td className="px-3 py-2 text-[13px] text-surface-500 hidden lg:table-cell truncate max-w-[200px]">
+                  <td className="px-3 py-2 text-base text-surface-500 hidden lg:table-cell truncate max-w-[200px]">
                     {user.role === 'super_admin' ? (
                       <span className="text-surface-400 italic">All sites</span>
                     ) : (
@@ -708,7 +708,7 @@ export function UsersPage() {
                   <td className="px-3 py-2">
                     <span
                       className={clsx(
-                        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium',
+                        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-sm font-medium',
                         user.is_active
                           ? 'bg-emerald-500/10 text-emerald-500'
                           : 'bg-surface-100 text-surface-500'
@@ -780,7 +780,7 @@ export function UsersPage() {
 
       {/* Footer count */}
       {!usersLoading && filtered.length > 0 && (
-        <div className="text-[13px] text-surface-400">
+        <div className="text-base text-surface-400">
           Showing {filtered.length} of {users.length} user(s)
         </div>
       )}

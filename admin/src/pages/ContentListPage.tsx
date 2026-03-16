@@ -171,7 +171,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
       <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
-          <h2 className="text-sm font-medium text-surface-900">Upload Content</h2>
+          <h2 className="text-lg font-bold text-surface-900">Upload Content</h2>
           <button
             onClick={handleClose}
             disabled={uploading}
@@ -203,7 +203,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             {file ? (
               <div className="text-center">
                 <ContentIcon type={mimeToContentType(file.type)} />
-                <p className="text-[13px] font-medium text-surface-900 mt-1.5">
+                <p className="text-base font-medium text-surface-900 mt-1.5">
                   {file.name}
                 </p>
                 <p className="text-xs text-surface-500">
@@ -222,7 +222,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             ) : (
               <>
                 <Upload className="h-6 w-6 text-surface-400 mb-2" />
-                <p className="text-[13px] text-surface-600">
+                <p className="text-base text-surface-600">
                   Drag &amp; drop a file or{' '}
                   <button
                     type="button"
@@ -251,7 +251,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
 
           {/* Name field */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Name
             </label>
             <input
@@ -259,13 +259,13 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Content name"
-              className="h-8 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             />
           </div>
 
           {/* Description field */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Description
             </label>
             <textarea
@@ -273,7 +273,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional description"
               rows={2}
-              className="w-full px-3 py-2 rounded-xl border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+              className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
             />
           </div>
 
@@ -422,7 +422,7 @@ function ContentGridCard({
 
       {/* Card body */}
       <div className="p-3">
-        <p className="text-[13px] font-medium text-surface-900 truncate">{item.name}</p>
+        <p className="text-base font-medium text-surface-900 truncate">{item.name}</p>
         <div className="flex items-center gap-2 mt-1.5">
           <Badge variant={getTypeBadgeVariant(item.type)}>{item.type}</Badge>
           <span className="text-xs text-surface-400">v{item.current_version}</span>
@@ -546,7 +546,7 @@ export function ContentListPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Media</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Media</h1>
         <Button size="sm" onClick={() => setUploadOpen(true)}>
           <Upload className="h-3.5 w-3.5" />
           Upload
@@ -556,12 +556,12 @@ export function ContentListPage() {
       {/* Selection toolbar */}
       {selectedIds.size > 0 && (
         <div className="flex items-center gap-3 px-3 py-2 bryzos-card rounded-3xl">
-          <span className="text-[13px] font-medium text-primary-700">
+          <span className="text-base font-medium text-primary-700">
             {selectedIds.size} selected
           </span>
           <button
             onClick={toggleSelectAll}
-            className="text-[13px] text-primary-600 hover:text-primary-700 font-medium"
+            className="text-base text-primary-600 hover:text-primary-700 font-medium"
           >
             {selectedIds.size === items.length ? 'Deselect all' : 'Select all'}
           </button>
@@ -595,7 +595,7 @@ export function ContentListPage() {
             onChange={(e) => {
               setSearch(e.target.value);
             }}
-            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             placeholder="Search content..."
           />
         </div>
@@ -606,7 +606,7 @@ export function ContentListPage() {
           onChange={(e) => {
             setTypeFilter(e.target.value as ContentTypeFilter);
           }}
-          className="h-8 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-[13px] text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          className="h-10 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
         >
           <option value="">All types</option>
           <option value="video">Video</option>
@@ -618,7 +618,7 @@ export function ContentListPage() {
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-10 px-2 inline-flex items-center gap-1 rounded-md text-base text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -766,7 +766,7 @@ export function ContentListPage() {
                       <div className="h-7 w-7 rounded bg-surface-100 flex items-center justify-center shrink-0">
                         <ContentIcon type={item.type} />
                       </div>
-                      <span className="text-[13px] font-medium text-surface-900 truncate max-w-[200px]">
+                      <span className="text-base font-medium text-surface-900 truncate max-w-[200px]">
                         {item.name}
                       </span>
                     </div>
@@ -774,12 +774,12 @@ export function ContentListPage() {
                   <td className="px-3 py-2">
                     <Badge variant={getTypeBadgeVariant(item.type)}>{item.type}</Badge>
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">v{item.current_version}</td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">
+                  <td className="px-3 py-2 text-base text-surface-600">v{item.current_version}</td>
+                  <td className="px-3 py-2 text-base text-surface-600">
                     {formatFileSize(item.file_size)}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">{item.created_by}</td>
-                  <td className="px-3 py-2 text-[13px] text-surface-500">
+                  <td className="px-3 py-2 text-base text-surface-600">{item.created_by}</td>
+                  <td className="px-3 py-2 text-base text-surface-500">
                     {formatDate(item.created_at)}
                   </td>
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
@@ -838,8 +838,8 @@ export function ContentListPage() {
           <div className="absolute inset-0 bg-black/30" onClick={() => !deleting && setDeleteTarget(null)} />
           <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
             <div className="p-4">
-              <h3 className="text-sm font-medium text-surface-900">Delete Content</h3>
-              <p className="mt-2 text-[13px] text-surface-600">
+              <h3 className="text-lg font-bold text-surface-900">Delete Content</h3>
+              <p className="mt-2 text-base text-surface-600">
                 Are you sure you want to delete <strong>"{deleteTarget.name}"</strong>? This action cannot be undone.
               </p>
             </div>
@@ -867,8 +867,8 @@ export function ContentListPage() {
           <div className="absolute inset-0 bg-black/30" onClick={() => !deleting && setBulkDeleteOpen(false)} />
           <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
             <div className="p-4">
-              <h3 className="text-sm font-medium text-surface-900">Delete {selectedIds.size} Items</h3>
-              <p className="mt-2 text-[13px] text-surface-600">
+              <h3 className="text-lg font-bold text-surface-900">Delete {selectedIds.size} Items</h3>
+              <p className="mt-2 text-base text-surface-600">
                 Are you sure you want to delete <strong>{selectedIds.size} selected item(s)</strong>? This action cannot be undone.
               </p>
             </div>

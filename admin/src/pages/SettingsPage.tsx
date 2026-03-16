@@ -76,7 +76,7 @@ function Section({ icon: Icon, title, subtitle, action, danger, children }: Sect
             <Icon className={`h-5 w-5 ${danger ? 'text-red-500' : 'text-primary-600'}`} />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-surface-900 uppercase tracking-wider">{title}</h2>
+            <h2 className="text-3xl font-bold text-surface-900 leading-tight">{title}</h2>
             {subtitle && <p className="text-xs text-surface-400 mt-0.5">{subtitle}</p>}
           </div>
         </div>
@@ -102,7 +102,7 @@ function Field({ icon: Icon, label, children, hint }: {
         {label}
       </label>
       {children}
-      {hint && <p className="text-[11px] text-surface-400 mt-1.5">{hint}</p>}
+      {hint && <p className="text-sm text-surface-400 mt-1.5">{hint}</p>}
     </div>
   );
 }

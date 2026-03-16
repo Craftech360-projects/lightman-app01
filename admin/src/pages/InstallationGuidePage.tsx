@@ -9,7 +9,7 @@ function CopyBlock({ code }: { code: string }) {
   };
   return (
     <div className="relative group">
-      <pre className="bg-surface-900 text-surface-100 rounded-xl p-4 text-[13px] overflow-x-auto whitespace-pre-wrap leading-relaxed">
+      <pre className="bg-surface-900 text-surface-100 rounded-xl p-4 text-base overflow-x-auto whitespace-pre-wrap leading-relaxed">
         {code}
       </pre>
       <button
@@ -47,18 +47,18 @@ function Section({ title, icon: Icon, defaultOpen, children }: {
 function Step({ num, title, children }: { num: number; title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
-      <h4 className="text-[13px] font-semibold text-surface-700 flex items-center gap-2">
-        <span className="h-5 w-5 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">{num}</span>
+      <h4 className="text-base font-semibold text-surface-700 flex items-center gap-2">
+        <span className="h-5 w-5 rounded-full bg-brand-500 text-white text-sm font-bold flex items-center justify-center shrink-0">{num}</span>
         {title}
       </h4>
-      <div className="pl-7 space-y-2 text-[13px] text-surface-600">{children}</div>
+      <div className="pl-7 space-y-2 text-base text-surface-600">{children}</div>
     </div>
   );
 }
 
 function Info({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-[13px] text-blue-700">
+    <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-base text-blue-700">
       {children}
     </div>
   );
@@ -69,7 +69,7 @@ export function InstallationGuidePage() {
     <div className="max-w-4xl mx-auto space-y-4">
       <div className="mb-6">
         <h1 className="text-xl font-bold text-surface-800">Installation Guide</h1>
-        <p className="text-[13px] text-surface-500 mt-1">Step-by-step setup instructions for server and slave devices</p>
+        <p className="text-base text-surface-500 mt-1">Step-by-step setup instructions for server and slave devices</p>
       </div>
 
       {/* PART A: Server Setup */}
@@ -94,7 +94,7 @@ npm install`} />
         </Step>
 
         <Step num={3} title="Configure Environment">
-          <p>Make sure <code className="bg-surface-100 px-1.5 py-0.5 rounded text-[12px]">server\\.env</code> has:</p>
+          <p>Make sure <code className="bg-surface-100 px-1.5 py-0.5 rounded text-sm">server\\.env</code> has:</p>
           <CopyBlock code="DATABASE_URL=postgresql://postgres:postgres123@localhost:5432/lightman" />
         </Step>
 
@@ -102,7 +102,7 @@ npm install`} />
           <CopyBlock code={`cd C:\\Users\\Administrator\\Desktop\\lightman-app01\\server
 $env:DATABASE_URL="postgresql://postgres:postgres123@localhost:5432/lightman"
 npx knex migrate:latest --knexfile src/lib/knexfile.ts`} />
-          <p>Expected output: <code className="bg-surface-100 px-1.5 py-0.5 rounded text-[12px]">Batch 1 run: 14 migrations</code></p>
+          <p>Expected output: <code className="bg-surface-100 px-1.5 py-0.5 rounded text-sm">Batch 1 run: 14 migrations</code></p>
         </Step>
 
         <Step num={5} title="Run Database Seeds">
@@ -117,7 +117,7 @@ npx knex migrate:latest --knexfile src/lib/knexfile.ts`} />
         <Step num={6} title="Start the Server">
           <CopyBlock code={`cd C:\\Users\\Administrator\\Desktop\\lightman-app01\\server
 npm run dev`} />
-          <div className="space-y-1 text-[13px]">
+          <div className="space-y-1 text-base">
             <p>Server URLs:</p>
             <ul className="list-disc pl-5 space-y-0.5">
               <li>Admin panel: <strong>http://192.168.0.253:3401</strong></li>
@@ -134,7 +134,7 @@ npm run dev`} />
 
         <Step num={1} title="Configure BIOS (One Time)">
           <p>Restart the slave device and enter BIOS (F2 at boot).</p>
-          <div className="bg-surface-50 rounded-xl p-4 space-y-3 text-[13px]">
+          <div className="bg-surface-50 rounded-xl p-4 space-y-5 text-base">
             <div>
               <p className="font-semibold text-surface-700">Connection page:</p>
               <ul className="list-disc pl-5 mt-1">
@@ -218,8 +218,8 @@ docker run -d --name lightman-db -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=
       <Section title="Part D: Apps & Installations" icon={Package}>
         <div className="space-y-4">
           <div className="bg-surface-50 rounded-xl p-4 space-y-1">
-            <h4 className="text-[13px] font-semibold text-surface-700">1. Server (Backend API)</h4>
-            <p className="text-[12px] text-surface-500">Node.js + Express + TypeScript + PostgreSQL | Port 3401</p>
+            <h4 className="text-base font-semibold text-surface-700">1. Server (Backend API)</h4>
+            <p className="text-sm text-surface-500">Node.js + Express + TypeScript + PostgreSQL | Port 3401</p>
             <CopyBlock code={`cd C:\\Users\\Administrator\\Desktop\\lightman-app01\\server
 npm install
 npm run dev          # Development (auto-reload)
@@ -227,8 +227,8 @@ npm run build        # Production build`} />
           </div>
 
           <div className="bg-surface-50 rounded-xl p-4 space-y-1">
-            <h4 className="text-[13px] font-semibold text-surface-700">2. Admin Panel (Web Dashboard)</h4>
-            <p className="text-[12px] text-surface-500">React + Vite + TypeScript + TailwindCSS | Port 5173 (dev)</p>
+            <h4 className="text-base font-semibold text-surface-700">2. Admin Panel (Web Dashboard)</h4>
+            <p className="text-sm text-surface-500">React + Vite + TypeScript + TailwindCSS | Port 5173 (dev)</p>
             <CopyBlock code={`cd C:\\Users\\Administrator\\Desktop\\lightman-app01\\admin
 npm install
 npm run dev          # Development (http://localhost:5173)
@@ -236,8 +236,8 @@ npm run build        # Production build (output: admin/dist/)`} />
           </div>
 
           <div className="bg-surface-50 rounded-xl p-4 space-y-1">
-            <h4 className="text-[13px] font-semibold text-surface-700">3. Display App (Kiosk/Screen Frontend)</h4>
-            <p className="text-[12px] text-surface-500">React + Vite + TypeScript | Port 5174 (dev)</p>
+            <h4 className="text-base font-semibold text-surface-700">3. Display App (Kiosk/Screen Frontend)</h4>
+            <p className="text-sm text-surface-500">React + Vite + TypeScript | Port 5174 (dev)</p>
             <CopyBlock code={`cd C:\\Users\\Administrator\\Desktop\\lightman-app01\\display
 npm install
 npm run dev          # Development (http://localhost:5174)
@@ -245,8 +245,8 @@ npm run build        # Production build (output: display/dist/)`} />
           </div>
 
           <div className="bg-surface-50 rounded-xl p-4 space-y-1">
-            <h4 className="text-[13px] font-semibold text-surface-700">4. Agent (Runs on Slave Devices)</h4>
-            <p className="text-[12px] text-surface-500">Node.js + TypeScript | Manages kiosk browser, power commands, health</p>
+            <h4 className="text-base font-semibold text-surface-700">4. Agent (Runs on Slave Devices)</h4>
+            <p className="text-sm text-surface-500">Node.js + TypeScript | Manages kiosk browser, power commands, health</p>
             <CopyBlock code={`cd C:\\Users\\Administrator\\Desktop\\lightman-app01\\agent
 npm install
 npx tsx src/index.ts          # Manual start

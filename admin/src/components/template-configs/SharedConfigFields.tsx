@@ -12,8 +12,8 @@ import type { Content, Exhibition } from '../../lib/types';
 // ==========================================
 
 export const INPUT_CLS =
-  'h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500';
-export const LABEL_CLS = 'block text-xs font-medium text-surface-500 mb-1';
+  'h-10 w-full px-3.5 rounded-xl border border-surface-300 bg-surface-50 text-base text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all';
+export const LABEL_CLS = 'block text-sm font-semibold text-surface-600 mb-1.5';
 
 // ==========================================
 // Shared props for all template config panels
@@ -70,7 +70,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
         value={(config[key] as string) || ''}
         onChange={(e) => set(key, e.target.value)}
         placeholder={opts?.placeholder}
-        className={`${INPUT_CLS} max-w-md ${opts?.mono ? 'font-mono' : ''}`}
+        className={`${INPUT_CLS} max-w-lg ${opts?.mono ? 'font-mono' : ''}`}
       />
     </div>
   );
@@ -84,7 +84,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
         onChange={(e) => set(key, e.target.value === '' ? '' : Number(e.target.value))}
         min={opts?.min}
         max={opts?.max}
-        className={`${INPUT_CLS} max-w-[180px]`}
+        className={`${INPUT_CLS} max-w-[220px]`}
       />
     </div>
   );
@@ -95,7 +95,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
       <select
         value={(config[key] as string) || ''}
         onChange={(e) => set(key, e.target.value)}
-        className={`${INPUT_CLS} max-w-[240px]`}
+        className={`${INPUT_CLS} max-w-sm`}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
@@ -105,19 +105,19 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
   );
 
   const checkboxField = (key: string, label: string) => (
-    <label key={key} className="flex items-center gap-2 cursor-pointer">
+    <label key={key} className="flex items-center gap-3 cursor-pointer py-1">
       <input
         type="checkbox"
         checked={!!config[key]}
         onChange={(e) => set(key, e.target.checked)}
-        className="rounded border-surface-300"
+        className="h-4.5 w-4.5 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
       />
-      <span className="text-[13px] text-surface-700">{label}</span>
+      <span className="text-base text-surface-700">{label}</span>
     </label>
   );
 
   const note = (text: string) => (
-    <p className="text-xs text-surface-400 italic">{text}</p>
+    <p className="text-sm text-surface-400 italic">{text}</p>
   );
 
   return { set, textField, numberField, selectField, checkboxField, note };
@@ -195,19 +195,19 @@ export function ContentPicker({ configKey, label, items, emptyLabel, config, onC
       <div className="flex items-center justify-between mb-1">
         <label className={LABEL_CLS + ' !mb-0'}>{label}</label>
         {siteId && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded hover:border-primary-300 transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-lg hover:border-primary-300 transition-colors disabled:opacity-50"
             >
               {uploading ? (
-                <><Loader2 className="h-3 w-3 animate-spin" /> Uploading...</>
+                <><Loader2 className="h-4 w-4 animate-spin" /> Uploading...</>
               ) : done ? (
-                <><Check className="h-3 w-3 text-emerald-500" /> Uploaded</>
+                <><Check className="h-4 w-4 text-emerald-500" /> Uploaded</>
               ) : (
-                <><Upload className="h-3 w-3" /> Upload</>
+                <><Upload className="h-4 w-4" /> Upload</>
               )}
             </button>
             <input
@@ -296,7 +296,7 @@ export function ExhibitionPicker({ configKey, label, exhibitions, config, onChan
         ))}
       </select>
       {exhibitions.length === 0 && (
-        <p className="text-[11px] text-surface-400 mt-1">No exhibitions created yet.</p>
+        <p className="text-sm text-surface-400 mt-1.5">No exhibitions created yet.</p>
       )}
     </div>
   );
@@ -324,15 +324,15 @@ export function IdleScreenToggle({ config, onChange, images, videos, siteId }: {
   };
 
   return (
-    <div className="border-t border-surface-200 pt-3 mt-1">
-      <label className="flex items-center gap-2 cursor-pointer mb-2">
+    <div className="border-t border-surface-200 pt-4 mt-2">
+      <label className="flex items-center gap-3 cursor-pointer mb-3">
         <input
           type="checkbox"
           checked={hasIdleEnabled}
           onChange={(e) => toggleIdle(e.target.checked)}
-          className="rounded border-surface-300 text-primary-600 focus:ring-primary-500"
+          className="h-4.5 w-4.5 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
         />
-        <span className="text-xs font-medium text-surface-500">Enable Idle / Attract Screen</span>
+        <span className="text-base font-medium text-surface-600">Enable Idle / Attract Screen</span>
       </label>
       {hasIdleEnabled && (
         <IdleScreenPicker config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
@@ -361,8 +361,8 @@ function IdleScreenPicker({ config, onChange, images, videos, siteId }: {
   const idleAsConfig = { ...config, _idle_url: idleUrl } as Record<string, unknown>;
 
   return (
-    <div className="border-t border-surface-200 pt-3 mt-1">
-      <p className="text-[11px] text-surface-400 mb-2">
+    <div className="border-t border-surface-200 pt-4 mt-2">
+      <p className="text-sm text-surface-400 mb-3">
         Shown when nobody is interacting. Click or touch to dismiss.
       </p>
       <ContentPicker
@@ -468,22 +468,22 @@ const TimelineRow = memo(function TimelineRow({ item, idx, total, onMove, onUpda
   return (
     <div>
       {idx > 0 && (
-        <div className="flex justify-center py-0.5 border-t border-surface-100">
+        <div className="flex justify-center py-1 border-t border-surface-100">
           <button type="button" onClick={() => onInsert(idx)}
-            className="text-[11px] text-surface-400 hover:text-primary-600 px-2 py-0.5" title="Insert item here">
+            className="text-sm text-surface-400 hover:text-primary-600 px-3 py-0.5" title="Insert item here">
             + insert
           </button>
         </div>
       )}
-      <div className="flex items-center gap-2 px-3 py-2 hover:bg-surface-50 border-t border-surface-100 first:border-t-0">
-        <div className="flex flex-col gap-0.5 shrink-0">
+      <div className="flex items-center gap-3 px-4 py-3 hover:bg-surface-50 border-t border-surface-100 first:border-t-0">
+        <div className="flex flex-col gap-1 shrink-0">
           <button type="button" onClick={() => onMove(idx, idx - 1)} disabled={idx === 0}
-            className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-[10px] leading-none" title="Move up">▲</button>
+            className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-xs leading-none" title="Move up">▲</button>
           <button type="button" onClick={() => onMove(idx, idx + 1)} disabled={idx === total - 1}
-            className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-[10px] leading-none" title="Move down">▼</button>
+            className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-xs leading-none" title="Move down">▼</button>
         </div>
-        <span className="text-[11px] text-surface-400 w-4 text-center shrink-0">{idx + 1}</span>
-        <div className="w-10 h-10 rounded overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
+        <span className="text-sm text-surface-400 w-5 text-center shrink-0">{idx + 1}</span>
+        <div className="w-12 h-12 rounded-lg overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
           {item.contentType === 'video' ? (
             <div className="w-full h-full bg-surface-200 flex items-center justify-center">
               <svg className="h-4 w-4 text-surface-400" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -497,18 +497,18 @@ const TimelineRow = memo(function TimelineRow({ item, idx, total, onMove, onUpda
           )}
         </div>
         <div className="flex-1 min-w-0">
-          <span className="text-[13px] text-surface-700 truncate block">{item.contentName}</span>
-          <span className="text-[11px] text-surface-400">{item.contentType}</span>
+          <span className="text-base text-surface-700 truncate block">{item.contentName}</span>
+          <span className="text-sm text-surface-400">{item.contentType}</span>
         </div>
         <input type="number" value={item.duration} onChange={(e) => onUpdate(idx, 'duration', Number(e.target.value) || 1)}
-          min={1} max={300} className="h-7 w-16 px-1.5 rounded border border-surface-300 bg-surface-100 text-[12px] text-surface-700 text-center focus:outline-none focus:ring-1 focus:ring-primary-500" title="Duration (sec)" />
-        <span className="text-[11px] text-surface-400 shrink-0">sec</span>
+          min={1} max={300} className="h-9 w-18 px-2 rounded-lg border border-surface-300 bg-surface-50 text-sm text-surface-700 text-center focus:outline-none focus:ring-2 focus:ring-primary-500/30" title="Duration (sec)" />
+        <span className="text-sm text-surface-400 shrink-0">sec</span>
         <select value={item.transition} onChange={(e) => onUpdate(idx, 'transition', e.target.value)}
-          className="h-7 w-24 px-1 rounded border border-surface-300 bg-surface-100 text-[12px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500" title="Transition">
+          className="h-9 w-28 px-2 rounded-lg border border-surface-300 bg-surface-50 text-sm text-surface-600 focus:outline-none focus:ring-2 focus:ring-primary-500/30" title="Transition">
           {TRANS_OPTS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
         </select>
-        <button type="button" onClick={() => onRemove(idx)} className="p-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove">
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        <button type="button" onClick={() => onRemove(idx)} className="p-1.5 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
     </div>
@@ -639,7 +639,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
       <label className={LABEL_CLS}>Timeline</label>
       <div className="border border-surface-200 rounded-xl max-h-[420px] overflow-y-auto">
         {items.length === 0 && (
-          <div className="px-3 py-6 text-center text-[13px] text-surface-400">
+          <div className="px-4 py-8 text-center text-base text-surface-400">
             No items in timeline. Click &quot;Add Content&quot; to pick existing media, or &quot;Upload Files&quot; to upload and add directly.
           </div>
         )}
@@ -657,20 +657,20 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
         ))}
       </div>
 
-      <div className="flex items-center gap-2 mt-2">
+      <div className="flex items-center gap-3 mt-3">
         <button type="button" onClick={() => { setPickerInsertIndex(-1); setPickerOpen(true); }}
-          className="h-7 px-3 rounded-xl border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1">
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
+          className="h-9 px-4 rounded-xl border border-surface-300 text-sm font-medium text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1.5">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
           Add Content
         </button>
         {siteId && (
           <>
             <button type="button" disabled={uploading} onClick={() => uploadRef.current?.click()}
-              className="h-7 px-3 rounded-xl border border-primary-200 text-[13px] text-primary-600 hover:bg-primary-50 hover:border-primary-300 inline-flex items-center gap-1 disabled:opacity-50">
+              className="h-9 px-4 rounded-xl border border-primary-200 text-sm font-medium text-primary-600 hover:bg-primary-50 hover:border-primary-300 inline-flex items-center gap-1.5 disabled:opacity-50">
               {uploading ? (
-                <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading...</>
+                <><Loader2 className="h-4 w-4 animate-spin" /> Uploading...</>
               ) : (
-                <><Upload className="h-3.5 w-3.5" /> Upload Files</>
+                <><Upload className="h-4 w-4" /> Upload Files</>
               )}
             </button>
             <input
@@ -688,7 +688,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
       </div>
 
       {items.length > 0 && (
-        <p className="text-[11px] text-surface-400 mt-1">
+        <p className="text-sm text-surface-400 mt-2">
           {items.length} item{items.length === 1 ? '' : 's'} — total {items.reduce((s, i) => s + i.duration, 0)}s
         </p>
       )}

@@ -65,55 +65,55 @@ export function ChangePasswordPage() {
       <div className="w-full max-w-sm">
         <div className="bryzos-card rounded-3xl shadow-sm p-6">
           <h1 className="text-lg font-semibold text-surface-900 mb-1">Change Password</h1>
-          <p className="text-[13px] text-surface-500 mb-5">
+          <p className="text-base text-surface-500 mb-5">
             You must change your password before continuing.
           </p>
 
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Current Password
               </label>
               <input
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 autoFocus
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 New Password
               </label>
               <input
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 minLength={8}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Confirm New Password
               </label>
               <input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 minLength={8}
               />
             </div>
 
             {error && (
-              <p className="text-[13px] text-red-600">{error}</p>
+              <p className="text-base text-red-600">{error}</p>
             )}
 
             <Button type="submit" className="w-full" loading={loading} disabled={loading}>
@@ -123,7 +123,7 @@ export function ChangePasswordPage() {
             <button
               type="button"
               onClick={logout}
-              className="w-full text-center text-[13px] text-surface-500 hover:text-surface-700 mt-2"
+              className="w-full text-center text-base text-surface-500 hover:text-surface-700 mt-2"
             >
               Log out instead
             </button>

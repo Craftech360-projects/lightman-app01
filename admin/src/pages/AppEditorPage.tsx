@@ -376,20 +376,20 @@ export function AppEditorPage() {
 
   // Loading / Not found
   if (!isNew && appLoading) {
-    return <div className="flex items-center justify-center py-16"><Spinner size="lg" className="text-surface-400" /></div>;
+    return <div className="flex items-center justify-center py-20"><Spinner size="lg" className="text-surface-400" /></div>;
   }
   if (!isNew && !app && !appLoading) {
     return (
-      <div className="space-y-4">
-        <nav className="flex items-center gap-1.5 text-[13px]">
+      <div className="space-y-5">
+        <nav className="flex items-center gap-2 text-base">
           <button onClick={() => navigate('/apps')} className="text-surface-500 hover:text-surface-700">Apps</button>
-          <ChevronRight className="h-3.5 w-3.5 text-surface-400" />
-          <span className="text-surface-900">Not Found</span>
+          <ChevronRight className="h-4 w-4 text-surface-400" />
+          <span className="text-surface-900 font-medium">Not Found</span>
         </nav>
-        <div className="bryzos-card rounded-3xl p-12 text-center">
-          <AppWindow className="h-10 w-10 text-surface-300 mx-auto mb-3" />
-          <p className="text-surface-500">App not found or no longer available.</p>
-          <button onClick={() => navigate('/apps')} className="mt-4 text-sm font-medium text-primary-600 hover:text-primary-700">Back to Apps</button>
+        <div className="bryzos-card rounded-3xl p-14 text-center">
+          <AppWindow className="h-14 w-14 text-surface-300 mx-auto mb-4" />
+          <p className="text-lg text-surface-500">App not found or no longer available.</p>
+          <button onClick={() => navigate('/apps')} className="mt-5 text-lg font-medium text-primary-600 hover:text-primary-700">Back to Apps</button>
         </div>
       </div>
     );
@@ -403,43 +403,42 @@ export function AppEditorPage() {
   const showConfigView = templateType && TEMPLATE_DEFAULTS[templateType] !== undefined;
 
   return (
-    <div className="space-y-5 max-w-[1400px] mx-auto">
+    <div className="space-y-6">
       {/* ========== Top bar: breadcrumb + actions ========== */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             onClick={() => {
               if (isNew && templateType) {
-                // Go back to template picker
                 setTemplateType('');
                 setAppConfig({});
               } else {
                 navigate('/apps');
               }
             }}
-            className="h-9 w-9 rounded-xl flex items-center justify-center text-surface-400 hover:text-surface-700 hover:bg-surface-200/50 transition-all"
+            className="h-10 w-10 rounded-xl flex items-center justify-center text-surface-400 hover:text-surface-700 hover:bg-surface-200/50 transition-all"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div>
-            <nav className="flex items-center gap-1.5 text-xs text-surface-400">
+            <nav className="flex items-center gap-2 text-base text-surface-400">
               <button onClick={() => navigate('/apps')} className="hover:text-surface-600 transition-colors">
                 Installations
               </button>
-              <ChevronRight className="h-3 w-3" />
+              <ChevronRight className="h-4 w-4" />
               {isNew && templateType ? (
                 <>
                   <button onClick={() => { setTemplateType(''); setAppConfig({}); }} className="hover:text-surface-600 transition-colors">
                     Choose Template
                   </button>
-                  <ChevronRight className="h-3 w-3" />
-                  <span className="text-surface-600">Configure</span>
+                  <ChevronRight className="h-4 w-4" />
+                  <span className="text-surface-700 font-medium">Configure</span>
                 </>
               ) : (
-                <span className="text-surface-600">{isNew ? 'Choose Template' : 'Edit'}</span>
+                <span className="text-surface-700 font-medium">{isNew ? 'Choose Template' : 'Edit'}</span>
               )}
             </nav>
-            <h1 className="text-lg font-bold text-surface-900 tracking-tight mt-0.5">
+            <h1 className="text-3xl font-bold text-surface-900 tracking-tight mt-1">
               {showTemplatePicker ? 'Choose a Template' : isNew ? 'Configure Installation' : name || 'Untitled'}
             </h1>
           </div>
@@ -447,13 +446,13 @@ export function AppEditorPage() {
 
         {/* Actions — only show when in config view */}
         {showConfigView && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {!isNew && (
               <button
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="h-9 px-4 inline-flex items-center gap-1.5 rounded-xl border border-red-200 text-sm font-medium text-red-500 hover:bg-red-50 hover:border-red-300 transition-all"
+                className="h-11 px-5 inline-flex items-center gap-2 rounded-xl border border-red-200 text-base font-medium text-red-500 hover:bg-red-50 hover:border-red-300 transition-all"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4.5 w-4.5" />
                 Delete
               </button>
             )}
@@ -461,9 +460,10 @@ export function AppEditorPage() {
               onClick={() => saveMutation.mutate()}
               loading={saveMutation.isPending}
               disabled={!canSave}
-              className="h-9 px-5 rounded-xl"
+              size="lg"
+              className="h-11 px-6 rounded-xl text-base"
             >
-              <Save className="h-4 w-4" />
+              <Save className="h-4.5 w-4.5" />
               {isNew ? 'Create App' : 'Save Changes'}
             </Button>
           </div>
@@ -479,24 +479,24 @@ export function AppEditorPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-5"
+            className="space-y-6"
           >
             {/* Intro prompt */}
-            <div className="bryzos-card rounded-3xl p-6 text-center">
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-primary-500/20">
-                <Sparkles className="h-6 w-6 text-white" />
+            <div className="bryzos-card rounded-3xl p-10 text-center">
+              <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-primary-500/20">
+                <Sparkles className="h-8 w-8 text-white" />
               </div>
-              <p className="text-surface-600 text-sm max-w-md mx-auto">
+              <p className="text-surface-600 text-lg max-w-lg mx-auto">
                 Pick a template to get started. Each template is designed for a specific type of museum exhibit interaction.
               </p>
             </div>
 
             {TEMPLATE_GROUPS.map((group) => (
               <div key={group.group}>
-                <p className="text-[10px] font-bold text-surface-400 uppercase tracking-widest mb-3 ml-1">
+                <p className="text-sm font-bold text-surface-400 uppercase tracking-widest mb-4 ml-1">
                   {group.group}
                 </p>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {group.items.map((tplKey) => {
                     const meta = getTemplateMeta(tplKey);
                     const Icon = meta.icon;
@@ -510,26 +510,26 @@ export function AppEditorPage() {
                           setTemplateType(tplKey);
                           setAppConfig({ ...(TEMPLATE_DEFAULTS[tplKey] || {}) });
                         }}
-                        className="relative text-left p-4 rounded-2xl border-2 border-transparent bryzos-card hover:border-primary-300 hover:shadow-lg hover:shadow-primary-500/5 transition-all duration-200 group"
+                        className="relative text-left p-6 rounded-2xl border-2 border-transparent bryzos-card hover:border-primary-300 hover:shadow-lg hover:shadow-primary-500/5 transition-all duration-200 group"
                       >
                         <div className={clsx(
-                          'h-11 w-11 rounded-xl flex items-center justify-center mb-3 bg-gradient-to-br text-white shadow-md',
+                          'h-14 w-14 rounded-xl flex items-center justify-center mb-4 bg-gradient-to-br text-white shadow-md',
                           meta.gradientFrom, meta.gradientTo
                         )}>
-                          <Icon className="h-5 w-5" />
+                          <Icon className="h-7 w-7" />
                         </div>
-                        <div className="text-[10px] font-bold text-surface-400 uppercase tracking-wider">
+                        <div className="text-sm font-bold text-surface-400 uppercase tracking-wider">
                           {meta.label}
                         </div>
-                        <div className="text-sm font-semibold text-surface-900 mt-0.5 leading-tight group-hover:text-primary-600 transition-colors">
+                        <div className="text-lg font-semibold text-surface-900 mt-1.5 leading-tight group-hover:text-primary-600 transition-colors">
                           {meta.shortLabel}
                         </div>
-                        <p className="text-xs text-surface-400 mt-1.5 leading-relaxed line-clamp-2">
+                        <p className="text-base text-surface-400 mt-2 leading-relaxed line-clamp-2">
                           {meta.description}
                         </p>
                         {/* Hover arrow */}
-                        <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <ChevronRight className="h-4 w-4 text-primary-400" />
+                        <div className="absolute top-5 right-5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <ChevronRight className="h-5 w-5 text-primary-400" />
                         </div>
                       </motion.button>
                     );
@@ -548,28 +548,28 @@ export function AppEditorPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-5"
+            className="space-y-6"
           >
-            {/* Selected template badge + Name input — compact row */}
+            {/* Selected template badge + Name input */}
             <div className="bryzos-card rounded-3xl overflow-hidden">
               <div className="flex flex-col sm:flex-row items-stretch">
                 {/* Selected template indicator */}
                 {selectedMeta && (
-                  <div className="flex items-center gap-3 px-5 py-4 sm:border-r border-b sm:border-b-0 border-[var(--glass-border)] shrink-0">
+                  <div className="flex items-center gap-4 px-6 py-5 sm:border-r border-b sm:border-b-0 border-[var(--glass-border)] shrink-0">
                     <div className={clsx(
-                      'h-10 w-10 rounded-xl flex items-center justify-center bg-gradient-to-br text-white shadow-md shrink-0',
+                      'h-13 w-13 rounded-xl flex items-center justify-center bg-gradient-to-br text-white shadow-md shrink-0',
                       selectedMeta.gradientFrom, selectedMeta.gradientTo
                     )}>
-                      <selectedMeta.icon className="h-5 w-5" />
+                      <selectedMeta.icon className="h-7 w-7" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-bold text-surface-400 uppercase tracking-wider">{selectedMeta.label}</div>
-                      <div className="text-sm font-semibold text-surface-800 truncate">{selectedMeta.shortLabel}</div>
+                      <div className="text-sm font-bold text-surface-400 uppercase tracking-wider">{selectedMeta.label}</div>
+                      <div className="text-lg font-semibold text-surface-800 truncate">{selectedMeta.shortLabel}</div>
                     </div>
                     {isNew && (
                       <button
                         onClick={() => { setTemplateType(''); setAppConfig({}); }}
-                        className="ml-2 text-[11px] font-medium text-primary-500 hover:text-primary-700 transition-colors whitespace-nowrap"
+                        className="ml-3 text-base font-medium text-primary-500 hover:text-primary-700 transition-colors whitespace-nowrap"
                       >
                         Change
                       </button>
@@ -577,10 +577,10 @@ export function AppEditorPage() {
                   </div>
                 )}
 
-                {/* Name input — compact inline */}
-                <div className="flex-1 flex items-center px-5 py-4">
+                {/* Name input */}
+                <div className="flex-1 flex items-center px-6 py-5">
                   <div className="w-full">
-                    <label className="block text-[10px] font-bold text-surface-400 uppercase tracking-widest mb-1.5">
+                    <label className="block text-sm font-bold text-surface-400 uppercase tracking-widest mb-2">
                       Installation Name
                     </label>
                     <input
@@ -589,7 +589,7 @@ export function AppEditorPage() {
                       onChange={(e) => setName(e.target.value)}
                       placeholder="e.g. F-AV01 Reception Video Loop"
                       autoFocus={isNew}
-                      className="w-full bg-transparent text-[15px] font-medium text-surface-900 placeholder:text-surface-300 focus:outline-none border-b border-surface-200 focus:border-primary-400 pb-1 transition-colors"
+                      className="w-full bg-transparent text-xl font-medium text-surface-900 placeholder:text-surface-300 focus:outline-none border-b-2 border-surface-200 focus:border-primary-400 pb-2 transition-colors"
                     />
                   </div>
                 </div>
@@ -597,14 +597,14 @@ export function AppEditorPage() {
             </div>
 
             {/* Config + Sidebar */}
-            <div className="flex flex-col lg:flex-row gap-5 items-start">
+            <div className="flex flex-col lg:flex-row gap-6 items-start">
               {/* Left: Template Configuration */}
               <div className="flex-1 min-w-0 bryzos-card rounded-3xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-[var(--glass-border)] flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-lg bg-primary-100 flex items-center justify-center shrink-0">
-                    <Settings className="h-4 w-4 text-primary-600" />
+                <div className="px-6 py-5 border-b border-[var(--glass-border)] flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-lg bg-primary-100 flex items-center justify-center shrink-0">
+                    <Settings className="h-5 w-5 text-primary-600" />
                   </div>
-                  <h2 className="text-sm font-bold text-surface-900 uppercase tracking-wider">
+                  <h2 className="text-lg font-bold text-surface-900 uppercase tracking-wider">
                     Configuration
                   </h2>
                 </div>
@@ -622,12 +622,12 @@ export function AppEditorPage() {
               {!isNew && (
                 <div className="w-full lg:w-80 shrink-0">
                   <div className="bryzos-card rounded-3xl overflow-hidden">
-                    <div className="px-5 py-4 border-b border-[var(--glass-border)]">
-                      <h2 className="text-xs font-bold text-surface-400 uppercase tracking-widest flex items-center gap-2">
-                        <Monitor className="h-4 w-4" />
+                    <div className="px-6 py-5 border-b border-[var(--glass-border)]">
+                      <h2 className="text-base font-bold text-surface-400 uppercase tracking-widest flex items-center gap-2">
+                        <Monitor className="h-5 w-5" />
                         Assigned Devices
                         {assignedDevices.length > 0 && (
-                          <span className="ml-auto bg-primary-100 text-primary-600 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                          <span className="ml-auto bg-primary-100 text-primary-600 text-sm font-bold px-2.5 py-1 rounded-full">
                             {assignedDevices.length}
                           </span>
                         )}
@@ -635,10 +635,10 @@ export function AppEditorPage() {
                     </div>
 
                     {assignedDevices.length === 0 ? (
-                      <div className="py-10 px-5 text-center">
-                        <Monitor className="h-8 w-8 text-surface-200 mx-auto mb-2" />
-                        <p className="text-sm text-surface-400">No devices assigned</p>
-                        <p className="text-xs text-surface-300 mt-1">
+                      <div className="py-12 px-6 text-center">
+                        <Monitor className="h-12 w-12 text-surface-200 mx-auto mb-3" />
+                        <p className="text-lg text-surface-400">No devices assigned</p>
+                        <p className="text-base text-surface-300 mt-1">
                           Assign devices from the Devices page
                         </p>
                       </div>
@@ -647,16 +647,16 @@ export function AppEditorPage() {
                         {assignedDevices.map((device) => (
                           <div
                             key={device.id}
-                            className="px-5 py-3 flex items-center justify-between hover:bg-[var(--glass-bg-hover)] transition-colors"
+                            className="px-6 py-4 flex items-center justify-between hover:bg-[var(--glass-bg-hover)] transition-colors"
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <div className={clsx(
-                                'h-2 w-2 rounded-full shrink-0',
+                                'h-2.5 w-2.5 rounded-full shrink-0',
                                 device.status === 'online' ? 'bg-emerald-400' : device.status === 'error' ? 'bg-red-400' : 'bg-surface-300'
                               )} />
                               <button
                                 onClick={() => navigate(`/devices/${device.id}`)}
-                                className="text-sm font-medium text-surface-800 hover:text-primary-600 truncate transition-colors"
+                                className="text-base font-medium text-surface-800 hover:text-primary-600 truncate transition-colors"
                               >
                                 {device.display_name}
                               </button>
@@ -664,10 +664,10 @@ export function AppEditorPage() {
                             <button
                               onClick={() => unassignMutation.mutate(device.id)}
                               disabled={unassignMutation.isPending}
-                              className="h-7 w-7 rounded-lg flex items-center justify-center text-surface-300 hover:text-red-500 hover:bg-red-50 transition-all disabled:opacity-50 shrink-0"
+                              className="h-8 w-8 rounded-lg flex items-center justify-center text-surface-300 hover:text-red-500 hover:bg-red-50 transition-all disabled:opacity-50 shrink-0"
                               title="Unassign"
                             >
-                              <X className="h-3.5 w-3.5" />
+                              <X className="h-4 w-4" />
                             </button>
                           </div>
                         ))}

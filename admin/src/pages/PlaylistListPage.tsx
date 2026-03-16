@@ -83,7 +83,7 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
       <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
         <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
-          <h2 className="text-sm font-medium text-surface-900">Create Playlist</h2>
+          <h2 className="text-lg font-bold text-surface-900">Create Playlist</h2>
           <button
             onClick={handleClose}
             disabled={mutation.isPending}
@@ -94,9 +94,9 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="p-4 space-y-3">
+          <div className="p-4 space-y-5">
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Name
               </label>
               <input
@@ -105,11 +105,11 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Playlist name"
                 autoFocus
-                className="h-8 w-full px-3 rounded-xl border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Description
               </label>
               <textarea
@@ -117,7 +117,7 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional description"
                 rows={2}
-                className="w-full px-3 py-2 rounded-xl border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+                className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
               />
             </div>
           </div>
@@ -167,8 +167,8 @@ function DeleteDialog({ open, playlistName, loading, onConfirm, onCancel }: Dele
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onCancel} />
       <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
         <div className="p-4">
-          <h3 className="text-sm font-medium text-surface-900 mb-2">Delete Playlist</h3>
-          <p className="text-[13px] text-surface-600">
+          <h3 className="text-lg font-bold text-surface-900 mb-2">Delete Playlist</h3>
+          <p className="text-base text-surface-600">
             Are you sure you want to delete &ldquo;{playlistName}&rdquo;? This action cannot be
             undone.
           </p>
@@ -244,7 +244,7 @@ export function PlaylistListPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Playlists</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Playlists</h1>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-3.5 w-3.5" />
           Create Playlist
@@ -259,7 +259,7 @@ export function PlaylistListPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-full pl-8 pr-3 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 bg-surface-100 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="Search playlists..."
           />
         </div>
@@ -319,7 +319,7 @@ export function PlaylistListPage() {
                         <ListMusic className="h-3.5 w-3.5 text-surface-400" />
                       </div>
                       <div>
-                        <div className="text-[13px] font-medium text-surface-900 truncate max-w-[220px]">
+                        <div className="text-base font-medium text-surface-900 truncate max-w-[220px]">
                           {playlist.name}
                         </div>
                         {playlist.description && (
@@ -330,10 +330,10 @@ export function PlaylistListPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">
+                  <td className="px-3 py-2 text-base text-surface-600">
                     {playlist.item_count} {playlist.item_count === 1 ? 'item' : 'items'}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-500 hidden md:table-cell">
+                  <td className="px-3 py-2 text-base text-surface-500 hidden md:table-cell">
                     {formatDate(playlist.updated_at)}
                   </td>
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
@@ -368,7 +368,7 @@ export function PlaylistListPage() {
 
       {/* Footer count */}
       {!isLoading && filtered.length > 0 && (
-        <div className="text-[13px] text-surface-400">
+        <div className="text-base text-surface-400">
           {filtered.length} of {playlists.length} playlist{playlists.length === 1 ? '' : 's'}
         </div>
       )}
