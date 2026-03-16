@@ -26,7 +26,7 @@ interface SearchableContentPickerProps {
 
 function ContentTypeIcon({ type }: { type: string }) {
   const cls = 'h-4 w-4 shrink-0';
-  if (type === 'audio') return <Music className={`${cls} text-violet-500`} />;
+  if (type === 'audio') return <Music className={`${cls} text-pink-500`} />;
   if (type === 'video') return <Film className={`${cls} text-blue-500`} />;
   if (type === 'image') return <Image className={`${cls} text-emerald-500`} />;
   return <FileText className={`${cls} text-surface-400`} />;

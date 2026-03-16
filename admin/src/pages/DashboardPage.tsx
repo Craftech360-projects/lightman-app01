@@ -380,7 +380,7 @@ export function DashboardPage() {
       {showOnboarding && (
         <motion.div variants={fadeInUp} className="bryzos-card rounded-3xl p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-3xl font-bold text-surface-900 leading-tight">Getting Started</h2>
+            <h2 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>Getting Started</h2>
             <button
               onClick={() => {
                 try { localStorage.setItem('lightman_onboarding_dismissed', 'true'); } catch {}
@@ -432,7 +432,7 @@ export function DashboardPage() {
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)]">
           <div>
-            <h2 className="text-3xl font-bold text-surface-900 leading-tight">
+            <h2 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>
               System Overview
             </h2>
             <p className="text-xs text-surface-400 mt-0.5">Real-time status of your infrastructure</p>
@@ -488,7 +488,7 @@ export function DashboardPage() {
         <motion.div variants={fadeInUp} className="bryzos-card rounded-3xl overflow-hidden">
           <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)]">
             <div className="flex items-center gap-3">
-              <h2 className="text-3xl font-bold text-surface-900 leading-tight">
+              <h2 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>
                 Needs Attention
               </h2>
               {(attentionDevices.length + unassignedDevices) > 0 && (
@@ -566,7 +566,7 @@ export function DashboardPage() {
         <div className="bryzos-card rounded-3xl overflow-hidden">
           <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)]">
             <div className="flex items-center gap-3">
-              <h2 className="text-3xl font-bold text-surface-900 leading-tight">
+              <h2 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>
                 Active Alerts
               </h2>
               {openAlertCount > 0 && (
@@ -620,7 +620,7 @@ export function DashboardPage() {
         {/* Recent Activity card */}
         <div className="bryzos-card rounded-3xl overflow-hidden">
           <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)]">
-            <h2 className="text-3xl font-bold text-surface-900 leading-tight">
+            <h2 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>
               Recent Activity
             </h2>
             <Link to="/logs" className="text-xs font-semibold text-surface-500 hover:text-surface-700 uppercase tracking-wider transition-colors">

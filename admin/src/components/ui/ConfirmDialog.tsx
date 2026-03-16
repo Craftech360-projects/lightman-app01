@@ -65,36 +65,36 @@ export function ConfirmDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="relative card-bg-solid rounded-2xl shadow-2xl border border-surface-200 w-full max-w-sm p-5 space-y-4 outline-none"
+            className="relative card-bg-solid rounded-2xl shadow-2xl border border-surface-200 w-full max-w-md p-8 space-y-6 outline-none"
           >
             {/* Close button */}
             <button
               onClick={onCancel}
               aria-label="Close dialog"
-              className="absolute top-3 right-3 h-8 w-8 flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+              className="absolute top-4 right-4 h-9 w-9 flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
             >
               <X className="h-5 w-5" />
             </button>
 
-            <div>
-              <h3 className="text-sm font-semibold text-surface-900">{title}</h3>
-              <p className="text-[13px] text-surface-500 mt-1">{message}</p>
+            <div className="pr-8">
+              <h3 className="font-bold text-surface-900" style={{ fontSize: '20px' }}>{title}</h3>
+              <p className="text-surface-500 mt-2" style={{ fontSize: '14px', lineHeight: '1.6' }}>{message}</p>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-3">
               <Button
                 variant="secondary"
-                size="sm"
                 onClick={onCancel}
                 disabled={loading}
+                className="h-10 px-5 rounded-xl"
               >
                 {cancelLabel}
               </Button>
               <Button
                 variant={variant === 'danger' ? 'danger' : 'primary'}
-                size="sm"
                 onClick={onConfirm}
                 loading={loading}
+                className="h-10 px-5 rounded-xl"
               >
                 {confirmLabel}
               </Button>

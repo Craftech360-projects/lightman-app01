@@ -235,7 +235,7 @@ export function DeviceListPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-3xl font-bold text-surface-900 mb-4">Devices</h1>
+        <h1 className="font-bold text-surface-900 mb-4" style={{ fontSize: '32px' }}>Devices</h1>
         <EmptyState
           icon={Monitor}
           title="No Site Selected"
@@ -250,9 +250,9 @@ export function DeviceListPage() {
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-surface-900 leading-tight">Devices</h1>
+          <h1 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>Devices</h1>
           {!isLoading && devices.length > 0 && (
-            <p className="text-base text-surface-500 mt-1">
+            <p className="text-sm text-surface-500 mt-1">
               {devices.length} total &middot; {onlineCount} online
               {errorCount > 0 && <span className="text-red-500"> &middot; {errorCount} error</span>}
               {selected.size > 0 && <span className="text-primary-600 font-medium"> &middot; {selected.size} selected</span>}
@@ -365,7 +365,7 @@ export function DeviceListPage() {
               className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
               title="Restart browser on selected agents"
             >
-              <Terminal className="h-4 w-4 text-violet-500" />
+              <Terminal className="h-4 w-4 text-pink-500" />
               Browser
             </button>
             <button

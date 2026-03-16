@@ -11,7 +11,7 @@ interface ContentPickerModalProps {
 
 function TypeIcon({ type }: { type: string }) {
   const cls = 'h-3.5 w-3.5 shrink-0';
-  if (type === 'audio') return <Music className={`${cls} text-violet-500`} />;
+  if (type === 'audio') return <Music className={`${cls} text-pink-500`} />;
   if (type === 'video') return <Film className={`${cls} text-blue-500`} />;
   if (type === 'image') return <Image className={`${cls} text-emerald-500`} />;
   return <FileText className={`${cls} text-surface-400`} />;

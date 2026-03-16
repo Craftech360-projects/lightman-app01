@@ -35,50 +35,53 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Light theme (default) — Bryzos-inspired lavender                    */
+/* Light theme (default) — Wipro Museum vibrant palette                */
 /* ------------------------------------------------------------------ */
 :root {
-  --theme-primary-50: #f5f3ff;
-  --theme-primary-100: #ede9fe;
-  --theme-primary-200: #ddd6fe;
-  --theme-primary-300: #c4b5fd;
-  --theme-primary-400: #a78bfa;
-  --theme-primary-500: #8b5cf6;
-  --theme-primary-600: #7c3aed;
-  --theme-primary-700: #6d28d9;
-  --theme-primary-800: #5b21b6;
-  --theme-primary-900: #4c1d95;
-  --theme-primary-950: #2e1065;
+  --theme-primary-50: #fdf2f8;
+  --theme-primary-100: #fce7f3;
+  --theme-primary-200: #fbcfe8;
+  --theme-primary-300: #f9a8d4;
+  --theme-primary-400: #e879a8;
+  --theme-primary-500: #c2185b;
+  --theme-primary-600: #a01550;
+  --theme-primary-700: #831146;
+  --theme-primary-800: #6b0f3b;
+  --theme-primary-900: #500b2d;
+  --theme-primary-950: #3a0720;
 
-  --theme-surface-50: #faf9fc;
-  --theme-surface-100: #f3f1f6;
-  --theme-surface-200: #e8e5ef;
-  --theme-surface-300: #d4d0de;
-  --theme-surface-400: #9e97ad;
-  --theme-surface-500: #6e6681;
-  --theme-surface-600: #504867;
-  --theme-surface-700: #3d3555;
-  --theme-surface-800: #2a2240;
-  --theme-surface-900: #1a1330;
-  --theme-surface-950: #0d0a1a;
+  --theme-surface-50: #fdfcfa;
+  --theme-surface-100: #f8f5f0;
+  --theme-surface-200: #f0ebe3;
+  --theme-surface-300: #ddd5c8;
+  --theme-surface-400: #a89e8f;
+  --theme-surface-500: #766c5e;
+  --theme-surface-600: #594f43;
+  --theme-surface-700: #3f3830;
+  --theme-surface-800: #2a2520;
+  --theme-surface-900: #1a1613;
+  --theme-surface-950: #0d0b09;
 
   --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-border: rgba(210, 195, 170, 0.35);
   --glass-bg-hover: rgba(255, 255, 255, 0.88);
-  --card-bg: rgba(255, 255, 255, 0.85);
+  --card-bg: rgba(255, 255, 255, 0.80);
   --card-bg-solid: #ffffff;
-  --header-bg: rgba(255, 255, 255, 0.65);
-  --header-border: rgba(0, 0, 0, 0.06);
-  --page-bg: #ede8f5;
-  --page-gradient-1: rgba(167, 139, 250, 0.15);
-  --page-gradient-2: rgba(139, 92, 246, 0.08);
-  --page-gradient-3: rgba(196, 181, 253, 0.12);
+  --header-bg: rgba(255, 253, 248, 0.80);
+  --header-border: rgba(180, 165, 140, 0.15);
+  --page-bg: #f3efe8;
+  --page-gradient-1: rgba(194, 24, 91, 0.06);
+  --page-gradient-2: rgba(200, 170, 80, 0.06);
+  --page-gradient-3: rgba(156, 39, 176, 0.05);
   --nav-pill-bg: rgba(255, 255, 255, 0.6);
   --nav-pill-border: rgba(255, 255, 255, 0.8);
-  --nav-active-bg: #1a1330;
+  --nav-active-bg: #3a0720;
   --nav-active-text: #ffffff;
-  --nav-inactive-text: #6e6681;
-  --accent-lime: #c8ff00;
+  --nav-inactive-text: #766c5e;
+  --accent-cyan: #00bcd4;
+  --accent-gold: #c9a84c;
+  --accent-gold-light: rgba(201, 168, 76, 0.12);
+  --sidebar-bg: linear-gradient(180deg, #2a1f1a 0%, #1a1210 100%);
 }
 
 /* ------------------------------------------------------------------ */
@@ -87,47 +90,50 @@
 .dark {
   color-scheme: dark;
 
-  --theme-primary-50: #2e1065;
-  --theme-primary-100: #3b1a8a;
-  --theme-primary-200: #5b21b6;
-  --theme-primary-300: #7c3aed;
-  --theme-primary-400: #a78bfa;
-  --theme-primary-500: #a78bfa;
-  --theme-primary-600: #c4b5fd;
-  --theme-primary-700: #ddd6fe;
-  --theme-primary-800: #ede9fe;
-  --theme-primary-900: #f5f3ff;
-  --theme-primary-950: #faf5ff;
+  --theme-primary-50: #3a0720;
+  --theme-primary-100: #500b2d;
+  --theme-primary-200: #6b0f3b;
+  --theme-primary-300: #c2185b;
+  --theme-primary-400: #e879a8;
+  --theme-primary-500: #e879a8;
+  --theme-primary-600: #f9a8d4;
+  --theme-primary-700: #fbcfe8;
+  --theme-primary-800: #fce7f3;
+  --theme-primary-900: #fdf2f8;
+  --theme-primary-950: #fff1f2;
 
-  --theme-surface-50: #1a1330;
-  --theme-surface-100: #1f1838;
-  --theme-surface-200: #2a2240;
-  --theme-surface-300: #3d3555;
-  --theme-surface-400: #6e6681;
-  --theme-surface-500: #9e97ad;
-  --theme-surface-600: #d4d0de;
-  --theme-surface-700: #e8e5ef;
-  --theme-surface-800: #f3f1f6;
-  --theme-surface-900: #faf9fc;
+  --theme-surface-50: #141210;
+  --theme-surface-100: #1c1916;
+  --theme-surface-200: #2a2520;
+  --theme-surface-300: #3f3830;
+  --theme-surface-400: #766c5e;
+  --theme-surface-500: #a89e8f;
+  --theme-surface-600: #ddd5c8;
+  --theme-surface-700: #f0ebe3;
+  --theme-surface-800: #f8f5f0;
+  --theme-surface-900: #fdfcfa;
   --theme-surface-950: #ffffff;
 
   --glass-bg: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-border: rgba(255, 255, 255, 0.08);
   --glass-bg-hover: rgba(255, 255, 255, 0.1);
   --card-bg: rgba(255, 255, 255, 0.05);
-  --card-bg-solid: #1f1838;
-  --header-bg: rgba(26, 19, 48, 0.8);
-  --header-border: rgba(255, 255, 255, 0.08);
-  --page-bg: #110e1f;
-  --page-gradient-1: rgba(139, 92, 246, 0.12);
-  --page-gradient-2: rgba(167, 139, 250, 0.06);
-  --page-gradient-3: rgba(124, 58, 237, 0.08);
+  --card-bg-solid: #1c1916;
+  --header-bg: rgba(20, 18, 16, 0.85);
+  --header-border: rgba(255, 255, 255, 0.06);
+  --page-bg: #111010;
+  --page-gradient-1: rgba(194, 24, 91, 0.08);
+  --page-gradient-2: rgba(201, 168, 76, 0.05);
+  --page-gradient-3: rgba(156, 39, 176, 0.06);
   --nav-pill-bg: rgba(255, 255, 255, 0.08);
   --nav-pill-border: rgba(255, 255, 255, 0.12);
-  --nav-active-bg: rgba(167, 139, 250, 0.2);
+  --nav-active-bg: rgba(232, 121, 168, 0.2);
   --nav-active-text: #ffffff;
   --nav-inactive-text: rgba(255, 255, 255, 0.5);
-  --accent-lime: #c8ff00;
+  --accent-cyan: #00bcd4;
+  --accent-gold: #c9a84c;
+  --accent-gold-light: rgba(201, 168, 76, 0.15);
+  --sidebar-bg: linear-gradient(180deg, #1a1210 0%, #111010 100%);
 }
 
 /* ------------------------------------------------------------------ */
@@ -138,7 +144,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Page background with subtle gradient orbs — Bryzos style */
+/* Page background with subtle gradient orbs — warm cream style */
 .page-bg {
   background-color: var(--page-bg);
   background-image:
@@ -197,8 +203,8 @@ body {
 /* ------------------------------------------------------------------ */
 .dark select,
 .dark select option {
-  background-color: #1f1838;
-  color: #f3f1f6;
+  background-color: #1c1435;
+  color: #f4f0f8;
 }
 
 .dark input,
