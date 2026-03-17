@@ -1,9 +1,14 @@
-import { useFieldHelpers, useConfigData, contentPicker, ExhibitionPicker, SlideshowTimeline, IdleScreenToggle, FIT_OPTIONS, LABEL_CLS, INPUT_CLS, type ConfigPanelProps } from './SharedConfigFields';
+import {
+  useFieldHelpers, useConfigData, contentPicker, ExhibitionPicker, SlideshowTimeline, IdleScreenToggle,
+  FIT_OPTIONS, LABEL_CLS, INPUT_CLS, SegmentedControl,
+  ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
+} from './SharedConfigFields';
 
-const TRIGGER_MODE_OPTIONS = [
-  { value: 'hardware', label: 'Hardware Only (ESP32 / Sensor)' },
-  { value: 'touch', label: 'Screen Touch (no hardware needed)' },
-  { value: 'both', label: 'Both (hardware + touch fallback)' },
+
+const TRIGGER_OPTIONS = [
+  { value: 'hardware', label: 'Hardware' },
+  { value: 'touch', label: 'Touch' },
+  { value: 'both', label: 'Both' },
 ];
 
 const CONTENT_TYPE_OPTIONS = [
@@ -16,8 +21,15 @@ const CONTENT_TYPE_OPTIONS = [
 // Proximity Trigger
 // ==========================================
 
+const PROX_SECTIONS: SectionDef[] = [
+  { id: 'trigger', title: 'Trigger', color: '#d97706' },
+  { id: 'content', title: 'Content', color: '#c2185b' },
+  { id: 'display', title: 'Display', color: '#7c3aed' },
+  { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
+];
+
 export function ProximityConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { textField, numberField, selectField, note } = useFieldHelpers(config, onChange);
+  const { textField, numberField, note } = useFieldHelpers(config, onChange);
   const { videos, images } = useConfigData(siteId);
 
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
@@ -25,60 +37,81 @@ export function ProximityConfig({ config, onChange, siteId }: ConfigPanelProps) 
   const contentType = (config.contentType as string) || 'video';
 
   return (
-    <div className="space-y-6">
-      {/* Trigger Settings */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Trigger Settings</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {selectField('triggerMode', 'Trigger Mode', TRIGGER_MODE_OPTIONS)}
-          {triggerMode !== 'touch' && textField('controllerId', 'Controller ID', { placeholder: 'e.g. ESP32-001' })}
-          {triggerMode !== 'touch' && numberField('activationDistance', 'Activation Distance (cm)', { min: 10, max: 500 })}
-          {triggerMode !== 'touch' && numberField('deactivationDelay', 'Deactivation Delay (ms)', { min: 500, max: 10000 })}
+    <ConfigPageLayout sections={PROX_SECTIONS}>
+
+      {/* Trigger */}
+      <ConfigSection id="trigger" title="Trigger Settings" accentColor="#d97706"
+        description="How the content is activated">
+        <div className="space-y-4">
+          <SegmentedControl
+            label="Trigger Mode"
+            value={triggerMode}
+            options={TRIGGER_OPTIONS}
+            onChange={(v) => set('triggerMode', v)}
+          />
+          {triggerMode !== 'touch' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {textField('controllerId', 'Controller ID', { placeholder: 'e.g. ESP32-001' })}
+              {numberField('activationDistance', 'Activation Distance (cm)', { min: 10, max: 500 })}
+              {numberField('deactivationDelay', 'Deactivation Delay (ms)', { min: 500, max: 10000 })}
+            </div>
+          )}
+          {triggerMode === 'touch' && note('Content will activate on screen tap — no hardware required.')}
         </div>
-        {triggerMode === 'touch' && <div className="mt-3">{note('Content will activate on screen tap — no hardware required.')}</div>}
-      </div>
+      </ConfigSection>
 
       {/* Content */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Content</h3>
+      <ConfigSection id="content" title="Content" accentColor="#c2185b"
+        description="Media shown when triggered">
         <div className="space-y-4">
-          {selectField('contentType', 'Content Type', CONTENT_TYPE_OPTIONS)}
+          <SegmentedControl
+            label="Content Type"
+            value={contentType}
+            options={CONTENT_TYPE_OPTIONS}
+            onChange={(v) => set('contentType', v)}
+          />
           {contentType === 'video' && contentPicker('videoUrl', 'Video', videos, 'Select a video...', config, onChange, siteId, 'video/*')}
           {contentType === 'image' && contentPicker('imageUrl', 'Image', images, 'Select an image...', config, onChange, siteId, 'image/*')}
-          {contentType === 'slideshow' && note('Create a playlist via the slideshow timeline in APP 03 or Touch Scroll, then reference the playlist ID.')}
+          {contentType === 'slideshow' && note('Create a playlist via APP 03 or Touch Scroll, then reference the playlist ID.')}
         </div>
-      </div>
+      </ConfigSection>
 
       {/* Display */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Display</h3>
+      <ConfigSection id="display" title="Display" accentColor="#7c3aed"
+        description="Fit mode and background color">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {selectField('fit', 'Fit', FIT_OPTIONS)}
+          {/* Reuse selectField via helpers */}
+          <div>
+            <label className={LABEL_CLS}>Fit</label>
+            <select
+              value={(config.fit as string) || 'cover'}
+              onChange={(e) => set('fit', e.target.value)}
+              className={INPUT_CLS}
+            >
+              {FIT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
           <div>
             <label className={LABEL_CLS}>Background Color</label>
             <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={(config.backgroundColor as string) || '#000000'}
+              <input type="color" value={(config.backgroundColor as string) || '#000000'}
                 onChange={(e) => set('backgroundColor', e.target.value)}
-                className="h-10 w-12 rounded-lg border border-surface-300 cursor-pointer p-0.5"
-              />
-              <input
-                type="text"
-                value={(config.backgroundColor as string) || '#000000'}
+                className="h-10 w-10 rounded-xl border border-surface-200 cursor-pointer p-0.5" />
+              <input type="text" value={(config.backgroundColor as string) || '#000000'}
                 onChange={(e) => set('backgroundColor', e.target.value)}
-                className={`${INPUT_CLS} max-w-[120px] font-mono`}
-              />
+                className={`${INPUT_CLS} max-w-[130px] font-mono`} />
             </div>
           </div>
         </div>
-      </div>
+      </ConfigSection>
 
-      {/* Idle Screen */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
+      {/* Idle */}
+      <ConfigSection id="idle" title="Idle Screen" accentColor="#0891b2"
+        description="Shown before the trigger fires">
         <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
-      </div>
-    </div>
+      </ConfigSection>
+
+    </ConfigPageLayout>
   );
 }
 
@@ -86,46 +119,59 @@ export function ProximityConfig({ config, onChange, siteId }: ConfigPanelProps) 
 // Touch Scroll
 // ==========================================
 
+const SCROLL_SECTIONS: SectionDef[] = [
+  { id: 'timeline', title: 'Timeline', color: '#4f46e5' },
+  { id: 'display', title: 'Display', color: '#7c3aed' },
+  { id: 'scroll', title: 'Scroll', color: '#2563eb' },
+  { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
+];
+
 export function TouchScrollConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { checkboxField, numberField, selectField } = useFieldHelpers(config, onChange);
+  const { checkboxField, numberField } = useFieldHelpers(config, onChange);
   const { contentItems, images, videos } = useConfigData(siteId);
 
+  const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+
   return (
-    <div className="space-y-6">
+    <ConfigPageLayout sections={SCROLL_SECTIONS}>
+
       {/* Timeline */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Timeline Content</h3>
+      <ConfigSection id="timeline" title="Timeline Content" accentColor="#4f46e5"
+        description="Add and order scrollable media items">
         <SlideshowTimeline config={config} onChange={onChange} contentItems={contentItems} siteId={siteId} />
-      </div>
+      </ConfigSection>
 
       {/* Display */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Display</h3>
+      <ConfigSection id="display" title="Display" accentColor="#7c3aed"
+        description="Fit mode and background color">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {selectField('fit', 'Fit Mode', FIT_OPTIONS)}
+          <div>
+            <label className={LABEL_CLS}>Fit Mode</label>
+            <select
+              value={(config.fit as string) || 'contain'}
+              onChange={(e) => set('fit', e.target.value)}
+              className={INPUT_CLS}
+            >
+              {FIT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
           <div>
             <label className={LABEL_CLS}>Background Color</label>
             <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={(config.backgroundColor as string) || '#000000'}
-                onChange={(e) => onChange({ ...config, backgroundColor: e.target.value })}
-                className="h-10 w-12 rounded-lg border border-surface-300 cursor-pointer p-0.5"
-              />
-              <input
-                type="text"
-                value={(config.backgroundColor as string) || '#000000'}
-                onChange={(e) => onChange({ ...config, backgroundColor: e.target.value })}
-                className={`${INPUT_CLS} max-w-[120px] font-mono`}
-              />
+              <input type="color" value={(config.backgroundColor as string) || '#000000'}
+                onChange={(e) => set('backgroundColor', e.target.value)}
+                className="h-10 w-10 rounded-xl border border-surface-200 cursor-pointer p-0.5" />
+              <input type="text" value={(config.backgroundColor as string) || '#000000'}
+                onChange={(e) => set('backgroundColor', e.target.value)}
+                className={`${INPUT_CLS} max-w-[130px] font-mono`} />
             </div>
           </div>
         </div>
-      </div>
+      </ConfigSection>
 
       {/* Scroll Behavior */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Scroll Behavior</h3>
+      <ConfigSection id="scroll" title="Scroll Behavior" accentColor="#2563eb"
+        description="Auto-scroll and inactivity reset settings">
         <div className="space-y-4">
           {checkboxField('autoScroll', 'Auto Scroll')}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -134,13 +180,15 @@ export function TouchScrollConfig({ config, onChange, siteId }: ConfigPanelProps
           </div>
           {checkboxField('resetToFirstFrame', 'Reset to first frame on inactivity')}
         </div>
-      </div>
+      </ConfigSection>
 
-      {/* Idle Screen */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
+      {/* Idle */}
+      <ConfigSection id="idle" title="Idle Screen" accentColor="#0891b2"
+        description="Attract screen shown when user stops scrolling">
         <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
-      </div>
-    </div>
+      </ConfigSection>
+
+    </ConfigPageLayout>
   );
 }
 
@@ -148,62 +196,78 @@ export function TouchScrollConfig({ config, onChange, siteId }: ConfigPanelProps
 // Multi-Screen
 // ==========================================
 
+const MULTI_SECTIONS: SectionDef[] = [
+  { id: 'screen-setup', title: 'Screen Setup', color: '#4f46e5' },
+  { id: 'content', title: 'Content', color: '#c2185b' },
+  { id: 'display', title: 'Display', color: '#7c3aed' },
+];
+
 export function MultiScreenConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { numberField, selectField } = useFieldHelpers(config, onChange);
+  const { numberField } = useFieldHelpers(config, onChange);
   const { exhibitions, videos, images } = useConfigData(siteId);
 
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
   const contentType = (config.contentType as string) || 'video';
 
   return (
-    <div className="space-y-6">
+    <ConfigPageLayout sections={MULTI_SECTIONS}>
+
       {/* Screen Setup */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Screen Setup</h3>
+      <ConfigSection id="screen-setup" title="Screen Setup" accentColor="#4f46e5"
+        description="Exhibition and screen index configuration">
         <div className="space-y-4">
           <ExhibitionPicker configKey="exhibitId" label="Exhibition" exhibitions={exhibitions} config={config} onChange={onChange} />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             {numberField('screenIndex', 'Screen Index')}
             {numberField('totalScreens', 'Total Screens')}
           </div>
         </div>
-      </div>
+      </ConfigSection>
 
       {/* Content */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Content</h3>
+      <ConfigSection id="content" title="Content" accentColor="#c2185b"
+        description="Media to display on this screen">
         <div className="space-y-4">
-          {selectField('contentType', 'Content Type', CONTENT_TYPE_OPTIONS)}
+          <SegmentedControl
+            label="Content Type"
+            value={contentType}
+            options={CONTENT_TYPE_OPTIONS}
+            onChange={(v) => set('contentType', v)}
+          />
           {contentType === 'video' && contentPicker('videoUrl', 'Video', videos, 'Select a video...', config, onChange, siteId, 'video/*')}
           {contentType === 'image' && contentPicker('imageUrl', 'Image', images, 'Select an image...', config, onChange, siteId, 'image/*')}
         </div>
-      </div>
+      </ConfigSection>
 
       {/* Display */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Display</h3>
+      <ConfigSection id="display" title="Display" accentColor="#7c3aed"
+        description="Fit and background color">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {selectField('fit', 'Fit', FIT_OPTIONS)}
+          <div>
+            <label className={LABEL_CLS}>Fit</label>
+            <select
+              value={(config.fit as string) || 'cover'}
+              onChange={(e) => set('fit', e.target.value)}
+              className={INPUT_CLS}
+            >
+              {FIT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
           <div>
             <label className={LABEL_CLS}>Background Color</label>
             <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={(config.backgroundColor as string) || '#000000'}
+              <input type="color" value={(config.backgroundColor as string) || '#000000'}
                 onChange={(e) => set('backgroundColor', e.target.value)}
-                className="h-10 w-12 rounded-lg border border-surface-300 cursor-pointer p-0.5"
-              />
-              <input
-                type="text"
-                value={(config.backgroundColor as string) || '#000000'}
+                className="h-10 w-10 rounded-xl border border-surface-200 cursor-pointer p-0.5" />
+              <input type="text" value={(config.backgroundColor as string) || '#000000'}
                 onChange={(e) => set('backgroundColor', e.target.value)}
-                className={`${INPUT_CLS} max-w-[120px] font-mono`}
-              />
+                className={`${INPUT_CLS} max-w-[130px] font-mono`} />
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </ConfigSection>
+
+    </ConfigPageLayout>
   );
 }
 
@@ -213,9 +277,13 @@ export function MultiScreenConfig({ config, onChange, siteId }: ConfigPanelProps
 
 export function DiagnosticsConfig() {
   return (
-    <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-6 text-center">
-      <p className="text-base text-surface-500">Diagnostics mode — no additional configuration required.</p>
-      <p className="text-sm text-surface-400 mt-1">This template runs device health monitoring automatically.</p>
+    <div className="bg-white rounded-2xl border border-surface-200 p-8 text-center" style={{ borderLeft: '3px solid #475569' }}>
+      <div className="h-12 w-12 rounded-xl bg-slate-100 flex items-center justify-center mx-auto mb-4">
+        <div className="h-3 w-3 rounded-full bg-slate-400" />
+      </div>
+      <h3 className="text-sm font-bold text-surface-900 mb-1">Diagnostics Mode</h3>
+      <p className="text-sm text-surface-500">No additional configuration required.</p>
+      <p className="text-xs text-surface-400 mt-1">This template runs device health monitoring automatically.</p>
     </div>
   );
 }

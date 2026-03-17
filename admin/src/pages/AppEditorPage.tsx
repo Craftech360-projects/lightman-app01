@@ -9,14 +9,12 @@ import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { TemplateConfigPanel } from '../components/TemplateConfigPanel';
-import type { App, Device, PlaylistItem } from '../lib/types';
+import type { App, PlaylistItem } from '../lib/types';
 import {
   AppWindow,
   ChevronRight,
   ChevronLeft,
   Save,
-  Monitor,
-  X,
   Trash2,
   Volume2,
   Video,
@@ -29,12 +27,11 @@ import {
   LayoutGrid,
   Wrench,
   Sparkles,
-  Settings,
 } from 'lucide-react';
 import clsx from 'clsx';
 
 // ---------------------------------------------------------------------------
-// Template metadata (shared with AppListPage)
+// Template metadata
 // ---------------------------------------------------------------------------
 
 const TEMPLATE_META: Record<string, {
@@ -42,7 +39,6 @@ const TEMPLATE_META: Record<string, {
   shortLabel: string;
   icon: typeof AppWindow;
   color: string;
-  bgColor: string;
   gradientFrom: string;
   gradientTo: string;
   description: string;
@@ -51,8 +47,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 01',
     shortLabel: 'Monophone Audio',
     icon: Volume2,
-    color: 'text-pink-600',
-    bgColor: 'bg-pink-500/8',
+    color: '#ec4899',
     gradientFrom: 'from-pink-500',
     gradientTo: 'to-purple-600',
     description: 'Handset triggers audio. Single or multi-button.',
@@ -61,8 +56,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 01+',
     shortLabel: 'Audio Multi-Button',
     icon: Volume2,
-    color: 'text-pink-600',
-    bgColor: 'bg-pink-500/8',
+    color: '#ec4899',
     gradientFrom: 'from-pink-500',
     gradientTo: 'to-purple-600',
     description: 'Multi-button audio with welcome message.',
@@ -71,8 +65,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 02',
     shortLabel: 'Monophone Video',
     icon: Video,
-    color: 'text-blue-600',
-    bgColor: 'bg-blue-500/8',
+    color: '#3b82f6',
     gradientFrom: 'from-blue-500',
     gradientTo: 'to-cyan-500',
     description: 'Handset triggers video playback.',
@@ -81,8 +74,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 03',
     shortLabel: 'Touch Carousel',
     icon: Image,
-    color: 'text-emerald-600',
-    bgColor: 'bg-emerald-500/8',
+    color: '#10b981',
     gradientFrom: 'from-emerald-500',
     gradientTo: 'to-teal-500',
     description: 'Auto-playing slideshow with touch navigation.',
@@ -91,8 +83,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 04',
     shortLabel: 'Media Loop',
     icon: PlayCircle,
-    color: 'text-amber-600',
-    bgColor: 'bg-amber-500/8',
+    color: '#f59e0b',
     gradientFrom: 'from-amber-500',
     gradientTo: 'to-orange-500',
     description: 'Zero-interaction looping video or slideshow.',
@@ -101,8 +92,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 05',
     shortLabel: 'Interactive Map',
     icon: Map,
-    color: 'text-cyan-600',
-    bgColor: 'bg-cyan-500/8',
+    color: '#06b6d4',
     gradientFrom: 'from-cyan-500',
     gradientTo: 'to-blue-500',
     description: 'Touch-enabled map with POI markers.',
@@ -111,8 +101,7 @@ const TEMPLATE_META: Record<string, {
     label: 'APP 06',
     shortLabel: 'Media Browser',
     icon: FolderOpen,
-    color: 'text-pink-600',
-    bgColor: 'bg-pink-500/8',
+    color: '#f43f5e',
     gradientFrom: 'from-pink-500',
     gradientTo: 'to-rose-500',
     description: 'Browsable PDFs, photos, and videos.',
@@ -121,8 +110,7 @@ const TEMPLATE_META: Record<string, {
     label: 'PROX',
     shortLabel: 'Proximity',
     icon: Radio,
-    color: 'text-orange-600',
-    bgColor: 'bg-orange-500/8',
+    color: '#f97316',
     gradientFrom: 'from-orange-500',
     gradientTo: 'to-red-500',
     description: 'Sensor-triggered content playback.',
@@ -131,8 +119,7 @@ const TEMPLATE_META: Record<string, {
     label: 'SCROLL',
     shortLabel: 'Touch Scroll',
     icon: Layers,
-    color: 'text-teal-600',
-    bgColor: 'bg-teal-500/8',
+    color: '#14b8a6',
     gradientFrom: 'from-teal-500',
     gradientTo: 'to-emerald-500',
     description: 'Scrollable touch content with reset.',
@@ -141,8 +128,7 @@ const TEMPLATE_META: Record<string, {
     label: 'MULTI',
     shortLabel: 'Multi-Screen',
     icon: LayoutGrid,
-    color: 'text-indigo-600',
-    bgColor: 'bg-indigo-500/8',
+    color: '#6366f1',
     gradientFrom: 'from-indigo-500',
     gradientTo: 'to-pink-500',
     description: 'Synced multi-display content.',
@@ -151,10 +137,9 @@ const TEMPLATE_META: Record<string, {
     label: 'DIAG',
     shortLabel: 'Diagnostics',
     icon: Wrench,
-    color: 'text-surface-600',
-    bgColor: 'bg-surface-100',
-    gradientFrom: 'from-surface-500',
-    gradientTo: 'to-surface-600',
+    color: '#64748b',
+    gradientFrom: 'from-slate-500',
+    gradientTo: 'to-slate-600',
     description: 'Device health monitoring tool.',
   },
 };
@@ -164,10 +149,9 @@ function getTemplateMeta(type: string) {
     label: type,
     shortLabel: type,
     icon: AppWindow,
-    color: 'text-surface-600',
-    bgColor: 'bg-surface-100',
-    gradientFrom: 'from-surface-500',
-    gradientTo: 'to-surface-600',
+    color: '#64748b',
+    gradientFrom: 'from-slate-500',
+    gradientTo: 'to-slate-600',
     description: '',
   };
 }
@@ -223,28 +207,16 @@ export function AppEditorPage() {
   const addToast = useToastStore((s) => s.addToast);
   const queryClient = useQueryClient();
 
-  // Form state
   const [name, setName] = useState('');
   const [templateType, setTemplateType] = useState('');
   const [appConfig, setAppConfig] = useState<Record<string, unknown>>({});
 
-  // Fetch existing app for edit mode
   const { data: app, isLoading: appLoading } = useQuery({
     queryKey: ['app', id],
     queryFn: () => api.get<App & { device_count: number }>(`/apps/${id}`),
     enabled: !!id,
   });
 
-  // Fetch devices assigned to this app
-  const { data: allDevices = [] } = useQuery({
-    queryKey: ['devices', activeSiteId],
-    queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
-    enabled: !!activeSiteId && !!id,
-  });
-
-  const assignedDevices = allDevices.filter((d) => d.app_id === id);
-
-  // Seed form from loaded app
   useEffect(() => {
     if (!app) return;
     setName(app.name);
@@ -273,7 +245,6 @@ export function AppEditorPage() {
     }
   }, [app?.id, app?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Save mutation
   const saveMutation = useMutation({
     mutationFn: async () => {
       let finalConfig = { ...appConfig };
@@ -344,14 +315,13 @@ export function AppEditorPage() {
       addToast('success', isNew ? 'App created' : 'App saved');
       queryClient.invalidateQueries({ queryKey: ['apps', activeSiteId] });
       queryClient.invalidateQueries({ queryKey: ['app', id] });
-      if (isNew) navigate('/apps', { replace: true });
+      navigate('/apps', { replace: true });
     },
     onError: (err) => {
       addToast('error', err instanceof Error ? err.message : 'Failed to save app');
     },
   });
 
-  // Delete
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const deleteMutation = useMutation({
     mutationFn: () => api.delete(`/apps/${id}`),
@@ -363,33 +333,33 @@ export function AppEditorPage() {
     onError: (err) => addToast('error', err instanceof Error ? err.message : 'Failed to delete'),
   });
 
-  // Unassign device
-  const unassignMutation = useMutation({
-    mutationFn: (deviceId: string) => api.put(`/devices/${deviceId}`, { app_id: null }),
-    onSuccess: () => {
-      addToast('success', 'Device unassigned');
-      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
-      queryClient.invalidateQueries({ queryKey: ['app', id] });
-    },
-    onError: (err) => addToast('error', err instanceof Error ? err.message : 'Failed to unassign'),
-  });
-
-  // Loading / Not found
   if (!isNew && appLoading) {
-    return <div className="flex items-center justify-center py-20"><Spinner size="lg" className="text-surface-400" /></div>;
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Spinner size="lg" className="text-surface-400" />
+      </div>
+    );
   }
+
   if (!isNew && !app && !appLoading) {
     return (
       <div className="space-y-5">
         <nav className="flex items-center gap-2 text-base">
-          <button onClick={() => navigate('/apps')} className="text-surface-500 hover:text-surface-700">Apps</button>
+          <button onClick={() => navigate('/apps')} className="text-surface-500 hover:text-surface-700 transition-colors">
+            Apps
+          </button>
           <ChevronRight className="h-4 w-4 text-surface-400" />
           <span className="text-surface-900 font-medium">Not Found</span>
         </nav>
         <div className="bryzos-card rounded-3xl p-14 text-center">
           <AppWindow className="h-14 w-14 text-surface-300 mx-auto mb-4" />
           <p className="text-lg text-surface-500">App not found or no longer available.</p>
-          <button onClick={() => navigate('/apps')} className="mt-5 text-lg font-medium text-primary-600 hover:text-primary-700">Back to Apps</button>
+          <button
+            onClick={() => navigate('/apps')}
+            className="mt-5 text-base font-medium text-primary-600 hover:text-primary-700 transition-colors"
+          >
+            Back to Apps
+          </button>
         </div>
       </div>
     );
@@ -397,14 +367,13 @@ export function AppEditorPage() {
 
   const canSave = name.trim() && templateType;
   const selectedMeta = templateType ? getTemplateMeta(templateType) : null;
-
-  // In create mode: step 1 = pick template, step 2 = name + config
   const showTemplatePicker = isNew && !templateType;
   const showConfigView = templateType && TEMPLATE_DEFAULTS[templateType] !== undefined;
 
   return (
     <div className="space-y-6">
-      {/* ========== Top bar: breadcrumb + actions ========== */}
+
+      {/* ── Top bar ── */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
@@ -416,61 +385,45 @@ export function AppEditorPage() {
                 navigate('/apps');
               }
             }}
-            className="h-10 w-10 rounded-xl flex items-center justify-center text-surface-400 hover:text-surface-700 hover:bg-surface-200/50 transition-all"
+            className="h-10 w-10 rounded-xl flex items-center justify-center text-surface-500 hover:text-surface-800 hover:bg-surface-200/50 transition-all"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div>
-            <nav className="flex items-center gap-2 text-base text-surface-400">
-              <button onClick={() => navigate('/apps')} className="hover:text-surface-600 transition-colors">
-                Installations
-              </button>
-              <ChevronRight className="h-4 w-4" />
-              {isNew && templateType ? (
-                <>
-                  <button onClick={() => { setTemplateType(''); setAppConfig({}); }} className="hover:text-surface-600 transition-colors">
-                    Choose Template
-                  </button>
-                  <ChevronRight className="h-4 w-4" />
-                  <span className="text-surface-700 font-medium">Configure</span>
-                </>
-              ) : (
-                <span className="text-surface-700 font-medium">{isNew ? 'Choose Template' : 'Edit'}</span>
-              )}
-            </nav>
-            <h1 className="text-3xl font-bold text-surface-900 tracking-tight mt-1">
-              {showTemplatePicker ? 'Choose a Template' : isNew ? 'Configure Installation' : name || 'Untitled'}
+            <h1 className="text-xl font-bold text-surface-900 tracking-tight leading-tight">
+              {showTemplatePicker ? 'Choose a Template' : isNew ? 'New App' : name || 'Untitled'}
             </h1>
+            {!showTemplatePicker && selectedMeta && (
+              <p className="text-xs text-surface-400 mt-0.5">{selectedMeta.shortLabel}</p>
+            )}
           </div>
         </div>
 
-        {/* Actions — only show when in config view */}
         {showConfigView && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {!isNew && (
               <button
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="h-11 px-5 inline-flex items-center gap-2 rounded-xl border border-red-200 text-base font-medium text-red-500 hover:bg-red-50 hover:border-red-300 transition-all"
+                className="h-9 w-9 rounded-lg flex items-center justify-center border border-red-200 text-red-400 hover:text-red-600 hover:bg-red-50 transition-all"
+                title="Delete app"
               >
-                <Trash2 className="h-4.5 w-4.5" />
-                Delete
+                <Trash2 className="h-4 w-4" />
               </button>
             )}
             <Button
               onClick={() => saveMutation.mutate()}
               loading={saveMutation.isPending}
               disabled={!canSave}
-              size="lg"
-              className="h-11 px-6 rounded-xl text-base"
+              className="h-9 px-5 rounded-xl text-sm"
             >
-              <Save className="h-4.5 w-4.5" />
-              {isNew ? 'Create App' : 'Save Changes'}
+              <Save className="h-4 w-4" />
+              {isNew ? 'Create App' : 'Save'}
             </Button>
           </div>
         )}
       </div>
 
-      {/* ========== STEP 1: Template Picker (create mode, no template yet) ========== */}
+      {/* ── STEP 1: Template Picker ── */}
       <AnimatePresence mode="wait">
         {showTemplatePicker && (
           <motion.div
@@ -479,24 +432,40 @@ export function AppEditorPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-6"
+            className="space-y-8"
           >
-            {/* Intro prompt */}
-            <div className="bryzos-card rounded-3xl p-10 text-center">
-              <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-primary-500/20">
-                <Sparkles className="h-8 w-8 text-white" />
+            {/* Intro */}
+            <div className="bryzos-card rounded-3xl px-8 py-6 flex items-center gap-5">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center shrink-0 shadow-lg shadow-primary-500/20">
+                <Sparkles className="h-6 w-6 text-white" />
               </div>
-              <p className="text-surface-600 text-lg max-w-lg mx-auto">
-                Pick a template to get started. Each template is designed for a specific type of museum exhibit interaction.
-              </p>
+              <div>
+                <h2 className="font-bold text-surface-900 text-base">Select a Template</h2>
+                <p className="text-sm text-surface-400 mt-0.5">
+                  Each template is designed for a specific type of museum exhibit interaction.
+                </p>
+              </div>
             </div>
 
-            {TEMPLATE_GROUPS.map((group) => (
+            {TEMPLATE_GROUPS.map((group, gi) => (
               <div key={group.group}>
-                <p className="text-sm font-bold text-surface-400 uppercase tracking-widest mb-4 ml-1">
-                  {group.group}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {/* Group divider */}
+                <div className="flex items-center gap-3 mb-4">
+                  <span className="text-[11px] font-bold text-surface-400 uppercase tracking-widest whitespace-nowrap">
+                    {group.group}
+                  </span>
+                  <div className="flex-1 h-px bg-surface-200" />
+                  <span className="text-[11px] text-surface-400 tabular-nums shrink-0">
+                    {group.items.length}
+                  </span>
+                </div>
+
+                <div className={clsx(
+                  'grid gap-4',
+                  gi === 0
+                    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                    : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                )}>
                   {group.items.map((tplKey) => {
                     const meta = getTemplateMeta(tplKey);
                     const Icon = meta.icon;
@@ -504,32 +473,53 @@ export function AppEditorPage() {
                     return (
                       <motion.button
                         key={tplKey}
-                        whileHover={{ y: -3, scale: 1.01 }}
-                        whileTap={{ scale: 0.97 }}
+                        whileHover={{ y: -2, scale: 1.005 }}
+                        whileTap={{ scale: 0.98 }}
                         onClick={() => {
                           setTemplateType(tplKey);
                           setAppConfig({ ...(TEMPLATE_DEFAULTS[tplKey] || {}) });
                         }}
-                        className="relative text-left p-6 rounded-2xl border-2 border-transparent bryzos-card hover:border-primary-300 hover:shadow-lg hover:shadow-primary-500/5 transition-all duration-200 group"
+                        className="relative text-left rounded-2xl border border-surface-200 bg-white hover:border-primary-300 hover:shadow-lg hover:shadow-black/5 transition-all duration-200 group overflow-hidden"
                       >
-                        <div className={clsx(
-                          'h-14 w-14 rounded-xl flex items-center justify-center mb-4 bg-gradient-to-br text-white shadow-md',
-                          meta.gradientFrom, meta.gradientTo
-                        )}>
-                          <Icon className="h-7 w-7" />
+                        {/* Accent top bar using template gradient */}
+                        <div className={clsx('h-[3px] w-full bg-gradient-to-r', meta.gradientFrom, meta.gradientTo)} />
+
+                        <div className="p-5">
+                          {/* Icon */}
+                          <div className={clsx(
+                            'h-12 w-12 rounded-xl flex items-center justify-center mb-4 bg-gradient-to-br text-white shadow-md transition-transform duration-200 group-hover:scale-105',
+                            meta.gradientFrom, meta.gradientTo
+                          )}>
+                            <Icon className="h-6 w-6" />
+                          </div>
+
+                          {/* Label badge */}
+                          <div
+                            className="text-[10px] font-bold uppercase tracking-widest mb-1"
+                            style={{ color: meta.color, opacity: 0.7 }}
+                          >
+                            {meta.label}
+                          </div>
+
+                          {/* Name */}
+                          <div className="text-[15px] font-semibold text-surface-900 leading-snug group-hover:text-primary-700 transition-colors">
+                            {meta.shortLabel}
+                          </div>
+
+                          {/* Description */}
+                          <p className="text-[13px] text-surface-400 mt-1.5 leading-relaxed line-clamp-2">
+                            {meta.description}
+                          </p>
                         </div>
-                        <div className="text-sm font-bold text-surface-400 uppercase tracking-wider">
-                          {meta.label}
-                        </div>
-                        <div className="text-lg font-semibold text-surface-900 mt-1.5 leading-tight group-hover:text-primary-600 transition-colors">
-                          {meta.shortLabel}
-                        </div>
-                        <p className="text-base text-surface-400 mt-2 leading-relaxed line-clamp-2">
-                          {meta.description}
-                        </p>
+
                         {/* Hover arrow */}
-                        <div className="absolute top-5 right-5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <ChevronRight className="h-5 w-5 text-primary-400" />
+                        <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div
+                            className="h-6 w-6 rounded-full flex items-center justify-center"
+                            style={{ background: `${meta.color}16` }}
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" style={{ color: meta.color }} />
+                          </div>
                         </div>
                       </motion.button>
                     );
@@ -540,7 +530,7 @@ export function AppEditorPage() {
           </motion.div>
         )}
 
-        {/* ========== STEP 2: Name + Config (after template selected, or edit mode) ========== */}
+        {/* ── STEP 2: Config view ── */}
         {showConfigView && (
           <motion.div
             key="config-view"
@@ -550,132 +540,53 @@ export function AppEditorPage() {
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-6"
           >
-            {/* Selected template badge + Name input */}
-            <div className="bryzos-card rounded-3xl overflow-hidden">
-              <div className="flex flex-col sm:flex-row items-stretch">
-                {/* Selected template indicator */}
-                {selectedMeta && (
-                  <div className="flex items-center gap-4 px-6 py-5 sm:border-r border-b sm:border-b-0 border-[var(--glass-border)] shrink-0">
-                    <div className={clsx(
-                      'h-13 w-13 rounded-xl flex items-center justify-center bg-gradient-to-br text-white shadow-md shrink-0',
-                      selectedMeta.gradientFrom, selectedMeta.gradientTo
-                    )}>
-                      <selectedMeta.icon className="h-7 w-7" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-surface-400 uppercase tracking-wider">{selectedMeta.label}</div>
-                      <div className="text-lg font-semibold text-surface-800 truncate">{selectedMeta.shortLabel}</div>
-                    </div>
-                    {isNew && (
-                      <button
-                        onClick={() => { setTemplateType(''); setAppConfig({}); }}
-                        className="ml-3 text-base font-medium text-primary-500 hover:text-primary-700 transition-colors whitespace-nowrap"
-                      >
-                        Change
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Name input */}
-                <div className="flex-1 flex items-center px-6 py-5">
-                  <div className="w-full">
-                    <label className="block text-sm font-bold text-surface-400 uppercase tracking-widest mb-2">
-                      Installation Name
-                    </label>
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. F-AV01 Reception Video Loop"
-                      autoFocus={isNew}
-                      className="w-full bg-transparent text-xl font-medium text-surface-900 placeholder:text-surface-300 focus:outline-none border-b-2 border-surface-200 focus:border-primary-400 pb-2 transition-colors"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Config + Sidebar */}
-            <div className="flex flex-col lg:flex-row gap-6 items-start">
-              {/* Left: Template Configuration */}
-              <div className="flex-1 min-w-0 bryzos-card rounded-3xl overflow-hidden">
-                <div className="px-6 py-5 border-b border-[var(--glass-border)] flex items-center gap-3">
-                  <div className="h-11 w-11 rounded-lg bg-primary-100 flex items-center justify-center shrink-0">
-                    <Settings className="h-5 w-5 text-primary-600" />
-                  </div>
-                  <h2 className="text-lg font-bold text-surface-900 uppercase tracking-wider">
-                    Configuration
-                  </h2>
-                </div>
-                <div className="p-6">
-                  <TemplateConfigPanel
-                    template={templateType}
-                    config={{ ...appConfig, _appName: name }}
-                    onChange={setAppConfig}
-                    siteId={activeSiteId || ''}
-                  />
-                </div>
-              </div>
-
-              {/* Right sidebar: Devices (edit mode) */}
-              {!isNew && (
-                <div className="w-full lg:w-80 shrink-0">
-                  <div className="bryzos-card rounded-3xl overflow-hidden">
-                    <div className="px-6 py-5 border-b border-[var(--glass-border)]">
-                      <h2 className="text-base font-bold text-surface-400 uppercase tracking-widest flex items-center gap-2">
-                        <Monitor className="h-5 w-5" />
-                        Assigned Devices
-                        {assignedDevices.length > 0 && (
-                          <span className="ml-auto bg-primary-100 text-primary-600 text-sm font-bold px-2.5 py-1 rounded-full">
-                            {assignedDevices.length}
-                          </span>
-                        )}
-                      </h2>
-                    </div>
-
-                    {assignedDevices.length === 0 ? (
-                      <div className="py-12 px-6 text-center">
-                        <Monitor className="h-12 w-12 text-surface-200 mx-auto mb-3" />
-                        <p className="text-lg text-surface-400">No devices assigned</p>
-                        <p className="text-base text-surface-300 mt-1">
-                          Assign devices from the Devices page
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-[var(--glass-border)]">
-                        {assignedDevices.map((device) => (
-                          <div
-                            key={device.id}
-                            className="px-6 py-4 flex items-center justify-between hover:bg-[var(--glass-bg-hover)] transition-colors"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className={clsx(
-                                'h-2.5 w-2.5 rounded-full shrink-0',
-                                device.status === 'online' ? 'bg-emerald-400' : device.status === 'error' ? 'bg-red-400' : 'bg-surface-300'
-                              )} />
-                              <button
-                                onClick={() => navigate(`/devices/${device.id}`)}
-                                className="text-base font-medium text-surface-800 hover:text-primary-600 truncate transition-colors"
-                              >
-                                {device.display_name}
-                              </button>
-                            </div>
-                            <button
-                              onClick={() => unassignMutation.mutate(device.id)}
-                              disabled={unassignMutation.isPending}
-                              className="h-8 w-8 rounded-lg flex items-center justify-center text-surface-300 hover:text-red-500 hover:bg-red-50 transition-all disabled:opacity-50 shrink-0"
-                              title="Unassign"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+            {/* App name row */}
+            <div className="flex items-center gap-3">
+              {selectedMeta && (
+                <div className={clsx(
+                  'h-10 w-10 rounded-xl flex items-center justify-center bg-gradient-to-br text-white shadow-sm shrink-0',
+                  selectedMeta.gradientFrom, selectedMeta.gradientTo
+                )}>
+                  <selectedMeta.icon className="h-5 w-5" />
                 </div>
               )}
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter app name..."
+                autoFocus={isNew}
+                className="w-72 h-10 px-3 rounded-xl border border-surface-200 bg-white text-sm text-surface-900 placeholder:text-surface-300 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
+              />
+              {isNew && selectedMeta && (
+                <button
+                  onClick={() => { setTemplateType(''); setAppConfig({}); }}
+                  className="text-xs text-primary-500 hover:text-primary-700 transition-colors shrink-0 font-medium"
+                >
+                  Change template
+                </button>
+              )}
+            </div>
+
+            {/* Configuration panel */}
+            <TemplateConfigPanel
+              template={templateType}
+              config={{ ...appConfig, _appName: name }}
+              onChange={setAppConfig}
+              siteId={activeSiteId || ''}
+            />
+
+            {/* Bottom save bar */}
+            <div className="flex justify-end pt-2">
+              <Button
+                onClick={() => saveMutation.mutate()}
+                loading={saveMutation.isPending}
+                disabled={!canSave}
+                className="h-10 px-6 rounded-xl text-sm"
+              >
+                <Save className="h-4 w-4" />
+                {isNew ? 'Create App' : 'Save Changes'}
+              </Button>
             </div>
           </motion.div>
         )}

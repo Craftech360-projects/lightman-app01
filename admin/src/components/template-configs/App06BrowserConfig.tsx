@@ -1,15 +1,31 @@
 import { useEffect, useRef } from 'react';
-import { useFieldHelpers, useConfigData, ContentMultiSelect, IdleScreenToggle, type ConfigPanelProps } from './SharedConfigFields';
+import {
+  useFieldHelpers, useConfigData, ContentMultiSelect, IdleScreenToggle,
+  LABEL_CLS, INPUT_CLS, ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
+} from './SharedConfigFields';
+
+const LAYOUT_OPTIONS = [
+  { value: 'grid', label: 'Grid' },
+  { value: 'list', label: 'List' },
+];
 
 const AUDIO_OUTPUT_OPTIONS = [
   { value: 'none', label: 'No Audio Output' },
-  { value: 'monophone', label: 'Monophone (audio via handset)' },
+  { value: 'monophone', label: 'Monophone (handset)' },
   { value: 'screen', label: 'Screen Speakers' },
-  { value: 'directional-speaker', label: 'Directional / Shower Speaker' },
+  { value: 'directional-speaker', label: 'Directional Speaker' },
+];
+
+const SECTIONS: SectionDef[] = [
+  { id: 'general', title: 'General', color: '#2563eb' },
+  { id: 'content', title: 'Content', color: '#c2185b' },
+  { id: 'media-types', title: 'Media Types', color: '#4f46e5' },
+  { id: 'audio', title: 'Audio', color: '#059669' },
+  { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
 ];
 
 export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { numberField, selectField, checkboxField, textField, note } = useFieldHelpers(config, onChange);
+  const { numberField, selectField, checkboxField, note } = useFieldHelpers(config, onChange);
   const { contentItems, images, videos, playlistDetail } = useConfigData(siteId, 'app06-media-browser', config);
 
   // One-time sync: seed _selectedContentIds from existing playlist
@@ -24,62 +40,65 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
     }
   }, [playlistDetail]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+
   return (
-    <div className="space-y-6">
-      {/* ── Section: General Settings ── */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">General Settings</h3>
+    <ConfigPageLayout sections={SECTIONS}>
+
+      {/* General */}
+      <ConfigSection id="general" title="General" accentColor="#2563eb"
+        description="Layout and inactivity settings">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {selectField('layout', 'Layout', [
-            { value: 'grid', label: 'Grid' },
-            { value: 'list', label: 'List' },
-          ])}
+          {selectField('layout', 'Layout', LAYOUT_OPTIONS)}
           {numberField('inactivityTimeout', 'Idle Timeout (sec)', { min: 5, max: 120 })}
         </div>
-      </div>
+      </ConfigSection>
 
-      {/* ── Section: Content ── */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Content</h3>
-        <div className="space-y-4">
-          <ContentMultiSelect label="Content" contentItems={contentItems} config={config} onChange={onChange} />
-        </div>
-      </div>
+      {/* Content */}
+      <ConfigSection id="content" title="Content" accentColor="#c2185b"
+        description="Select the media items available for browsing">
+        <ContentMultiSelect label="Content" contentItems={contentItems} config={config} onChange={onChange} />
+      </ConfigSection>
 
-      {/* ── Section: Media Types ── */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Media Types</h3>
-        <div className="space-y-4">
+      {/* Media Types */}
+      <ConfigSection id="media-types" title="Media Types" accentColor="#4f46e5"
+        description="Enable or disable specific media type playback">
+        <div className="space-y-3">
           {checkboxField('searchEnabled', 'Enable Search / Filter')}
           {checkboxField('audioEnabled', 'Enable Audio Playback')}
           {checkboxField('pdfEnabled', 'Enable PDF Viewing')}
           {checkboxField('videoEnabled', 'Enable Video Playback')}
-          {note('Enable the media types available in this installation. Videos/audio will play through the selected audio output.')}
+          {note('Videos and audio will play through the selected audio output below.')}
         </div>
-      </div>
+      </ConfigSection>
 
-      {/* ── Section: Audio Output ── */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">
-          Audio Output <span className="font-normal text-surface-400">(for installations with monophone/speaker)</span>
-        </h3>
+      {/* Audio Output */}
+      <ConfigSection id="audio" title="Audio Output" accentColor="#059669"
+        description="For installations with monophone or speaker">
         <div className="space-y-4">
           {selectField('audioOutput', 'Audio Output', AUDIO_OUTPUT_OPTIONS)}
           {(config.audioOutput as string) === 'monophone' && (
             <>
-              {textField('controllerId', 'Controller ID', { placeholder: 'e.g. ESP32-001' })}
+              <div>
+                <label className={LABEL_CLS}>Controller ID</label>
+                <input type="text" value={(config.controllerId as string) || ''}
+                  onChange={(e) => set('controllerId', e.target.value)}
+                  placeholder="e.g. ESP32-001" className={INPUT_CLS} />
+              </div>
               {note('Audio from videos and audio files will be routed to the monophone handset.')}
             </>
           )}
-          {(config.audioOutput as string) === 'directional-speaker' && note('Audio plays through overhead directional/shower speaker.')}
+          {(config.audioOutput as string) === 'directional-speaker' &&
+            note('Audio plays through overhead directional/shower speaker.')}
         </div>
-      </div>
+      </ConfigSection>
 
-      {/* ── Section: Idle Screen ── */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">Idle Screen</h3>
+      {/* Idle Screen */}
+      <ConfigSection id="idle" title="Idle Screen" accentColor="#0891b2"
+        description="Attract screen shown during inactivity">
         <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
-      </div>
-    </div>
+      </ConfigSection>
+
+    </ConfigPageLayout>
   );
 }

@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle, INPUT_CLS, LABEL_CLS, type ConfigPanelProps } from './SharedConfigFields';
+import {
+  useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle, ComPortPicker,
+  INPUT_CLS, LABEL_CLS, ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
+} from './SharedConfigFields';
 import { SearchableContentPicker } from '../SearchableContentPicker';
 import { Plus, Trash2, GripVertical, Upload, Loader2, Check } from 'lucide-react';
 import { useAuthStore } from '../../stores/auth';
@@ -30,7 +33,6 @@ function InlineAudioUpload({ buttonId, siteId, appName, onUploaded }: {
   const handleFile = async (file: File) => {
     setUploading(true);
     try {
-      // Auto-generate name from app name + button context + filename
       const baseName = file.name.replace(/\.[^.]+$/, '');
       const prefix = appName ? `${appName}-` : '';
       const autoName = `${prefix}btn${buttonId}-${baseName}`;
@@ -49,12 +51,8 @@ function InlineAudioUpload({ buttonId, siteId, appName, onUploaded }: {
             const json = JSON.parse(xhr.responseText);
             resolve(json.data);
           } else {
-            try {
-              const json = JSON.parse(xhr.responseText);
-              reject(new Error(json.error || 'Upload failed'));
-            } catch {
-              reject(new Error('Upload failed'));
-            }
+            try { const json = JSON.parse(xhr.responseText); reject(new Error(json.error || 'Upload failed')); }
+            catch { reject(new Error('Upload failed')); }
           }
         });
         xhr.addEventListener('error', () => reject(new Error('Network error')));
@@ -79,26 +77,14 @@ function InlineAudioUpload({ buttonId, siteId, appName, onUploaded }: {
         type="button"
         disabled={uploading}
         onClick={() => fileRef.current?.click()}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-lg hover:border-primary-300 transition-colors disabled:opacity-50"
+        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-lg hover:border-primary-300 transition-colors disabled:opacity-50"
       >
-        {uploading ? (
-          <><Loader2 className="h-4 w-4 animate-spin" /> Uploading...</>
-        ) : done ? (
-          <><Check className="h-4 w-4 text-emerald-500" /> Uploaded</>
-        ) : (
-          <><Upload className="h-4 w-4" /> Upload</>
-        )}
+        {uploading ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading...</>
+          : done ? <><Check className="h-3.5 w-3.5 text-emerald-500" /> Uploaded</>
+          : <><Upload className="h-3.5 w-3.5" /> Upload</>}
       </button>
-      <input
-        ref={fileRef}
-        type="file"
-        className="hidden"
-        accept="audio/*"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleFile(f);
-        }}
-      />
+      <input ref={fileRef} type="file" className="hidden" accept="audio/*"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
     </div>
   );
 }
@@ -114,83 +100,55 @@ function ButtonEditor({ buttons, contentItems, siteId, appName, onChange }: {
     const nextId = buttons.length > 0 ? Math.max(...buttons.map(b => b.buttonId)) + 1 : 1;
     onChange([...buttons, { buttonId: nextId, label: '', audioUrl: '' }]);
   };
-
-  const removeButton = (index: number) => {
-    onChange(buttons.filter((_, i) => i !== index));
-  };
-
+  const removeButton = (index: number) => onChange(buttons.filter((_, i) => i !== index));
   const updateButton = (index: number, field: keyof ButtonEntry, value: string | number) => {
-    const updated = buttons.map((b, i) => i === index ? { ...b, [field]: value } : b);
-    onChange(updated);
+    onChange(buttons.map((b, i) => i === index ? { ...b, [field]: value } : b));
   };
 
   return (
     <div>
       <label className={LABEL_CLS}>Buttons</label>
-      <div className="space-y-3 max-w-xl">
+      <div className="space-y-3">
         {buttons.map((btn, index) => (
           <div key={index} className="border border-surface-200 rounded-xl p-4 bg-surface-50/50 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <GripVertical className="h-4 w-4 text-surface-300" />
-                <span className="text-sm font-semibold text-surface-600">Button {btn.buttonId}</span>
+                <span className="text-sm font-semibold text-surface-700">Button {btn.buttonId}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => removeButton(index)}
-                className="p-1.5 text-surface-400 hover:text-red-500 transition-colors"
-                title="Remove button"
-              >
-                <Trash2 className="h-4 w-4" />
+              <button type="button" onClick={() => removeButton(index)}
+                className="p-1.5 text-surface-300 hover:text-red-500 transition-colors rounded-lg hover:bg-red-50">
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm text-surface-500 mb-1">Button ID</label>
-                <input
-                  type="number"
-                  value={btn.buttonId}
+                <label className="block text-xs text-surface-500 font-medium mb-1">Button ID</label>
+                <input type="number" value={btn.buttonId}
                   onChange={(e) => updateButton(index, 'buttonId', Number(e.target.value))}
-                  min={1}
-                  className={`${INPUT_CLS} !h-9`}
-                />
+                  min={1} className={`${INPUT_CLS} !h-9`} />
               </div>
               <div>
-                <label className="block text-sm text-surface-500 mb-1">Label</label>
-                <input
-                  type="text"
-                  value={btn.label}
+                <label className="block text-xs text-surface-500 font-medium mb-1">Label</label>
+                <input type="text" value={btn.label}
                   onChange={(e) => updateButton(index, 'label', e.target.value)}
-                  placeholder="e.g. Story A"
-                  className={`${INPUT_CLS} !h-9`}
-                />
+                  placeholder="e.g. Story A" className={`${INPUT_CLS} !h-9`} />
               </div>
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-sm text-surface-500">Audio File</label>
-                <InlineAudioUpload
-                  buttonId={btn.buttonId}
-                  siteId={siteId}
-                  appName={appName}
-                  onUploaded={(url) => updateButton(index, 'audioUrl', url)}
-                />
+                <label className="block text-xs text-surface-500 font-medium">Audio File</label>
+                <InlineAudioUpload buttonId={btn.buttonId} siteId={siteId} appName={appName}
+                  onUploaded={(url) => updateButton(index, 'audioUrl', url)} />
               </div>
-              <SearchableContentPicker
-                label=""
-                value={btn.audioUrl}
+              <SearchableContentPicker label="" value={btn.audioUrl}
                 onChange={(url) => updateButton(index, 'audioUrl', url)}
-                items={contentItems}
-                placeholder="Select audio..."
-              />
+                items={contentItems} placeholder="Select audio..." />
             </div>
           </div>
         ))}
-        <button
-          type="button"
-          onClick={addButton}
-          className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-primary-600 hover:text-primary-700 border-2 border-dashed border-primary-300 rounded-xl hover:border-primary-400 transition-colors w-full justify-center"
-        >
+        <button type="button" onClick={addButton}
+          className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-primary-600 hover:text-primary-700 border-2 border-dashed border-primary-200 rounded-xl hover:border-primary-400 transition-colors w-full justify-center">
           <Plus className="h-4 w-4" />
           Add Button
         </button>
@@ -199,7 +157,6 @@ function ButtonEditor({ buttons, contentItems, siteId, appName, onChange }: {
   );
 }
 
-// Welcome message also needs inline upload
 function WelcomeUpload({ siteId, contentItems, appName, config, onChange }: {
   siteId: string;
   contentItems: Content[];
@@ -219,33 +176,25 @@ function WelcomeUpload({ siteId, contentItems, appName, config, onChange }: {
       const baseName = file.name.replace(/\.[^.]+$/, '');
       const prefix = appName ? `${appName}-` : '';
       const autoName = `${prefix}welcome-${baseName}`;
-
       const formData = new FormData();
       formData.append('file', file);
       formData.append('name', autoName);
       formData.append('site_id', siteId);
-
       const result = await new Promise<{ url: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/content');
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.addEventListener('load', () => {
           if (xhr.status >= 200 && xhr.status < 300) {
-            const json = JSON.parse(xhr.responseText);
-            resolve(json.data);
+            const json = JSON.parse(xhr.responseText); resolve(json.data);
           } else {
-            try {
-              const json = JSON.parse(xhr.responseText);
-              reject(new Error(json.error || 'Upload failed'));
-            } catch {
-              reject(new Error('Upload failed'));
-            }
+            try { const json = JSON.parse(xhr.responseText); reject(new Error(json.error || 'Upload failed')); }
+            catch { reject(new Error('Upload failed')); }
           }
         });
         xhr.addEventListener('error', () => reject(new Error('Network error')));
         xhr.send(formData);
       });
-
       onChange({ ...config, welcomeMessage: result.url });
       queryClient.invalidateQueries({ queryKey: ['content', siteId] });
       setDone(true);
@@ -260,86 +209,52 @@ function WelcomeUpload({ siteId, contentItems, appName, config, onChange }: {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-1">
-        <label className={LABEL_CLS + ' !mb-0'}>Welcome Message Audio (optional)</label>
+      <div className="flex items-center justify-between mb-1.5">
+        <label className={LABEL_CLS + ' !mb-0'}>Welcome Message Audio <span className="font-normal text-surface-400">(optional)</span></label>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-lg hover:border-primary-300 transition-colors disabled:opacity-50"
-          >
-            {uploading ? (
-              <><Loader2 className="h-4 w-4 animate-spin" /> Uploading...</>
-            ) : done ? (
-              <><Check className="h-4 w-4 text-emerald-500" /> Uploaded</>
-            ) : (
-              <><Upload className="h-4 w-4" /> Upload</>
-            )}
+          <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-lg hover:border-primary-300 transition-colors disabled:opacity-50">
+            {uploading ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading...</>
+              : done ? <><Check className="h-3.5 w-3.5 text-emerald-500" /> Uploaded</>
+              : <><Upload className="h-3.5 w-3.5" /> Upload</>}
           </button>
-          <input
-            ref={fileRef}
-            type="file"
-            className="hidden"
-            accept="audio/*"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleFile(f);
-            }}
-          />
+          <input ref={fileRef} type="file" className="hidden" accept="audio/*"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
         </div>
       </div>
-      <SearchableContentPicker
-        label=""
-        value={(config.welcomeMessage as string) || ''}
+      <SearchableContentPicker label="" value={(config.welcomeMessage as string) || ''}
         onChange={(url) => onChange({ ...config, welcomeMessage: url })}
-        items={contentItems}
-        placeholder="Select welcome audio..."
-      />
+        items={contentItems} placeholder="Select welcome audio..." />
     </div>
   );
 }
 
 const AUDIO_OUTPUT_OPTIONS = [
-  { value: 'monophone', label: 'Monophone (audio via handset)' },
+  { value: 'monophone', label: 'Monophone (handset)' },
   { value: 'screen', label: 'Screen Speakers' },
-  { value: 'directional-speaker', label: 'Directional / Shower Speaker' },
+  { value: 'directional-speaker', label: 'Directional Speaker' },
 ];
 
 export function App01AudioConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { textField, numberField, selectField, checkboxField, note } = useFieldHelpers(config, onChange);
+  const { numberField, selectField, checkboxField } = useFieldHelpers(config, onChange);
   const { contentItems, videos, images } = useConfigData(siteId);
   const audioMode = (config.mode as string) || 'single';
   const buttons = (config.buttons as ButtonEntry[]) || [];
   const appName = (config._appName as string) || '';
 
-  return (
-    <div className="space-y-6">
-      {/* General Settings — 2 column grid */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-        <h3 className="text-base font-bold text-surface-700 mb-4">General Settings</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {selectField('mode', 'Mode', [
-            { value: 'single', label: 'Single Story (one handset = one audio)' },
-            { value: 'multi', label: 'Multi-Button (physical buttons select stories)' },
-          ])}
-          {textField('controllerId', 'Hardware Controller ID', { placeholder: 'e.g. ESP32-001' })}
-          {numberField('delay', 'Startup Delay (sec)', { min: 0, max: 10 })}
-          {numberField('fadeOutDuration', 'Fade Out (ms)', { min: 0, max: 5000 })}
-          {selectField('audioOutput', 'Audio Output', AUDIO_OUTPUT_OPTIONS)}
-          {numberField('resetDelay', 'Reset Delay (sec)', { min: 0, max: 60 })}
-        </div>
-        <div className="mt-3">
-          {checkboxField('loop', 'Auto-replay when story ends')}
-        </div>
-        {(config.audioOutput as string) === 'directional-speaker' && <div className="mt-2">{note('Audio plays on overhead directional/shower speaker instead of monophone.')}</div>}
-        <div className="mt-2">{note('Reset Delay: Cooldown after hangup before next pickup triggers playback.')}</div>
-      </div>
+  const sections: SectionDef[] = [
+    { id: 'content', title: audioMode === 'multi' ? 'Multi-Button Content' : 'Content', color: '#c2185b' },
+    { id: 'settings', title: 'Settings', color: '#2563eb' },
+    { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
+  ];
 
-      {/* Content — single mode */}
-      {audioMode === 'single' && (
-        <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-          <h3 className="text-base font-bold text-surface-700 mb-4">Content</h3>
+  return (
+    <ConfigPageLayout sections={sections}>
+
+      {/* Content */}
+      {audioMode === 'single' ? (
+        <ConfigSection id="content" title="Content" accentColor="#c2185b"
+          description="Select the audio file and optional idle media">
           <div className="space-y-4">
             {contentPicker('audioUrl', 'Audio File', contentItems, 'Select audio...', config, onChange, siteId, 'audio/*')}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -347,42 +262,49 @@ export function App01AudioConfig({ config, onChange, siteId }: ConfigPanelProps)
               {contentPicker('idleVideoUrl', 'Idle Video (optional)', videos, 'Select a video...', config, onChange, siteId, 'video/*')}
             </div>
           </div>
-        </div>
+        </ConfigSection>
+      ) : (
+        <ConfigSection id="content" title="Multi-Button Content" accentColor="#c2185b"
+          description="Configure buttons, welcome message and silence gap">
+          <div className="space-y-5">
+            <div className="max-w-[200px]">
+              {numberField('silenceGap', 'Silence Gap (sec)', { min: 0, max: 30 })}
+            </div>
+            <WelcomeUpload siteId={siteId} contentItems={contentItems} appName={appName}
+              config={config} onChange={onChange} />
+            <ButtonEditor buttons={buttons} contentItems={contentItems} siteId={siteId}
+              appName={appName} onChange={(newButtons) => onChange({ ...config, buttons: newButtons })} />
+          </div>
+        </ConfigSection>
       )}
 
-      {/* Content — multi mode */}
-      {audioMode === 'multi' && (
-        <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
-          <h3 className="text-base font-bold text-surface-700 mb-4">Multi-Button Content</h3>
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {numberField('silenceGap', 'Silence Gap (sec)', { min: 0, max: 30 })}
-              <div className="flex items-end">
-                {note('Seconds of silence after a story ends before welcome message replays (default 3)')}
-              </div>
-            </div>
-            <WelcomeUpload
-              siteId={siteId}
-              contentItems={contentItems}
-              appName={appName}
-              config={config}
-              onChange={onChange}
-            />
-            <ButtonEditor
-              buttons={buttons}
-              contentItems={contentItems}
-              siteId={siteId}
-              appName={appName}
-              onChange={(newButtons) => onChange({ ...config, buttons: newButtons })}
-            />
+      {/* Settings */}
+      <ConfigSection id="settings" title="Settings" accentColor="#2563eb"
+        description="Mode, audio routing, timing and hardware">
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {selectField('mode', 'Mode', [
+              { value: 'single', label: 'Single Story' },
+              { value: 'multi', label: 'Multi-Button' },
+            ])}
+            {selectField('audioOutput', 'Audio Output', AUDIO_OUTPUT_OPTIONS)}
+            {numberField('delay', 'Startup Delay (sec)', { min: 0, max: 10 })}
+            {numberField('fadeOutDuration', 'Fade Out (ms)', { min: 0, max: 5000 })}
+            {numberField('resetDelay', 'Reset Delay (sec)', { min: 0, max: 60 })}
+          </div>
+          {checkboxField('loop', 'Auto-replay when story ends')}
+          <div className="pt-4 border-t border-surface-100">
+            <ComPortPicker config={config} onChange={onChange} siteId={siteId} />
           </div>
         </div>
-      )}
+      </ConfigSection>
 
       {/* Idle Screen */}
-      <div className="rounded-xl border border-surface-200 bg-surface-50/30 p-5">
+      <ConfigSection id="idle" title="Idle Screen" accentColor="#0891b2"
+        description="Attract screen shown when no interaction is detected">
         <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
-      </div>
-    </div>
+      </ConfigSection>
+
+    </ConfigPageLayout>
   );
 }

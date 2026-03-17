@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search, AppWindow, Plus, X, Volume2, Video, Image, PlayCircle,
   Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Sparkles,
-  ChevronDown, ChevronRight, Trash2,
+  ChevronDown, Trash2, Monitor, ArrowRight,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -37,20 +37,22 @@ function tpl(type: string) {
   return TPL[type] || { name: type, icon: AppWindow, color: '#546e7a' };
 }
 
-function groupKey(t: string) { return t === 'app01-monophone-audio-multi' ? 'app01-monophone-audio' : t; }
+function groupKey(t: string) {
+  return t === 'app01-monophone-audio-multi' ? 'app01-monophone-audio' : t;
+}
 
 const GROUP_ORDER = [
-  'app01-monophone-audio','app02-monophone-video','app03-touch-carousel','app04-media-loop',
-  'app05-interactive-map','app06-media-browser','proximity','touch-scroll','multi-screen','diagnostics',
+  'app01-monophone-audio', 'app02-monophone-video', 'app03-touch-carousel', 'app04-media-loop',
+  'app05-interactive-map', 'app06-media-browser', 'proximity', 'touch-scroll', 'multi-screen', 'diagnostics',
 ];
 
 function fmtDate(ts: string) {
   const d = new Date(ts), now = new Date(), days = Math.floor((now.getTime() - d.getTime()) / 864e5);
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  if (days < 30) return `${Math.floor(days / 7)} week${Math.floor(days / 7) > 1 ? 's' : ''} ago`;
-  return `${Math.floor(days / 30)} month${Math.floor(days / 30) > 1 ? 's' : ''} ago`;
+  if (days < 7) return `${days}d ago`;
+  if (days < 30) return `${Math.floor(days / 7)}w ago`;
+  return `${Math.floor(days / 30)}mo ago`;
 }
 
 /* ── page ── */
@@ -64,14 +66,19 @@ export function AppListPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [delTarget, setDelTarget] = useState<App | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const toggle = (k: string) => setCollapsed(p => { const n = new Set(p); n.has(k) ? n.delete(k) : n.add(k); return n; });
+
+  const toggle = (k: string) =>
+    setCollapsed((p) => { const n = new Set(p); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
   const delMut = useMutation({
     mutationFn: (id: string) => api.delete(`/apps/${id}`),
-    onSuccess: () => { toast('success', 'Deleted'); qc.invalidateQueries({ queryKey: ['apps', siteId] }); setDelTarget(null); },
+    onSuccess: () => {
+      toast('success', 'Deleted');
+      qc.invalidateQueries({ queryKey: ['apps', siteId] });
+      setDelTarget(null);
+    },
     onError: (e) => toast('error', e instanceof Error ? e.message : 'Failed'),
   });
-
 
   const { data: apps = [], isLoading } = useQuery({
     queryKey: ['apps', siteId],
@@ -83,33 +90,38 @@ export function AppListPage() {
     let list = apps;
     if (q) {
       const s = q.toLowerCase();
-      list = list.filter(a => a.name.toLowerCase().includes(s) || tpl(a.template_type).name.toLowerCase().includes(s));
+      list = list.filter(
+        (a) => a.name.toLowerCase().includes(s) || tpl(a.template_type).name.toLowerCase().includes(s)
+      );
     }
-    if (statusFilter === 'active') list = list.filter(a => a.is_active);
-    if (statusFilter === 'inactive') list = list.filter(a => !a.is_active);
+    if (statusFilter === 'active') list = list.filter((a) => a.is_active);
+    if (statusFilter === 'inactive') list = list.filter((a) => !a.is_active);
     return list;
   }, [apps, q, statusFilter]);
 
   const groups = useMemo(() => {
     const m: Record<string, App[]> = {};
-    filtered.forEach(a => { const k = groupKey(a.template_type); (m[k] ||= []).push(a); });
+    filtered.forEach((a) => { const k = groupKey(a.template_type); (m[k] ||= []).push(a); });
     const out: [string, App[]][] = [];
     for (const k of GROUP_ORDER) if (m[k]) { out.push([k, m[k]]); delete m[k]; }
     for (const [k, v] of Object.entries(m)) out.push([k, v]);
     return out;
   }, [filtered]);
 
-  const isOpen = (k: string) => q ? true : !collapsed.has(k);
+  const isOpen = (k: string) => (q ? true : !collapsed.has(k));
 
   if (!siteId) return <EmptyState icon={AppWindow} title="No Site Selected" description="Select a site to view apps." />;
 
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto">
-      {/* header */}
+
+      {/* ── Page header ── */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="font-bold text-surface-900" style={{ fontSize: '32px' }}>Apps</h1>
-          <p className="text-surface-400 mt-0.5" style={{ fontSize: '14px' }}>Manage your applications and their configurations</p>
+          <h1 className="text-[28px] font-bold text-surface-900 tracking-tight leading-tight">Apps</h1>
+          <p className="text-sm text-surface-400 mt-0.5">
+            Manage your applications and their configurations
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -120,28 +132,32 @@ export function AppListPage() {
             <Trash2 className="h-4 w-4" />
           </button>
           <Button onClick={() => nav('/apps/new')} className="h-10 px-5 rounded-xl text-sm font-semibold">
-            <Plus className="h-4 w-4" /> Add App
+            <Plus className="h-4 w-4" />
+            Add App
           </Button>
         </div>
       </div>
 
-      {/* search + filter */}
+      {/* ── Search + filter ── */}
       {!isLoading && apps.length > 0 && (
-        <div className="flex items-center gap-3 bg-white rounded-2xl border border-surface-200 px-4 py-3">
+        <div className="flex items-center gap-3 bg-white rounded-2xl border border-surface-200 px-4 py-2.5 shadow-xs">
           <Search className="h-4 w-4 text-surface-400 shrink-0" />
           <input
-            value={q} onChange={e => setQ(e.target.value)}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
             className="flex-1 bg-transparent text-sm text-surface-800 placeholder:text-surface-400 focus:outline-none"
             placeholder="Search apps..."
           />
-          {q && <button onClick={() => setQ('')} className="text-surface-400 hover:text-surface-600"><X className="h-4 w-4" /></button>}
-
+          {q && (
+            <button onClick={() => setQ('')} className="text-surface-400 hover:text-surface-600 transition-colors">
+              <X className="h-4 w-4" />
+            </button>
+          )}
           <div className="w-px h-5 bg-surface-200 mx-1" />
-
           <div className="relative">
             <select
               value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
+              onChange={(e) => setStatusFilter(e.target.value)}
               className="appearance-none bg-transparent text-sm text-surface-600 font-medium pr-6 pl-2 py-1 rounded-lg hover:bg-surface-50 cursor-pointer focus:outline-none"
             >
               <option value="all">All Status</option>
@@ -153,30 +169,49 @@ export function AppListPage() {
         </div>
       )}
 
-      {isLoading && <div className="flex justify-center py-20"><Spinner size="lg" className="text-surface-400" /></div>}
+      {/* ── Loading ── */}
+      {isLoading && (
+        <div className="flex justify-center py-20">
+          <Spinner size="lg" className="text-surface-400" />
+        </div>
+      )}
 
+      {/* ── Empty: no apps ── */}
       {!isLoading && apps.length === 0 && (
-        <div className="rounded-2xl bg-white border border-surface-200 p-14 text-center">
+        <div className="rounded-3xl bg-white border border-surface-200 p-14 text-center">
           <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-primary-500/20">
             <Sparkles className="h-7 w-7 text-white" />
           </div>
           <h3 className="text-lg font-bold text-surface-900 mb-2">No Apps Yet</h3>
-          <p className="text-sm text-surface-500 max-w-sm mx-auto mb-6">Pick a template, configure it, then assign devices.</p>
+          <p className="text-sm text-surface-500 max-w-sm mx-auto mb-6">
+            Pick a template, configure it, then assign devices.
+          </p>
           <Button onClick={() => nav('/apps/new')} className="h-10 px-5 rounded-xl text-sm font-semibold">
             <Plus className="h-4 w-4" /> Create First App
           </Button>
         </div>
       )}
 
+      {/* ── Empty: no results ── */}
       {!isLoading && apps.length > 0 && filtered.length === 0 && (
-        <EmptyState icon={Search} title="No results" description="Try a different search or filter." action={
-          <button onClick={() => { setQ(''); setStatusFilter('all'); }} className="h-9 px-4 rounded-lg border border-surface-200 text-sm text-surface-600 hover:bg-surface-50">Clear filters</button>
-        } />
+        <EmptyState
+          icon={Search}
+          title="No results"
+          description="Try a different search or filter."
+          action={
+            <button
+              onClick={() => { setQ(''); setStatusFilter('all'); }}
+              className="h-9 px-4 rounded-lg border border-surface-200 text-sm text-surface-600 hover:bg-surface-50 transition-colors"
+            >
+              Clear filters
+            </button>
+          }
+        />
       )}
 
       {/* ── Grouped card grid ── */}
       {!isLoading && filtered.length > 0 && (
-        <div className="space-y-6">
+        <div className="space-y-7">
           {groups.map(([gk, gApps]) => {
             const t = tpl(gk);
             const Icon = t.icon;
@@ -184,28 +219,33 @@ export function AppListPage() {
 
             return (
               <div key={gk}>
-                {/* Category header */}
+                {/* Group header */}
                 <button
                   onClick={() => toggle(gk)}
-                  className="flex items-center gap-2.5 mb-3 group"
+                  className="flex items-center gap-2.5 mb-4 group w-full text-left"
                 >
                   <div
-                    className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
-                    style={{ color: t.color }}
-                  >
-                    {open
-                      ? <ChevronDown className="h-5 w-5" />
-                      : <ChevronRight className="h-5 w-5" />
-                    }
-                  </div>
-                  <div
-                    className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+                    className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
                     style={{ background: `${t.color}14`, color: t.color }}
                   >
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-4 w-4" />
                   </div>
-                  <span className="font-semibold text-surface-800 group-hover:text-surface-900 transition-colors" style={{ fontSize: '20px' }}>{t.name}</span>
-                  <span className="font-medium text-surface-400" style={{ fontSize: '16px' }}>({gApps.length})</span>
+                  <span
+                    className="font-semibold text-surface-800 group-hover:text-surface-900 transition-colors"
+                    style={{ fontSize: '18px' }}
+                  >
+                    {t.name}
+                  </span>
+                  <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full text-[10px] font-bold text-surface-500 bg-surface-100">
+                    {gApps.length}
+                  </span>
+                  <motion.span
+                    className="ml-auto"
+                    animate={{ rotate: open ? 0 : -90 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    <ChevronDown className="h-4 w-4 text-surface-300 group-hover:text-surface-400 transition-colors" />
+                  </motion.span>
                 </button>
 
                 {/* Card grid */}
@@ -215,7 +255,7 @@ export function AppListPage() {
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-1">
@@ -238,9 +278,12 @@ export function AppListPage() {
       )}
 
       <ConfirmDialog
-        open={!!delTarget} title="Delete App?"
+        open={!!delTarget}
+        title="Delete App?"
         message={`Permanently delete "${delTarget?.name || ''}"? Assigned devices will be unassigned.`}
-        confirmLabel="Delete" variant="danger" loading={delMut.isPending}
+        confirmLabel="Delete"
+        variant="danger"
+        loading={delMut.isPending}
         onConfirm={() => { if (delTarget) delMut.mutate(delTarget.id); }}
         onCancel={() => setDelTarget(null)}
       />
@@ -250,7 +293,11 @@ export function AppListPage() {
 
 /* ── App card ── */
 
-function AppCard({ app, onConfigure, onDelete }: {
+function AppCard({
+  app,
+  onConfigure,
+  onDelete,
+}: {
   app: App;
   onConfigure: () => void;
   onDelete: () => void;
@@ -259,60 +306,67 @@ function AppCard({ app, onConfigure, onDelete }: {
   const Icon = t.icon;
 
   return (
-    <div className="bg-white rounded-2xl border border-surface-200 p-5 hover:shadow-md transition-shadow">
-      {/* Top: Icon + name */}
-      <div className="flex items-start gap-3 mb-5">
+    <div
+      onClick={onConfigure}
+      className="bg-white rounded-2xl overflow-hidden border border-surface-200 hover:border-primary-200 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col group"
+    >
+      {/* Colored top accent bar */}
+      <div className="h-[3px] w-full shrink-0" style={{ background: t.color }} />
+
+      {/* Card header: icon + name + status */}
+      <div className="px-4 pt-4 pb-3 flex items-start gap-3">
         <div
-          className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+          className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
           style={{ background: `${t.color}12`, color: t.color }}
         >
           <Icon className="h-5 w-5" />
         </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-surface-900 truncate" style={{ fontSize: '16px' }}>{app.name}</h3>
-          <p className="text-surface-400" style={{ fontSize: '13px' }}>{t.name}</p>
+        <div className="flex-1 min-w-0">
+          <h3 className="font-semibold text-surface-900 truncate text-[15px] leading-snug group-hover:text-primary-700 transition-colors">
+            {app.name}
+          </h3>
+          <p className="text-[12px] text-surface-400 mt-0.5 leading-tight">{t.name}</p>
         </div>
-      </div>
-
-      {/* Info rows */}
-      <div className="space-y-2.5 mb-5">
-        <div className="flex items-center justify-between" style={{ fontSize: '14px' }}>
-          <span className="text-surface-500">Status</span>
-          <span className={clsx(
-            'px-2.5 py-0.5 rounded-full font-semibold',
+        <span
+          className={clsx(
+            'text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 mt-0.5',
             app.is_active
               ? 'bg-emerald-50 text-emerald-600'
-              : 'bg-surface-100 text-surface-500',
-          )} style={{ fontSize: '12px' }}>
-            {app.is_active ? 'Active' : 'Inactive'}
-          </span>
-        </div>
-        <div className="flex items-center justify-between" style={{ fontSize: '14px' }}>
-          <span className="text-surface-500">Devices</span>
-          <span className="font-semibold text-surface-800">{app.device_count || 0}</span>
-        </div>
-        <div className="flex items-center justify-between" style={{ fontSize: '14px' }}>
-          <span className="text-surface-500">Last Updated</span>
-          <span className="font-medium text-surface-700">{fmtDate(app.updated_at)}</span>
-        </div>
+              : 'bg-surface-100 text-surface-500'
+          )}
+        >
+          {app.is_active ? 'Active' : 'Inactive'}
+        </span>
       </div>
 
-      {/* Action buttons */}
-      <div className="flex items-center gap-2">
+      {/* Compact info row */}
+      <div className="px-4 pb-4 flex items-center gap-1.5 text-[12px] text-surface-400">
+        <Monitor className="h-3 w-3 shrink-0 text-surface-300" />
+        <span className="font-medium text-surface-600">{app.device_count || 0}</span>
+        <span>device{(app.device_count || 0) !== 1 ? 's' : ''}</span>
+        <span className="mx-1 text-surface-200">·</span>
+        <span>{fmtDate(app.updated_at)}</span>
+      </div>
+
+      {/* Spacer pushes action bar to bottom */}
+      <div className="flex-1" />
+
+      {/* Action bar */}
+      <div className="flex border-t border-surface-100 mt-auto">
         <button
-          onClick={(e) => { e.stopPropagation(); onDelete(); }}
-          className="flex-1 h-9 flex items-center justify-center gap-1.5 rounded-xl border border-red-200 font-medium text-red-500 hover:bg-red-50 transition-colors"
-          style={{ fontSize: '14px' }}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          Delete
-        </button>
-        <button
-          onClick={onConfigure}
-          className="flex-1 h-9 flex items-center justify-center gap-1.5 rounded-xl font-semibold text-white transition-colors"
-          style={{ background: 'linear-gradient(135deg, #9c27b0, #7b1fa2)', fontSize: '14px' }}
+          onClick={(e) => { e.stopPropagation(); onConfigure(); }}
+          className="flex-1 py-2.5 flex items-center justify-center gap-1.5 text-xs font-medium text-surface-500 hover:text-surface-900 hover:bg-surface-50 transition-colors"
         >
           Configure
+          <ArrowRight className="h-3 w-3 opacity-60" />
+        </button>
+        <div className="w-px bg-surface-100" />
+        <button
+          onClick={(e) => { e.stopPropagation(); onDelete(); }}
+          className="w-11 flex items-center justify-center text-surface-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+          title="Delete"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

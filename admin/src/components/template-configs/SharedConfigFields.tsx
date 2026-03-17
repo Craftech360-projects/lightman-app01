@@ -1,19 +1,21 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, useRef, useCallback, useEffect, memo } from 'react';
-import { Upload, Loader2, Check } from 'lucide-react';
+import { useState, useRef, useCallback, useEffect, memo, type ReactNode } from 'react';
+import { Upload, Loader2, Check, Usb, RefreshCw, AlertCircle } from 'lucide-react';
+import clsx from 'clsx';
 import { api } from '../../lib/api';
+import { sendAgentCommand } from '../../lib/agentApi';
 import { ContentPickerModal } from '../ContentPickerModal';
 import { SearchableContentPicker, SearchableContentMultiPicker } from '../SearchableContentPicker';
 import { useAuthStore } from '../../stores/auth';
-import type { Content, Exhibition } from '../../lib/types';
+import type { Content, Exhibition, Device } from '../../lib/types';
 
 // ==========================================
 // Styles
 // ==========================================
 
 export const INPUT_CLS =
-  'h-10 w-full px-3.5 rounded-xl border border-surface-300 bg-surface-50 text-base text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all';
-export const LABEL_CLS = 'block text-sm font-semibold text-surface-600 mb-1.5';
+  'h-10 w-full px-3.5 rounded-xl border border-surface-200 bg-white text-sm text-surface-800 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all';
+export const LABEL_CLS = 'block text-sm font-semibold text-surface-700 mb-1.5';
 
 // ==========================================
 // Shared props for all template config panels
@@ -70,7 +72,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
         value={(config[key] as string) || ''}
         onChange={(e) => set(key, e.target.value)}
         placeholder={opts?.placeholder}
-        className={`${INPUT_CLS} max-w-lg ${opts?.mono ? 'font-mono' : ''}`}
+        className={`${INPUT_CLS} ${opts?.mono ? 'font-mono' : ''}`}
       />
     </div>
   );
@@ -95,7 +97,7 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
       <select
         value={(config[key] as string) || ''}
         onChange={(e) => set(key, e.target.value)}
-        className={`${INPUT_CLS} max-w-sm`}
+        className={INPUT_CLS}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
@@ -105,19 +107,31 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
   );
 
   const checkboxField = (key: string, label: string) => (
-    <label key={key} className="flex items-center gap-3 cursor-pointer py-1">
-      <input
-        type="checkbox"
-        checked={!!config[key]}
-        onChange={(e) => set(key, e.target.checked)}
-        className="h-4.5 w-4.5 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
-      />
-      <span className="text-base text-surface-700">{label}</span>
+    <label key={key} className="flex items-center gap-3 cursor-pointer group py-0.5">
+      <div className={clsx(
+        'h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all',
+        config[key]
+          ? 'bg-primary-600 border-primary-600'
+          : 'border-surface-300 group-hover:border-primary-400',
+      )}>
+        <input
+          type="checkbox"
+          checked={!!config[key]}
+          onChange={(e) => set(key, e.target.checked)}
+          className="sr-only"
+        />
+        {!!config[key] && (
+          <svg className="h-3 w-3 text-white" viewBox="0 0 12 12" fill="none">
+            <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </div>
+      <span className="text-sm font-medium text-surface-700 group-hover:text-surface-900 transition-colors">{label}</span>
     </label>
   );
 
   const note = (text: string) => (
-    <p className="text-sm text-surface-400 italic">{text}</p>
+    <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">{text}</p>
   );
 
   return { set, textField, numberField, selectField, checkboxField, note };
@@ -288,7 +302,7 @@ export function ExhibitionPicker({ configKey, label, exhibitions, config, onChan
       <select
         value={(config[configKey] as string) || ''}
         onChange={(e) => onChange({ ...config, [configKey]: e.target.value })}
-        className={`${INPUT_CLS} max-w-lg`}
+        className={INPUT_CLS}
       >
         <option value="">Select an exhibition...</option>
         {exhibitions.map((ex) => (
@@ -324,15 +338,27 @@ export function IdleScreenToggle({ config, onChange, images, videos, siteId }: {
   };
 
   return (
-    <div className="border-t border-surface-200 pt-4 mt-2">
-      <label className="flex items-center gap-3 cursor-pointer mb-3">
-        <input
-          type="checkbox"
-          checked={hasIdleEnabled}
-          onChange={(e) => toggleIdle(e.target.checked)}
-          className="h-4.5 w-4.5 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
-        />
-        <span className="text-base font-medium text-surface-600">Enable Idle / Attract Screen</span>
+    <div>
+      <label className="flex items-center gap-3 cursor-pointer mb-4 group">
+        <div className={clsx(
+          'h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all',
+          hasIdleEnabled
+            ? 'bg-primary-600 border-primary-600'
+            : 'border-surface-300 group-hover:border-primary-400',
+        )}>
+          <input
+            type="checkbox"
+            checked={hasIdleEnabled}
+            onChange={(e) => toggleIdle(e.target.checked)}
+            className="sr-only"
+          />
+          {hasIdleEnabled && (
+            <svg className="h-3 w-3 text-white" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </div>
+        <span className="text-sm font-semibold text-surface-700 group-hover:text-surface-900 transition-colors">Enable Idle / Attract Screen</span>
       </label>
       {hasIdleEnabled && (
         <IdleScreenPicker config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
@@ -361,8 +387,8 @@ function IdleScreenPicker({ config, onChange, images, videos, siteId }: {
   const idleAsConfig = { ...config, _idle_url: idleUrl } as Record<string, unknown>;
 
   return (
-    <div className="border-t border-surface-200 pt-4 mt-2">
-      <p className="text-sm text-surface-400 mb-3">
+    <div className="space-y-3 mt-1">
+      <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
         Shown when nobody is interacting. Click or touch to dismiss.
       </p>
       <ContentPicker
@@ -725,6 +751,159 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
 }
 
 // ==========================================
+// COM Port Picker — auto-detect from agent
+// ==========================================
+
+interface ComPort {
+  path: string;
+  manufacturer?: string;
+  serialNumber?: string;
+  vendorId?: string;
+  productId?: string;
+  pnpId?: string;
+}
+
+export function ComPortPicker({ config, onChange, siteId }: {
+  config: Record<string, unknown>;
+  onChange: (config: Record<string, unknown>) => void;
+  siteId: string;
+}) {
+  const [scanning, setScanning] = useState(false);
+  const [ports, setPorts] = useState<ComPort[]>([]);
+  const [error, setError] = useState('');
+  const [selectedDevice, setSelectedDevice] = useState('');
+
+  const { data: devices = [] } = useQuery({
+    queryKey: ['devices', siteId],
+    queryFn: () => api.get<Device[]>(`/devices?site_id=${siteId}`),
+    enabled: !!siteId,
+  });
+
+  const onlineDevices = devices.filter((d) => d.agent_connected || d.status === 'online');
+  const currentPort = (config.comPort as string) || '';
+
+  const scanPorts = async (deviceId: string) => {
+    setScanning(true);
+    setError('');
+    setPorts([]);
+    try {
+      const result = await sendAgentCommand(deviceId, 'serial:list-ports', {}, true, 15000);
+      const detectedPorts = (result.ports as ComPort[]) || [];
+      setPorts(detectedPorts);
+      if (detectedPorts.length === 0) {
+        setError('No COM ports found on this device');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to scan ports');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleDeviceSelect = (deviceId: string) => {
+    setSelectedDevice(deviceId);
+    if (deviceId) {
+      scanPorts(deviceId);
+    } else {
+      setPorts([]);
+      setError('');
+    }
+  };
+
+  const handlePortSelect = (port: string) => {
+    onChange({ ...config, comPort: port, controllerId: port });
+  };
+
+  return (
+    <div>
+      <label className={LABEL_CLS}>Hardware COM Port</label>
+      <div className="space-y-2.5">
+        {/* Device selector */}
+        <div className="flex items-center gap-2">
+          <Usb className="h-4 w-4 text-surface-400 shrink-0" />
+          <select
+            value={selectedDevice}
+            onChange={(e) => handleDeviceSelect(e.target.value)}
+            className={`${INPUT_CLS} !max-w-none flex-1`}
+          >
+            <option value="">Select device to scan ports...</option>
+            {onlineDevices.map((d) => (
+              <option key={d.id} value={d.id}>{d.display_name}</option>
+            ))}
+          </select>
+          {selectedDevice && (
+            <button
+              type="button"
+              onClick={() => scanPorts(selectedDevice)}
+              disabled={scanning}
+              className="h-10 w-10 rounded-xl border border-surface-300 flex items-center justify-center text-surface-500 hover:text-primary-600 hover:border-primary-300 transition-colors disabled:opacity-50 shrink-0"
+              title="Rescan ports"
+            >
+              <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
+            </button>
+          )}
+        </div>
+
+        {/* Port selector or manual input */}
+        {ports.length > 0 ? (
+          <div className="space-y-1.5">
+            {ports.map((port) => (
+              <button
+                key={port.path}
+                type="button"
+                onClick={() => handlePortSelect(port.path)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all ${
+                  currentPort === port.path
+                    ? 'border-primary-400 bg-primary-50 ring-2 ring-primary-500/20'
+                    : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50'
+                }`}
+              >
+                <Usb className={`h-4 w-4 shrink-0 ${currentPort === port.path ? 'text-primary-500' : 'text-surface-400'}`} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-surface-800">{port.path}</div>
+                  {port.manufacturer && (
+                    <div className="text-xs text-surface-400 truncate">{port.manufacturer}{port.serialNumber ? ` — SN: ${port.serialNumber}` : ''}</div>
+                  )}
+                </div>
+                {currentPort === port.path && (
+                  <Check className="h-4 w-4 text-primary-500 shrink-0" />
+                )}
+              </button>
+            ))}
+          </div>
+        ) : (
+          /* Manual fallback input */
+          <input
+            type="text"
+            value={currentPort}
+            onChange={(e) => handlePortSelect(e.target.value)}
+            placeholder="e.g. COM3 or /dev/ttyUSB0"
+            className={`${INPUT_CLS} font-mono`}
+          />
+        )}
+
+        {/* Status messages */}
+        {scanning && (
+          <div className="flex items-center gap-2 text-sm text-primary-500">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <span>Scanning COM ports...</span>
+          </div>
+        )}
+        {error && (
+          <div className="flex items-center gap-2 text-sm text-amber-600">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+        {onlineDevices.length === 0 && (
+          <p className="text-xs text-surface-400 italic">No devices online. Type the port manually above.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
 // Common option sets
 // ==========================================
 
@@ -740,3 +919,148 @@ export const TRANSITION_OPTIONS = [
   { value: 'slide', label: 'Slide' },
   { value: 'none', label: 'None' },
 ];
+
+// ==========================================
+// Layout: Two-column config page
+// ==========================================
+
+export interface SectionDef {
+  id: string;
+  title: string;
+  color?: string;
+}
+
+export function ConfigPageLayout({
+  sections,
+  children,
+}: {
+  sections: SectionDef[];
+  children: ReactNode;
+}) {
+  const scrollTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const y = el.getBoundingClientRect().top + window.scrollY - 84;
+    window.scrollTo({ top: y, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="flex gap-5 items-start">
+      {/* Sticky section nav — desktop only */}
+      <div className="hidden lg:block w-[168px] shrink-0 sticky top-[80px]">
+        <div className="bryzos-card rounded-2xl overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[var(--glass-border)]">
+            <p className="text-[10px] font-bold text-surface-400 uppercase tracking-widest leading-none">Sections</p>
+          </div>
+          <nav className="py-1">
+            {sections.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => scrollTo(s.id)}
+                className="flex items-center gap-2.5 w-full px-4 py-2.5 text-left text-surface-500 hover:text-surface-900 hover:bg-[var(--glass-bg-hover)] transition-colors"
+              >
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ background: s.color || '#94a3b8' }}
+                />
+                <span className="text-[13px] font-medium leading-tight">{s.title}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+      </div>
+
+      {/* Config content */}
+      <div className="flex-1 min-w-0 space-y-4">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// Section card with accent border
+// ==========================================
+
+export function ConfigSection({
+  id,
+  title,
+  description,
+  accentColor,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: string;
+  accentColor?: string;
+  children: ReactNode;
+}) {
+  const accent = accentColor || '#94a3b8';
+  return (
+    <div
+      id={id}
+      className="bg-white rounded-2xl border border-surface-200 overflow-hidden"
+      style={{ borderLeft: `3px solid ${accent}`, scrollMarginTop: '84px' }}
+    >
+      {/* Header */}
+      <div className="flex items-center gap-3 px-5 py-3.5 border-b border-surface-100 bg-surface-50/60">
+        <div
+          className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0"
+          style={{ background: `${accent}14` }}
+        >
+          <div className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-bold text-surface-900 leading-tight">{title}</h3>
+          {description && (
+            <p className="text-[11px] text-surface-400 mt-0.5 leading-tight">{description}</p>
+          )}
+        </div>
+      </div>
+      {/* Content */}
+      <div className="p-5">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// Segmented control (pill toggle)
+// ==========================================
+
+export function SegmentedControl({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label className={LABEL_CLS}>{label}</label>
+      <div className="flex p-1 bg-surface-100 rounded-xl gap-1">
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={clsx(
+              'flex-1 h-9 px-3 rounded-lg text-sm font-medium transition-all truncate',
+              value === opt.value
+                ? 'bg-white shadow-sm text-surface-900 shadow-black/5'
+                : 'text-surface-500 hover:text-surface-700',
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

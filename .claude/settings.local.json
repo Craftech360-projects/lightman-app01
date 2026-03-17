@@ -26,7 +26,8 @@
       "Bash(npm run:*)",
       "Bash(find /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01/display/src -type f \\\\\\(-name *.tsx -o -name *.ts \\\\\\))",
       "Bash(xargs grep:*)",
-      "WebSearch"
+      "WebSearch",
+      "Bash(npx knex:*)"
     ]
   }
 }
