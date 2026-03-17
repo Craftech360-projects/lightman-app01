@@ -86,6 +86,21 @@ export function publishCommand(controllerId: string, command: Record<string, unk
   client.publish(topic, JSON.stringify(command));
 }
 
+/**
+ * Publish a hardware event to MQTT (used by serial bridge).
+ * The display app subscribes to lightman/devices/{controllerId}/events
+ * so publishing here makes serial-bridge events reach the display.
+ */
+export function publishEvent(controllerId: string, event: Record<string, unknown>): void {
+  if (!client || !client.connected) {
+    console.log(`[MQTT] Cannot publish event (not connected) — controllerId: ${controllerId}, type: ${event.type}`);
+    return;
+  }
+  const topic = `lightman/devices/${controllerId}/events`;
+  client.publish(topic, JSON.stringify(event));
+  console.log(`[MQTT] Published ${event.type} to ${topic}`);
+}
+
 async function handleMqttMessage(topic: string, message: Buffer): Promise<void> {
   // Parse topic: lightman/devices/{controllerId}/events
   const parts = topic.split('/');

@@ -27,7 +27,8 @@
       "Bash(find /c/Users/abrah/Desktop/all-activities/wipro/lightman-app01/display/src -type f \\\\\\(-name *.tsx -o -name *.ts \\\\\\))",
       "Bash(xargs grep:*)",
       "WebSearch",
-      "Bash(npx knex:*)"
+      "Bash(npx knex:*)",
+      "Bash(netstat -ano)"
     ]
   }
 }

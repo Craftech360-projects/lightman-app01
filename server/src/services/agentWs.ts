@@ -3,6 +3,7 @@ import type { Server } from 'http';
 import { URL } from 'url';
 import { getDb } from '../lib/db.js';
 import { pushToDeviceSubscribers } from './adminWs.js';
+import { publishEvent as mqttPublishEvent } from './mqttClient.js';
 
 // --- Types ---
 interface AgentClient {
@@ -394,6 +395,59 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
           .catch((err: unknown) =>
             console.error(`[AgentWS] Logs insert error: ${deviceId}`, err)
           );
+      }
+      break;
+    }
+    case 'serial-bridge:event': {
+      // Agent's serial bridge read a character from COM port and converted it to
+      // a hardware event (e.g., * → monophone:pickup, # → monophone:hangup).
+      // Forward it to MQTT so the display app receives it, and to admin WS.
+      if (msg.payload) {
+        const controllerId = msg.payload.controllerId as string;
+        const eventType = msg.payload.type as string;
+        console.log(`[AgentWS] Serial bridge event from ${deviceId}: ${eventType} (controllerId: ${controllerId})`);
+
+        // Publish to MQTT → display app picks it up
+        mqttPublishEvent(controllerId, msg.payload);
+
+        // Also forward to admin UI
+        pushToDeviceSubscribers(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
+    case 'serial:ports-detected':
+    case 'serial:connected':
+    case 'serial:disconnected': {
+      // Forward serial port events to admin subscribers for real-time UI updates
+      if (msg.payload) {
+        console.log(`[AgentWS] Serial event from ${deviceId}: ${msg.type}`);
+        pushToDeviceSubscribers(deviceId, {
+          type: msg.type,
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+
+        // Also store the latest serial ports in the device config for persistence
+        if (msg.type === 'serial:ports-detected' || msg.type === 'serial:connected') {
+          const db = getDb();
+          // Update config.serialPorts with latest detected ports
+          db('devices')
+            .where({ id: deviceId })
+            .update({
+              config: db.raw(
+                "coalesce(config, '{}'::jsonb) || ?::jsonb",
+                [JSON.stringify({ serialPorts: msg.payload.ports })]
+              ),
+              updated_at: db.fn.now(),
+            })
+            .catch((err: unknown) =>
+              console.error(`[AgentWS] Serial ports DB error: ${deviceId}`, err)
+            );
+        }
       }
       break;
     }

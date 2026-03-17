@@ -761,17 +761,38 @@ interface ComPort {
   vendorId?: string;
   productId?: string;
   pnpId?: string;
+  hardwareId?: string;
+  friendlyName?: string;
 }
 
-export function ComPortPicker({ config, onChange, siteId }: {
+/** A COM port enriched with the device identity it belongs to */
+interface PortWithDevice extends ComPort {
+  deviceId: string;
+  deviceName: string;
+  deviceMac: string;
+  deviceIp: string | null;
+}
+
+/**
+ * Enhanced COM Port Picker for 100+ installations.
+ *
+ * Each COM port row shows:
+ *   COM3  |  Kiosk-Zone2-04  |  MAC: AA:BB:CC:DD:EE:FF  |  IP: 192.168.1.34
+ *
+ * So you always know which physical laptop has which COM port.
+ */
+export function ComPortPicker({ config, onChange, siteId, deviceId: fixedDeviceId }: {
   config: Record<string, unknown>;
   onChange: (config: Record<string, unknown>) => void;
   siteId: string;
+  /** If provided, only show ports for this device (skips device selector) */
+  deviceId?: string;
 }) {
   const [scanning, setScanning] = useState(false);
-  const [ports, setPorts] = useState<ComPort[]>([]);
+  const [livePorts, setLivePorts] = useState<ComPort[]>([]);
   const [error, setError] = useState('');
-  const [selectedDevice, setSelectedDevice] = useState('');
+  const [selectedDevice, setSelectedDevice] = useState(fixedDeviceId || '');
+  const [mode, setMode] = useState<'auto' | 'manual'>('auto');
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices', siteId],
@@ -779,17 +800,59 @@ export function ComPortPicker({ config, onChange, siteId }: {
     enabled: !!siteId,
   });
 
-  const onlineDevices = devices.filter((d) => d.agent_connected || d.status === 'online');
   const currentPort = (config.comPort as string) || '';
+  const currentDeviceId = (config.comDeviceId as string) || '';
+  const currentDeviceMac = (config.comDeviceMac as string) || '';
+
+  const onlineDevices = devices.filter((d) => d.agent_connected || d.status === 'online');
+
+  // Helper: extract ports from a device's health or config data
+  const getDevicePorts = (d: Device): ComPort[] => {
+    const healthPorts = (d.last_health as Record<string, unknown>)?.serialPorts as ComPort[] | undefined;
+    const configPorts = (d.config as Record<string, unknown>)?.serialPorts as ComPort[] | undefined;
+    return healthPorts || configPorts || [];
+  };
+
+  // Build flat list of all ports across all online devices, enriched with device identity
+  const allPortsFlat: PortWithDevice[] = onlineDevices.flatMap(d =>
+    getDevicePorts(d).map(p => ({
+      ...p,
+      deviceId: d.id,
+      deviceName: d.display_name,
+      deviceMac: d.mac_address,
+      deviceIp: d.ip_address || null,
+    }))
+  );
+
+  // If a specific device is selected, show its ports (live scan or from health data)
+  const selectedDeviceObj = selectedDevice ? devices.find(d => d.id === selectedDevice) : null;
+
+  const displayPorts: PortWithDevice[] = livePorts.length > 0 && selectedDeviceObj
+    ? livePorts.map(p => ({
+      ...p,
+      deviceId: selectedDeviceObj.id,
+      deviceName: selectedDeviceObj.display_name,
+      deviceMac: selectedDeviceObj.mac_address,
+      deviceIp: selectedDeviceObj.ip_address || null,
+    }))
+    : selectedDevice && selectedDeviceObj
+      ? getDevicePorts(selectedDeviceObj).map(p => ({
+        ...p,
+        deviceId: selectedDeviceObj.id,
+        deviceName: selectedDeviceObj.display_name,
+        deviceMac: selectedDeviceObj.mac_address,
+        deviceIp: selectedDeviceObj.ip_address || null,
+      }))
+      : allPortsFlat;
 
   const scanPorts = async (deviceId: string) => {
     setScanning(true);
     setError('');
-    setPorts([]);
+    setLivePorts([]);
     try {
       const result = await sendAgentCommand(deviceId, 'serial:list-ports', {}, true, 15000);
       const detectedPorts = (result.ports as ComPort[]) || [];
-      setPorts(detectedPorts);
+      setLivePorts(detectedPorts);
       if (detectedPorts.length === 0) {
         setError('No COM ports found on this device');
       }
@@ -802,101 +865,205 @@ export function ComPortPicker({ config, onChange, siteId }: {
 
   const handleDeviceSelect = (deviceId: string) => {
     setSelectedDevice(deviceId);
+    setLivePorts([]);
+    setError('');
     if (deviceId) {
       scanPorts(deviceId);
-    } else {
-      setPorts([]);
-      setError('');
     }
   };
 
-  const handlePortSelect = (port: string) => {
-    onChange({ ...config, comPort: port, controllerId: port });
+  const handlePortSelect = (port: PortWithDevice) => {
+    onChange({
+      ...config,
+      comPort: port.path,
+      controllerId: port.path,
+      // Store device identity so you always know which laptop this COM port is from
+      comDeviceId: port.deviceId,
+      comDeviceName: port.deviceName,
+      comDeviceMac: port.deviceMac,
+      comDeviceIp: port.deviceIp,
+      // Store USB hardware type for reference
+      comHardwareId: port.hardwareId || undefined,
+      comManufacturer: port.manufacturer || undefined,
+    });
   };
+
+  const handleManualPortChange = (portPath: string) => {
+    onChange({ ...config, comPort: portPath, controllerId: portPath });
+  };
+
+  // Find the device name for the currently saved assignment (for the summary)
+  const savedDeviceName = (config.comDeviceName as string) || '';
+  const savedDeviceMac2 = currentDeviceMac;
 
   return (
     <div>
-      <label className={LABEL_CLS}>Hardware COM Port</label>
-      <div className="space-y-2.5">
-        {/* Device selector */}
-        <div className="flex items-center gap-2">
-          <Usb className="h-4 w-4 text-surface-400 shrink-0" />
-          <select
-            value={selectedDevice}
-            onChange={(e) => handleDeviceSelect(e.target.value)}
-            className={`${INPUT_CLS} !max-w-none flex-1`}
-          >
-            <option value="">Select device to scan ports...</option>
-            {onlineDevices.map((d) => (
-              <option key={d.id} value={d.id}>{d.display_name}</option>
-            ))}
-          </select>
-          {selectedDevice && (
-            <button
-              type="button"
-              onClick={() => scanPorts(selectedDevice)}
-              disabled={scanning}
-              className="h-10 w-10 rounded-xl border border-surface-300 flex items-center justify-center text-surface-500 hover:text-primary-600 hover:border-primary-300 transition-colors disabled:opacity-50 shrink-0"
-              title="Rescan ports"
-            >
-              <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
-            </button>
-          )}
+      <div className="flex items-center justify-between mb-1.5">
+        <label className={LABEL_CLS + ' !mb-0'}>Hardware COM Port</label>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => setMode('auto')}
+            className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors ${mode === 'auto' ? 'bg-primary-100 text-primary-700' : 'text-surface-400 hover:text-surface-600'}`}>
+            Auto-detect
+          </button>
+          <button type="button" onClick={() => setMode('manual')}
+            className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors ${mode === 'manual' ? 'bg-primary-100 text-primary-700' : 'text-surface-400 hover:text-surface-600'}`}>
+            Manual
+          </button>
         </div>
+      </div>
 
-        {/* Port selector or manual input */}
-        {ports.length > 0 ? (
-          <div className="space-y-1.5">
-            {ports.map((port) => (
-              <button
-                key={port.path}
-                type="button"
-                onClick={() => handlePortSelect(port.path)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all ${
-                  currentPort === port.path
-                    ? 'border-primary-400 bg-primary-50 ring-2 ring-primary-500/20'
-                    : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50'
-                }`}
-              >
-                <Usb className={`h-4 w-4 shrink-0 ${currentPort === port.path ? 'text-primary-500' : 'text-surface-400'}`} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-surface-800">{port.path}</div>
-                  {port.manufacturer && (
-                    <div className="text-xs text-surface-400 truncate">{port.manufacturer}{port.serialNumber ? ` — SN: ${port.serialNumber}` : ''}</div>
-                  )}
-                </div>
-                {currentPort === port.path && (
-                  <Check className="h-4 w-4 text-primary-500 shrink-0" />
-                )}
-              </button>
-            ))}
+      <div className="space-y-2.5">
+        {mode === 'manual' ? (
+          <div className="space-y-2">
+            <input
+              type="text"
+              value={currentPort}
+              onChange={(e) => handleManualPortChange(e.target.value)}
+              placeholder="e.g. COM3 or /dev/ttyUSB0"
+              className={`${INPUT_CLS} font-mono`}
+            />
+            <p className="text-xs text-surface-400">Type the COM port path directly. Use this when the device is offline.</p>
           </div>
         ) : (
-          /* Manual fallback input */
-          <input
-            type="text"
-            value={currentPort}
-            onChange={(e) => handlePortSelect(e.target.value)}
-            placeholder="e.g. COM3 or /dev/ttyUSB0"
-            className={`${INPUT_CLS} font-mono`}
-          />
-        )}
+          <>
+            {/* Device selector */}
+            {!fixedDeviceId && (
+              <div className="flex items-center gap-2">
+                <Usb className="h-4 w-4 text-surface-400 shrink-0" />
+                <select
+                  value={selectedDevice}
+                  onChange={(e) => handleDeviceSelect(e.target.value)}
+                  className={`${INPUT_CLS} !max-w-none flex-1`}
+                >
+                  <option value="">All devices with COM ports ({allPortsFlat.length} port{allPortsFlat.length !== 1 ? 's' : ''} across {new Set(allPortsFlat.map(p => p.deviceId)).size} device{new Set(allPortsFlat.map(p => p.deviceId)).size !== 1 ? 's' : ''})</option>
+                  {onlineDevices.map((d) => {
+                    const portCount = getDevicePorts(d).length;
+                    return (
+                      <option key={d.id} value={d.id}>
+                        {d.display_name} — {d.mac_address}{d.ip_address ? ` (${d.ip_address})` : ''}{portCount > 0 ? ` — ${portCount} port${portCount > 1 ? 's' : ''}` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+                {selectedDevice && (
+                  <button
+                    type="button"
+                    onClick={() => scanPorts(selectedDevice)}
+                    disabled={scanning}
+                    className="h-10 w-10 rounded-xl border border-surface-300 flex items-center justify-center text-surface-500 hover:text-primary-600 hover:border-primary-300 transition-colors disabled:opacity-50 shrink-0"
+                    title="Rescan ports on this device"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
+                  </button>
+                )}
+              </div>
+            )}
 
-        {/* Status messages */}
-        {scanning && (
-          <div className="flex items-center gap-2 text-sm text-primary-500">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            <span>Scanning COM ports...</span>
-          </div>
-        )}
-        {error && (
-          <div className="flex items-center gap-2 text-sm text-amber-600">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-        {onlineDevices.length === 0 && (
-          <p className="text-xs text-surface-400 italic">No devices online. Type the port manually above.</p>
+            {/* Fixed device: just show scan button */}
+            {fixedDeviceId && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => scanPorts(fixedDeviceId)}
+                  disabled={scanning}
+                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-xl hover:border-primary-300 transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
+                  {scanning ? 'Scanning...' : 'Scan COM Ports'}
+                </button>
+              </div>
+            )}
+
+            {/* Port list — each row shows COM port + device name + MAC + IP */}
+            {displayPorts.length > 0 ? (
+              <div className="space-y-1.5">
+                {displayPorts.map((port, idx) => {
+                  const isSelected = currentPort === port.path && currentDeviceId === port.deviceId;
+                  return (
+                    <button
+                      key={`${port.deviceId}-${port.path}-${idx}`}
+                      type="button"
+                      onClick={() => handlePortSelect(port)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left transition-all ${
+                        isSelected
+                          ? 'border-primary-400 bg-primary-50 ring-2 ring-primary-500/20'
+                          : 'border-surface-200 hover:border-surface-300 hover:bg-surface-50'
+                      }`}
+                    >
+                      <Usb className={`h-4 w-4 shrink-0 ${isSelected ? 'text-primary-500' : 'text-surface-400'}`} />
+                      <div className="flex-1 min-w-0">
+                        {/* Row 1: COM port + USB hardware type */}
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-surface-800 font-mono">{port.path}</span>
+                          {port.manufacturer && (
+                            <span className="text-xs text-surface-500">{port.manufacturer}</span>
+                          )}
+                          {port.hardwareId && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-100 text-surface-400">{port.hardwareId}</span>
+                          )}
+                        </div>
+                        {/* Row 2: Device name + MAC + IP — this is the key info for 100+ devices */}
+                        <div className="flex items-center gap-1.5 mt-0.5 text-xs">
+                          <span className="font-semibold text-surface-600">{port.deviceName}</span>
+                          <span className="text-surface-300">|</span>
+                          <span className="font-mono text-surface-400">{port.deviceMac}</span>
+                          {port.deviceIp && (
+                            <>
+                              <span className="text-surface-300">|</span>
+                              <span className="font-mono text-surface-400">{port.deviceIp}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {isSelected && (
+                        <Check className="h-4 w-4 text-primary-500 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : !scanning && (
+              <div className="text-center py-4 rounded-xl border border-dashed border-surface-200">
+                <Usb className="h-6 w-6 text-surface-300 mx-auto mb-1.5" />
+                <p className="text-sm text-surface-500">No COM ports detected</p>
+                <p className="text-xs text-surface-400 mt-0.5">
+                  {onlineDevices.length === 0
+                    ? 'No devices are online. Connect a device or type the port manually.'
+                    : 'Connect USB hardware to a device — ports appear automatically within seconds.'}
+                </p>
+              </div>
+            )}
+
+            {/* Status messages */}
+            {scanning && (
+              <div className="flex items-center gap-2 text-sm text-primary-500">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Scanning COM ports on device...</span>
+              </div>
+            )}
+            {error && (
+              <div className="flex items-center gap-2 text-sm text-amber-600">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Current selection summary — shows exactly which device + MAC this port is on */}
+            {currentPort && (
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-50 border border-surface-100">
+                <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                <span className="text-xs text-surface-600">
+                  Selected: <span className="font-mono font-bold">{currentPort}</span>
+                  {savedDeviceName && (
+                    <span className="text-surface-500"> on <span className="font-semibold">{savedDeviceName}</span></span>
+                  )}
+                  {savedDeviceMac2 && (
+                    <span className="font-mono text-surface-400"> ({savedDeviceMac2})</span>
+                  )}
+                </span>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -38,7 +38,8 @@ const ALLOWED_COMMANDS = [
   'network:ping', 'network:bandwidth', 'network:dns', 'network:interfaces',
   'maintenance:cleanup', 'maintenance:status',
   'agent:update', 'agent:rollback', 'agent:update-status',
-  'serial:list-ports', 'serial:open', 'serial:close',
+  'serial:list-ports', 'serial:open', 'serial:close', 'serial:write',
+  'serial:bridge-start', 'serial:bridge-stop', 'serial:bridge-status',
 ] as const;
 
 const healthQuerySchema = z.object({
