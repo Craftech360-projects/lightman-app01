@@ -11,6 +11,8 @@ export interface AgentConfig {
   kiosk?: KioskConfig;
   screenshot?: ScreenshotConfig;
   powerSchedule?: PowerScheduleConfig;
+  /** Port for the local hardware event WebSocket server (default: 3402) */
+  localEventsPort?: number;
 }
 
 // --- Device Identity (persisted locally) ---

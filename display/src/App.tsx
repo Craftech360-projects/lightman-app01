@@ -47,7 +47,7 @@ function App() {
   // Check for direct provisioning via query params
   var qDeviceId = getQueryParam('deviceId');
   var qApiKey = getQueryParam('apiKey');
-  if (qDeviceId && qApiKey && !hasCredentials()) {
+  if (qDeviceId && qApiKey) {
     initFromProvisioning(qDeviceId, qApiKey);
   }
 

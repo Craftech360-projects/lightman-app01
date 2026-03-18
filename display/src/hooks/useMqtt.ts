@@ -93,34 +93,70 @@ export function useMonophone(options: UseMonophoneOptions): UseMonophoneResult {
 
   var [isPickedUp, setIsPickedUp] = useState(false);
   var debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  var debounceRef = useRef(debounceMs);
+  debounceRef.current = debounceMs;
   var mqtt = useMqtt({ controllerId: controllerId, enabled: enabled });
 
+  var applyPickupStateRef = useRef(function (newState: boolean) {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(function () {
+      setIsPickedUp(newState);
+      debounceTimerRef.current = null;
+    }, debounceRef.current);
+  });
+
+  // MQTT path
   useEffect(
     function () {
       if (!mqtt.lastEvent) return;
-
       var event = mqtt.lastEvent;
-
       if (event.type === 'monophone:pickup' || event.type === 'monophone:hangup') {
-        if (debounceTimerRef.current !== null) {
-          clearTimeout(debounceTimerRef.current);
-        }
-
-        var newState = event.type === 'monophone:pickup';
-
-        debounceTimerRef.current = setTimeout(function () {
-          setIsPickedUp(newState);
-          debounceTimerRef.current = null;
-        }, debounceMs);
+        applyPickupStateRef.current(event.type === 'monophone:pickup');
       }
-
       return function () {
         if (debounceTimerRef.current !== null) {
           clearTimeout(debounceTimerRef.current);
         }
       };
     },
-    [mqtt.lastEvent, debounceMs]
+    [mqtt.lastEvent]
+  );
+
+  // Local agent WebSocket path — direct from agent on this device (no server round-trip)
+  useEffect(
+    function () {
+      if (!enabled) return;
+
+      var ws: WebSocket | null = null;
+      var closed = false;
+
+      function connect() {
+        try {
+          ws = new WebSocket('ws://127.0.0.1:3402');
+          ws.onmessage = function (e) {
+            try {
+              var msg = JSON.parse(e.data) as { type?: string; payload?: { type?: string; controllerId?: string } };
+              if (msg.type !== 'hardware:event' || !msg.payload) return;
+              if (controllerId && msg.payload.controllerId && msg.payload.controllerId !== controllerId) return;
+              if (msg.payload.type === 'monophone:pickup') applyPickupStateRef.current(true);
+              else if (msg.payload.type === 'monophone:hangup') applyPickupStateRef.current(false);
+            } catch (_e) { /* ignore */ }
+          };
+          ws.onclose = function () {
+            if (!closed) setTimeout(connect, 2000);
+          };
+        } catch (_e) { /* ignore */ }
+      }
+
+      connect();
+      return function () {
+        closed = true;
+        ws?.close();
+      };
+    },
+    [controllerId, enabled]
   );
 
   return { isPickedUp: isPickedUp, isConnected: mqtt.isConnected };

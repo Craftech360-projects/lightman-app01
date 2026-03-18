@@ -4,6 +4,7 @@ import { URL } from 'url';
 import { getDb } from '../lib/db.js';
 import { pushToDeviceSubscribers } from './adminWs.js';
 import { publishEvent as mqttPublishEvent } from './mqttClient.js';
+import { sendToDevice } from './displayWs.js';
 
 // --- Types ---
 interface AgentClient {
@@ -409,6 +410,14 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
 
         // Publish to MQTT → display app picks it up
         mqttPublishEvent(controllerId, msg.payload);
+
+        // Forward to display via WebSocket (fallback when MQTT is not connected)
+        const sent = sendToDevice(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+        console.log(`[AgentWS] sendToDevice(${deviceId}) → ${sent ? 'delivered' : 'NOT connected'}`);
 
         // Also forward to admin UI
         pushToDeviceSubscribers(deviceId, {
