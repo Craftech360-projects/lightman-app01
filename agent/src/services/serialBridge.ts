@@ -27,6 +27,7 @@ export class SerialBridge {
   private running = false;
   private reader: ReturnType<typeof setInterval> | null = null;
   private buffer = '';
+  private onEvent?: (event: Record<string, unknown>) => void;
 
   // Windows-specific: PowerShell process for reading serial
   private psProcess: ChildProcess | null = null;
@@ -37,12 +38,14 @@ export class SerialBridge {
     port: string;
     baudRate?: number;
     controllerId: string;
+    onEvent?: (event: Record<string, unknown>) => void;
   }) {
     this.wsClient = opts.wsClient;
     this.logger = opts.logger;
     this.port = opts.port;
-    this.baudRate = opts.baudRate || 9600;
+    this.baudRate = opts.baudRate || 115200;
     this.controllerId = opts.controllerId;
+    this.onEvent = opts.onEvent;
   }
 
   async start(): Promise<void> {
@@ -214,11 +217,14 @@ try {
 
     this.logger.info(`Serial bridge event: ${type}${buttonId !== undefined ? ` buttonId=${buttonId}` : ''} (${this.port} → ${this.controllerId})`);
 
-    // Send to server — server will forward to MQTT and display
+    // Send to server (for admin UI, MQTT, etc.)
     this.wsClient.send({
       type: 'serial-bridge:event',
       payload: event,
       timestamp: Date.now(),
     });
+
+    // Broadcast locally to Chrome display directly
+    this.onEvent?.(event);
   }
 }

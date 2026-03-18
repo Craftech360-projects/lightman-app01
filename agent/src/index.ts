@@ -23,6 +23,7 @@ import { isRaspberryPi } from './lib/rpi.js';
 import { ServiceLauncher } from './services/serviceLauncher.js';
 import { PowerScheduler } from './services/powerScheduler.js';
 import { SerialBridge } from './services/serialBridge.js';
+import { LocalEventServer } from './services/localEvents.js';
 import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity } from './lib/types.js';
 
 function getAgentVersion(): string {
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
     identity,
     logger,
     onMessage: (msg: WsMessage) => {
-      handleServerMessage(msg, commandExecutor, logger, powerScheduler, startSerialBridge);
+      handleServerMessage(msg, commandExecutor, logger, powerScheduler, startSerialBridge, stopSerialBridge);
     },
   });
 
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
   registerScreenshotCommands(commandExecutor.register.bind(commandExecutor), logger);
 
   // Create KioskManager if kiosk config is present
-  const kioskConfig: KioskConfig = config.kiosk || {
+  const baseKioskConfig: KioskConfig = config.kiosk || {
     browserPath: 'chromium-browser',
     defaultUrl: `${config.serverUrl.replace(/:\d+$/, ':3401')}/display`,
     extraArgs: [],
@@ -114,6 +115,11 @@ async function main(): Promise<void> {
     maxCrashesInWindow: 10,
     crashWindowMs: 300_000,
   };
+  // Inject credentials into the kiosk URL so Chrome auto-provisions without pairing
+  const kioskUrl = new URL(baseKioskConfig.defaultUrl);
+  kioskUrl.searchParams.set('deviceId', identity.deviceId);
+  kioskUrl.searchParams.set('apiKey', identity.apiKey);
+  const kioskConfig: KioskConfig = { ...baseKioskConfig, defaultUrl: kioskUrl.toString() };
   const kioskManager = new KioskManager(kioskConfig, logger);
   registerKioskCommands(commandExecutor.register.bind(commandExecutor), kioskManager, logger);
 
@@ -144,6 +150,10 @@ async function main(): Promise<void> {
   // Register serial/COM port commands (works on all platforms)
   registerSerialCommands(commandExecutor.register.bind(commandExecutor), logger);
 
+  // Local hardware event server — broadcasts directly to Chrome on this device
+  const localEventServer = new LocalEventServer(config.localEventsPort || 3402, logger);
+  localEventServer.start();
+
   // Serial bridge — reads COM port chars (* → pickup, # → hangup) and forwards to server
   let serialBridge: SerialBridge | null = null;
 
@@ -154,7 +164,7 @@ async function main(): Promise<void> {
       serialBridge.stop();
       serialBridge = null;
     }
-    const baud = baudRate || 9600;
+    const baud = baudRate || 115200;
     logger.info(`[SERIAL] Opening ${comPort} @ ${baud} baud (controllerId: ${controllerId})`);
     serialBridge = new SerialBridge({
       wsClient,
@@ -162,9 +172,14 @@ async function main(): Promise<void> {
       port: comPort,
       baudRate: baud,
       controllerId,
+      onEvent: (event) => localEventServer.broadcast({ type: 'hardware:event', payload: event }),
     });
     serialBridge.start();
     logger.info(`[SERIAL] Bridge started — waiting for hardware events on ${comPort}`);
+  };
+
+  const stopSerialBridge = () => {
+    if (serialBridge) { serialBridge.stop(); serialBridge = null; }
   };
 
   // Register serial bridge commands
@@ -333,7 +348,8 @@ function handleServerMessage(
   commandExecutor: CommandExecutor,
   logger: Logger,
   powerScheduler?: PowerScheduler,
-  startSerialBridge?: (comPort: string, controllerId: string, baudRate?: number) => void
+  startSerialBridge?: (comPort: string, controllerId: string, baudRate?: number) => void,
+  stopSerialBridge?: () => void
 ): void {
   switch (msg.type) {
     case 'connected':
@@ -357,9 +373,9 @@ function handleServerMessage(
           logger.info(`[SERIAL] Admin updated com_port → ${comPort} | Restarting serial bridge...`);
           startSerialBridge(comPort, controllerId);
           logger.info(`[SERIAL] Serial bridge now listening on ${comPort}`);
-        } else if (comPort === '' && startSerialBridge) {
+        } else if (comPort === '' && stopSerialBridge) {
           logger.info('[SERIAL] Admin cleared com_port — stopping serial bridge');
-          if (serialBridge) { serialBridge.stop(); serialBridge = null; }
+          stopSerialBridge();
         }
       }
       break;
@@ -387,7 +403,7 @@ async function fetchDeviceConfig(
   try {
     const url = `${serverUrl}/api/devices/${identity.deviceId}/config`;
     const res = await fetch(url, {
-      headers: { 'X-Api-Key': identity.apiKey },
+      headers: { 'Authorization': `Bearer ${identity.apiKey}` },
     });
     if (!res.ok) {
       logger.debug(`Fetch device config failed: ${res.status}`);
