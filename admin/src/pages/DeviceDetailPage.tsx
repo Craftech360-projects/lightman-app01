@@ -96,6 +96,11 @@ export function DeviceDetailPage() {
     queryKey: ['devices', activeSiteId],
     queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
     enabled: !!activeSiteId,
+    // Poll every 5s while any device is waiting for pairing
+    refetchInterval: (query) => {
+      const list = query.state.data as Device[] | undefined;
+      return list?.some((d) => d.id === id && d.pairing_code) ? 5000 : false;
+    },
   });
 
   const device = devices.find((d) => d.id === id) || null;
@@ -363,11 +368,9 @@ export function DeviceDetailPage() {
           <Button
             size="sm"
             onClick={() => {
-              api.post(`/devices/provision/${device.slug}/pair`, {
-                code: device.pairing_code,
-              }).then(() => {
+              api.post(`/devices/provision/${device.slug}/pair`, {}).then(() => {
                 addToast('success', 'Device paired successfully');
-                queryClient.invalidateQueries({ queryKey: ['device', id] });
+                queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
               }).catch(() => {
                 addToast('error', 'Failed to pair device');
               });

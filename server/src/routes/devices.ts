@@ -248,16 +248,25 @@ router.get('/provision/:slug', async (req: Request, res: Response) => {
       // IP matches but is shared — fall through to pairing to avoid wrong device
     }
 
-    // IP doesn't match - generate pairing code
-    const code = generatePairingCode();
-    const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    await db('devices')
-      .where('id', device.id)
-      .update({
-        pairing_code: code,
-        pairing_code_expires: expires,
-      });
+    // IP doesn't match - reuse existing valid code or generate a new one
+    let code: string;
+    if (
+      device.pairing_code &&
+      device.pairing_code_expires &&
+      new Date(device.pairing_code_expires) > new Date()
+    ) {
+      // Existing code is still valid — reuse it so the admin UI stays in sync
+      code = device.pairing_code;
+    } else {
+      code = generatePairingCode();
+      const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+      await db('devices')
+        .where('id', device.id)
+        .update({
+          pairing_code: code,
+          pairing_code_expires: expires,
+        });
+    }
 
     return res.json({
       requiresPairing: true,
@@ -321,28 +330,20 @@ router.get('/provision/:slug/status', async (req: Request, res: Response) => {
 router.post('/provision/:slug/pair', authUser, async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { code, ip_address } = req.body;
+    const { ip_address } = req.body;
     const db = getDb();
-
-    if (!code) {
-      return res.status(400).json({ error: 'Missing code' });
-    }
 
     const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found' });
     }
 
-    // Verify code matches and hasn't expired
-    if (device.pairing_code !== code) {
-      return res.status(400).json({ error: 'Invalid pairing code' });
+    // Require that an agent is actively waiting for pairing
+    if (!device.pairing_code) {
+      return res.status(400).json({ error: 'No pending pairing request for this device' });
     }
 
-    if (device.pairing_code_expires && new Date(device.pairing_code_expires) < new Date()) {
-      return res.status(400).json({ error: 'Pairing code expired' });
-    }
-
-    // Pair the device - clear code and optionally update IP
+    // Pair the device - clear code so the agent's next status poll returns credentials
     const updateData: Record<string, unknown> = {
       pairing_code: null,
       pairing_code_expires: null,
