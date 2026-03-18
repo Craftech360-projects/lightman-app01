@@ -29,6 +29,7 @@ import {
   AlertTriangle,
   Clock,
   Cpu,
+  Usb,
 } from 'lucide-react';
 
 interface ScheduleBasic {
@@ -86,6 +87,7 @@ export function DeviceDetailPage() {
   // Tab + form state
   const [activeTab, setActiveTab] = useState<'overview' | 'agent'>('overview');
   const [editName, setEditName] = useState('');
+  const [editComPort, setEditComPort] = useState('');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
 
@@ -111,6 +113,7 @@ export function DeviceDetailPage() {
   useEffect(() => {
     if (device) {
       setEditName(device.display_name);
+      setEditComPort((device.config as Record<string, unknown>)?.com_port as string || '');
       setSelectedAppId(device.app_id);
     }
   }, [device?.id, device?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,12 +159,24 @@ export function DeviceDetailPage() {
     retry: false,
   });
 
-  // Save device name mutation
+  // Save device info mutation
   const saveMutation = useMutation({
     mutationFn: () =>
-      api.put(`/devices/${id}`, { display_name: editName }),
+      api.put(`/devices/${id}`, {
+        display_name: editName,
+        config: { com_port: editComPort.trim() || null },
+      }),
     onSuccess: () => {
-      addToast('success', 'Device name saved');
+      const comPortChanged = editComPort.trim() !== ((device?.config as Record<string, unknown>)?.com_port as string || '');
+      if (comPortChanged && editComPort.trim()) {
+        const agentOnline = device?.agent_connected;
+        addToast('success', agentOnline
+          ? `Saved — COM port "${editComPort.trim()}" sent to agent. Serial bridge starting.`
+          : `Saved — COM port "${editComPort.trim()}" stored. Agent is offline; bridge will start when agent connects.`
+        );
+      } else {
+        addToast('success', 'Device saved');
+      }
       queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
     },
     onError: (err) => {
@@ -419,7 +434,7 @@ export function DeviceDetailPage() {
               <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <h2 className="text-lg font-bold text-surface-900">Device Info</h2>
                 <div className="flex items-center gap-2">
-                  {editName !== device.display_name && (
+                  {(editName !== device.display_name || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '')) && (
                     <Button
                       size="sm"
                       onClick={() => saveMutation.mutate()}
@@ -473,6 +488,20 @@ export function DeviceDetailPage() {
                     <div className="text-base text-surface-700">{device.hostname}</div>
                   </div>
                 )}
+                <div className="pt-3 border-t border-surface-100">
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
+                    <Usb className="h-4 w-4 text-surface-400" />
+                    COM Port
+                  </label>
+                  <input
+                    type="text"
+                    value={editComPort}
+                    onChange={(e) => setEditComPort(e.target.value)}
+                    placeholder="e.g. COM3 or /dev/ttyUSB0"
+                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                  />
+                  <p className="text-xs text-surface-400 mt-1">Hardware port for monophone / ESP32. Leave blank if none.</p>
+                </div>
               </div>
             </div>
 

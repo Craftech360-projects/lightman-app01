@@ -1,5 +1,5 @@
 import {
-  useFieldHelpers, useConfigData, contentPicker, ComPortPicker,
+  useFieldHelpers, useConfigData, contentPicker,
   FIT_OPTIONS, LABEL_CLS, INPUT_CLS, SegmentedControl,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
@@ -32,7 +32,6 @@ export function App02VideoConfig({ config, onChange, siteId }: ConfigPanelProps)
 
   const sections: SectionDef[] = [
     { id: 'trigger', title: 'Trigger', color: '#d97706' },
-    ...(triggerMode !== 'touch' ? [{ id: 'hardware', title: 'Hardware', color: '#ea580c' }] : []),
     { id: 'idle-content', title: 'Idle Content', color: '#7c3aed' },
     { id: 'active-content', title: 'Active Content', color: '#c2185b' },
     { id: 'audio', title: 'Audio', color: '#059669' },
@@ -58,14 +57,6 @@ export function App02VideoConfig({ config, onChange, siteId }: ConfigPanelProps)
           {triggerMode === 'touch' && note('Video will play on screen tap — no hardware required.')}
         </div>
       </ConfigSection>
-
-      {/* Hardware */}
-      {triggerMode !== 'touch' && (
-        <ConfigSection id="hardware" title="Hardware Connection" accentColor="#ea580c"
-          description="COM port for ESP32 or sensor trigger">
-          <ComPortPicker config={config} onChange={onChange} siteId={siteId} />
-        </ConfigSection>
-      )}
 
       {/* Idle Content */}
       <ConfigSection id="idle-content" title="Idle Content" accentColor="#7c3aed"

@@ -11,6 +11,7 @@ import { getPJLinkClient } from '../services/pjlink.js';
 import { getSSSPClient } from '../services/sssp.js';
 import { createAuditLog } from '../services/auditLog.js';
 import { sendToDevice } from '../services/displayWs.js';
+import { sendCommandToAgent } from '../services/agentWs.js';
 
 const router = Router();
 
@@ -69,6 +70,7 @@ const createDeviceSchema = z.object({
   type: z.enum(DEVICE_TYPES),
   capabilities: z.array(z.string()).optional(),
   ip_address: z.string().optional(),
+  config: z.record(z.unknown()).optional(),
 });
 
 const updateDeviceSchema = z.object({
@@ -158,7 +160,7 @@ router.get('/', authUser, validateQuery(listDevicesSchema), async (req, res, nex
  */
 router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateBody(createDeviceSchema), async (req, res, next) => {
   try {
-    const { mac_address, site_id, hostname, display_name, slug, type, capabilities, ip_address } = req.body;
+    const { mac_address, site_id, hostname, display_name, slug, type, capabilities, ip_address, config: userConfig } = req.body;
 
     checkSiteAccess(req, site_id);
 
@@ -168,9 +170,9 @@ router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateB
     const apiKey = crypto.randomBytes(32).toString('hex');
 
     // Generate slug from display_name if not provided
-    const deviceSlug = slug || (display_name
+    const deviceSlug = (slug || (display_name
       ? display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-      : undefined);
+      : undefined))?.toLowerCase();
 
     try {
       const [device] = await db('devices')
@@ -184,7 +186,7 @@ router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateB
           capabilities: capabilities || null,
           ip_address: ip_address || null,
           status: 'offline',
-          config: JSON.stringify({ apiKey }),
+          config: JSON.stringify({ apiKey, ...(userConfig || {}) }),
         })
         .returning('*');
 
@@ -213,7 +215,7 @@ router.get('/provision/:slug', async (req: Request, res: Response) => {
     const { slug } = req.params;
     const db = getDb();
 
-    const device = await db('devices').where('slug', slug).first();
+    const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found', slug });
     }
@@ -280,7 +282,7 @@ router.get('/provision/:slug/status', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing code parameter' });
     }
 
-    const device = await db('devices').where('slug', slug).first();
+    const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found' });
     }
@@ -326,7 +328,7 @@ router.post('/provision/:slug/pair', authUser, async (req: Request, res: Respons
       return res.status(400).json({ error: 'Missing code' });
     }
 
-    const device = await db('devices').where('slug', slug).first();
+    const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found' });
     }
@@ -478,6 +480,17 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
       });
     }
 
+    // If com_port changed, push to agent immediately so it starts/restarts the serial bridge
+    if (req.body.config !== undefined && req.body.config.com_port !== undefined) {
+      const newComPort = req.body.config.com_port as string | null;
+      const sent = sendCommandToAgent(id, {
+        type: 'agent:config',
+        payload: { com_port: newComPort || '' },
+        timestamp: Date.now(),
+      });
+      console.log(`[Devices] com_port update for ${id}: "${newComPort}" — agent push ${sent ? 'sent' : 'agent offline'}`);
+    }
+
     // Notify display app of config change via WebSocket (legacy config path)
     if (req.body.config !== undefined) {
       const deviceConfig = updatedDevice.config || {};
@@ -597,6 +610,8 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         id: device.id,
         name: device.display_name,
         apiKey: config.apiKey || null,
+        com_port: config.com_port || null,
+        baud_rate: config.baud_rate || null,
       },
       assignedApp,
     };

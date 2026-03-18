@@ -18,7 +18,6 @@
 import { platform } from 'os';
 import { spawn, execSync } from 'child_process';
 import { createReadStream } from 'fs';
-import { listComPorts } from './src/commands/serial.js';
 
 const port = process.argv[2];
 const baudRate = parseInt(process.argv[3] || '115200', 10);
@@ -44,18 +43,7 @@ if (!port) {
   console.log('Usage: npx tsx test-serial.ts <COM_PORT> [BAUD_RATE]');
   console.log('  Example: npx tsx test-serial.ts COM3');
   console.log('  Example: npx tsx test-serial.ts COM3 115200');
-  console.log('');
-  console.log('Detecting available COM ports...');
-
-  const ports = await listComPorts();
-  if (ports.length === 0) {
-    console.log('  No COM ports found. Plug in your hardware and try again.');
-  } else {
-    console.log(`  Found ${ports.length} port(s):`);
-    for (const p of ports) {
-      console.log(`    ${p.path}  ${p.manufacturer || ''}  ${p.friendlyName || ''}`);
-    }
-  }
+  process.exit(0);
 } else {
   console.log('========================================');
   console.log(`  Serial Port Test`);

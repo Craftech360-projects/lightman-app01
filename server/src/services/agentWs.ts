@@ -419,38 +419,6 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
       }
       break;
     }
-    case 'serial:ports-detected':
-    case 'serial:connected':
-    case 'serial:disconnected': {
-      // Forward serial port events to admin subscribers for real-time UI updates
-      if (msg.payload) {
-        console.log(`[AgentWS] Serial event from ${deviceId}: ${msg.type}`);
-        pushToDeviceSubscribers(deviceId, {
-          type: msg.type,
-          payload: { deviceId, ...msg.payload },
-          timestamp: Date.now(),
-        });
-
-        // Also store the latest serial ports in the device config for persistence
-        if (msg.type === 'serial:ports-detected' || msg.type === 'serial:connected') {
-          const db = getDb();
-          // Update config.serialPorts with latest detected ports
-          db('devices')
-            .where({ id: deviceId })
-            .update({
-              config: db.raw(
-                "coalesce(config, '{}'::jsonb) || ?::jsonb",
-                [JSON.stringify({ serialPorts: msg.payload.ports })]
-              ),
-              updated_at: db.fn.now(),
-            })
-            .catch((err: unknown) =>
-              console.error(`[AgentWS] Serial ports DB error: ${deviceId}`, err)
-            );
-        }
-      }
-      break;
-    }
     default:
       console.log(
         `[AgentWS] Unknown message type from ${deviceId}: ${msg.type}`

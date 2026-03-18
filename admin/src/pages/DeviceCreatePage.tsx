@@ -46,6 +46,7 @@ export function DeviceCreatePage() {
   const [slug, setSlug] = useState('');
   const [type, setType] = useState('display');
   const [macAddress, setMacAddress] = useState('');
+  const [comPort, setComPort] = useState('');
 
   // Track whether user has manually edited the slug
   const slugManuallyEdited = useRef(false);
@@ -75,6 +76,7 @@ export function DeviceCreatePage() {
         slug: slug || undefined,
         type,
         mac_address: macAddress.trim() || undefined,
+        config: comPort.trim() ? { com_port: comPort.trim() } : undefined,
       }),
     onSuccess: (device) => {
       addToast('success', 'Device created');
@@ -203,6 +205,19 @@ export function DeviceCreatePage() {
               />
               <p className="text-sm text-surface-400 mt-1.5">
                 Required for Wake-on-LAN. Leave blank if unknown.
+              </p>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">COM Port</label>
+              <input
+                type="text"
+                value={comPort}
+                onChange={(e) => setComPort(e.target.value)}
+                placeholder="e.g. COM3 or /dev/ttyUSB0"
+                className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+              />
+              <p className="text-sm text-surface-400 mt-1.5">
+                For hardware like monophone or ESP32. Leave blank if no hardware.
               </p>
             </div>
           </div>

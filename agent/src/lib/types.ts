@@ -49,15 +49,6 @@ export interface HealthReport {
     mac: string;
     serverLatencyMs: number | null;
   };
-  // Connected COM/serial ports (optional)
-  serialPorts?: Array<{
-    path: string;
-    manufacturer?: string;
-    serialNumber?: string;
-    vendorId?: string;
-    productId?: string;
-    hardwareId?: string;
-  }>;
 }
 
 // --- Command Execution ---

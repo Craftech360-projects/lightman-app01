@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle, ComPortPicker,
+  useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle,
   INPUT_CLS, LABEL_CLS, ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
 import { SearchableContentPicker } from '../SearchableContentPicker';
@@ -293,9 +293,6 @@ export function App01AudioConfig({ config, onChange, siteId }: ConfigPanelProps)
             {numberField('resetDelay', 'Reset Delay (sec)', { min: 0, max: 60 })}
           </div>
           {checkboxField('loop', 'Auto-replay when story ends')}
-          <div className="pt-4 border-t border-surface-100">
-            <ComPortPicker config={config} onChange={onChange} siteId={siteId} />
-          </div>
         </div>
       </ConfigSection>
 

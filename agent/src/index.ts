@@ -22,7 +22,6 @@ import { registerSerialCommands } from './commands/serial.js';
 import { isRaspberryPi } from './lib/rpi.js';
 import { ServiceLauncher } from './services/serviceLauncher.js';
 import { PowerScheduler } from './services/powerScheduler.js';
-import { SerialMonitor } from './services/serialMonitor.js';
 import { SerialBridge } from './services/serialBridge.js';
 import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity } from './lib/types.js';
 
@@ -145,27 +144,27 @@ async function main(): Promise<void> {
   // Register serial/COM port commands (works on all platforms)
   registerSerialCommands(commandExecutor.register.bind(commandExecutor), logger);
 
-  // Start serial port monitor (detects USB plug/unplug events)
-  const serialMonitor = new SerialMonitor(wsClient, logger);
-  serialMonitor.start();
-
   // Serial bridge — reads COM port chars (* → pickup, # → hangup) and forwards to server
   let serialBridge: SerialBridge | null = null;
 
   /** Start or restart the serial bridge with given COM port and controllerId */
   const startSerialBridge = (comPort: string, controllerId: string, baudRate?: number) => {
     if (serialBridge) {
+      logger.info(`[SERIAL] Stopping existing bridge before restart`);
       serialBridge.stop();
       serialBridge = null;
     }
+    const baud = baudRate || 9600;
+    logger.info(`[SERIAL] Opening ${comPort} @ ${baud} baud (controllerId: ${controllerId})`);
     serialBridge = new SerialBridge({
       wsClient,
       logger,
       port: comPort,
-      baudRate: baudRate || 9600,
+      baudRate: baud,
       controllerId,
     });
     serialBridge.start();
+    logger.info(`[SERIAL] Bridge started — waiting for hardware events on ${comPort}`);
   };
 
   // Register serial bridge commands
@@ -262,19 +261,20 @@ async function main(): Promise<void> {
         });
       }
 
-      // Fetch device's app config from server and auto-start serial bridge if comPort is configured
-      fetchAppConfig(config.serverUrl, identity, logger).then((appConfig) => {
-        if (appConfig && appConfig.comPort) {
-          const comPort = appConfig.comPort as string;
-          const controllerId = (appConfig.controllerId as string) || comPort;
-          const bridgeBaud = (appConfig.comBaudRate as number) || 115200;
-          logger.info(`App config has comPort=${comPort}, auto-starting serial bridge`);
+      // Fetch device config and auto-start serial bridge if com_port is configured
+      fetchDeviceConfig(config.serverUrl, identity, logger).then((deviceCfg) => {
+        if (deviceCfg && deviceCfg.comPort) {
+          const comPort = deviceCfg.comPort;
+          const controllerId = deviceCfg.controllerId || comPort;
+          const bridgeBaud = deviceCfg.baudRate || 115200;
+          logger.info(`[SERIAL] com_port found: ${comPort} | controllerId: ${controllerId} | baud: ${bridgeBaud}`);
+          logger.info(`[SERIAL] Starting serial bridge — listening on ${comPort}...`);
           startSerialBridge(comPort, controllerId, bridgeBaud);
         } else {
-          logger.debug('No comPort in app config, serial bridge not started');
+          logger.info('[SERIAL] No com_port configured on this device — serial bridge not started');
         }
       }).catch((err) => {
-        logger.warn('Could not fetch app config for serial bridge:', err);
+        logger.warn('[SERIAL] Could not fetch device config:', err);
       });
     }
   }, 1000);
@@ -304,7 +304,6 @@ async function main(): Promise<void> {
     logForwarder.stop();
     powerScheduler.stop();
     if (serialBridge) serialBridge.stop();
-    serialMonitor.stop();
     watchdog.stop();
     healthMonitor.stop();
     kioskManager.destroy();
@@ -351,26 +350,16 @@ function handleServerMessage(
           logger.info(`Log level changed to: ${logLevel}`);
         }
 
-        // Auto-start serial bridge if app config includes a comPort
-        const comPort = msg.payload.comPort as string | undefined;
-        const controllerId = msg.payload.controllerId as string | undefined;
-        if (comPort && controllerId && startSerialBridge) {
-          logger.info(`Auto-starting serial bridge: ${comPort} → ${controllerId}`);
+        // Admin pushed updated com_port via save
+        const comPort = msg.payload.com_port as string | undefined;
+        if (comPort && startSerialBridge) {
+          const controllerId = (msg.payload.controllerId as string) || comPort;
+          logger.info(`[SERIAL] Admin updated com_port → ${comPort} | Restarting serial bridge...`);
           startSerialBridge(comPort, controllerId);
-        }
-      }
-      break;
-    case 'display:update-config':
-      // Server pushes updated app/display config — check for serial bridge settings
-      if (msg.payload && startSerialBridge) {
-        const appConfig = msg.payload.config as Record<string, unknown> | undefined;
-        if (appConfig) {
-          const comPort = appConfig.comPort as string | undefined;
-          const controllerId = (appConfig.controllerId as string) || comPort;
-          if (comPort && controllerId) {
-            logger.info(`App config updated — starting serial bridge: ${comPort} → ${controllerId}`);
-            startSerialBridge(comPort, controllerId);
-          }
+          logger.info(`[SERIAL] Serial bridge now listening on ${comPort}`);
+        } else if (comPort === '' && startSerialBridge) {
+          logger.info('[SERIAL] Admin cleared com_port — stopping serial bridge');
+          if (serialBridge) { serialBridge.stop(); serialBridge = null; }
         }
       }
       break;
@@ -387,40 +376,39 @@ function handleServerMessage(
 }
 
 /**
- * Fetch the device's app config from the server.
- * The app config contains comPort, controllerId, etc. set in the admin panel.
+ * Fetch the device's own config from the server (uses API-key auth).
+ * Returns com_port, controllerId and baudRate from the device config + app config.
  */
-async function fetchAppConfig(
+async function fetchDeviceConfig(
   serverUrl: string,
   identity: Identity,
   logger: Logger
-): Promise<Record<string, unknown> | null> {
+): Promise<{ comPort: string; controllerId: string; baudRate: number } | null> {
   try {
-    const url = `${serverUrl}/api/devices/${identity.deviceId}`;
+    const url = `${serverUrl}/api/devices/${identity.deviceId}/config`;
     const res = await fetch(url, {
       headers: { 'X-Api-Key': identity.apiKey },
     });
     if (!res.ok) {
-      logger.debug(`Fetch app config failed: ${res.status}`);
+      logger.debug(`Fetch device config failed: ${res.status}`);
       return null;
     }
     const json = await res.json() as Record<string, unknown>;
     const data = (json.data || json) as Record<string, unknown>;
+    const device = data.device as Record<string, unknown> | undefined;
+    const assignedApp = data.assignedApp as Record<string, unknown> | undefined;
+    const appConfig = (assignedApp?.config as Record<string, unknown>) || {};
 
-    // The device has an app_id — fetch the app's config
-    const appId = data.app_id as string | undefined;
-    if (!appId) return null;
+    const comPort = (device?.com_port as string) || '';
+    if (!comPort) return null;
 
-    const appRes = await fetch(`${serverUrl}/api/apps/${appId}`, {
-      headers: { 'X-Api-Key': identity.apiKey },
-    });
-    if (!appRes.ok) return null;
+    // controllerId comes from app config (MQTT topic identity), defaults to com_port
+    const controllerId = (appConfig.controllerId as string) || comPort;
+    const baudRate = (device?.baud_rate as number) || 115200;
 
-    const appJson = await appRes.json() as Record<string, unknown>;
-    const appData = (appJson.data || appJson) as Record<string, unknown>;
-    return (appData.config as Record<string, unknown>) || null;
+    return { comPort, controllerId, baudRate };
   } catch (err) {
-    logger.debug('Failed to fetch app config:', err);
+    logger.debug('Failed to fetch device config:', err);
     return null;
   }
 }

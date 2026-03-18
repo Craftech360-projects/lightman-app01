@@ -263,14 +263,6 @@ export interface HealthReport {
   uptime: number;
   throttled: boolean | null;
   sdCardReadOnly: boolean | null;
-  serialPorts?: Array<{
-    path: string;
-    manufacturer?: string;
-    serialNumber?: string;
-    vendorId?: string;
-    productId?: string;
-    hardwareId?: string;
-  }>;
 }
 
 export interface HealthHistoryEntry {

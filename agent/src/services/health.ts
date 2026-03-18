@@ -7,7 +7,6 @@ import type { Logger } from '../lib/logger.js';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { isRaspberryPi, getGpuTemp, getThrottled, isSdCardReadOnly } from '../lib/rpi.js';
-import { listComPorts } from '../commands/serial.js';
 
 export class HealthMonitor {
   private wsClient: WsClient;
@@ -84,23 +83,6 @@ export class HealthMonitor {
       report.gpuTemp = getGpuTemp();
       report.throttled = getThrottled();
       report.sdCardReadOnly = isSdCardReadOnly();
-    }
-
-    // Add connected COM/serial ports
-    try {
-      const ports = await listComPorts();
-      if (ports.length > 0) {
-        report.serialPorts = ports.map(p => ({
-          path: p.path,
-          manufacturer: p.manufacturer,
-          serialNumber: p.serialNumber,
-          vendorId: p.vendorId,
-          productId: p.productId,
-          hardwareId: p.hardwareId,
-        }));
-      }
-    } catch {
-      // Serial port detection is optional, don't fail health collection
     }
 
     // Add network info
