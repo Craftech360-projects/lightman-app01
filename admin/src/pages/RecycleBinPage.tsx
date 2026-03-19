@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { App } from '../lib/types';
 import {
   Trash2, RotateCcw, Search, X, AppWindow, Volume2, Video, Image,
-  PlayCircle, Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Clock,
+  PlayCircle, Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench,
 } from 'lucide-react';
 import clsx from 'clsx';
 

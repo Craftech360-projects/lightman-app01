@@ -6,7 +6,7 @@ import { api } from '../../lib/api';
 import { ContentPickerModal } from '../ContentPickerModal';
 import { SearchableContentPicker, SearchableContentMultiPicker } from '../SearchableContentPicker';
 import { useAuthStore } from '../../stores/auth';
-import type { Content, Exhibition, Device } from '../../lib/types';
+import type { Content, Exhibition } from '../../lib/types';
 
 // ==========================================
 // Styles

@@ -41,7 +41,7 @@ const navItems: NavItem[] = [
 
 export function MainLayout() {
   const { user, logout } = useAuthStore();
-  const { sites, activeSiteId, setSites, setActiveSite } = useSiteStore();
+  const { activeSiteId, setSites, setActiveSite } = useSiteStore();
   const addToast = useToastStore((s) => s.addToast);
   const { theme, toggleTheme } = useThemeStore();
   const [mobileOpen, setMobileOpen] = useState(false);
