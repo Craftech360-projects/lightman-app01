@@ -4,6 +4,7 @@ agent.config.json
 
 # ── Build output ──
 dist/
+
 node_modules/
 
 # ── Logs ──

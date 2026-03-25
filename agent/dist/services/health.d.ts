@@ -7,9 +7,11 @@ export declare class HealthMonitor {
     private intervalMs;
     private timer;
     private agentVersion;
-    constructor(wsClient: WsClient, logger: Logger, intervalMs: number);
+    private serverUrl;
+    constructor(wsClient: WsClient, logger: Logger, intervalMs: number, serverUrl?: string);
     start(): void;
     stop(): void;
     collect(): Promise<HealthReport>;
+    private tcpPing;
     private collectAndSend;
 }

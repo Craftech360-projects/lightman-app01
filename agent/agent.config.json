@@ -1,5 +1,6 @@
+
 {
-  "serverUrl": "http://localhost:3401",
+  "serverUrl": "http://192.168.1.180:3401",
   "deviceSlug": "F-AV01",
   "healthIntervalMs": 60000,
   "logLevel": "debug",

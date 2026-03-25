@@ -5,6 +5,13 @@ export interface AgentConfig {
     logLevel: 'debug' | 'info' | 'warn' | 'error';
     logFile: string;
     identityFile: string;
+    /** When false, agent runs in kiosk-only mode — no local server/display processes. Default: true */
+    localServices: boolean;
+    kiosk?: KioskConfig;
+    screenshot?: ScreenshotConfig;
+    powerSchedule?: PowerScheduleConfig;
+    /** Port for the local hardware event WebSocket server (default: 3402) */
+    localEventsPort?: number;
 }
 export interface Identity {
     deviceId: string;
@@ -26,6 +33,15 @@ export interface HealthReport {
     cpuTemp: number | null;
     uptime: number;
     agentVersion: string;
+    gpuTemp?: number | null;
+    throttled?: number | null;
+    sdCardReadOnly?: boolean;
+    network?: {
+        interface: string;
+        ip: string;
+        mac: string;
+        serverLatencyMs: number | null;
+    };
 }
 export interface CommandRequest {
     id: string;
@@ -41,4 +57,66 @@ export interface CommandResult {
     error?: string;
     durationMs: number;
 }
+export interface KioskConfig {
+    browserPath: string;
+    defaultUrl: string;
+    extraArgs: string[];
+    pollIntervalMs: number;
+    maxCrashesInWindow: number;
+    crashWindowMs: number;
+    /** Shell replacement mode: Chrome is launched by the Windows shell (lightman-shell.bat),
+     *  not by the agent. Agent only manages URL changes and monitors Chrome via process list. */
+    shellMode?: boolean;
+}
+export interface KioskStatus {
+    running: boolean;
+    pid: number | null;
+    url: string | null;
+    crashCount: number;
+    crashLoopDetected: boolean;
+    uptimeMs: number | null;
+}
+export interface ScreenshotConfig {
+    captureCommand: string;
+    quality: number;
+    uploadEndpoint: string;
+}
 export type CommandHandler = (args?: Record<string, unknown>) => Promise<Record<string, unknown> | void>;
+export interface LogEntry {
+    timestamp: string;
+    level: 'debug' | 'info' | 'warn' | 'error';
+    message: string;
+    source: string;
+}
+export interface PowerScheduleConfig {
+    /** Cron expression for shutdown (e.g., "0 19 * * *" = 7 PM daily) */
+    shutdownCron?: string;
+    /** Cron expression for startup prep — agent uses this only for logging; actual wake is via WOL */
+    startupCron?: string;
+    /** Timezone for cron expressions (e.g., "Asia/Kolkata"). Defaults to system timezone. */
+    timezone?: string;
+    /** Seconds before shutdown to warn via WebSocket (default: 60) */
+    shutdownWarningSeconds?: number;
+}
+export interface WatchdogConfig {
+    checkIntervalMs: number;
+    kioskCrashCooldownMs: number;
+    highMemoryThresholdMb: number;
+    highMemoryCooldownMs: number;
+    highDiskThresholdPercent: number;
+    highDiskCooldownMs: number;
+    wsDisconnectedThresholdMs: number;
+    wsDisconnectedCooldownMs: number;
+}
+export interface CrashReport {
+    process: string;
+    exitCode: number | null;
+    signal: string | null;
+    timestamp: string;
+    system: {
+        memPercent: number;
+        diskPercent: number;
+        cpuUsage: number;
+        uptime: number;
+    };
+}

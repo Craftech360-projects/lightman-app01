@@ -344,6 +344,17 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
       }
       break;
     }
+    case 'agent:command_ack': {
+      // Agent acknowledged receipt of a command — forward to admin UI
+      if (msg.payload) {
+        pushToDeviceSubscribers(deviceId, {
+          type: 'agent:command_ack',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
     case 'agent:command_result': {
       const commandId = msg.payload?.id as string;
 
@@ -412,12 +423,11 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
         mqttPublishEvent(controllerId, msg.payload);
 
         // Forward to display via WebSocket (fallback when MQTT is not connected)
-        const sent = sendToDevice(deviceId, {
+        sendToDevice(deviceId, {
           type: 'hardware:event',
           payload: { deviceId, ...msg.payload },
           timestamp: Date.now(),
         });
-        console.log(`[AgentWS] sendToDevice(${deviceId}) → ${sent ? 'delivered' : 'NOT connected'}`);
 
         // Also forward to admin UI
         pushToDeviceSubscribers(deviceId, {

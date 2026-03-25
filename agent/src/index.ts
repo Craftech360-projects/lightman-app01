@@ -21,6 +21,7 @@ import { registerRpiCommands } from './commands/rpi.js';
 import { registerSerialCommands } from './commands/serial.js';
 import { isRaspberryPi } from './lib/rpi.js';
 import { ServiceLauncher } from './services/serviceLauncher.js';
+import { StaticServer } from './services/staticServer.js';
 import { PowerScheduler } from './services/powerScheduler.js';
 import { SerialBridge } from './services/serialBridge.js';
 import { LocalEventServer } from './services/localEvents.js';
@@ -44,7 +45,12 @@ async function main(): Promise<void> {
   logger.info(`Server: ${config.serverUrl}`);
   logger.info(`Device slug: ${config.deviceSlug}`);
 
-  // 1b. Start local server & display services (dev mode only)
+  // 1b. Start built-in display static server
+  const displayDistPath = resolve(process.cwd(), 'public');
+  const staticServer = new StaticServer(3403, displayDistPath, config.serverUrl, logger);
+  staticServer.start();
+
+  // 1c. Start local server & display services (dev mode only)
   let serviceLauncher: ServiceLauncher | null = null;
   if (config.localServices) {
     const projectRoot = resolve(process.cwd(), '..');
@@ -130,7 +136,9 @@ async function main(): Promise<void> {
     healthMonitor,
     logger,
     config.serverUrl,
-    identity
+    identity,
+    undefined,
+    config.kiosk?.shellMode
   );
   registerMaintenanceCommands(commandExecutor.register.bind(commandExecutor), watchdog, logger);
 
@@ -270,10 +278,19 @@ async function main(): Promise<void> {
 
       // Auto-launch kiosk browser if kiosk config is present
       if (config.kiosk) {
-        logger.info('Auto-launching kiosk browser...');
-        kioskManager.launch().catch((err) => {
-          logger.error('Failed to auto-launch kiosk:', err);
-        });
+        if (config.kiosk.shellMode) {
+          // Shell mode: Chrome is launched by the Windows shell (lightman-shell.bat).
+          // We just write the URL sidecar so the shell knows which URL to open.
+          logger.info('Shell mode: skipping Chrome launch (managed by Windows shell)');
+          kioskManager.launch().catch((err) => {
+            logger.error('Failed to update kiosk URL sidecar:', err);
+          });
+        } else {
+          logger.info('Auto-launching kiosk browser...');
+          kioskManager.launch().catch((err) => {
+            logger.error('Failed to auto-launch kiosk:', err);
+          });
+        }
       }
 
       // Fetch device config and auto-start serial bridge if com_port is configured
@@ -323,6 +340,7 @@ async function main(): Promise<void> {
     healthMonitor.stop();
     kioskManager.destroy();
     wsClient.close();
+    staticServer.stop();
     serviceLauncher?.stopAll();
     logger.info('Agent stopped.');
     process.exit(0);

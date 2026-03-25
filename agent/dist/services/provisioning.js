@@ -1,4 +1,9 @@
+import { z } from 'zod';
 import { readIdentity, writeIdentity } from '../lib/identity.js';
+const provisionResponseSchema = z.object({
+    deviceId: z.string().uuid(),
+    apiKey: z.string().min(1),
+});
 /**
  * Provision the agent: check for cached identity, otherwise call CMS provisioning endpoints.
  * If pairing is required, polls until admin approves (with timeout).
@@ -21,9 +26,13 @@ export async function provision(config, logger) {
     const data = await res.json();
     // Auto-provisioned (IP match)
     if (data.deviceId && data.apiKey) {
+        const parsed = provisionResponseSchema.safeParse(data);
+        if (!parsed.success) {
+            throw new Error('Invalid provision response: ' + parsed.error.message);
+        }
         const identity = {
-            deviceId: data.deviceId,
-            apiKey: data.apiKey,
+            deviceId: parsed.data.deviceId,
+            apiKey: parsed.data.apiKey,
         };
         writeIdentity(config.identityFile, identity);
         logger.info('Auto-provisioned', { deviceId: identity.deviceId });
@@ -53,9 +62,13 @@ async function pollForPairing(statusUrl, logger, timeoutMs = 600_000, intervalMs
             }
             const data = await res.json();
             if (data.deviceId && data.apiKey) {
+                const parsed = provisionResponseSchema.safeParse(data);
+                if (!parsed.success) {
+                    throw new Error('Invalid pairing response: ' + parsed.error.message);
+                }
                 return {
-                    deviceId: data.deviceId,
-                    apiKey: data.apiKey,
+                    deviceId: parsed.data.deviceId,
+                    apiKey: parsed.data.apiKey,
                 };
             }
             logger.debug('Pairing not yet complete, polling again...');
