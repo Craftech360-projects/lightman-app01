@@ -20,6 +20,13 @@ import { MultiScreenTemplate } from './shared';
 import { TouchScrollTemplate } from './shared';
 
 // ==========================================
+// Template Imports — Custom
+// ==========================================
+
+import { ReceptionProgramTemplate } from './custom/custom06-reception-program';
+import { OscTriggerTemplate } from './custom/custom07-osc';
+
+// ==========================================
 // Template Registry
 // ==========================================
 
@@ -37,6 +44,9 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'proximity': ProximityTemplate,
   'touch-scroll': TouchScrollTemplate,
   'multi-screen': MultiScreenTemplate,
+  // Custom
+  'custom06-reception-program': ReceptionProgramTemplate,
+  'custom07-osc': OscTriggerTemplate,
 };
 
 // ==========================================

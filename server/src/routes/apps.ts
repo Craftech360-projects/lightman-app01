@@ -27,6 +27,9 @@ const TEMPLATE_TYPES = [
   'touch-scroll',
   'multi-screen',
   'diagnostics',
+  // Custom
+  'custom06-reception-program',
+  'custom07-osc',
 ] as const;
 
 const createAppSchema = z.object({

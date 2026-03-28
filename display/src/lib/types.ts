@@ -37,7 +37,7 @@ export interface SlideshowConfig extends AppConfig {
   backgroundColor: string;
   shuffle: boolean;
   loop: boolean;
-  displayMode?: 'carousel' | 'slideshow'; // default 'carousel'
+  displayMode?: 'carousel' | 'slideshow' | 'document-viewer'; // default 'carousel'
   carouselTimeout?: number;     // seconds before carousel strip auto-hides (default 5)
   inactivityTimeout?: number;   // seconds before resuming auto-play (default 30)
   carouselHeight?: number;      // px height of carousel strip thumbnails (default 100)
@@ -287,6 +287,65 @@ export interface DeviceConfig {
   };
 }
 
+// ==========================================
+// CUSTOM 06 — Reception Program Screen (A-AV02)
+// ==========================================
+export interface ReceptionProgramConfig extends AppConfig {
+  templateType: 'custom06-reception-program';
+  screenIndex: number;                      // which screen this device is (0, 1, or 2)
+  screens: ReceptionScreenContent[];        // all screens' content
+  welcomeSlideDuration: number;             // seconds per welcome slide (default 8)
+  infoSlideDuration: number;                // seconds per info slide (default 10)
+  stateCycleDuration: number;               // seconds per state before switching (default 30)
+  transition: TransitionType;
+  transitionDuration: number;               // ms (default 800)
+  backgroundColor: string;                  // default '#0f172a'
+  accentColor: string;                      // default '#3b82f6'
+  textColor: string;                        // default '#ffffff'
+  logoUrl?: string;
+  footerText?: string;
+  showClock: boolean;
+  showDate: boolean;
+  dateFormat: string;                       // 'short' | 'long'
+  idle?: IdleConfig;
+  schedule?: ScheduleConfig;
+}
+
+export interface ReceptionScreenContent {
+  screenIndex: number;
+  screenLabel?: string;
+  welcomeSlides: ReceptionWelcomeSlide[];
+  infoSlides: ReceptionInfoSlide[];
+}
+
+export interface ReceptionWelcomeSlide {
+  id: string;
+  greeting: string;
+  subtitle?: string;
+  logoUrl?: string;
+  backgroundImageUrl?: string;
+  backgroundColor?: string;
+  textColor?: string;
+}
+
+export interface ReceptionInfoSlide {
+  id: string;
+  type: 'pre-info' | 'timeline';
+  title?: string;
+  body?: string;
+  imageUrl?: string;
+  timelineItems?: ReceptionTimelineItem[];
+  backgroundColor?: string;
+  textColor?: string;
+}
+
+export interface ReceptionTimelineItem {
+  section: string;
+  duration: string;
+  description?: string;
+  color?: string;
+}
+
 export type AnyAppConfig =
   | VideoLoopConfig
   | SlideshowConfig
@@ -297,7 +356,8 @@ export type AnyAppConfig =
   | TouchScrollConfig
   | MediaExplorerConfig
   | ProximityConfig
-  | MultiScreenConfig;
+  | MultiScreenConfig
+  | ReceptionProgramConfig;
 
 // ==========================================
 // WebSocket Event Types

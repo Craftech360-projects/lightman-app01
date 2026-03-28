@@ -142,6 +142,24 @@ const TEMPLATE_META: Record<string, {
     gradientTo: 'to-slate-600',
     description: 'Device health monitoring tool.',
   },
+  'custom06-reception-program': {
+    label: 'A-AV02',
+    shortLabel: 'Reception Program',
+    icon: Sparkles,
+    color: '#6366f1',
+    gradientFrom: 'from-indigo-500',
+    gradientTo: 'to-violet-600',
+    description: 'CMS-driven 3-screen reception signage with welcome & visitor info.',
+  },
+  'custom07-osc': {
+    label: 'OSC',
+    shortLabel: 'OSC Trigger',
+    icon: Radio,
+    color: '#d97706',
+    gradientFrom: 'from-amber-500',
+    gradientTo: 'to-orange-500',
+    description: 'OSC-triggered video playback with idle image.',
+  },
 };
 
 function getTemplateMeta(type: string) {
@@ -175,6 +193,10 @@ const TEMPLATE_GROUPS = [
     items: ['proximity', 'touch-scroll', 'multi-screen'],
   },
   {
+    group: 'Custom',
+    items: ['custom06-reception-program', 'custom07-osc'],
+  },
+  {
     group: 'System',
     items: ['diagnostics'],
   },
@@ -192,6 +214,30 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'proximity': { controllerId: '', activationDistance: 100, deactivationDelay: 3000, contentType: 'video', videoUrl: '', imageUrl: '', fit: 'cover', backgroundColor: '#000000', triggerMode: 'touch', idle: null },
   'touch-scroll': { _timelineItems: [], autoScroll: true, autoScrollSpeed: 30, inactivityTimeout: 30, fit: 'contain', backgroundColor: '#000000', idle: null },
   'multi-screen': { exhibitId: '', screenIndex: 0, totalScreens: 2, contentType: 'video', videoUrl: '', fit: 'cover', backgroundColor: '#000000' },
+  'custom06-reception-program': {
+    screenIndex: 0,
+    screens: [
+      { screenIndex: 0, screenLabel: 'Left Screen', welcomeSlides: [{ id: 'w-default-0', greeting: 'Welcome to Wipro Heritage Museum', subtitle: 'We are glad to have you' }], infoSlides: [] },
+      { screenIndex: 1, screenLabel: 'Center Screen', welcomeSlides: [{ id: 'w-default-1', greeting: 'Welcome', subtitle: '' }], infoSlides: [] },
+      { screenIndex: 2, screenLabel: 'Right Screen', welcomeSlides: [{ id: 'w-default-2', greeting: 'Welcome', subtitle: '' }], infoSlides: [] },
+    ],
+    welcomeSlideDuration: 8,
+    infoSlideDuration: 10,
+    stateCycleDuration: 30,
+    transition: 'fade',
+    transitionDuration: 800,
+    backgroundColor: '#0f172a',
+    accentColor: '#3b82f6',
+    textColor: '#ffffff',
+    logoUrl: '',
+    footerText: 'Wipro Heritage Museum',
+    showClock: true,
+    showDate: true,
+    dateFormat: 'long',
+    idle: null,
+    schedule: null,
+  },
+  'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idle: null },
   'diagnostics': {},
 };
 
@@ -227,17 +273,72 @@ export function AppEditorPage() {
     if ((app.template_type === 'slideshow' || app.template_type === 'app03-touch-carousel' || app.template_type === 'touch-scroll') && app.config.playlistId) {
       api.get<{ items: PlaylistItem[] }>(`/playlists/${app.config.playlistId}`)
         .then((playlist) => {
-          const items = (playlist.items || [])
-            .sort((a: PlaylistItem, b: PlaylistItem) => a.position - b.position)
-            .map((pi: PlaylistItem) => ({
+          const sortedItems = (playlist.items || [])
+            .sort((a: PlaylistItem, b: PlaylistItem) => a.position - b.position);
+
+          const items = sortedItems.map((pi: PlaylistItem) => ({
               contentId: pi.contentId,
               contentName: pi.content?.name || 'Unknown',
               contentType: pi.content?.type || 'image',
               thumbnailUrl: pi.url || undefined,
               duration: pi.duration || (merged.defaultDuration as number) || 8,
               transition: pi.transition || (merged.transition as string) || 'fade',
+              documentIndex: (pi.config as Record<string, unknown>)?.documentIndex as number | undefined,
+              documentCaption: (
+                (pi.config as Record<string, unknown>)?.documentCaption
+                || (pi.config as Record<string, unknown>)?.caption
+              ) as string | undefined,
+              documentSourceLabel: (
+                (pi.config as Record<string, unknown>)?.documentSourceLabel
+                || (pi.config as Record<string, unknown>)?.sourceLabel
+              ) as string | undefined,
             }));
-          setAppConfig({ ...merged, _timelineItems: items });
+
+          // Reconstruct _documents from playlist items for document-viewer mode
+          const isDocMode = (merged.displayMode as string) === 'document-viewer';
+          if (isDocMode) {
+            const docGroups: Record<number, {
+              pages: Array<{ contentId: string; contentName: string; contentType: string; thumbnailUrl?: string }>;
+              caption?: string;
+              sourceLabel?: string;
+            }> = {};
+            items.forEach((item: {
+              contentId: string;
+              contentName: string;
+              contentType: string;
+              thumbnailUrl?: string;
+              documentIndex?: number;
+              documentCaption?: string;
+              documentSourceLabel?: string;
+            }) => {
+              const dIdx = item.documentIndex ?? 0;
+              if (!docGroups[dIdx]) {
+                docGroups[dIdx] = { pages: [] };
+              }
+              docGroups[dIdx].pages.push({
+                contentId: item.contentId,
+                contentName: item.contentName,
+                contentType: item.contentType,
+                thumbnailUrl: item.thumbnailUrl,
+              });
+              if (!docGroups[dIdx].caption && item.documentCaption) {
+                docGroups[dIdx].caption = item.documentCaption;
+              }
+              if (!docGroups[dIdx].sourceLabel && item.documentSourceLabel) {
+                docGroups[dIdx].sourceLabel = item.documentSourceLabel;
+              }
+            });
+            const docs = Object.keys(docGroups).map(Number).sort((a, b) => a - b).map((dIdx) => ({
+              id: 'doc-' + dIdx,
+              label: `Document ${dIdx + 1}`,
+              caption: docGroups[dIdx].caption || '',
+              sourceLabel: docGroups[dIdx].sourceLabel || '',
+              pages: docGroups[dIdx].pages,
+            }));
+            setAppConfig({ ...merged, _timelineItems: items, _documents: docs });
+          } else {
+            setAppConfig({ ...merged, _timelineItems: items });
+          }
         })
         .catch(() => setAppConfig(merged));
     } else {
@@ -249,7 +350,14 @@ export function AppEditorPage() {
     mutationFn: async () => {
       let finalConfig = { ...appConfig };
 
-      interface TimelineItem { contentId: string; duration: number; transition: string; }
+      interface TimelineItem {
+        contentId: string;
+        duration: number;
+        transition: string;
+        documentIndex?: number;
+        documentCaption?: string;
+        documentSourceLabel?: string;
+      }
       const timelineItems = finalConfig._timelineItems as TimelineItem[] | undefined;
 
       if ((templateType === 'slideshow' || templateType === 'app03-touch-carousel' || templateType === 'touch-scroll') && timelineItems && timelineItems.length > 0) {
@@ -270,7 +378,19 @@ export function AppEditorPage() {
         }
         for (let i = 0; i < timelineItems.length; i++) {
           const item = timelineItems[i];
-          await api.post(`/playlists/${playlistId}/items`, { content_id: item.contentId, position: i, duration_sec: item.duration, transition: item.transition });
+          const itemPayload: Record<string, unknown> = { content_id: item.contentId, position: i, duration_sec: item.duration, transition: item.transition };
+          if (
+            item.documentIndex !== undefined
+            || item.documentCaption !== undefined
+            || item.documentSourceLabel !== undefined
+          ) {
+            itemPayload.config = {
+              ...(item.documentIndex !== undefined ? { documentIndex: item.documentIndex } : {}),
+              ...(item.documentCaption !== undefined ? { documentCaption: item.documentCaption } : {}),
+              ...(item.documentSourceLabel !== undefined ? { documentSourceLabel: item.documentSourceLabel } : {}),
+            };
+          }
+          await api.post(`/playlists/${playlistId}/items`, itemPayload);
         }
         finalConfig = { ...finalConfig, playlistId };
         delete (finalConfig as Record<string, unknown>)._timelineItems;
@@ -303,6 +423,7 @@ export function AppEditorPage() {
       }
 
       delete (finalConfig as Record<string, unknown>)._appName;
+      delete (finalConfig as Record<string, unknown>)._documents;
       if (finalConfig.idle === null) delete (finalConfig as Record<string, unknown>).idle;
       if (finalConfig.schedule === null) delete (finalConfig as Record<string, unknown>).schedule;
 

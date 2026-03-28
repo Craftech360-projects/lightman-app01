@@ -847,7 +847,7 @@ export function ConfigSection({
   return (
     <div
       id={id}
-      className="bg-white rounded-2xl border border-surface-200 overflow-hidden"
+      className="bg-white rounded-2xl border border-surface-200"
       style={{ borderLeft: `3px solid ${accent}`, scrollMarginTop: '84px' }}
     >
       {/* Header */}
@@ -908,6 +908,75 @@ export function SegmentedControl({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ==========================================
+// Input Source selector (COM / OSC)
+// ==========================================
+
+const INPUT_SOURCE_OPTIONS = [
+  { value: 'com', label: 'COM (Serial)' },
+  { value: 'osc', label: 'OSC' },
+];
+
+export function InputSourceConfig({ config, onChange }: {
+  config: Record<string, unknown>;
+  onChange: (config: Record<string, unknown>) => void;
+}) {
+  const inputSource = (config.inputSource as string) || 'com';
+  const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+
+  return (
+    <div className="space-y-4">
+      <SegmentedControl
+        label="Input Source"
+        value={inputSource}
+        options={INPUT_SOURCE_OPTIONS}
+        onChange={(v) => set('inputSource', v)}
+      />
+      {inputSource === 'osc' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className={LABEL_CLS}>OSC Address</label>
+            <input
+              type="text"
+              value={(config.oscAddress as string) || ''}
+              onChange={(e) => set('oscAddress', e.target.value)}
+              placeholder="e.g. /b-av02"
+              className={`${INPUT_CLS} font-mono`}
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLS}>OSC Port (UDP)</label>
+            <input
+              type="number"
+              value={(config.oscPort as number) ?? ''}
+              onChange={(e) => set('oscPort', e.target.value === '' ? '' : Number(e.target.value))}
+              placeholder="e.g. 9000"
+              min={1}
+              max={65535}
+              className={`${INPUT_CLS} max-w-[220px]`}
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLS}>Listen Host</label>
+            <input
+              type="text"
+              value={(config.oscHost as string) || ''}
+              onChange={(e) => set('oscHost', e.target.value)}
+              placeholder="0.0.0.0 (all interfaces)"
+              className={`${INPUT_CLS} font-mono`}
+            />
+          </div>
+        </div>
+      )}
+      {inputSource === 'com' && (
+        <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+          Data will be received via COM (serial) port from the connected hardware controller.
+        </p>
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
 import { useCarouselInteraction } from '@/hooks/useCarouselInteraction';
 import { CarouselStrip } from './CarouselStrip';
+import { DocumentViewer } from './DocumentViewer';
 import { config } from '@/lib/config';
 import type { SlideshowConfig } from '@/lib/types';
 
@@ -32,6 +33,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   var hasIdle = slideshowConfig.idle && slideshowConfig.idle.url;
   var isSlideshowMode = slideshowConfig.displayMode === 'slideshow';
+  var isDocumentViewer = slideshowConfig.displayMode === 'document-viewer';
 
   var carousel = useCarouselInteraction({
     carouselTimeout: (slideshowConfig.carouselTimeout || 5) * 1000,
@@ -43,7 +45,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     defaultDuration: slideshowConfig.defaultDuration || 8,
     shuffle: slideshowConfig.shuffle || false,
     loop: slideshowConfig.loop !== undefined ? slideshowConfig.loop : true,
-    autoAdvance: isSlideshowMode ? true : carousel.isAutoPlaying,
+    autoAdvance: isDocumentViewer ? false : (isSlideshowMode ? true : carousel.isAutoPlaying),
   });
 
   var idleTimeout = config().idleTimeout || 300000;
@@ -123,12 +125,38 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     carousel.resetCarouselTimer();
   }, [playlist.goTo, carousel.resetCarouselTimer]);
 
+  // Document viewer activity handler (keeps idle timer alive)
+  var handleDocActivity = useCallback(function () {
+    if (hasIdle) idle.activate();
+  }, [hasIdle, idle]);
+
   if (playlist.isLoading) return null; // AppShell shows loading
+
+  var fit = slideshowConfig.fit || 'cover';
+  var bg = slideshowConfig.backgroundColor || '#000';
+
+  // Document Viewer mode: vertical pages with horizontal swipe between documents
+  if (isDocumentViewer) {
+    if (playlist.items.length === 0) return null;
+
+    return (
+      <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+        <DocumentViewer
+          items={playlist.items}
+          backgroundColor={bg}
+          fit={fit}
+          onActivity={handleDocActivity}
+        />
+        {hasIdle && slideshowConfig.idle && (
+          <IdleScreen isIdle={idle.isIdle} idle={slideshowConfig.idle} />
+        )}
+      </div>
+    );
+  }
+
   if (!playlist.currentItem) return null;
 
   var currentItem = playlist.currentItem;
-  var fit = slideshowConfig.fit || 'cover';
-  var bg = slideshowConfig.backgroundColor || '#000';
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -145,7 +173,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
           {currentItem.type === 'video' ? (
             <VideoPlayer
               src={currentItem.url}
-              muted={true}
+              muted={false}
               fit={fit}
               backgroundColor={bg}
               loop={false}

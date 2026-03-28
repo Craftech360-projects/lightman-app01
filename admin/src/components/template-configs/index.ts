@@ -8,6 +8,8 @@ import { App04MediaLoopConfig } from './App04MediaLoopConfig';
 import { App05MapConfig } from './App05MapConfig';
 import { App06BrowserConfig } from './App06BrowserConfig';
 import { ProximityConfig, TouchScrollConfig, MultiScreenConfig, DiagnosticsConfig } from './SharedTemplateConfigs';
+import { Custom06ReceptionConfig } from './Custom06ReceptionConfig';
+import { Custom07OscConfig } from './Custom07OscConfig';
 
 // ==========================================
 // Config Panel Registry
@@ -40,6 +42,10 @@ export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
   'touch-scroll': TouchScrollConfig,
   'multi-screen': MultiScreenConfig,
   'diagnostics': DiagnosticsConfig as unknown as ComponentType<ConfigPanelProps>,
+
+  // Custom
+  'custom06-reception-program': Custom06ReceptionConfig,
+  'custom07-osc': Custom07OscConfig,
 };
 
 // Re-export shared types

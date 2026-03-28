@@ -31,6 +31,7 @@ const TPL: Record<string, { name: string; icon: typeof AppWindow; color: string 
   'touch-scroll':                { name: 'Touch Scroll',       icon: Layers,     color: '#00695c' },
   'multi-screen':                { name: 'Multi-Screen',       icon: LayoutGrid, color: '#4527a0' },
   diagnostics:                   { name: 'Diagnostics',        icon: Wrench,     color: '#546e7a' },
+  'custom07-osc':                { name: 'OSC Trigger',         icon: Radio,      color: '#d97706' },
 };
 
 function tpl(type: string) {

@@ -2,11 +2,13 @@
  * APP 03 — Touch Carousel Gallery
  * ~11 installations across multiple zones
  *
- * Two display modes:
+ * Three display modes:
  * - carousel (default): Auto-play slideshow with dissolve transitions. Touch reveals
  *   bottom carousel strip (iOS Photos-style). Swipe thumbnails to jump. Auto-hides
  *   after inactivity.
  * - slideshow: Auto-play slides with transitions, no interactive carousel strip.
+ * - document-viewer: Vertical document pages with horizontal swipe to change documents
+ *   and vertical swipe to scroll pages within a document. Used by C-AV03.
  *
  * NOTE: Scrollable content (C-AV01, D-AV02, D-AV06) belongs to Touch Scroll template.
  *       Video loops (H-AV23) belong to APP 04 Media Loop.
@@ -26,7 +28,7 @@ export interface InstallationDef {
 export const INSTALLATIONS: InstallationDef[] = [
   // Confirmed carousel-mode installations
   { avCode: 'C-AV02', name: 'MHHP Role in National Building', zone: 'Prologue', screen: '13" touch', notes: 'Photos + videos mix. Carousel on touch.' },
-  { avCode: 'C-AV03', name: 'Dr. Gulbanoo Premji', zone: 'Prologue', screen: '13" touch' },
+  { avCode: 'C-AV03', name: 'Dr. Gulbanoo Premji', zone: 'Prologue', screen: '13" touch', notes: 'Document viewer mode. 2 documents (1-page + 6-page). Homepage shows both docs side-by-side; tap opens splitscreen reader (zoomed left, overview+caption right). Home button returns to doc selection.' },
   { avCode: 'F-AV03', name: 'PS PAI Images', zone: 'Consumer Care', screen: '13" touch', notes: '10-15s dissolve photo slideshow with carousel on touch.' },
   { avCode: 'F-AV14', name: 'LD Waxson Images', zone: 'Consumer Care', screen: '13" touch' },
   { avCode: 'F-AV18A', name: 'Nirapara Photos/Videos', zone: 'Consumer Care', screen: '13" touch' },

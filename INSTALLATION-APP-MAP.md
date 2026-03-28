@@ -82,7 +82,7 @@ This document maps each Wipro Museum installation (from the AV Brief) to the cor
 | AV Code | Installation | Key Config Notes |
 |---------|-------------|-----------------|
 | C-AV02 | MHHP's Role (photos) | Photo slideshow, `showCaptions: true`, needs captions from Wipro |
-| C-AV03 | Dr. Gulbanoo Premji | Same as C-AV02 |
+| C-AV03 | Dr. Gulbanoo Premji | `displayMode: 'document-viewer'`, 2 vertical documents (1-page + 5-page), horizontal swipe changes doc, vertical swipe scrolls pages |
 | F-AV03 | PS Pai Images | Photo slideshow, needs captions |
 | F-AV14 | LD Waxson images | Photo slideshow |
 | F-AV18A | Nirapara Photos/Videos | Mixed media, `audioOutput: 'monophone'` (monophone added) |
@@ -90,6 +90,7 @@ This document maps each Wipro Museum installation (from the AV Brief) to the cor
 | F-AV34 | LD Waxson images | Photo slideshow |
 
 ---
+
 
 ## APP04 — Media Loop
 
@@ -168,7 +169,7 @@ These require custom development beyond the standard templates:
 | AV Code | Installation | Type |
 |---------|-------------|------|
 | A-AV01 | Navigation Map | Complex interactive (partially covered by APP05) |
-| A-AV02/02a | Reception Program Screen | Custom CMS-driven |
+| ~~A-AV02/02a~~ | ~~Reception Program Screen~~ | **COVERED** — see CUSTOM 06 below |
 | A-AV03 | Wipro Timeline | Custom animation (dandelion/wheel) |
 | F-AV06 | Santoor statistics/growth | HTML5 interactive scroll |
 | F-AV06-AR | Santoor AR | AR application |

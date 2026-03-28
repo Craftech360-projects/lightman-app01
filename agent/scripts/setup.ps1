@@ -51,10 +51,8 @@ if (Test-Path $IdentityFile) {
     Write-Host "[OK] No existing identity cache found (clean install)" -ForegroundColor DarkGray
 }
 
-# 2. Derive kiosk display URL from server URL
-# Server port is replaced with 3403 (display server)
-$KioskBase = $Server -replace ':\d+(/.*)?$', ':3403'
-$KioskUrl  = "$KioskBase/display/$Slug"
+# 2. Kiosk display URL - always localhost since agent runs the static server locally on port 3403
+$KioskUrl  = "http://localhost:3403/display/$Slug"
 
 # 3. Detect browser path
 $BrowserPath = "C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -95,9 +93,10 @@ $Config = $Template `
 
 # 6. Inject shellMode into kiosk config if requested
 if ($ShellMode) {
-    # Add "shellMode": true to the kiosk section
-    $Config = $Config -replace '"crashWindowMs":\s*\d+', '"crashWindowMs": 300000,
-    "shellMode": true'
+    # Parse as object, set shellMode, re-serialize (reliable, no regex fragility)
+    $configObj = $Config | ConvertFrom-Json
+    $configObj.kiosk | Add-Member -NotePropertyName "shellMode" -NotePropertyValue $true -Force
+    $Config = $configObj | ConvertTo-Json -Depth 4
     Write-Host "[OK] Shell replacement mode enabled in config" -ForegroundColor Magenta
 }
 

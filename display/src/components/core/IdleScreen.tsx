@@ -146,7 +146,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
       {idle.type === 'video' ? (
         <VideoPlayer
           src={idle.url}
-          muted={true}
+          muted={false}
           fit="cover"
           loop={true}
           autoPlay={true}

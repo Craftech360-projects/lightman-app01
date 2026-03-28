@@ -68,12 +68,32 @@ export interface KioskConfig {
      *  not by the agent. Agent only manages URL changes and monitors Chrome via process list. */
     shellMode?: boolean;
 }
+/** Mapping of a physical screen to a URL (stored in device config, pushed from admin) */
+export interface ScreenMapping {
+    /** Hardware display ID, e.g. "\\\\.\\DISPLAY1" or "HDMI-1" */
+    hardwareId: string;
+    /** URL to open on this screen */
+    url: string;
+    /** Optional label for admin display */
+    label?: string;
+}
 export interface KioskStatus {
     running: boolean;
     pid: number | null;
     url: string | null;
     crashCount: number;
     crashLoopDetected: boolean;
+    uptimeMs: number | null;
+}
+/** Status for multi-screen kiosk */
+export interface MultiScreenKioskStatus {
+    screens: SingleScreenStatus[];
+}
+export interface SingleScreenStatus {
+    hardwareId: string;
+    url: string | null;
+    running: boolean;
+    pid: number | null;
     uptimeMs: number | null;
 }
 export interface ScreenshotConfig {

@@ -28,7 +28,13 @@
       "Bash(xargs grep:*)",
       "WebSearch",
       "Bash(npx knex:*)",
-      "Bash(netstat -ano)"
+      "Bash(netstat -ano)",
+      "Bash(npx --no-install tsc --noEmit)",
+      "Bash(node -e \"const s = ''\\\\\\\\\\\\\\\\.\\\\\\\\DISPLAY1''; console.log\\(s\\); console.log\\(JSON.stringify\\(s\\)\\)\")",
+      "Bash(powershell -NoProfile -Command \"Add-Type -AssemblyName System.Windows.Forms; $screens = [System.Windows.Forms.Screen]::AllScreens; $result = @\\(\\); $i = 0; foreach \\($s in $screens\\) { $result += [PSCustomObject]@{ hardwareId = $s.DeviceName; name = $s.DeviceName; index = $i; x = $s.Bounds.X; y = $s.Bounds.Y; width = $s.Bounds.Width; height = $s.Bounds.Height; primary = $s.Primary }; $i++ }; $result | ConvertTo-Json -Compress\")",
+      "Bash(node node_modules/typescript/bin/tsc --noEmit)",
+      "Read(//c/Users/abrah/Downloads/**)",
+      "Bash(find c:UsersabrahDocumentsWipro-Serverlightman-app01/display/src/components -name *ImageSlide* -o -name *VideoPlayer*)"
     ]
   }
 }

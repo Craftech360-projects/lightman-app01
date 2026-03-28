@@ -31,9 +31,8 @@ export class KioskManager {
     this.shellMode = config.shellMode ?? false;
 
     if (this.shellMode) {
-      this.logger.info('KioskManager: shell mode enabled — Chrome lifecycle managed by Windows shell');
-      // Write initial URL to sidecar so shell BAT can read it on first boot
-      this.writeUrlSidecar(config.defaultUrl);
+      this.logger.info('KioskManager: shell mode enabled - Chrome lifecycle managed by Windows shell');
+      // Shell BAT reads slug directly from agent.config.json - no sidecar needed
     }
   }
 
@@ -171,21 +170,15 @@ export class KioskManager {
   // =====================================================================
 
   private async shellLaunch(targetUrl: string): Promise<KioskStatus> {
-    this.writeUrlSidecar(targetUrl);
     this.currentUrl = targetUrl;
 
-    // Check if Chrome is already running (shell may have already launched it)
+    // Shell mode: Chrome is managed by lightman-shell.bat.
+    // Shell reads slug from agent.config.json directly.
+    // Agent NEVER kills Chrome on startup - only on explicit navigate().
     if (this.isChromeRunning()) {
-      this.logger.info(`Shell mode: Chrome already running, URL sidecar updated to ${targetUrl}`);
-      // If we need to change URL, kill Chrome so shell relaunches with new URL
-      const currentSidecar = this.readUrlSidecar();
-      if (currentSidecar !== targetUrl) {
-        this.writeUrlSidecar(targetUrl);
-        this.killAllChrome();
-        this.logger.info('Shell mode: killed Chrome for URL change, shell will relaunch');
-      }
+      this.logger.info('Shell mode: Chrome already running. Not touching it.');
     } else {
-      this.logger.info(`Shell mode: Chrome not running, URL sidecar written. Shell will launch it.`);
+      this.logger.info('Shell mode: Chrome not running. Shell BAT will launch it.');
     }
 
     this.startedAt = this.startedAt || Date.now();

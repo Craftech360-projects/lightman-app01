@@ -8,8 +8,10 @@ import { HealthMonitor } from './services/health.js';
 import { CommandExecutor } from './services/commands.js';
 import { KioskManager } from './services/kiosk.js';
 import { registerPowerCommands } from './commands/power.js';
-import { registerKioskCommands } from './commands/kiosk.js';
+import { registerKioskCommands, registerMultiScreenKioskCommands } from './commands/kiosk.js';
 import { registerScreenshotCommands } from './commands/screenshot.js';
+import { MultiScreenKioskManager } from './services/multiScreenKiosk.js';
+import { detectScreens } from './lib/screens.js';
 import { registerDisplayCommands } from './commands/display.js';
 import { registerNetworkCommands } from './commands/network.js';
 import { Updater } from './services/updater.js';
@@ -24,8 +26,9 @@ import { ServiceLauncher } from './services/serviceLauncher.js';
 import { StaticServer } from './services/staticServer.js';
 import { PowerScheduler } from './services/powerScheduler.js';
 import { SerialBridge } from './services/serialBridge.js';
+import { OscBridge } from './services/oscBridge.js';
 import { LocalEventServer } from './services/localEvents.js';
-import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity } from './lib/types.js';
+import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity, ScreenMapping } from './lib/types.js';
 
 function getAgentVersion(): string {
   try {
@@ -66,15 +69,33 @@ async function main(): Promise<void> {
   }
 
   // 2. Provision (get identity)
-  let identity;
-  try {
-    const result = await provision(config, logger);
-    identity = result.identity;
-    logger.info(
-      `Device ID: ${identity.deviceId} (${result.fromCache ? 'cached' : 'new'})`
-    );
-  } catch (err) {
-    logger.error('Provisioning failed:', err);
+  // Provision with retry — never crash, just keep trying.
+  // This prevents NSSM restart loops that kill Chrome (blinking screen).
+  let identity: Identity | null = null;
+  const MAX_PROVISION_ATTEMPTS = 999;
+  for (let attempt = 1; attempt <= MAX_PROVISION_ATTEMPTS; attempt++) {
+    try {
+      const result = await provision(config, logger);
+      identity = result.identity;
+      logger.info(
+        `Device ID: ${identity.deviceId} (${result.fromCache ? 'cached' : 'new'})`
+      );
+      break;
+    } catch (err) {
+      logger.error(`Provisioning attempt ${attempt} failed:`, err);
+      if (attempt < MAX_PROVISION_ATTEMPTS) {
+        const waitSec = Math.min(30, attempt * 5);
+        logger.info(`Retrying provisioning in ${waitSec}s...`);
+        await new Promise((r) => setTimeout(r, waitSec * 1000));
+      } else {
+        logger.error('All provisioning attempts exhausted. Exiting.');
+        process.exit(1);
+      }
+    }
+  }
+
+  if (!identity) {
+    logger.error('Provisioning failed — no identity. Exiting.');
     process.exit(1);
   }
 
@@ -87,7 +108,7 @@ async function main(): Promise<void> {
     identity,
     logger,
     onMessage: (msg: WsMessage) => {
-      handleServerMessage(msg, commandExecutor, logger, powerScheduler, startSerialBridge, stopSerialBridge);
+      handleServerMessage(msg, commandExecutor, logger, powerScheduler, startSerialBridge, stopSerialBridge, startOscBridge, stopOscBridge, multiScreenKiosk, getIdentity, kioskManager, watchdog);
     },
   });
 
@@ -129,6 +150,15 @@ async function main(): Promise<void> {
   const kioskManager = new KioskManager(kioskConfig, logger);
   registerKioskCommands(commandExecutor.register.bind(commandExecutor), kioskManager, logger);
 
+  // Multi-screen kiosk manager — handles multiple Chrome instances on multi-display devices
+  const multiScreenKiosk = new MultiScreenKioskManager(kioskConfig, logger);
+  const getIdentity = () => identity!;
+  registerMultiScreenKioskCommands(commandExecutor.register.bind(commandExecutor), multiScreenKiosk, getIdentity, logger);
+
+  // Detect physical screens and report to server
+  const detectedScreens = detectScreens(logger);
+  multiScreenKiosk.setDetectedScreens(detectedScreens);
+
   // Create Watchdog (Phase 20)
   const watchdog = new Watchdog(
     kioskManager,
@@ -161,6 +191,31 @@ async function main(): Promise<void> {
   // Local hardware event server — broadcasts directly to Chrome on this device
   const localEventServer = new LocalEventServer(config.localEventsPort || 3402, logger);
   localEventServer.start();
+
+  // OSC bridge — listens on UDP for OSC messages and forwards triggers to display
+  let oscBridge: OscBridge | null = null;
+
+  const startOscBridge = (oscPort: number, oscAddress: string, oscHost?: string) => {
+    if (oscBridge) {
+      logger.info('[OSC] Stopping existing bridge before restart');
+      oscBridge.stop();
+      oscBridge = null;
+    }
+    logger.info(`[OSC] Starting bridge — UDP ${oscHost || '0.0.0.0'}:${oscPort} address: ${oscAddress}`);
+    oscBridge = new OscBridge({
+      wsClient,
+      logger,
+      port: oscPort,
+      host: oscHost || '0.0.0.0',
+      address: oscAddress,
+      onEvent: (event) => localEventServer.broadcast({ type: 'hardware:event', payload: event }),
+    });
+    oscBridge.start();
+  };
+
+  const stopOscBridge = () => {
+    if (oscBridge) { oscBridge.stop(); oscBridge = null; }
+  };
 
   // Serial bridge — reads COM port chars (* → pickup, # → hangup) and forwards to server
   let serialBridge: SerialBridge | null = null;
@@ -212,6 +267,30 @@ async function main(): Promise<void> {
 
   commandExecutor.register('serial:bridge-status', async () => {
     return { running: serialBridge?.isRunning() || false };
+  });
+
+  // OSC bridge commands
+  commandExecutor.register('osc:bridge-start', async (args) => {
+    const oscPort = args?.oscPort as number || args?.port as number;
+    const oscAddress = args?.oscAddress as string || args?.address as string;
+    const oscHost = args?.oscHost as string;
+    if (!oscPort) throw new Error('oscPort is required');
+    if (!oscAddress) throw new Error('oscAddress is required');
+    startOscBridge(oscPort, oscAddress, oscHost);
+    return { started: true, oscPort, oscAddress };
+  });
+
+  commandExecutor.register('osc:bridge-stop', async () => {
+    if (oscBridge) {
+      oscBridge.stop();
+      oscBridge = null;
+      return { stopped: true };
+    }
+    return { stopped: false, message: 'No OSC bridge running' };
+  });
+
+  commandExecutor.register('osc:bridge-status', async () => {
+    return { running: oscBridge?.isRunning() || false };
   });
 
   // Create PowerScheduler for local cron-based shutdown + server-pushed power commands
@@ -271,30 +350,26 @@ async function main(): Promise<void> {
     if (wsClient.isConnected()) {
       wsClient.send({
         type: 'agent:register',
-        payload: { agentVersion: getAgentVersion() },
+        payload: {
+          agentVersion: getAgentVersion(),
+          screens: detectedScreens.map(s => ({
+            hardwareId: s.hardwareId,
+            name: s.name,
+            index: s.index,
+            width: s.width,
+            height: s.height,
+            x: s.x,
+            y: s.y,
+            primary: s.primary,
+          })),
+        },
         timestamp: Date.now(),
       });
       clearInterval(registerInterval);
 
-      // Auto-launch kiosk browser if kiosk config is present
-      if (config.kiosk) {
-        if (config.kiosk.shellMode) {
-          // Shell mode: Chrome is launched by the Windows shell (lightman-shell.bat).
-          // We just write the URL sidecar so the shell knows which URL to open.
-          logger.info('Shell mode: skipping Chrome launch (managed by Windows shell)');
-          kioskManager.launch().catch((err) => {
-            logger.error('Failed to update kiosk URL sidecar:', err);
-          });
-        } else {
-          logger.info('Auto-launching kiosk browser...');
-          kioskManager.launch().catch((err) => {
-            logger.error('Failed to auto-launch kiosk:', err);
-          });
-        }
-      }
-
-      // Fetch device config and auto-start serial bridge if com_port is configured
+      // Fetch device config first to decide single vs multi-screen kiosk
       fetchDeviceConfig(config.serverUrl, identity, logger).then((deviceCfg) => {
+        // Serial bridge
         if (deviceCfg && deviceCfg.comPort) {
           const comPort = deviceCfg.comPort;
           const controllerId = deviceCfg.controllerId || comPort;
@@ -305,8 +380,48 @@ async function main(): Promise<void> {
         } else {
           logger.info('[SERIAL] No com_port configured on this device — serial bridge not started');
         }
+
+        // OSC bridge — auto-start if app config has inputSource === 'osc'
+        if (deviceCfg && deviceCfg.oscPort && deviceCfg.oscAddress) {
+          logger.info(`[OSC] Config found: port=${deviceCfg.oscPort} address=${deviceCfg.oscAddress}`);
+          startOscBridge(deviceCfg.oscPort, deviceCfg.oscAddress, deviceCfg.oscHost);
+        } else {
+          logger.info('[OSC] No OSC config on this device — OSC bridge not started');
+        }
+
+        // Multi-screen: if screenMap exists, use MultiScreenKioskManager — do NOT launch single kiosk
+        if (deviceCfg && deviceCfg.screenMap && deviceCfg.screenMap.length > 0) {
+          logger.info(`[MultiKiosk] Found screenMap in device config: ${deviceCfg.screenMap.length} mapping(s) — skipping single kiosk`);
+          watchdog.setMultiScreenActive(true);
+          multiScreenKiosk.applyScreenMap(deviceCfg.screenMap, identity).catch((err) => {
+            logger.error('[MultiKiosk] Failed to apply screenMap from config:', err);
+          });
+          return;
+        }
+
+        // No screenMap — launch single-screen kiosk as before
+        if (config.kiosk) {
+          if (config.kiosk.shellMode) {
+            logger.info('Shell mode: skipping Chrome launch (managed by Windows shell)');
+            kioskManager.launch().catch((err) => {
+              logger.error('Failed to update kiosk URL sidecar:', err);
+            });
+          } else {
+            logger.info('Auto-launching single kiosk browser...');
+            kioskManager.launch().catch((err) => {
+              logger.error('Failed to auto-launch kiosk:', err);
+            });
+          }
+        }
       }).catch((err) => {
-        logger.warn('[SERIAL] Could not fetch device config:', err);
+        logger.warn('Could not fetch device config:', err);
+        // Fallback: launch single kiosk if we can't reach server
+        if (config.kiosk && !config.kiosk.shellMode) {
+          logger.info('Fallback: launching single kiosk browser...');
+          kioskManager.launch().catch((e) => {
+            logger.error('Failed to auto-launch kiosk:', e);
+          });
+        }
       });
     }
   }, 1000);
@@ -336,8 +451,10 @@ async function main(): Promise<void> {
     logForwarder.stop();
     powerScheduler.stop();
     if (serialBridge) serialBridge.stop();
+    if (oscBridge) oscBridge.stop();
     watchdog.stop();
     healthMonitor.stop();
+    multiScreenKiosk.destroy();
     kioskManager.destroy();
     wsClient.close();
     staticServer.stop();
@@ -367,7 +484,13 @@ function handleServerMessage(
   logger: Logger,
   powerScheduler?: PowerScheduler,
   startSerialBridge?: (comPort: string, controllerId: string, baudRate?: number) => void,
-  stopSerialBridge?: () => void
+  stopSerialBridge?: () => void,
+  startOscBridgeFn?: (oscPort: number, oscAddress: string, oscHost?: string) => void,
+  stopOscBridgeFn?: () => void,
+  multiScreenKiosk?: MultiScreenKioskManager,
+  getIdentity?: () => Identity,
+  kioskManager?: KioskManager,
+  watchdog?: Watchdog
 ): void {
   switch (msg.type) {
     case 'connected':
@@ -395,6 +518,57 @@ function handleServerMessage(
           logger.info('[SERIAL] Admin cleared com_port — stopping serial bridge');
           stopSerialBridge();
         }
+
+        // Admin pushed OSC config via app config save
+        const oscPort = msg.payload.oscPort as number | undefined;
+        const oscAddress = msg.payload.oscAddress as string | undefined;
+        const inputSource = msg.payload.inputSource as string | undefined;
+        if (inputSource === 'osc' && oscPort && oscAddress && startOscBridgeFn) {
+          const oscHost = (msg.payload.oscHost as string) || '0.0.0.0';
+          logger.info(`[OSC] Admin updated OSC config → port=${oscPort} address=${oscAddress} — restarting bridge...`);
+          startOscBridgeFn(oscPort, oscAddress, oscHost);
+        } else if (inputSource === 'com' && stopOscBridgeFn) {
+          logger.info('[OSC] Admin switched to COM input — stopping OSC bridge');
+          stopOscBridgeFn();
+        }
+
+        // Admin pushed updated screenMap via device config save
+        const screenMap = msg.payload.screenMap as ScreenMapping[] | undefined;
+        if (screenMap && Array.isArray(screenMap) && multiScreenKiosk && getIdentity) {
+          if (screenMap.length > 0) {
+            logger.info(`[MultiKiosk] Received screenMap update: ${screenMap.length} mapping(s) — killing single kiosk`);
+            if (kioskManager) kioskManager.kill().catch(() => {});
+            if (watchdog) watchdog.setMultiScreenActive(true);
+            multiScreenKiosk.applyScreenMap(screenMap, getIdentity()).catch((err) => {
+              logger.error('[MultiKiosk] Failed to apply screenMap:', err);
+            });
+          } else {
+            // Empty screenMap — deactivate multi-screen, resume single kiosk
+            logger.info('[MultiKiosk] Empty screenMap received — deactivating multi-screen');
+            multiScreenKiosk.killAll().catch(() => {});
+            if (watchdog) watchdog.setMultiScreenActive(false);
+          }
+        }
+      }
+      break;
+    case 'agent:screenMap':
+      // Direct screenMap push from server
+      if (msg.payload && multiScreenKiosk && getIdentity) {
+        const screenMap = msg.payload.screenMap as ScreenMapping[] | undefined;
+        if (screenMap && Array.isArray(screenMap)) {
+          if (screenMap.length > 0) {
+            logger.info(`[MultiKiosk] Received agent:screenMap: ${screenMap.length} mapping(s) — killing single kiosk`);
+            if (kioskManager) kioskManager.kill().catch(() => {});
+            if (watchdog) watchdog.setMultiScreenActive(true);
+            multiScreenKiosk.applyScreenMap(screenMap, getIdentity()).catch((err) => {
+              logger.error('[MultiKiosk] Failed to apply screenMap:', err);
+            });
+          } else {
+            logger.info('[MultiKiosk] Empty agent:screenMap — deactivating multi-screen');
+            multiScreenKiosk.killAll().catch(() => {});
+            if (watchdog) watchdog.setMultiScreenActive(false);
+          }
+        }
       }
       break;
     case 'agent:power-schedule':
@@ -417,7 +591,15 @@ async function fetchDeviceConfig(
   serverUrl: string,
   identity: Identity,
   logger: Logger
-): Promise<{ comPort: string; controllerId: string; baudRate: number } | null> {
+): Promise<{
+  comPort: string;
+  controllerId: string;
+  baudRate: number;
+  screenMap: ScreenMapping[];
+  oscPort: number;
+  oscAddress: string;
+  oscHost: string;
+} | null> {
   try {
     const url = `${serverUrl}/api/devices/${identity.deviceId}/config`;
     const res = await fetch(url, {
@@ -434,13 +616,21 @@ async function fetchDeviceConfig(
     const appConfig = (assignedApp?.config as Record<string, unknown>) || {};
 
     const comPort = (device?.com_port as string) || '';
-    if (!comPort) return null;
 
     // controllerId comes from app config (MQTT topic identity), defaults to com_port
     const controllerId = (appConfig.controllerId as string) || comPort;
     const baudRate = (device?.baud_rate as number) || 115200;
 
-    return { comPort, controllerId, baudRate };
+    // Screen map from device config (set by admin)
+    const screenMap = (device?.screenMap as ScreenMapping[]) || [];
+
+    // OSC settings from app config (custom07-osc template)
+    const inputSource = appConfig.inputSource as string;
+    const oscPort = inputSource === 'osc' ? ((appConfig.oscPort as number) || 0) : 0;
+    const oscAddress = inputSource === 'osc' ? ((appConfig.oscAddress as string) || '') : '';
+    const oscHost = (appConfig.oscHost as string) || '0.0.0.0';
+
+    return { comPort, controllerId, baudRate, screenMap, oscPort, oscAddress, oscHost };
   } catch (err) {
     logger.debug('Failed to fetch device config:', err);
     return null;

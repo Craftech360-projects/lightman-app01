@@ -30,6 +30,7 @@ import {
   Clock,
   Cpu,
   Usb,
+  ScreenShare,
 } from 'lucide-react';
 
 interface ScheduleBasic {
@@ -90,6 +91,8 @@ export function DeviceDetailPage() {
   const [editComPort, setEditComPort] = useState('');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
+  const [screenMap, setScreenMap] = useState<Array<{ hardwareId: string; url: string; label?: string }>>([]);
+  const [editScreenIndex, setEditScreenIndex] = useState<string>('');
 
   // Fetch device from list query
   const { data: devices = [], isLoading: devicesLoading } = useQuery({
@@ -120,6 +123,30 @@ export function DeviceDetailPage() {
       setEditName(device.display_name);
       setEditComPort((device.config as Record<string, unknown>)?.com_port as string || '');
       setSelectedAppId(device.app_id);
+      const cfg = device.config as Record<string, unknown> || {};
+      const existingMap = (cfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
+
+      // If no screenMap saved yet but device has a multi-screen app, pre-fill empty rows
+      if (existingMap.length === 0 && device.app_id) {
+        const assignedApp = apps.find(a => a.id === device.app_id);
+        const appCfg = assignedApp?.config || {};
+        const appScreens = (appCfg.screens as Array<{ screenIndex: number; screenLabel?: string }>) || [];
+        const total = appScreens.length > 0 ? appScreens.length : ((appCfg.totalScreens as number) || 0);
+        if (total > 0) {
+          const prefilled: Array<{ hardwareId: string; url: string; label?: string }> = [];
+          for (let i = 0; i < total; i++) {
+            const label = appScreens.find(s => s.screenIndex === i)?.screenLabel || `Screen ${i + 1}`;
+            prefilled.push({ hardwareId: '', url: '', label });
+          }
+          setScreenMap(prefilled);
+        } else {
+          setScreenMap([]);
+        }
+      } else {
+        setScreenMap(existingMap);
+      }
+      const si = cfg.screenIndex;
+      setEditScreenIndex(si !== undefined && si !== null ? String(si) : '');
     }
   }, [device?.id, device?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -169,7 +196,10 @@ export function DeviceDetailPage() {
     mutationFn: () =>
       api.put(`/devices/${id}`, {
         display_name: editName,
-        config: { com_port: editComPort.trim() || null },
+        config: {
+          com_port: editComPort.trim() || null,
+          screenIndex: editScreenIndex !== '' ? parseInt(editScreenIndex, 10) : null,
+        },
       }),
     onSuccess: () => {
       const comPortChanged = editComPort.trim() !== ((device?.config as Record<string, unknown>)?.com_port as string || '');
@@ -212,6 +242,25 @@ export function DeviceDetailPage() {
     },
     onError: (err) => {
       addToast('error', err instanceof Error ? err.message : 'Failed to update assignment');
+    },
+  });
+
+  // Screen map save mutation
+  const screenMapMutation = useMutation({
+    mutationFn: () =>
+      api.put(`/devices/${id}`, {
+        config: { screenMap },
+      }),
+    onSuccess: () => {
+      const agentOnline = device?.agent_connected;
+      addToast('success', agentOnline
+        ? `Screen mapping saved and pushed to agent`
+        : `Screen mapping saved. Agent is offline — will apply when it connects.`
+      );
+      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Failed to save screen mapping');
     },
   });
 
@@ -563,6 +612,134 @@ export function DeviceDetailPage() {
               </div>
             </div>
           </div>
+
+          {/* Screen Mapping — assign display identity numbers to app content screens */}
+          {(() => {
+            // Get the assigned app's screen content (e.g. custom06 has screens[])
+            const assignedApp = device.app_id ? activeApps.find(a => a.id === device.app_id) : null;
+            const appConfig = assignedApp?.config || {};
+            const appScreens = (appConfig.screens as Array<{ screenIndex: number; screenLabel?: string }>) || [];
+
+            // Also check multi-screen template
+            const totalScreens = appScreens.length > 0
+              ? appScreens.length
+              : (appConfig.totalScreens as number) || 0;
+
+            if (totalScreens === 0) return null;
+
+            const deviceCfg = (device.config as Record<string, unknown>) || {};
+            const savedScreenMap = (deviceCfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
+            const screenMapChanged = JSON.stringify(screenMap) !== JSON.stringify(savedScreenMap);
+
+            // Build screen labels from app config
+            const screenLabels: string[] = [];
+            for (let i = 0; i < totalScreens; i++) {
+              const appScreen = appScreens.find(s => s.screenIndex === i);
+              screenLabels.push(appScreen?.screenLabel || `Screen ${i + 1}`);
+            }
+
+            // Ensure screenMap has exactly totalScreens entries (fill missing ones)
+            const ensureRows = () => {
+              if (screenMap.length < totalScreens) {
+                const newMap = [...screenMap];
+                for (let i = screenMap.length; i < totalScreens; i++) {
+                  newMap.push({ hardwareId: '', url: '', label: screenLabels[i] || `Screen ${i + 1}` });
+                }
+                setScreenMap(newMap);
+              }
+            };
+
+            // Get display numbers already used in other rows
+            const usedDisplayNos = (excludeIndex: number) =>
+              screenMap.filter((_, i) => i !== excludeIndex).map(m => m.hardwareId).filter(Boolean);
+
+            return (
+              <div className="bryzos-card rounded-2xl overflow-hidden">
+                <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-surface-900 flex items-center gap-1.5">
+                    <ScreenShare className="h-5 w-5 text-surface-400" />
+                    Display Assignment
+                    <span className="text-sm text-surface-400 font-normal ml-1">({totalScreens} screens)</span>
+                  </h2>
+                  {screenMapChanged && (
+                    <Button
+                      size="sm"
+                      onClick={() => screenMapMutation.mutate()}
+                      loading={screenMapMutation.isPending}
+                      className="h-9 px-3.5 text-sm"
+                    >
+                      <Save className="h-4.5 w-4.5" />
+                      Save
+                    </Button>
+                  )}
+                </div>
+                <div className="p-5">
+                  <p className="text-sm text-surface-400 mb-4">
+                    Assign which physical display (identity number from Windows Display Settings) shows each screen's content.
+                  </p>
+                  <div className="space-y-3">
+                    {screenLabels.map((label, idx) => {
+                      const mapping = screenMap[idx];
+                      const currentDisplayNo = mapping?.hardwareId || '';
+                      const used = usedDisplayNos(idx);
+
+                      return (
+                        <div key={idx} className="flex items-center gap-4 p-3 rounded-xl border border-surface-200 bg-surface-50/50">
+                          {/* Screen label from app config */}
+                          <div className="shrink-0 w-36">
+                            <div className="flex items-center gap-2">
+                              <Monitor className="h-5 w-5 text-surface-400" />
+                              <span className="text-sm font-medium text-surface-700">{label}</span>
+                            </div>
+                            <div className="text-xs text-surface-400 ml-7">Screen {idx + 1}</div>
+                          </div>
+
+                          {/* Display number dropdown */}
+                          <div className="flex-1">
+                            <select
+                              value={currentDisplayNo}
+                              onChange={(e) => {
+                                const newDisplayId = e.target.value;
+                                setScreenMap(prev => {
+                                  const updated = [...prev];
+                                  while (updated.length <= idx) {
+                                    updated.push({ hardwareId: '', url: '', label: '' });
+                                  }
+                                  // If another row already has this display, swap them
+                                  if (newDisplayId) {
+                                    const conflictIdx = updated.findIndex((m, i) => i !== idx && m.hardwareId === newDisplayId);
+                                    if (conflictIdx !== -1) {
+                                      // Swap: give the conflicting row our current display
+                                      updated[conflictIdx] = { ...updated[conflictIdx], hardwareId: updated[idx]?.hardwareId || '' };
+                                    }
+                                  }
+                                  updated[idx] = { ...updated[idx], hardwareId: newDisplayId, label };
+                                  return updated;
+                                });
+                              }}
+                              className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-sm text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                            >
+                              <option value="">Not assigned</option>
+                              {Array.from({ length: totalScreens }, (_, i) => i + 1).map(displayNo => {
+                                const displayId = String(displayNo);
+                                const assignedTo = screenLabels[screenMap.findIndex(m => m.hardwareId === displayId)];
+                                const isOther = used.includes(displayId);
+                                return (
+                                  <option key={displayNo} value={displayId}>
+                                    Display {displayNo}{isOther ? ` (${assignedTo})` : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Schedules + Alerts — 2-column */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

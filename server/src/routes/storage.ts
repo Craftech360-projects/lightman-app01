@@ -13,7 +13,8 @@ const router = Router();
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAFE_SEGMENT = /^[a-zA-Z0-9_-]+$/;
-const SAFE_FILENAME = /^[a-zA-Z0-9._-]+$/;
+// Allow common upload filenames, including spaces, while still blocking path separators.
+const SAFE_FILENAME = /^[a-zA-Z0-9._ -]+$/;
 
 /**
  * GET /storage/:siteId/:contentType/:contentId/v:version/:filename

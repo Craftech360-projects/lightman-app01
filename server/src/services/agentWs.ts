@@ -291,34 +291,61 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
 
         // Update agent_version and capabilities in DB (fire-and-forget)
         const db = getDb();
+        const configPatch: Record<string, unknown> = {};
+        if (client.capabilities) {
+          configPatch.agentCapabilities = client.capabilities;
+        }
+
+        // Store detected screens from agent
+        const screens = msg.payload.screens as Array<Record<string, unknown>> | undefined;
+        if (screens && Array.isArray(screens) && screens.length > 0) {
+          configPatch.detectedScreens = screens;
+          console.log(`[AgentWS] ${deviceId} reported ${screens.length} screen(s)`);
+        }
+
         const updates: Record<string, unknown> = {
           agent_version: client.agentVersion,
           updated_at: db.fn.now(),
         };
-        if (client.capabilities) {
+        if (Object.keys(configPatch).length > 0) {
           updates.config = db.raw("coalesce(config, '{}'::jsonb) || ?::jsonb", [
-            JSON.stringify({ agentCapabilities: client.capabilities }),
+            JSON.stringify(configPatch),
           ]);
         }
         db('devices')
           .where({ id: deviceId })
           .update(updates)
+          .then(async () => {
+            // After storing screens, push existing screenMap back to agent
+            // (so multi-screen resumes after agent restart)
+            const device = await db('devices').where({ id: deviceId }).first();
+            const devConfig = typeof device?.config === 'string'
+              ? JSON.parse(device.config)
+              : device?.config || {};
+            const screenMap = devConfig.screenMap;
+
+            const agentConfig: Record<string, unknown> = {
+              heartbeat_interval: 60,
+            };
+
+            // Include existing screenMap so agent can resume multi-screen
+            if (screenMap && Array.isArray(screenMap) && screenMap.length > 0) {
+              agentConfig.screenMap = screenMap;
+              console.log(`[AgentWS] Pushing existing screenMap (${screenMap.length} entries) to ${deviceId}`);
+            }
+
+            const c = clients.get(deviceId);
+            if (c && c.ws.readyState === WebSocket.OPEN) {
+              c.ws.send(JSON.stringify({
+                type: 'agent:config',
+                payload: agentConfig,
+                timestamp: Date.now(),
+              }));
+            }
+          })
           .catch((err: unknown) =>
             console.error(`[AgentWS] Register DB error: ${deviceId}`, err)
           );
-
-        // Send agent:config back to the agent
-        const agentConfig: Record<string, unknown> = {
-          heartbeat_interval: 60,
-        };
-        const c = clients.get(deviceId);
-        if (c && c.ws.readyState === WebSocket.OPEN) {
-          c.ws.send(JSON.stringify({
-            type: 'agent:config',
-            payload: agentConfig,
-            timestamp: Date.now(),
-          }));
-        }
       }
       break;
     }

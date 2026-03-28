@@ -242,11 +242,26 @@ export async function getPlaylist(playlistId: string): Promise<Playlist> {
   var rawItems = (raw.items as Array<Record<string, unknown>>) || [];
   var items = rawItems.map(function (item) {
     var content = (item.content || {}) as Record<string, unknown>;
+    var rawConfig = item.config;
+    var itemConfig: Record<string, unknown> | null = null;
+    if (rawConfig && typeof rawConfig === 'object' && !Array.isArray(rawConfig)) {
+      itemConfig = rawConfig as Record<string, unknown>;
+    } else if (typeof rawConfig === 'string') {
+      try {
+        var parsed = JSON.parse(rawConfig) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          itemConfig = parsed as Record<string, unknown>;
+        }
+      } catch (_e) {
+        itemConfig = null;
+      }
+    }
     return {
       id: String(item.id || ''),
       type: (content.type || 'image') as 'image' | 'video',
       url: String(item.url || ''),
       duration: typeof item.duration === 'number' ? item.duration : undefined,
+      metadata: itemConfig || undefined,
     };
   });
   return { id: String(raw.id || ''), name: String(raw.name || ''), items: items };

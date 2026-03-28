@@ -435,7 +435,7 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
 
     // Merge config with existing JSONB (preserves apiKey and other fields)
     if (req.body.config !== undefined) {
-      updates.config = db.raw("config || ?::jsonb", [JSON.stringify(req.body.config)]);
+      updates.config = db.raw("coalesce(config, '{}'::jsonb) || ?::jsonb", [JSON.stringify(req.body.config)]);
     }
 
     // Handle app_id assignment
@@ -490,6 +490,17 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
         timestamp: Date.now(),
       });
       console.log(`[Devices] com_port update for ${id}: "${newComPort}" — agent push ${sent ? 'sent' : 'agent offline'}`);
+    }
+
+    // If screenMap changed, push to agent so it launches/relaunches Chrome on mapped screens
+    if (req.body.config !== undefined && req.body.config.screenMap !== undefined) {
+      const screenMap = req.body.config.screenMap as Array<{ hardwareId: string; url: string }>;
+      const sent = sendCommandToAgent(id, {
+        type: 'agent:screenMap',
+        payload: { screenMap },
+        timestamp: Date.now(),
+      });
+      console.log(`[Devices] screenMap update for ${id}: ${screenMap.length} mapping(s) — agent push ${sent ? 'sent' : 'agent offline'}`);
     }
 
     // Notify display app of config change via WebSocket (legacy config path)
@@ -589,6 +600,13 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
       const appConfig = typeof device.app_config === 'string'
         ? JSON.parse(device.app_config)
         : device.app_config || {};
+
+      // If the device has a screenIndex in its own config, override the app-level one.
+      // This lets the admin assign which screen this device is from the device detail page.
+      if (config.screenIndex !== undefined && config.screenIndex !== null) {
+        appConfig.screenIndex = config.screenIndex;
+      }
+
       assignedApp = {
         appId: device.linked_app_id,
         templateType: device.app_template_type,
@@ -613,6 +631,8 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         apiKey: config.apiKey || null,
         com_port: config.com_port || null,
         baud_rate: config.baud_rate || null,
+        screenMap: config.screenMap || [],
+        detectedScreens: config.detectedScreens || [],
       },
       assignedApp,
     };
@@ -891,7 +911,7 @@ router.post(
 
       const mac = healthSnapshot?.data?.network?.mac;
       if (!mac) {
-        return sendError(res, 'No MAC address found for device. Device must report health at least once.', 400);
+        return sendError(res, 400, 'No MAC address found for device. Device must report health at least once.');
       }
 
       // Send WOL packet

@@ -305,7 +305,19 @@ function AppShellInner(props: AppShellProps) {
           return;
         }
 
-        setAppConfig(assignedApp.config);
+        // Override screenIndex from URL query param if present (multi-screen kiosk)
+        var finalConfig = assignedApp.config;
+        try {
+          var urlParams = new URLSearchParams(window.location.search);
+          var screenIndexParam = urlParams.get('screenIndex');
+          if (screenIndexParam !== null) {
+            finalConfig = Object.assign({}, finalConfig, { screenIndex: parseInt(screenIndexParam, 10) });
+          }
+        } catch (_e) {
+          // ignore URL parsing errors
+        }
+
+        setAppConfig(finalConfig);
         setTemplateType(assignedApp.templateType);
         setInstanceId(assignedApp.instanceId);
         setIsLoading(false);
@@ -475,32 +487,13 @@ function AppShellInner(props: AppShellProps) {
     backgroundColor: '#000',
   };
 
-  var devLabelStyle: React.CSSProperties = {
-    position: 'fixed',
-    top: 12,
-    left: 12,
-    zIndex: 9999,
-    background: 'rgba(0,0,0,0.7)',
-    color: '#fff',
-    padding: '6px 14px',
-    borderRadius: 6,
-    fontSize: 13,
-    fontFamily: 'monospace',
-    fontWeight: 600,
-    letterSpacing: '0.03em',
-    pointerEvents: 'none',
-    backdropFilter: 'blur(4px)',
-    border: '1px solid rgba(255,255,255,0.15)',
-  };
-
   return React.createElement(
     AppShellContext.Provider,
     { value: contextValue },
     React.createElement(
       'div',
       { style: shellStyle, 'data-appshell': 'true', 'data-idle': isIdle ? 'true' : 'false' },
-      children(appConfig, templateType, instanceId),
-      React.createElement('div', { style: devLabelStyle }, templateType + (isIdle ? ' (idle)' : ''))
+      children(appConfig, templateType, instanceId)
     )
   );
 }

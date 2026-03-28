@@ -108,7 +108,14 @@ export class StaticServer {
       return;
     }
 
-    // Serve static display files
+    // Proxy /display/* to the server first (always get latest build).
+    // Only fall back to local files if server is unreachable.
+    if (path.startsWith('/display')) {
+      this.proxyWithFallback(req, res);
+      return;
+    }
+
+    // Serve static files for non-display paths
     this.serveStatic(req, res);
   }
 
@@ -138,6 +145,40 @@ export class StaticServer {
     req.pipe(proxy);
   }
 
+  /**
+   * Try to proxy the request to the real server (latest display build).
+   * If the server is unreachable, fall back to local static files.
+   */
+  private proxyWithFallback(req: IncomingMessage, res: ServerResponse): void {
+    const target = new URL(this.serverUrl);
+    let fell = false;
+    const fallback = () => {
+      if (fell || res.headersSent) return;
+      fell = true;
+      this.logger.debug(`Proxy failed for ${req.url}, serving from local files`);
+      this.serveStatic(req, res);
+    };
+
+    const options = {
+      hostname: target.hostname,
+      port: target.port || 80,
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: target.host },
+      timeout: 3000,
+    };
+
+    const proxy = httpRequest(options, (upstreamRes) => {
+      res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers);
+      upstreamRes.pipe(res);
+    });
+
+    proxy.on('error', fallback);
+    proxy.on('timeout', () => { proxy.destroy(); fallback(); });
+
+    req.pipe(proxy);
+  }
+
   private serveStatic(req: IncomingMessage, res: ServerResponse): void {
     const rawUrl = (req.url || '/').split('?')[0];
 
@@ -158,6 +199,12 @@ export class StaticServer {
     // SPA fallback
     if (!existsSync(absPath) || statSync(absPath).isDirectory()) {
       absPath = join(this.distPath, 'index.html');
+    }
+
+    if (!existsSync(absPath)) {
+      res.writeHead(404);
+      res.end('Not Found');
+      return;
     }
 
     const ext = extname(absPath).toLowerCase();

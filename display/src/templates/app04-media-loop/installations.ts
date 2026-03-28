@@ -16,8 +16,7 @@ export interface InstallationDef {
 }
 
 export const INSTALLATIONS: InstallationDef[] = [
-  { avCode: 'A-AV02', name: 'Reception Program Screen', zone: 'Reception', screen: '24" x 3', mode: 'slideshow', notes: 'Templatized signage. Input via PPT-like format.' },
-  { avCode: 'A-AV02a', name: 'Reception Desk Admin', zone: 'Reception', screen: 'PC Display', mode: 'slideshow', notes: 'Admin/control interface for A-AV02.' },
+  // A-AV02/02a moved to custom06-reception-program
   { avCode: 'D-AV04', name: 'Projection on Fabric', zone: 'Ambition', screen: 'Projector 1920x1200', mode: 'video-loop', notes: 'Photos coming out of box animation. First/last frame matched.' },
   { avCode: 'D-AV07', name: '3x Speakers above Benches', zone: 'Ambition', screen: 'No screen', mode: 'audio', notes: 'Audio loop on directional shower speakers. Natural garden sounds.' },
   { avCode: 'E-AV02', name: 'Voices of Key People', zone: 'Factory Experience', screen: 'No screen', mode: 'audio', notes: 'DROPPED as of 05/12/2028. Audio loop synced with flip wall storyboard.' },

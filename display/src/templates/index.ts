@@ -18,6 +18,13 @@ export { MultiScreenTemplate } from './shared';
 export { TouchScrollTemplate } from './shared';
 
 // ==========================================
+// Custom Templates
+// ==========================================
+
+export { ReceptionProgramTemplate } from './custom/custom06-reception-program';
+export { OscTriggerTemplate } from './custom/custom07-osc';
+
+// ==========================================
 // Registry
 // ==========================================
 

@@ -23,7 +23,7 @@ function getBackoffDelay(attempt: number): number {
 
 export function VideoPlayer({
   src,
-  muted = true,
+  muted = false,
   volume = 100,
   fit = 'cover',
   backgroundColor = '#000',
@@ -74,6 +74,16 @@ export function VideoPlayer({
     }
   }, []);
 
+  const applyAudioSettings = useCallback(
+    (video: HTMLVideoElement): void => {
+      video.muted = muted;
+      if (!muted) {
+        video.volume = Math.max(0, Math.min(1, volume / 100));
+      }
+    },
+    [muted, volume],
+  );
+
   // ─── Safe play wrapper ───────────────────────────────────
   // Handles autoplay policy: try with current muted state,
   // if rejected try again muted.
@@ -81,6 +91,7 @@ export function VideoPlayer({
   const safePlay = useCallback(
     (video: HTMLVideoElement): void => {
       if (!video) return;
+      applyAudioSettings(video);
 
       var playResult;
       try {
@@ -105,7 +116,8 @@ export function VideoPlayer({
             }
             if (retryResult && typeof retryResult.then === 'function') {
               retryResult.then(function () {
-                // Playing muted
+                // Re-apply requested audio state (for non-muted playback paths)
+                applyAudioSettings(video);
               }).catch(function () {
                 // Still blocked - nothing more we can do
               });
@@ -114,7 +126,7 @@ export function VideoPlayer({
         });
       }
     },
-    [],
+    [applyAudioSettings],
   );
 
   // ─── Load video with retry logic ─────────────────────────
