@@ -45,11 +45,15 @@ export class CommandExecutor {
         // Execute with timeout
         const start = Date.now();
         const timeout = request.timeout || 30_000;
+        let timeoutId;
         try {
             const data = await Promise.race([
                 handler(request.args),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('Command timed out')), timeout)),
+                new Promise((_, reject) => {
+                    timeoutId = setTimeout(() => reject(new Error('Command timed out')), timeout);
+                }),
             ]);
+            clearTimeout(timeoutId);
             this.sendResult({
                 id: request.id,
                 command: request.command,
@@ -59,6 +63,7 @@ export class CommandExecutor {
             });
         }
         catch (err) {
+            clearTimeout(timeoutId);
             this.sendResult({
                 id: request.id,
                 command: request.command,

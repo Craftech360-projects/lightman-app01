@@ -29,9 +29,11 @@ export default defineConfig({
   },
   server: {
     port: 3403,
+    strictPort: true,
     proxy: {
       '/api': 'http://localhost:3401',
       '/storage': 'http://localhost:3401',
+      '/demo-media': 'http://localhost:3401',
       '/ws': {
         target: 'ws://localhost:3401',
         ws: true,

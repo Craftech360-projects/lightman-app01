@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button';
 import type { Device } from '../lib/types';
 import {
   ChevronRight,
+  Cpu,
   Link2,
   Monitor,
   Save,
@@ -45,12 +46,13 @@ export function DeviceCreatePage() {
   const [slug, setSlug] = useState('');
   const [type, setType] = useState('display');
   const [macAddress, setMacAddress] = useState('');
+  const [comPort, setComPort] = useState('');
 
   // Track whether user has manually edited the slug
   const slugManuallyEdited = useRef(false);
 
   const slugError = slug ? validateSlug(slug) : null;
-  const displayUrl = slug ? `${window.location.origin}/display/${slug}` : '';
+  const displayUrl = slug ? `${window.location.protocol}//${window.location.hostname}:3401/display/${slug}` : '';
 
   const handleNameChange = (value: string) => {
     setDisplayName(value);
@@ -74,6 +76,7 @@ export function DeviceCreatePage() {
         slug: slug || undefined,
         type,
         mac_address: macAddress.trim() || undefined,
+        config: comPort.trim() ? { com_port: comPort.trim() } : undefined,
       }),
     onSuccess: (device) => {
       addToast('success', 'Device created');
@@ -88,85 +91,101 @@ export function DeviceCreatePage() {
   const canSave = displayName.trim() && !slugError;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-[13px]">
-        <button onClick={() => navigate('/devices')} className="text-surface-500 hover:text-surface-700">
-          Devices
-        </button>
-        <ChevronRight className="h-3.5 w-3.5 text-surface-400" />
-        <span className="text-surface-900">New Device</span>
-      </nav>
+      <div>
+        <nav className="flex items-center gap-1.5 text-base">
+          <button onClick={() => navigate('/devices')} className="text-surface-500 hover:text-surface-700">
+            Devices
+          </button>
+          <ChevronRight className="h-4 w-4 text-surface-400" />
+          <span className="text-surface-900">New Device</span>
+        </nav>
+        <h1 className="text-3xl font-bold text-surface-900 tracking-tight mt-1">Add New Device</h1>
+      </div>
 
-      {/* Device Info card */}
-      <div className="border border-surface-200 rounded-lg bg-white">
-        <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-          <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
-            <Monitor className="h-3.5 w-3.5 text-surface-400" />
-            New Device
-          </h2>
-          <Button
-            size="sm"
-            onClick={() => createMutation.mutate()}
-            loading={createMutation.isPending}
-            disabled={!canSave}
-            className="h-7 px-2.5 text-[13px]"
-          >
-            <Save className="h-3.5 w-3.5" />
-            Create
-          </Button>
-        </div>
-        <div className="p-4 space-y-3">
-          {/* Display Name */}
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">Display Name</label>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => handleNameChange(e.target.value)}
-              placeholder="e.g. Lobby Screen 1"
-              className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
-            />
+      {/* Save button bar */}
+      <div className="flex justify-end">
+        <Button
+          onClick={() => createMutation.mutate()}
+          loading={createMutation.isPending}
+          disabled={!canSave}
+          size="lg"
+          className="h-11 px-6 rounded-xl text-base"
+        >
+          <Save className="h-4.5 w-4.5" />
+          Create Device
+        </Button>
+      </div>
+
+      {/* 2-column layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Left: Device Identity */}
+        <div className="bryzos-card rounded-2xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-primary-100 flex items-center justify-center shrink-0">
+              <Monitor className="h-5 w-5 text-primary-600" />
+            </div>
+            <h2 className="text-lg font-bold text-surface-900">Device Identity</h2>
           </div>
-
-          {/* Slug */}
-          <div>
-            <label className="block text-xs font-medium text-surface-500 mb-1">Slug</label>
-            <input
-              type="text"
-              value={slug}
-              onChange={(e) => handleSlugChange(e.target.value)}
-              placeholder="e.g. lobby-screen-1"
-              className={`h-8 w-full max-w-sm px-2.5 rounded-md border bg-white text-[13px] text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-1 ${
-                slugError
-                  ? 'border-red-300 focus:ring-red-500'
-                  : 'border-surface-300 focus:ring-primary-500'
-              }`}
-            />
-            {slugError && (
-              <p className="text-[11px] text-red-600 mt-1">{slugError}</p>
-            )}
-            {!slugError && slug && (
-              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-surface-500">
-                <Link2 className="h-3 w-3 text-surface-400" />
-                <span className="font-mono truncate">{displayUrl}</span>
-              </div>
-            )}
-            {!slug && (
-              <p className="text-[11px] text-surface-400 mt-1">
-                Auto-generated from display name. Used in the device display URL.
-              </p>
-            )}
-          </div>
-
-          {/* Type and MAC in a row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-sm sm:max-w-none">
+          <div className="p-5 space-y-5">
             <div>
-              <label className="block text-xs font-medium text-surface-500 mb-1">Type</label>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">Display Name</label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => handleNameChange(e.target.value)}
+                placeholder="e.g. Lobby Screen 1"
+                autoFocus
+                className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">Slug</label>
+              <input
+                type="text"
+                value={slug}
+                onChange={(e) => handleSlugChange(e.target.value)}
+                placeholder="e.g. lobby-screen-1"
+                className={`h-10 w-full px-3.5 rounded-xl border card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 transition-all ${
+                  slugError
+                    ? 'border-red-300 focus:ring-red-500/30'
+                    : 'border-surface-300 focus:ring-primary-500/30 focus:border-primary-400'
+                }`}
+              />
+              {slugError && (
+                <p className="text-sm text-red-600 mt-1.5">{slugError}</p>
+              )}
+              {!slugError && slug && (
+                <div className="mt-2 flex items-center gap-2 text-sm text-surface-500 bg-surface-50 rounded-lg px-3 py-2">
+                  <Link2 className="h-4 w-4 text-surface-400 shrink-0" />
+                  <span className="font-mono truncate">{displayUrl}</span>
+                </div>
+              )}
+              {!slug && (
+                <p className="text-sm text-surface-400 mt-1.5">
+                  Auto-generated from display name. Used in the device display URL.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Hardware */}
+        <div className="bryzos-card rounded-2xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-amber-100 flex items-center justify-center shrink-0">
+              <Cpu className="h-5 w-5 text-amber-600" />
+            </div>
+            <h2 className="text-lg font-bold text-surface-900">Hardware</h2>
+          </div>
+          <div className="p-5 space-y-5">
+            <div>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">Device Type</label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
               >
                 <option value="display">Display</option>
                 <option value="kiosk">Kiosk</option>
@@ -176,16 +195,29 @@ export function DeviceCreatePage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-surface-500 mb-1">MAC Address</label>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">MAC Address</label>
               <input
                 type="text"
                 value={macAddress}
                 onChange={(e) => setMacAddress(e.target.value)}
                 placeholder="e.g. AA:BB:CC:DD:EE:FF"
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
               />
-              <p className="text-[11px] text-surface-400 mt-1">
+              <p className="text-sm text-surface-400 mt-1.5">
                 Required for Wake-on-LAN. Leave blank if unknown.
+              </p>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">COM Port</label>
+              <input
+                type="text"
+                value={comPort}
+                onChange={(e) => setComPort(e.target.value)}
+                placeholder="e.g. COM3 or /dev/ttyUSB0"
+                className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+              />
+              <p className="text-sm text-surface-400 mt-1.5">
+                For hardware like monophone or ESP32. Leave blank if no hardware.
               </p>
             </div>
           </div>

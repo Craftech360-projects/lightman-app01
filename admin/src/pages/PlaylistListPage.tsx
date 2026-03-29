@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ListMusic, Plus, Trash2, X, Monitor } from 'lucide-react';
+import { ListMusic, Plus, Trash2, X, Monitor, Search } from 'lucide-react';
 import clsx from 'clsx';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
@@ -81,22 +81,22 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
-          <h2 className="text-sm font-medium text-surface-900">Create Playlist</h2>
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
+          <h2 className="text-lg font-bold text-surface-900">Create Playlist</h2>
           <button
             onClick={handleClose}
             disabled={mutation.isPending}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="p-4 space-y-3">
+          <div className="p-4 space-y-5">
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Name
               </label>
               <input
@@ -105,11 +105,11 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Playlist name"
                 autoFocus
-                className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Description
               </label>
               <textarea
@@ -117,12 +117,12 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional description"
                 rows={2}
-                className="w-full px-3 py-2 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+                className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
             <Button
               type="button"
               variant="secondary"
@@ -165,15 +165,15 @@ function DeleteDialog({ open, playlistName, loading, onConfirm, onCancel }: Dele
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={loading ? undefined : onCancel} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
         <div className="p-4">
-          <h3 className="text-sm font-medium text-surface-900 mb-2">Delete Playlist</h3>
-          <p className="text-[13px] text-surface-600">
+          <h3 className="text-lg font-bold text-surface-900 mb-2">Delete Playlist</h3>
+          <p className="text-base text-surface-600">
             Are you sure you want to delete &ldquo;{playlistName}&rdquo;? This action cannot be
             undone.
           </p>
         </div>
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading}>
             Cancel
           </Button>
@@ -201,12 +201,19 @@ export function PlaylistListPage() {
   const [deleteTarget, setDeleteTarget] = useState<Playlist | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [displayTarget, setDisplayTarget] = useState<{ id: string; name: string } | null>(null);
+  const [search, setSearch] = useState('');
 
   const { data: playlists = [], isLoading } = useQuery({
     queryKey: ['playlists', activeSiteId],
     queryFn: () => api.get<Playlist[]>(`/playlists?site_id=${activeSiteId}`),
     enabled: !!activeSiteId,
   });
+
+  const filtered = useMemo(() => {
+    if (!search) return playlists;
+    const q = search.toLowerCase();
+    return playlists.filter((p) => p.name.toLowerCase().includes(q));
+  }, [playlists, search]);
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return;
@@ -237,12 +244,26 @@ export function PlaylistListPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Playlists</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Playlists</h1>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-3.5 w-3.5" />
           Create Playlist
         </Button>
       </div>
+
+      {/* Search */}
+      {playlists.length > 0 && (
+        <div className="relative max-w-xs">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 bg-surface-100 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            placeholder="Search playlists..."
+          />
+        </div>
+      )}
 
       {/* Loading */}
       {isLoading && (
@@ -252,7 +273,7 @@ export function PlaylistListPage() {
       )}
 
       {/* Empty state */}
-      {!isLoading && playlists.length === 0 && (
+      {!isLoading && filtered.length === 0 && (
         <EmptyState
           icon={ListMusic}
           title="No playlists"
@@ -267,10 +288,10 @@ export function PlaylistListPage() {
       )}
 
       {/* Table */}
-      {!isLoading && playlists.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+      {!isLoading && filtered.length > 0 && (
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Name
@@ -286,7 +307,7 @@ export function PlaylistListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {playlists.map((playlist) => (
+              {filtered.map((playlist) => (
                 <tr
                   key={playlist.id}
                   onClick={() => navigate(`/playlists/${playlist.id}`)}
@@ -298,7 +319,7 @@ export function PlaylistListPage() {
                         <ListMusic className="h-3.5 w-3.5 text-surface-400" />
                       </div>
                       <div>
-                        <div className="text-[13px] font-medium text-surface-900 truncate max-w-[220px]">
+                        <div className="text-base font-medium text-surface-900 truncate max-w-[220px]">
                           {playlist.name}
                         </div>
                         {playlist.description && (
@@ -309,10 +330,10 @@ export function PlaylistListPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">
+                  <td className="px-3 py-2 text-base text-surface-600">
                     {playlist.item_count} {playlist.item_count === 1 ? 'item' : 'items'}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-500 hidden md:table-cell">
+                  <td className="px-3 py-2 text-base text-surface-500 hidden md:table-cell">
                     {formatDate(playlist.updated_at)}
                   </td>
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
@@ -320,7 +341,7 @@ export function PlaylistListPage() {
                       onClick={() =>
                         setDisplayTarget({ id: playlist.id, name: playlist.name })
                       }
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
                       title="Display on device"
                     >
                       <Monitor className="h-3.5 w-3.5" />
@@ -330,8 +351,8 @@ export function PlaylistListPage() {
                     <button
                       onClick={() => setDeleteTarget(playlist)}
                       className={clsx(
-                        'h-7 w-7 inline-flex items-center justify-center rounded-md',
-                        'text-surface-400 hover:text-red-600 hover:bg-red-50 transition-colors'
+                        'h-7 w-7 inline-flex items-center justify-center rounded-xl',
+                        'text-surface-400 hover:text-red-500 hover:bg-red-500/5 transition-colors'
                       )}
                       title="Delete playlist"
                     >
@@ -346,9 +367,9 @@ export function PlaylistListPage() {
       )}
 
       {/* Footer count */}
-      {!isLoading && playlists.length > 0 && (
-        <div className="text-[13px] text-surface-400">
-          {playlists.length} playlist{playlists.length === 1 ? '' : 's'}
+      {!isLoading && filtered.length > 0 && (
+        <div className="text-base text-surface-400">
+          {filtered.length} of {playlists.length} playlist{playlists.length === 1 ? '' : 's'}
         </div>
       )}
 

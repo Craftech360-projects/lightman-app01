@@ -38,8 +38,10 @@ export function createApp(): express.Application {
 
   // --- Security ---
   app.use(helmet({
+    hsts: false,
     contentSecurityPolicy: false,
     crossOriginOpenerPolicy: false,
+    crossOriginEmbedderPolicy: false,
     originAgentCluster: false,
   }));
   app.use(cors({

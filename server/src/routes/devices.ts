@@ -1,7 +1,6 @@
 /// <reference path="../types/express.d.ts" />
 import { Router, Request, Response } from 'express';
 import crypto from 'node:crypto';
-import { createSocket } from 'node:dgram';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../lib/errors.js';
@@ -12,6 +11,7 @@ import { getPJLinkClient } from '../services/pjlink.js';
 import { getSSSPClient } from '../services/sssp.js';
 import { createAuditLog } from '../services/auditLog.js';
 import { sendToDevice } from '../services/displayWs.js';
+import { sendCommandToAgent } from '../services/agentWs.js';
 
 const router = Router();
 
@@ -33,71 +33,44 @@ function generatePairingCode(): string {
   return digits;
 }
 
-function sendWakeOnLan(macAddress: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    try {
-      // Create magic packet
-      const mac = macAddress.replace(/[:-]/g, '');
-      if (mac.length !== 12) {
-        return reject(new Error('Invalid MAC address'));
-      }
+import { sendWolPacket } from '../services/wol.js';
 
-      const macBuffer = Buffer.from(mac, 'hex');
-      const magicPacket = Buffer.alloc(102);
-
-      // 6 bytes of 0xFF
-      for (let i = 0; i < 6; i++) {
-        magicPacket[i] = 0xff;
-      }
-
-      // 16 repetitions of MAC address
-      for (let i = 0; i < 16; i++) {
-        macBuffer.copy(magicPacket, 6 + i * 6);
-      }
-
-      const socket = createSocket('udp4');
-      socket.once('error', (err) => {
-        socket.close();
-        reject(err);
-      });
-
-      socket.bind(() => {
-        socket.setBroadcast(true);
-        socket.send(magicPacket, 0, magicPacket.length, 9, '255.255.255.255', (err) => {
-          socket.close();
-          if (err) reject(err);
-          else resolve();
-        });
-      });
-    } catch (err) {
-      reject(err);
-    }
-  });
+async function sendWakeOnLan(macAddress: string): Promise<void> {
+  return sendWolPacket(macAddress);
 }
 
 // --- Schemas ---
 
 const DEVICE_TYPES = [
+  'display',
+  'kiosk',
+  'projector',
+  'audio',
+  'lighting',
   'samsung_display',
   'lg_display',
   'windows_pc',
-  'projector',
   'raspberry_pi',
   'esp32_mcu',
   'lighting_dali',
 ] as const;
 
 const createDeviceSchema = z.object({
-  mac_address: z.string().regex(
-    /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/,
-    'Invalid MAC address format (expected XX:XX:XX:XX:XX:XX)'
-  ),
+  mac_address: z.string().optional().transform(v => {
+    if (!v) return undefined;
+    // Strip all separators, validate 12 hex chars, normalize to XX:XX:XX:XX:XX:XX
+    const hex = v.replace(/[:\-.\s]/g, '');
+    if (!/^[0-9A-Fa-f]{12}$/.test(hex)) return undefined;
+    return hex.match(/.{2}/g)!.join(':').toUpperCase();
+  }),
   site_id: z.string().uuid(),
   hostname: z.string().optional(),
   display_name: z.string().optional(),
+  slug: z.string().optional(),
   type: z.enum(DEVICE_TYPES),
   capabilities: z.array(z.string()).optional(),
   ip_address: z.string().optional(),
+  config: z.record(z.unknown()).optional(),
 });
 
 const updateDeviceSchema = z.object({
@@ -187,7 +160,7 @@ router.get('/', authUser, validateQuery(listDevicesSchema), async (req, res, nex
  */
 router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateBody(createDeviceSchema), async (req, res, next) => {
   try {
-    const { mac_address, site_id, hostname, display_name, type, capabilities, ip_address } = req.body;
+    const { mac_address, site_id, hostname, display_name, slug, type, capabilities, ip_address, config: userConfig } = req.body;
 
     checkSiteAccess(req, site_id);
 
@@ -196,18 +169,24 @@ router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateB
     // Generate a unique API key for this device
     const apiKey = crypto.randomBytes(32).toString('hex');
 
+    // Generate slug from display_name if not provided
+    const deviceSlug = (slug || (display_name
+      ? display_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      : undefined))?.toLowerCase();
+
     try {
       const [device] = await db('devices')
         .insert({
-          mac_address,
+          mac_address: mac_address || null,
           site_id,
           hostname: hostname || null,
-          display_name: display_name || hostname || mac_address,
+          display_name: display_name || hostname || mac_address || 'Unnamed Device',
+          slug: deviceSlug || null,
           type,
           capabilities: capabilities || null,
           ip_address: ip_address || null,
           status: 'offline',
-          config: JSON.stringify({ apiKey }),
+          config: JSON.stringify({ apiKey, ...(userConfig || {}) }),
         })
         .returning('*');
 
@@ -236,37 +215,58 @@ router.get('/provision/:slug', async (req: Request, res: Response) => {
     const { slug } = req.params;
     const db = getDb();
 
-    const device = await db('devices').where('slug', slug).first();
+    const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found', slug });
     }
 
-    // Check if request IP matches the registered IP
+    // Check if request IP matches the registered IP.
+    // Only auto-provision if this IP is NOT already used by a different device
+    // (prevents same-browser/same-IP collisions during testing or multi-device setups).
     const requestIp = req.ip || req.socket.remoteAddress || '';
     const normalizedReqIp = normalizeIp(requestIp);
     const normalizedDeviceIp = device.ip_address ? normalizeIp(device.ip_address) : '';
 
     if (normalizedDeviceIp && normalizedReqIp === normalizedDeviceIp) {
-      // IP matches - auto-provision
-      const config = typeof device.config === 'string'
-        ? JSON.parse(device.config)
-        : device.config || {};
-      return res.json({
-        deviceId: device.id,
-        apiKey: config.apiKey || null,
-      });
+      // Check no other device shares this IP (same browser/machine scenario)
+      const otherWithSameIp = await db('devices')
+        .where('ip_address', normalizedReqIp)
+        .whereNot('id', device.id)
+        .where('site_id', device.site_id)
+        .first();
+
+      if (!otherWithSameIp) {
+        // IP matches and is unique to this device — safe to auto-provision
+        const config = typeof device.config === 'string'
+          ? JSON.parse(device.config)
+          : device.config || {};
+        return res.json({
+          deviceId: device.id,
+          apiKey: config.apiKey || null,
+        });
+      }
+      // IP matches but is shared — fall through to pairing to avoid wrong device
     }
 
-    // IP doesn't match - generate pairing code
-    const code = generatePairingCode();
-    const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    await db('devices')
-      .where('id', device.id)
-      .update({
-        pairing_code: code,
-        pairing_code_expires: expires,
-      });
+    // IP doesn't match - reuse existing valid code or generate a new one
+    let code: string;
+    if (
+      device.pairing_code &&
+      device.pairing_code_expires &&
+      new Date(device.pairing_code_expires) > new Date()
+    ) {
+      // Existing code is still valid — reuse it so the admin UI stays in sync
+      code = device.pairing_code;
+    } else {
+      code = generatePairingCode();
+      const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+      await db('devices')
+        .where('id', device.id)
+        .update({
+          pairing_code: code,
+          pairing_code_expires: expires,
+        });
+    }
 
     return res.json({
       requiresPairing: true,
@@ -291,7 +291,7 @@ router.get('/provision/:slug/status', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing code parameter' });
     }
 
-    const device = await db('devices').where('slug', slug).first();
+    const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found' });
     }
@@ -330,28 +330,20 @@ router.get('/provision/:slug/status', async (req: Request, res: Response) => {
 router.post('/provision/:slug/pair', authUser, async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
-    const { code, ip_address } = req.body;
+    const { ip_address } = req.body;
     const db = getDb();
 
-    if (!code) {
-      return res.status(400).json({ error: 'Missing code' });
-    }
-
-    const device = await db('devices').where('slug', slug).first();
+    const device = await db('devices').whereRaw('LOWER(slug) = LOWER(?)', [slug]).first();
     if (!device) {
       return res.status(404).json({ error: 'Device not found' });
     }
 
-    // Verify code matches and hasn't expired
-    if (device.pairing_code !== code) {
-      return res.status(400).json({ error: 'Invalid pairing code' });
+    // Require that an agent is actively waiting for pairing
+    if (!device.pairing_code) {
+      return res.status(400).json({ error: 'No pending pairing request for this device' });
     }
 
-    if (device.pairing_code_expires && new Date(device.pairing_code_expires) < new Date()) {
-      return res.status(400).json({ error: 'Pairing code expired' });
-    }
-
-    // Pair the device - clear code and optionally update IP
+    // Pair the device - clear code so the agent's next status poll returns credentials
     const updateData: Record<string, unknown> = {
       pairing_code: null,
       pairing_code_expires: null,
@@ -443,7 +435,7 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
 
     // Merge config with existing JSONB (preserves apiKey and other fields)
     if (req.body.config !== undefined) {
-      updates.config = db.raw("config || ?::jsonb", [JSON.stringify(req.body.config)]);
+      updates.config = db.raw("coalesce(config, '{}'::jsonb) || ?::jsonb", [JSON.stringify(req.body.config)]);
     }
 
     // Handle app_id assignment
@@ -489,6 +481,28 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
       });
     }
 
+    // If com_port changed, push to agent immediately so it starts/restarts the serial bridge
+    if (req.body.config !== undefined && req.body.config.com_port !== undefined) {
+      const newComPort = req.body.config.com_port as string | null;
+      const sent = sendCommandToAgent(id, {
+        type: 'agent:config',
+        payload: { com_port: newComPort || '' },
+        timestamp: Date.now(),
+      });
+      console.log(`[Devices] com_port update for ${id}: "${newComPort}" — agent push ${sent ? 'sent' : 'agent offline'}`);
+    }
+
+    // If screenMap changed, push to agent so it launches/relaunches Chrome on mapped screens
+    if (req.body.config !== undefined && req.body.config.screenMap !== undefined) {
+      const screenMap = req.body.config.screenMap as Array<{ hardwareId: string; url: string }>;
+      const sent = sendCommandToAgent(id, {
+        type: 'agent:screenMap',
+        payload: { screenMap },
+        timestamp: Date.now(),
+      });
+      console.log(`[Devices] screenMap update for ${id}: ${screenMap.length} mapping(s) — agent push ${sent ? 'sent' : 'agent offline'}`);
+    }
+
     // Notify display app of config change via WebSocket (legacy config path)
     if (req.body.config !== undefined) {
       const deviceConfig = updatedDevice.config || {};
@@ -530,7 +544,7 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
  * Hard delete a device (CASCADE removes group memberships).
  * Super admin only.
  */
-router.delete('/:id', authUser, requireRole(['super_admin']), async (req, res, next) => {
+router.delete('/:id', authUser, requireRole(['super_admin', 'site_admin']), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const db = getDb();
@@ -586,6 +600,13 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
       const appConfig = typeof device.app_config === 'string'
         ? JSON.parse(device.app_config)
         : device.app_config || {};
+
+      // If the device has a screenIndex in its own config, override the app-level one.
+      // This lets the admin assign which screen this device is from the device detail page.
+      if (config.screenIndex !== undefined && config.screenIndex !== null) {
+        appConfig.screenIndex = config.screenIndex;
+      }
+
       assignedApp = {
         appId: device.linked_app_id,
         templateType: device.app_template_type,
@@ -608,6 +629,10 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         id: device.id,
         name: device.display_name,
         apiKey: config.apiKey || null,
+        com_port: config.com_port || null,
+        baud_rate: config.baud_rate || null,
+        screenMap: config.screenMap || [],
+        detectedScreens: config.detectedScreens || [],
       },
       assignedApp,
     };
@@ -636,13 +661,11 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
     checkSiteAccess(req, existingDevice.site_id);
 
     const { action } = req.body as { action: 'power_on' | 'power_off' | 'restart' | 'wake' };
+    console.log(`[Power] Device ${existingDevice.display_name} (${id}) - action: ${action}`);
 
-    // --- Wake-on-LAN handling ---
-    if (action === 'wake') {
-      if (!existingDevice.mac_address) {
-        sendError(res, 400, 'Device has no MAC address registered', 'NO_MAC_ADDRESS');
-        return;
-      }
+    // --- Wake-on-LAN: send on power_on or wake if device has a MAC ---
+    if ((action === 'power_on' || action === 'wake') && existingDevice.mac_address) {
+      console.log(`[Power] Sending WOL packet for ${existingDevice.display_name} (${existingDevice.mac_address})`);
       await sendWakeOnLan(existingDevice.mac_address);
 
       createAuditLog({
@@ -654,12 +677,15 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
         details: { mac_address: existingDevice.mac_address },
       });
 
-      sendSuccess(res, {
-        message: 'Wake-on-LAN packet sent',
-        device_id: id,
-        action,
-      });
-      return;
+      if (action === 'wake') {
+        sendSuccess(res, {
+          message: 'Wake-on-LAN packet sent',
+          device_id: id,
+          action,
+        });
+        return;
+      }
+      // For power_on, continue to also send WebSocket/agent command
     }
 
     // --- PJLink projector handling ---
@@ -857,5 +883,58 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
     next(err);
   }
 });
+
+/**
+ * POST /api/devices/:id/wake
+ * Send a Wake-on-LAN magic packet to wake a device.
+ * Requires admin role. Reads MAC from the device's latest health snapshot.
+ */
+router.post(
+  '/:id/wake',
+  authUser,
+  requireRole(['super_admin', 'site_admin']),
+  async (req: Request, res: Response, next) => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const db = getDb();
+
+      const device = await db('devices').where({ id }).first();
+      if (!device) {
+        throw new NotFoundError('Device', id);
+      }
+
+      // Get MAC from latest health snapshot
+      const healthSnapshot = await db('health_snapshots')
+        .where({ device_id: id })
+        .orderBy('created_at', 'desc')
+        .first();
+
+      const mac = healthSnapshot?.data?.network?.mac;
+      if (!mac) {
+        return sendError(res, 400, 'No MAC address found for device. Device must report health at least once.');
+      }
+
+      // Send WOL packet
+      const { sendWolPacket } = await import('../services/wol.js');
+      await sendWolPacket(mac);
+
+      createAuditLog({
+        siteId: device.site_id,
+        userId: req.user!.id,
+        action: 'device.wake',
+        entityType: 'device',
+        entityId: id,
+        details: { mac },
+      });
+
+      sendSuccess(res, {
+        message: `Wake-on-LAN packet sent to ${device.name}`,
+        mac,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 export default router;

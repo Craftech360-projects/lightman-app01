@@ -16,7 +16,7 @@ const upload = createUploadMiddleware();
 // --- Schemas ---
 const listContentSchema = z.object({
   site_id: z.string().uuid(),
-  type: z.enum(['video', 'image', 'pdf', 'app']).optional(),
+  type: z.enum(['video', 'image', 'audio', 'pdf', 'app']).optional(),
   search: z.string().optional(),
 });
 

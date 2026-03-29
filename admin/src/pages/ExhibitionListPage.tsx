@@ -120,36 +120,36 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
-          <h2 className="text-sm font-medium text-surface-900">Create Exhibition</h2>
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
+          <h2 className="text-lg font-bold text-surface-900">Create Exhibition</h2>
           <button
             onClick={handleClose}
             disabled={mutation.isPending}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="p-4 space-y-3">
+          <div className="p-4 space-y-5">
             {/* Name */}
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">Name</label>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">Name</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Exhibition name"
                 autoFocus
-                className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               />
             </div>
 
             {/* Description */}
             <div>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                 Description
               </label>
               <textarea
@@ -157,38 +157,38 @@ function CreateDialog({ open, onClose, siteId, onSuccess }: CreateDialogProps) {
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional description"
                 rows={2}
-                className="w-full px-3 py-2 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+                className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
               />
             </div>
 
             {/* Date range */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-surface-600 mb-1">
+                <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                   Start Date
                 </label>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-surface-600 mb-1">
+                <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                   End Date
                 </label>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+          <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
             <Button
               type="button"
               variant="secondary"
@@ -244,7 +244,7 @@ export function ExhibitionListPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Exhibitions</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Exhibitions</h1>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-3.5 w-3.5" />
           Create Exhibition
@@ -275,9 +275,9 @@ export function ExhibitionListPage() {
 
       {/* Table */}
       {!isLoading && exhibitions.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Name
@@ -310,7 +310,7 @@ export function ExhibitionListPage() {
                           <CalendarRange className="h-3.5 w-3.5 text-surface-400" />
                         </div>
                         <div>
-                          <div className="text-[13px] font-medium text-surface-900 truncate max-w-[220px]">
+                          <div className="text-base font-medium text-surface-900 truncate max-w-[220px]">
                             {exhibition.name}
                           </div>
                           {exhibition.description && (
@@ -321,13 +321,13 @@ export function ExhibitionListPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-[13px] text-surface-600 hidden sm:table-cell">
+                    <td className="px-3 py-2 text-base text-surface-600 hidden sm:table-cell">
                       {formatDateRange(exhibition.start_date, exhibition.end_date)}
                     </td>
                     <td className="px-3 py-2">
                       <Badge variant={cfg.variant}>{cfg.label}</Badge>
                     </td>
-                    <td className="px-3 py-2 text-[13px] text-surface-500 hidden md:table-cell">
+                    <td className="px-3 py-2 text-base text-surface-500 hidden md:table-cell">
                       {exhibition.assignment_count ?? 0}
                     </td>
                   </tr>
@@ -340,7 +340,7 @@ export function ExhibitionListPage() {
 
       {/* Footer count */}
       {!isLoading && exhibitions.length > 0 && (
-        <div className="text-[13px] text-surface-400">
+        <div className="text-base text-surface-400">
           {exhibitions.length} exhibition{exhibitions.length === 1 ? '' : 's'}
         </div>
       )}

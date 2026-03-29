@@ -110,8 +110,14 @@ export class WsClient {
     flushQueue() {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN)
             return;
+        const now = Date.now();
+        const MAX_AGE = 300_000; // 5 minutes
         while (this.messageQueue.length > 0) {
             const msg = this.messageQueue.shift();
+            if (now - msg.timestamp > MAX_AGE) {
+                this.logger.warn(`Discarding stale queued message: ${msg.type}`);
+                continue;
+            }
             this.ws.send(JSON.stringify(msg));
         }
     }

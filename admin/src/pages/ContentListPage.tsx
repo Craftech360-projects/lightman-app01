@@ -12,6 +12,7 @@ import {
   X,
   FileImage,
   Monitor,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
@@ -167,10 +168,10 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md mx-4">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
-          <h2 className="text-sm font-medium text-surface-900">Upload Content</h2>
+          <h2 className="text-lg font-bold text-surface-900">Upload Content</h2>
           <button
             onClick={handleClose}
             disabled={uploading}
@@ -191,7 +192,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
-            className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 transition-colors ${
+            className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 transition-colors ${
               dragOver
                 ? 'border-primary-400 bg-primary-50'
                 : file
@@ -202,7 +203,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             {file ? (
               <div className="text-center">
                 <ContentIcon type={mimeToContentType(file.type)} />
-                <p className="text-[13px] font-medium text-surface-900 mt-1.5">
+                <p className="text-base font-medium text-surface-900 mt-1.5">
                   {file.name}
                 </p>
                 <p className="text-xs text-surface-500">
@@ -221,7 +222,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             ) : (
               <>
                 <Upload className="h-6 w-6 text-surface-400 mb-2" />
-                <p className="text-[13px] text-surface-600">
+                <p className="text-base text-surface-600">
                   Drag &amp; drop a file or{' '}
                   <button
                     type="button"
@@ -240,7 +241,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="video/*,image/*,.pdf,.doc,.docx"
+              accept="video/*,image/*,audio/*,.pdf,.doc,.docx"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleFileSelect(f);
@@ -250,7 +251,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
 
           {/* Name field */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Name
             </label>
             <input
@@ -258,13 +259,13 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Content name"
-              className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             />
           </div>
 
           {/* Description field */}
           <div>
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
               Description
             </label>
             <textarea
@@ -272,7 +273,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional description"
               rows={2}
-              className="w-full px-3 py-2 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+              className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
             />
           </div>
 
@@ -320,15 +321,23 @@ function ContentGridCard({
   item,
   onClick,
   onDisplay,
+  onDelete,
+  selected,
+  onSelect,
 }: {
   item: Content;
   onClick: () => void;
   onDisplay?: () => void;
+  onDelete: () => void;
+  selected: boolean;
+  onSelect: (e: React.MouseEvent) => void;
 }) {
   return (
     <button
       onClick={onClick}
-      className="text-left border border-surface-200 rounded-lg overflow-hidden hover:border-surface-300 hover:shadow-sm transition-all bg-white group"
+      className={`text-left bryzos-card rounded-3xl overflow-hidden group ${
+        selected ? 'ring-2 ring-primary-200' : ''
+      }`}
     >
       {/* Thumbnail area */}
       <div className="aspect-video bg-surface-100 flex items-center justify-center relative overflow-hidden">
@@ -345,33 +354,75 @@ function ContentGridCard({
           <FileText className="h-8 w-8 text-surface-400" />
         )}
 
-        {/* Display on device button (video only) */}
-        {item.type === 'video' && onDisplay && (
+        {/* Checkbox */}
+        <div
+          className={`absolute top-1.5 left-1.5 ${selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}
+          onClick={onSelect}
+          onKeyDown={(e) => { if (e.key === 'Enter') onSelect(e as any); }}
+          role="checkbox"
+          aria-checked={selected}
+          tabIndex={0}
+        >
+          <div className={`h-5 w-5 rounded border-2 flex items-center justify-center transition-colors ${
+            selected ? 'bg-primary-600 border-primary-600 text-white' : 'bg-white/90 border-surface-300 hover:border-surface-400'
+          }`}>
+            {selected && (
+              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </div>
+        </div>
+
+        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          {/* Display on device button (video only) */}
+          {item.type === 'video' && onDisplay && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDisplay();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.stopPropagation();
+                  onDisplay();
+                }
+              }}
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-surface-400 hover:text-surface-600 hover:bg-white shadow-sm"
+              title="Display on device"
+              aria-label="Display on device"
+            >
+              <Monitor className="h-3.5 w-3.5" />
+            </div>
+          )}
+          {/* Delete button */}
           <div
             role="button"
             tabIndex={0}
             onClick={(e) => {
               e.stopPropagation();
-              onDisplay();
+              onDelete();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.stopPropagation();
-                onDisplay();
+                onDelete();
               }
             }}
-            className="absolute top-1.5 right-1.5 h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-surface-400 hover:text-surface-600 hover:bg-white opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-            title="Display on device"
-            aria-label="Display on device"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md bg-white/90 text-red-400 hover:text-red-600 hover:bg-white shadow-sm"
+            title="Delete"
+            aria-label="Delete"
           >
-            <Monitor className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5" />
           </div>
-        )}
+        </div>
       </div>
 
       {/* Card body */}
       <div className="p-3">
-        <p className="text-[13px] font-medium text-surface-900 truncate">{item.name}</p>
+        <p className="text-base font-medium text-surface-900 truncate">{item.name}</p>
         <div className="flex items-center gap-2 mt-1.5">
           <Badge variant={getTypeBadgeVariant(item.type)}>{item.type}</Badge>
           <span className="text-xs text-surface-400">v{item.current_version}</span>
@@ -395,6 +446,11 @@ export function ContentListPage() {
   const [typeFilter, setTypeFilter] = useState<ContentTypeFilter>('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [displayTarget, setDisplayTarget] = useState<{ url: string; name: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const addToast = useToastStore((s) => s.addToast);
 
   const queryKey = ['content', activeSiteId, typeFilter, search];
 
@@ -414,6 +470,60 @@ export function ContentListPage() {
   });
 
   const items = data ?? [];
+
+  const toggleSelect = useCallback((id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    if (selectedIds.size === items.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(items.map((i) => i.id)));
+    }
+  }, [items, selectedIds.size]);
+
+  const handleDelete = useCallback(async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/content/${deleteTarget.id}`);
+      addToast('success', `"${deleteTarget.name}" deleted successfully`);
+      setDeleteTarget(null);
+      setSelectedIds((prev) => { const next = new Set(prev); next.delete(deleteTarget.id); return next; });
+      refetch();
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleteTarget, addToast, refetch]);
+
+  const handleBulkDelete = useCallback(async () => {
+    setDeleting(true);
+    try {
+      const ids = Array.from(selectedIds);
+      await Promise.all(ids.map((id) => api.delete(`/content/${id}`)));
+      addToast('success', `${ids.length} item(s) deleted successfully`);
+      setSelectedIds(new Set());
+      setBulkDeleteOpen(false);
+      refetch();
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Bulk delete failed');
+    } finally {
+      setDeleting(false);
+    }
+  }, [selectedIds, addToast, refetch]);
 
   const hasActiveFilters = search || typeFilter;
 
@@ -436,15 +546,46 @@ export function ContentListPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Media</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Media</h1>
         <Button size="sm" onClick={() => setUploadOpen(true)}>
           <Upload className="h-3.5 w-3.5" />
           Upload
         </Button>
       </div>
 
+      {/* Selection toolbar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 px-3 py-2 bryzos-card rounded-3xl">
+          <span className="text-base font-medium text-primary-700">
+            {selectedIds.size} selected
+          </span>
+          <button
+            onClick={toggleSelectAll}
+            className="text-base text-primary-600 hover:text-primary-700 font-medium"
+          >
+            {selectedIds.size === items.length ? 'Deselect all' : 'Select all'}
+          </button>
+          <div className="flex-1" />
+          <Button
+            size="sm"
+            onClick={() => setBulkDeleteOpen(true)}
+            className="bg-red-600 hover:bg-red-700 text-white"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete ({selectedIds.size})
+          </Button>
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+            title="Clear selection"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="bryzos-card rounded-3xl p-4 flex flex-wrap items-center gap-2">
         {/* Search */}
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
@@ -454,7 +595,7 @@ export function ContentListPage() {
             onChange={(e) => {
               setSearch(e.target.value);
             }}
-            className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             placeholder="Search content..."
           />
         </div>
@@ -465,7 +606,7 @@ export function ContentListPage() {
           onChange={(e) => {
             setTypeFilter(e.target.value as ContentTypeFilter);
           }}
-          className="h-8 w-[130px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          className="h-10 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
         >
           <option value="">All types</option>
           <option value="video">Video</option>
@@ -477,7 +618,7 @@ export function ContentListPage() {
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-10 px-2 inline-flex items-center gap-1 rounded-md text-base text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -487,7 +628,7 @@ export function ContentListPage() {
         <div className="flex-1" />
 
         {/* View toggle */}
-        <div className="flex items-center border border-surface-300 rounded-md overflow-hidden">
+        <div className="flex items-center border border-surface-200 rounded-xl overflow-hidden">
           <button
             onClick={() => setViewMode('grid')}
             className={`h-8 w-8 inline-flex items-center justify-center transition-colors ${
@@ -560,6 +701,9 @@ export function ContentListPage() {
                   ? () => setDisplayTarget({ url: item.url, name: item.name })
                   : undefined
               }
+              onDelete={() => setDeleteTarget({ id: item.id, name: item.name })}
+              selected={selectedIds.has(item.id)}
+              onSelect={(e) => toggleSelect(item.id, e)}
             />
           ))}
         </div>
@@ -567,10 +711,18 @@ export function ContentListPage() {
 
       {/* List view */}
       {!isLoading && items.length > 0 && viewMode === 'list' && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
             <thead className="bg-surface-50 border-b border-surface-200">
               <tr>
+                <th className="px-3 py-2 w-10">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIds.size === items.length}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
+                  />
+                </th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Name
                 </th>
@@ -597,14 +749,24 @@ export function ContentListPage() {
                 <tr
                   key={item.id}
                   onClick={() => navigate(`/content/${item.id}`)}
-                  className="hover:bg-surface-50 cursor-pointer transition-colors"
+                  className={`cursor-pointer transition-colors ${
+                    selectedIds.has(item.id) ? 'bg-primary-50 hover:bg-primary-100' : 'hover:bg-surface-50'
+                  }`}
                 >
+                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(item.id)}
+                      onChange={(e) => toggleSelect(item.id, e as any)}
+                      className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
+                    />
+                  </td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2">
                       <div className="h-7 w-7 rounded bg-surface-100 flex items-center justify-center shrink-0">
                         <ContentIcon type={item.type} />
                       </div>
-                      <span className="text-[13px] font-medium text-surface-900 truncate max-w-[200px]">
+                      <span className="text-base font-medium text-surface-900 truncate max-w-[200px]">
                         {item.name}
                       </span>
                     </div>
@@ -612,27 +774,37 @@ export function ContentListPage() {
                   <td className="px-3 py-2">
                     <Badge variant={getTypeBadgeVariant(item.type)}>{item.type}</Badge>
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">v{item.current_version}</td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">
+                  <td className="px-3 py-2 text-base text-surface-600">v{item.current_version}</td>
+                  <td className="px-3 py-2 text-base text-surface-600">
                     {formatFileSize(item.file_size)}
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-600">{item.created_by}</td>
-                  <td className="px-3 py-2 text-[13px] text-surface-500">
+                  <td className="px-3 py-2 text-base text-surface-600">{item.created_by}</td>
+                  <td className="px-3 py-2 text-base text-surface-500">
                     {formatDate(item.created_at)}
                   </td>
                   <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    {item.type === 'video' && (
+                    <div className="flex items-center gap-1">
+                      {item.type === 'video' && (
+                        <button
+                          onClick={() =>
+                            setDisplayTarget({ url: item.url, name: item.name })
+                          }
+                          className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+                          title="Display on device"
+                          aria-label="Display on device"
+                        >
+                          <Monitor className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
-                        onClick={() =>
-                          setDisplayTarget({ url: item.url, name: item.name })
-                        }
-                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
-                        title="Display on device"
-                        aria-label="Display on device"
+                        onClick={() => setDeleteTarget({ id: item.id, name: item.name })}
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-red-600 hover:bg-red-500/5 transition-colors"
+                        title="Delete"
+                        aria-label="Delete"
                       >
-                        <Monitor className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -659,6 +831,64 @@ export function ContentListPage() {
         contentUrl={displayTarget?.url}
         contentName={displayTarget?.name}
       />
+
+      {/* Delete confirmation dialog */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/30" onClick={() => !deleting && setDeleteTarget(null)} />
+          <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
+            <div className="p-4">
+              <h3 className="text-lg font-bold text-surface-900">Delete Content</h3>
+              <p className="mt-2 text-base text-surface-600">
+                Are you sure you want to delete <strong>"{deleteTarget.name}"</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+              <Button variant="secondary" size="sm" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleDelete}
+                disabled={deleting}
+                loading={deleting}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk delete confirmation dialog */}
+      {bulkDeleteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/30" onClick={() => !deleting && setBulkDeleteOpen(false)} />
+          <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
+            <div className="p-4">
+              <h3 className="text-lg font-bold text-surface-900">Delete {selectedIds.size} Items</h3>
+              <p className="mt-2 text-base text-surface-600">
+                Are you sure you want to delete <strong>{selectedIds.size} selected item(s)</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+              <Button variant="secondary" size="sm" onClick={() => setBulkDeleteOpen(false)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleBulkDelete}
+                disabled={deleting}
+                loading={deleting}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                Delete {selectedIds.size} Items
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

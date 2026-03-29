@@ -9,24 +9,26 @@ export interface AppConfig {
 }
 
 // ==========================================
-// Video Loop (TPL-08)
+// APP 04 — Media Loop (was Video Loop / TPL-08)
 // ==========================================
 export interface VideoLoopConfig extends AppConfig {
-  templateType: 'video-loop';
+  templateType: 'app04-media-loop';
   videoUrl: string;
   muted: boolean;
   volume: number; // 0-100
   fit: 'cover' | 'contain';
   backgroundColor: string;
+  subtitlesEnabled?: boolean;   // show subtitles if available (default false)
+  subtitlesUrl?: string;        // URL to VTT/SRT subtitle file
   idle?: IdleConfig;
   schedule?: ScheduleConfig;
 }
 
 // ==========================================
-// Slideshow (TPL-01)
+// APP 03 — Touch Carousel (was Slideshow / TPL-01)
 // ==========================================
 export interface SlideshowConfig extends AppConfig {
-  templateType: 'slideshow';
+  templateType: 'app03-touch-carousel';
   playlistId: string;
   defaultDuration: number; // seconds
   transition: TransitionType;
@@ -35,32 +37,43 @@ export interface SlideshowConfig extends AppConfig {
   backgroundColor: string;
   shuffle: boolean;
   loop: boolean;
+  displayMode?: 'carousel' | 'slideshow' | 'document-viewer'; // default 'carousel'
+  carouselTimeout?: number;     // seconds before carousel strip auto-hides (default 5)
+  inactivityTimeout?: number;   // seconds before resuming auto-play (default 30)
+  carouselHeight?: number;      // px height of carousel strip thumbnails (default 100)
+  showCaptions?: boolean;       // show captions/titles for media items (default false)
+  captionPosition?: 'bottom' | 'top' | 'overlay'; // where captions appear (default 'bottom')
+  audioOutput?: 'none' | 'monophone' | 'screen' | 'directional-speaker'; // audio output for video items
+  controllerId?: string;        // ESP32 controller ID (for monophone)
   idle?: IdleConfig;
   schedule?: ScheduleConfig;
 }
 
 // ==========================================
-// Monophone Audio (TPL-03)
+// APP 01 — Monophone Audio (unified single + multi)
 // ==========================================
 export interface MonophoneAudioConfig extends AppConfig {
-  templateType: 'monophone-audio';
-  audioUrl: string;
+  templateType: 'app01-monophone-audio' | 'app01-monophone-audio-multi';
+  mode: 'single' | 'multi';
+  controllerId: string; // ESP32 controller ID
+  delay: number; // startup delay in seconds (default 1)
+  loop: boolean; // whether story auto-replays after ending
+  fadeOutDuration: number; // ms (single mode)
+  audioOutput?: 'monophone' | 'screen' | 'directional-speaker'; // where audio plays (default 'monophone')
+  resetDelay?: number; // seconds cooldown after hangup before next pickup triggers (default 0)
+  // Single-mode fields
+  audioUrl?: string;
   idleImageUrl?: string;
   idleVideoUrl?: string;
-  controllerId: string; // ESP32 controller ID
-  fadeOutDuration: number; // ms
+  // Multi-mode fields
+  buttons?: ButtonItem[];
+  welcomeMessage?: string; // optional intro audio URL before button selection (multi mode)
+  silenceGap?: number; // seconds of silence after story ends before welcome replays (default 3)
   idle: IdleConfig;
 }
 
-// ==========================================
-// Button Select Audio (TPL-04)
-// ==========================================
-export interface ButtonAudioConfig extends AppConfig {
-  templateType: 'button-audio';
-  controllerId: string;
-  buttons: ButtonItem[];
-  idle: IdleConfig;
-}
+// Legacy alias
+export type ButtonAudioConfig = MonophoneAudioConfig;
 
 export interface ButtonItem {
   buttonId: number;
@@ -71,32 +84,59 @@ export interface ButtonItem {
 }
 
 // ==========================================
-// Video + Monophone Sync (TPL-05)
+// APP 02 — Monophone Video (was Video Sync / TPL-05)
 // ==========================================
 export interface VideoSyncConfig extends AppConfig {
-  templateType: 'video-sync';
-  videoUrl: string;
+  templateType: 'app02-monophone-video';
+  videoUrl: string;           // Main video — plays AFTER trigger
   controllerId: string;
   fit: 'cover' | 'contain';
   backgroundColor: string;
-  idle: IdleConfig;
+  idle?: IdleConfig;
+  triggerMode?: 'hardware' | 'touch' | 'both'; // default 'hardware'
+  idleType?: 'image' | 'video';  // what to show BEFORE trigger (default 'image')
+  idleImageUrl?: string;          // poster/still frame shown before trigger (when idleType='image')
+  idleVideoUrl?: string;          // looping video shown before trigger (when idleType='video')
+  transition?: 'fade-color' | 'fade-black' | 'dissolve';
+  transitionDuration?: number;    // ms, duration of transition effect (default 600)
+  fadeOutDuration?: number;       // ms, dissolve-to-black duration after playback ends (default 1000)
+  delay?: number;                 // startup delay in seconds
+  titleText?: string;             // text/title overlay on idle frame (optional)
+  audioOutput?: 'monophone' | 'screen' | 'directional-speaker' | 'muted'; // where audio plays (default 'monophone')
+  resetDelay?: number;            // seconds cooldown after video ends before next trigger (default 0)
 }
 
 // ==========================================
-// Navigation Map (TPL-06)
+// APP 05 — Interactive Map (was Navigation Map / TPL-06)
 // ==========================================
 export interface NavMapConfig extends AppConfig {
-  templateType: 'nav-map';
+  templateType: 'app05-interactive-map';
   mapImageUrl: string;
   hotspots: MapHotspot[];
+  sections?: MapSection[];         // Navigation sections (e.g. Origin, Business, Culture, Philanthropy)
+  showYouAreHere?: boolean;        // Show "You Are Here" marker (default true)
+  youAreHereLabel?: string;        // Label for the marker (default "You Are Here")
+  youAreHereX?: number;            // X position percentage 0-100
+  youAreHereY?: number;            // Y position percentage 0-100
+  showTimeEstimates?: boolean;     // Show time estimates per section (default true)
+  showAnimatedPathways?: boolean;  // Show animated pathways to POIs (default false)
   idle: IdleConfig;
   inactivityTimeout: number; // ms
+}
+
+export interface MapSection {
+  id: string;
+  label: string;
+  color: string;
+  timeEstimate?: string; // e.g. "15 min"
 }
 
 export interface MapHotspot {
   id: string;
   label: string;
   description?: string;
+  sectionId?: string; // which section this POI belongs to
+  imageUrl?: string;  // optional image in popup
   x: number; // percentage 0-100
   y: number; // percentage 0-100
   width: number;
@@ -108,20 +148,30 @@ export interface MapHotspot {
 // ==========================================
 export interface TouchScrollConfig extends AppConfig {
   templateType: 'touch-scroll';
-  contentUrl: string; // URL to fetch scroll content
+  contentUrl?: string; // URL to fetch scroll content (legacy)
+  playlistId?: string; // playlist-based content (preferred)
   autoScroll: boolean;
   autoScrollSpeed: number; // pixels per second
-  idle: IdleConfig;
+  backgroundColor?: string;
+  fit?: 'cover' | 'contain';
+  resetToFirstFrame?: boolean; // scroll back to top after inactivity timeout
+  idle?: IdleConfig;
   inactivityTimeout: number; // ms
 }
 
 // ==========================================
-// Media Explorer (TPL-02)
+// APP 06 — Media Browser (was Media Explorer / TPL-02)
 // ==========================================
 export interface MediaExplorerConfig extends AppConfig {
-  templateType: 'media-explorer';
+  templateType: 'app06-media-browser';
   playlistId: string;
   categories?: string[];
+  searchEnabled?: boolean;          // Enable search/filter functionality
+  audioEnabled?: boolean;           // Enable audio playback
+  pdfEnabled?: boolean;             // Enable PDF viewing
+  videoEnabled?: boolean;           // Enable video playback
+  audioOutput?: 'none' | 'monophone' | 'screen' | 'directional-speaker'; // where audio plays
+  controllerId?: string;            // ESP32 controller ID (for monophone)
   idle: IdleConfig;
   inactivityTimeout: number; // ms
 }
@@ -141,6 +191,7 @@ export interface ProximityConfig extends AppConfig {
   fit: 'cover' | 'contain';
   backgroundColor: string;
   idle: IdleConfig;
+  triggerMode?: 'hardware' | 'touch' | 'both'; // default 'hardware'
 }
 
 // ==========================================
@@ -236,6 +287,65 @@ export interface DeviceConfig {
   };
 }
 
+// ==========================================
+// CUSTOM 06 — Reception Program Screen (A-AV02)
+// ==========================================
+export interface ReceptionProgramConfig extends AppConfig {
+  templateType: 'custom06-reception-program';
+  screenIndex: number;                      // which screen this device is (0, 1, or 2)
+  screens: ReceptionScreenContent[];        // all screens' content
+  welcomeSlideDuration: number;             // seconds per welcome slide (default 8)
+  infoSlideDuration: number;                // seconds per info slide (default 10)
+  stateCycleDuration: number;               // seconds per state before switching (default 30)
+  transition: TransitionType;
+  transitionDuration: number;               // ms (default 800)
+  backgroundColor: string;                  // default '#0f172a'
+  accentColor: string;                      // default '#3b82f6'
+  textColor: string;                        // default '#ffffff'
+  logoUrl?: string;
+  footerText?: string;
+  showClock: boolean;
+  showDate: boolean;
+  dateFormat: string;                       // 'short' | 'long'
+  idle?: IdleConfig;
+  schedule?: ScheduleConfig;
+}
+
+export interface ReceptionScreenContent {
+  screenIndex: number;
+  screenLabel?: string;
+  welcomeSlides: ReceptionWelcomeSlide[];
+  infoSlides: ReceptionInfoSlide[];
+}
+
+export interface ReceptionWelcomeSlide {
+  id: string;
+  greeting: string;
+  subtitle?: string;
+  logoUrl?: string;
+  backgroundImageUrl?: string;
+  backgroundColor?: string;
+  textColor?: string;
+}
+
+export interface ReceptionInfoSlide {
+  id: string;
+  type: 'pre-info' | 'timeline';
+  title?: string;
+  body?: string;
+  imageUrl?: string;
+  timelineItems?: ReceptionTimelineItem[];
+  backgroundColor?: string;
+  textColor?: string;
+}
+
+export interface ReceptionTimelineItem {
+  section: string;
+  duration: string;
+  description?: string;
+  color?: string;
+}
+
 export type AnyAppConfig =
   | VideoLoopConfig
   | SlideshowConfig
@@ -246,7 +356,8 @@ export type AnyAppConfig =
   | TouchScrollConfig
   | MediaExplorerConfig
   | ProximityConfig
-  | MultiScreenConfig;
+  | MultiScreenConfig
+  | ReceptionProgramConfig;
 
 // ==========================================
 // WebSocket Event Types

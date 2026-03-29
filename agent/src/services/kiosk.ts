@@ -1,11 +1,22 @@
-import { spawn } from 'child_process';
+import { spawn, execSync } from 'child_process';
+import { writeFileSync, readFileSync, existsSync } from 'fs';
+import { resolve } from 'path';
 import type { ChildProcess } from 'child_process';
 import type { KioskConfig, KioskStatus } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
 
+/**
+ * URL sidecar file — used in shell mode so the shell BAT reads the current
+ * target URL before launching Chrome. Agent writes, shell reads.
+ */
+const URL_SIDECAR_FILE = process.platform === 'win32'
+  ? 'C:\\ProgramData\\Lightman\\kiosk-url.txt'
+  : '/tmp/lightman-kiosk-url.txt';
+
 export class KioskManager {
   private config: KioskConfig;
   private logger: Logger;
+  private shellMode: boolean;
   private process: ChildProcess | null = null;
   private currentUrl: string | null = null;
   private startedAt: number | null = null;
@@ -17,54 +28,40 @@ export class KioskManager {
   constructor(config: KioskConfig, logger: Logger) {
     this.config = config;
     this.logger = logger;
+    this.shellMode = config.shellMode ?? false;
+
+    if (this.shellMode) {
+      this.logger.info('KioskManager: shell mode enabled - Chrome lifecycle managed by Windows shell');
+      // Shell BAT reads slug directly from agent.config.json - no sidecar needed
+    }
   }
 
+  /**
+   * Launch the kiosk browser.
+   *
+   * Standard mode: spawns Chrome as a child process.
+   * Shell mode: writes URL to sidecar file. If Chrome isn't running, kills
+   *             any stale instance (the shell's infinite loop will relaunch it).
+   *             If Chrome IS running, kills it so the shell relaunches with new URL.
+   */
   async launch(url?: string): Promise<KioskStatus> {
     const targetUrl = url || this.config.defaultUrl;
-
-    // Kill existing process if running
-    if (this.process) {
-      await this.kill();
-    }
-
-    const args = [
-      '--kiosk',
-      '--noerrdialogs',
-      '--disable-infobars',
-      '--disable-session-crashed-bubble',
-      ...this.config.extraArgs,
-      targetUrl,
-    ];
-
-    this.logger.info(`Launching kiosk: ${this.config.browserPath} → ${targetUrl}`);
-
-    this.process = spawn(this.config.browserPath, args, {
-      stdio: 'ignore',
-      detached: false,
-    });
-
     this.currentUrl = targetUrl;
-    this.startedAt = Date.now();
-    this.crashLoopDetected = false;
 
-    this.process.on('exit', (code) => {
-      this.handleCrash(code);
-    });
-
-    this.process.on('error', (err) => {
-      this.logger.error('Kiosk process error:', err.message);
-      this.process = null;
-      this.handleCrash(1);
-    });
-
-    this.startPoll();
-
-    return this.getStatus();
+    if (this.shellMode) {
+      return this.shellLaunch(targetUrl);
+    }
+    return this.standardLaunch(targetUrl);
   }
 
   async kill(): Promise<void> {
-    this.stopPoll();
+    if (this.shellMode) {
+      // In shell mode, we just kill Chrome — the shell BAT will relaunch it
+      this.killAllChrome();
+      return;
+    }
 
+    this.stopPoll();
     if (!this.process) {
       return;
     }
@@ -108,12 +105,30 @@ export class KioskManager {
 
   async navigate(url: string): Promise<void> {
     this.logger.info(`Navigating kiosk to: ${url}`);
+
+    if (this.shellMode) {
+      // Write new URL → kill Chrome → shell relaunches with new URL
+      this.writeUrlSidecar(url);
+      this.currentUrl = url;
+      this.killAllChrome();
+      return;
+    }
+
     await this.kill();
     await this.launch(url);
   }
 
   async restart(): Promise<KioskStatus> {
     this.logger.info('Restarting kiosk');
+
+    if (this.shellMode) {
+      // Just kill Chrome — shell relaunches it with same URL from sidecar
+      this.killAllChrome();
+      // Give shell time to relaunch
+      await new Promise((r) => setTimeout(r, 5_000));
+      return this.getStatus();
+    }
+
     this.restarting = true;
     const url = this.currentUrl;
     await this.kill();
@@ -121,6 +136,10 @@ export class KioskManager {
   }
 
   getStatus(): KioskStatus {
+    if (this.shellMode) {
+      return this.getShellModeStatus();
+    }
+
     const running = this.process !== null && this.process.exitCode === null;
     return {
       running,
@@ -143,9 +162,177 @@ export class KioskManager {
       }
       this.process = null;
     }
+    // In shell mode, do NOT kill Chrome on agent shutdown — the shell keeps it alive
   }
 
-  // --- Private Methods ---
+  // =====================================================================
+  // Shell Mode Methods
+  // =====================================================================
+
+  private async shellLaunch(targetUrl: string): Promise<KioskStatus> {
+    this.currentUrl = targetUrl;
+
+    // Shell mode: Chrome is managed by lightman-shell.bat.
+    // Shell reads slug from agent.config.json directly.
+    // Agent NEVER kills Chrome on startup - only on explicit navigate().
+    if (this.isChromeRunning()) {
+      this.logger.info('Shell mode: Chrome already running. Not touching it.');
+    } else {
+      this.logger.info('Shell mode: Chrome not running. Shell BAT will launch it.');
+    }
+
+    this.startedAt = this.startedAt || Date.now();
+    return this.getStatus();
+  }
+
+  private getShellModeStatus(): KioskStatus {
+    const running = this.isChromeRunning();
+    return {
+      running,
+      pid: running ? this.getChromePid() : null,
+      url: this.currentUrl || this.readUrlSidecar(),
+      crashCount: 0, // Shell handles crash recovery, not us
+      crashLoopDetected: false,
+      uptimeMs: running && this.startedAt ? Date.now() - this.startedAt : null,
+    };
+  }
+
+  /** Write the target URL to the sidecar file that the shell BAT reads */
+  private writeUrlSidecar(url: string): void {
+    try {
+      writeFileSync(URL_SIDECAR_FILE, url, 'utf-8');
+    } catch (err) {
+      this.logger.error('Failed to write URL sidecar:', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Read the current URL from sidecar file */
+  private readUrlSidecar(): string | null {
+    try {
+      if (existsSync(URL_SIDECAR_FILE)) {
+        return readFileSync(URL_SIDECAR_FILE, 'utf-8').trim();
+      }
+    } catch {
+      // Best effort
+    }
+    return null;
+  }
+
+  /** Check if any chrome.exe process is running */
+  private isChromeRunning(): boolean {
+    try {
+      if (process.platform === 'win32') {
+        const result = execSync('tasklist /FI "IMAGENAME eq chrome.exe" /NH', {
+          encoding: 'utf-8',
+          timeout: 5_000,
+          stdio: ['pipe', 'pipe', 'ignore'],
+        });
+        return result.toLowerCase().includes('chrome.exe');
+      } else {
+        execSync('pgrep -x chrome || pgrep -x chromium-browser', {
+          stdio: 'ignore',
+          timeout: 5_000,
+        });
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  /** Get PID of main Chrome process */
+  private getChromePid(): number | null {
+    try {
+      if (process.platform === 'win32') {
+        const result = execSync(
+          'wmic process where "name=\'chrome.exe\' and CommandLine like \'%--kiosk%\'" get ProcessId /format:value',
+          { encoding: 'utf-8', timeout: 5_000, stdio: ['pipe', 'pipe', 'ignore'] }
+        );
+        const match = result.match(/ProcessId=(\d+)/);
+        return match ? parseInt(match[1], 10) : null;
+      }
+    } catch {
+      // Best effort
+    }
+    return null;
+  }
+
+  // =====================================================================
+  // Standard Mode Methods (original behavior)
+  // =====================================================================
+
+  private async standardLaunch(targetUrl: string): Promise<KioskStatus> {
+    // Kill existing process if running
+    if (this.process) {
+      await this.kill();
+    }
+
+    // Kill any leftover Chrome kiosk instances
+    this.killAllChrome();
+
+    // Delay to let Chrome fully release profile lock
+    await new Promise((r) => setTimeout(r, 2_000));
+
+    const args = [
+      '--kiosk',
+      '--noerrdialogs',
+      '--disable-infobars',
+      '--disable-session-crashed-bubble',
+      '--no-first-run',
+      '--no-default-browser-check',
+      ...this.config.extraArgs,
+      targetUrl,
+    ];
+
+    this.logger.info(`Launching kiosk: ${this.config.browserPath} → ${targetUrl}`);
+
+    this.process = spawn(this.config.browserPath, args, {
+      stdio: 'ignore',
+      detached: true,
+    });
+
+    // Unref so the agent process isn't held open by Chrome
+    this.process.unref();
+
+    this.currentUrl = targetUrl;
+    this.startedAt = Date.now();
+    this.crashLoopDetected = false;
+
+    this.process.on('exit', (code) => {
+      this.handleCrash(code);
+    });
+
+    this.process.on('error', (err) => {
+      this.logger.error('Kiosk process error:', err.message);
+      this.process = null;
+      this.handleCrash(1);
+    });
+
+    this.startPoll();
+
+    return this.getStatus();
+  }
+
+  private killAllChrome(): void {
+    try {
+      if (process.platform === 'win32') {
+        try {
+          execSync('taskkill /IM chrome.exe /F', { stdio: 'ignore', timeout: 5_000 });
+          this.logger.info('Killed Chrome instances');
+        } catch {
+          // No Chrome running, that's fine
+        }
+      } else {
+        try {
+          execSync('pkill -f chromium-browser || pkill -f chrome', { stdio: 'ignore', timeout: 5_000 });
+        } catch {
+          // No browser running
+        }
+      }
+    } catch {
+      // Best effort
+    }
+  }
 
   private handleCrash(code: number | null): void {
     // If process was intentionally killed (process set to null), skip

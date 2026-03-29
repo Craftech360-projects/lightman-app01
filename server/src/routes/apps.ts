@@ -14,17 +14,22 @@ const router = Router();
 // --- Schemas ---
 
 const TEMPLATE_TYPES = [
-  'video-loop',
-  'slideshow',
-  'media-explorer',
-  'button-audio',
-  'monophone-audio',
-  'video-sync',
+  // Catalog apps
+  'app01-monophone-audio',
+  'app01-monophone-audio-multi',
+  'app02-monophone-video',
+  'app03-touch-carousel',
+  'app04-media-loop',
+  'app05-interactive-map',
+  'app06-media-browser',
+  // Shared / utility
   'proximity',
   'touch-scroll',
-  'nav-map',
   'multi-screen',
   'diagnostics',
+  // Custom
+  'custom06-reception-program',
+  'custom07-osc',
 ] as const;
 
 const createAppSchema = z.object({
@@ -42,6 +47,7 @@ const updateAppSchema = z.object({
 
 const listAppsSchema = z.object({
   site_id: z.string().uuid(),
+  include_deleted: z.enum(['true', 'false']).optional(),
 });
 
 // --- Helpers ---
@@ -58,14 +64,15 @@ function checkSiteAccess(req: Express.Request & { user?: { role: string; site_id
 /**
  * GET /api/apps
  * List apps for a site with assigned device count.
+ * Pass ?include_deleted=true to get trashed apps only.
  */
 router.get('/', authUser, validateQuery(listAppsSchema), async (req, res, next) => {
   try {
-    const { site_id } = req.query as { site_id: string };
+    const { site_id, include_deleted } = req.query as { site_id: string; include_deleted?: string };
     checkSiteAccess(req, site_id);
 
     const db = getDb();
-    const apps = await db('apps')
+    let query = db('apps')
       .leftJoin(
         db('devices')
           .select('app_id')
@@ -79,9 +86,17 @@ router.get('/', authUser, validateQuery(listAppsSchema), async (req, res, next) 
         'apps.*',
         db.raw('COALESCE(dc.device_count, 0)::int as device_count')
       )
-      .where('apps.site_id', site_id)
-      .orderBy('apps.created_at', 'desc');
+      .where('apps.site_id', site_id);
 
+    if (include_deleted === 'true') {
+      // Only trashed apps
+      query = query.whereNotNull('apps.deleted_at');
+    } else {
+      // Only active (non-deleted) apps
+      query = query.whereNull('apps.deleted_at').andWhere('apps.is_active', true);
+    }
+
+    const apps = await query.orderBy('apps.created_at', 'desc');
     sendSuccess(res, apps);
   } catch (err) {
     next(err);
@@ -138,7 +153,7 @@ router.get('/:id', authUser, async (req, res, next) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const db = getDb();
 
-    const app = await db('apps').where('apps.id', id).first();
+    const app = await db('apps').where('apps.id', id).whereNull('apps.deleted_at').andWhere('apps.is_active', true).first();
 
     if (!app) {
       throw new NotFoundError('App', id);
@@ -225,37 +240,122 @@ router.put(
 
 /**
  * DELETE /api/apps/:id
- * Soft-delete (set is_active = false). Super admin only.
+ * Soft-delete: move to recycle bin (set deleted_at timestamp).
+ * App stays for 30 days, then can be permanently removed.
  */
 router.delete(
   '/:id',
   authUser,
-  requireRole(['super_admin']),
+  requireRole(['super_admin', 'site_admin', 'content_manager']),
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const db = getDb();
 
-      const existing = await db('apps').where({ id }).first();
+      const existing = await db('apps').where({ id }).whereNull('deleted_at').first();
       if (!existing) {
         throw new NotFoundError('App', id);
       }
 
+      checkSiteAccess(req, existing.site_id);
+
+      // Unassign devices
+      await db('devices').where({ app_id: id }).update({ app_id: null });
+
       const [updatedApp] = await db('apps')
         .where({ id })
-        .update({ is_active: false, updated_at: db.fn.now() })
+        .update({ is_active: false, deleted_at: db.fn.now(), updated_at: db.fn.now() })
         .returning('*');
 
       createAuditLog({
         userId: req.user?.id,
         siteId: existing.site_id,
-        action: 'app.deleted',
+        action: 'app.trashed',
         entityType: 'app',
         entityId: id,
         details: { name: existing.name },
       });
 
-      sendSuccess(res, { message: 'App deactivated', app: updatedApp });
+      sendSuccess(res, { message: 'App moved to recycle bin', app: updatedApp });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/apps/:id/restore
+ * Restore an app from the recycle bin.
+ */
+router.post(
+  '/:id/restore',
+  authUser,
+  requireRole(['super_admin', 'site_admin', 'content_manager']),
+  async (req, res, next) => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const db = getDb();
+
+      const existing = await db('apps').where({ id }).whereNotNull('deleted_at').first();
+      if (!existing) {
+        throw new NotFoundError('App', id);
+      }
+
+      checkSiteAccess(req, existing.site_id);
+
+      const [restoredApp] = await db('apps')
+        .where({ id })
+        .update({ is_active: true, deleted_at: null, updated_at: db.fn.now() })
+        .returning('*');
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existing.site_id,
+        action: 'app.restored',
+        entityType: 'app',
+        entityId: id,
+        details: { name: existing.name },
+      });
+
+      sendSuccess(res, { message: 'App restored', app: restoredApp });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * DELETE /api/apps/:id/permanent
+ * Permanently delete an app from the recycle bin. Cannot be undone.
+ */
+router.delete(
+  '/:id/permanent',
+  authUser,
+  requireRole(['super_admin', 'site_admin']),
+  async (req, res, next) => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const db = getDb();
+
+      const existing = await db('apps').where({ id }).whereNotNull('deleted_at').first();
+      if (!existing) {
+        throw new NotFoundError('App', id);
+      }
+
+      checkSiteAccess(req, existing.site_id);
+
+      await db('apps').where({ id }).del();
+
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existing.site_id,
+        action: 'app.permanently_deleted',
+        entityType: 'app',
+        entityId: id,
+        details: { name: existing.name },
+      });
+
+      sendSuccess(res, { message: 'App permanently deleted' });
     } catch (err) {
       next(err);
     }

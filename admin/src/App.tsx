@@ -22,8 +22,10 @@ import { UsersPage } from './pages/UsersPage';
 import { GroupsPage } from './pages/GroupsPage';
 import { AppListPage } from './pages/AppListPage';
 import { AppEditorPage } from './pages/AppEditorPage';
+import { RecycleBinPage } from './pages/RecycleBinPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { InstallationGuidePage } from './pages/InstallationGuidePage';
 import { ToastContainer } from './components/ui/Toast';
 
 const queryClient = new QueryClient({
@@ -68,6 +70,7 @@ export default function App() {
             <Route path="apps" element={<AppListPage />} />
             <Route path="apps/new" element={<AppEditorPage />} />
             <Route path="apps/:id" element={<AppEditorPage />} />
+            <Route path="recycle-bin" element={<RecycleBinPage />} />
             <Route path="content" element={<ContentListPage />} />
             <Route path="content/:id" element={<ContentDetailPage />} />
             <Route path="playlists" element={<PlaylistListPage />} />
@@ -83,6 +86,7 @@ export default function App() {
             <Route path="logs" element={<LogsPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="installation-guide" element={<InstallationGuidePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

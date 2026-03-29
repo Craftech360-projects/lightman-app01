@@ -1,10 +1,12 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import {
+  AppWindow,
   ChevronRight,
   FileText,
   Download,
+  ListMusic,
   Upload,
   X,
   FileImage,
@@ -39,7 +41,7 @@ function getTypeBadgeVariant(type: string): 'info' | 'success' | 'neutral' {
 function ContentPreview({ content }: { content: Content }) {
   if (content.type === 'image') {
     return (
-      <div className="bg-surface-100 rounded-lg overflow-hidden flex items-center justify-center">
+      <div className="bg-surface-100 rounded-xl overflow-hidden flex items-center justify-center">
         <img
           src={content.url}
           alt={content.name}
@@ -51,7 +53,7 @@ function ContentPreview({ content }: { content: Content }) {
 
   if (content.type === 'video') {
     return (
-      <div className="bg-black rounded-lg overflow-hidden">
+      <div className="bg-black rounded-xl overflow-hidden">
         <video
           src={content.url}
           controls
@@ -64,13 +66,13 @@ function ContentPreview({ content }: { content: Content }) {
 
   // Document fallback
   return (
-    <div className="bg-surface-100 rounded-lg flex flex-col items-center justify-center py-12">
+    <div className="bg-surface-100 rounded-xl flex flex-col items-center justify-center py-12">
       <FileText className="h-12 w-12 text-surface-400 mb-3" />
-      <p className="text-[13px] text-surface-600 mb-3">{content.name}</p>
+      <p className="text-base text-surface-600 mb-3">{content.name}</p>
       <a
         href={content.url}
         download
-        className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50"
+        className="h-10 px-3 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 card-bg text-base font-medium text-surface-700 hover:bg-surface-50"
       >
         <Download className="h-3.5 w-3.5" />
         Download
@@ -98,6 +100,18 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
   const fileInputRef = useRef<HTMLInputElement>(null);
   const addToast = useToastStore((s) => s.addToast);
   const token = useAuthStore((s) => s.token);
+
+  // Close on Escape key (only when not uploading)
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !uploading) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, uploading, onClose]);
 
   const reset = useCallback(() => {
     setFile(null);
@@ -176,15 +190,16 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={handleClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-sm mx-4">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
-          <h2 className="text-sm font-medium text-surface-900">Upload New Version</h2>
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-sm mx-4">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)]">
+          <h2 className="text-lg font-bold text-surface-900">Upload New Version</h2>
           <button
             onClick={handleClose}
             disabled={uploading}
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50"
+            aria-label="Close dialog"
+            className="h-8 w-8 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 disabled:opacity-50 transition-colors"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -197,7 +212,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
-            className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 transition-colors ${
+            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 transition-colors ${
               dragOver
                 ? 'border-primary-400 bg-primary-50'
                 : file
@@ -207,7 +222,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
           >
             {file ? (
               <div className="text-center">
-                <p className="text-[13px] font-medium text-surface-900">{file.name}</p>
+                <p className="text-base font-medium text-surface-900">{file.name}</p>
                 <p className="text-xs text-surface-500 mt-0.5">
                   {formatFileSize(file.size)}
                 </p>
@@ -224,7 +239,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
             ) : (
               <>
                 <Upload className="h-6 w-6 text-surface-400 mb-2" />
-                <p className="text-[13px] text-surface-600">
+                <p className="text-base text-surface-600">
                   Drag &amp; drop or{' '}
                   <button
                     type="button"
@@ -240,7 +255,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="video/*,image/*,.pdf,.doc,.docx"
+              accept="video/*,image/*,audio/*,.pdf,.doc,.docx"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) setFile(f);
@@ -265,7 +280,7 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-surface-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--glass-border)]">
           <Button variant="secondary" size="sm" onClick={handleClose} disabled={uploading}>
             Cancel
           </Button>
@@ -282,11 +297,16 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
 // Main Content Detail Page
 // ---------------------------------------------------------------------------
 
+interface UsedByEntry {
+  id: string;
+  name: string;
+  type: 'app' | 'playlist';
+}
+
 export function ContentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
   const [uploadVersionOpen, setUploadVersionOpen] = useState(false);
   const addToast = useToastStore((s) => s.addToast);
 
@@ -310,6 +330,14 @@ export function ContentDetailPage() {
     queryKey: ['content-versions', id],
     queryFn: () => api.get<ContentVersion[]>(`/content/${id}/versions`),
     enabled: !!id,
+  });
+
+  // Fetch "used by" references
+  const { data: usedBy = [] } = useQuery({
+    queryKey: ['content-used-by', id],
+    queryFn: () => api.get<UsedByEntry[]>(`/content/${id}/used-by`),
+    enabled: !!id,
+    retry: false,
   });
 
   // Rollback mutation
@@ -373,7 +401,7 @@ export function ContentDetailPage() {
   return (
     <div className="space-y-4">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-[13px]">
+      <nav className="flex items-center gap-1.5 text-base">
         <Link
           to="/content"
           className="text-surface-500 hover:text-surface-700 transition-colors"
@@ -392,9 +420,9 @@ export function ContentDetailPage() {
           <ContentPreview content={content} />
 
           {/* Current Version */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-              <h2 className="text-sm font-medium text-surface-900">Version</h2>
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
+              <h2 className="text-lg font-bold text-surface-900">Version</h2>
               <Button size="sm" variant="secondary" onClick={() => setUploadVersionOpen(true)}>
                 <Upload className="h-3.5 w-3.5" />
                 New Version
@@ -404,15 +432,15 @@ export function ContentDetailPage() {
             <div className="p-4">
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-[13px] font-medium text-surface-900">
+                  <span className="text-base font-medium text-surface-900">
                     v{content.current_version}
                   </span>
                   <Badge variant="success">Current</Badge>
                 </div>
-                <span className="text-[13px] text-surface-500">
+                <span className="text-base text-surface-500">
                   {formatFileSize(content.file_size)}
                 </span>
-                <span className="text-[13px] text-surface-500">
+                <span className="text-base text-surface-500">
                   {formatDateTime(content.updated_at)}
                 </span>
               </div>
@@ -420,15 +448,15 @@ export function ContentDetailPage() {
           </div>
 
           {/* Version History */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-              <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)] flex items-center justify-between">
+              <h2 className="text-lg font-bold text-surface-900 flex items-center gap-1.5">
                 <History className="h-3.5 w-3.5 text-surface-400" />
                 Version History
               </h2>
               <button
                 onClick={() => refetchVersions()}
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100"
                 title="Refresh versions"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
@@ -440,7 +468,7 @@ export function ContentDetailPage() {
                 <Spinner size="sm" />
               </div>
             ) : versions.length === 0 ? (
-              <div className="px-4 py-6 text-center text-[13px] text-surface-500">
+              <div className="px-4 py-6 text-center text-base text-surface-500">
                 No version history available
               </div>
             ) : (
@@ -455,13 +483,13 @@ export function ContentDetailPage() {
                         key={v.id}
                         className="px-4 py-2.5 flex items-center gap-3 hover:bg-surface-50 transition-colors"
                       >
-                        <span className="text-[13px] font-medium text-surface-900">
+                        <span className="text-base font-medium text-surface-900">
                           v{v.version_number}
                         </span>
                         {isCurrent && (
                           <Badge variant="success">Current</Badge>
                         )}
-                        <span className="text-[13px] text-surface-500">
+                        <span className="text-base text-surface-500">
                           {formatFileSize(v.file_size)}
                         </span>
                         <span
@@ -470,14 +498,14 @@ export function ContentDetailPage() {
                         >
                           {v.hash.slice(0, 12)}
                         </span>
-                        <span className="text-[13px] text-surface-500 ml-auto whitespace-nowrap">
+                        <span className="text-base text-surface-500 ml-auto whitespace-nowrap">
                           {formatDateTime(v.created_at)}
                         </span>
                         {!isCurrent && (
                           <button
                             onClick={() => handleRollback(v.version_number)}
                             disabled={rollbackMutation.isPending}
-                            className="h-7 px-2 inline-flex items-center gap-1 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-50"
+                            className="h-9 px-2 inline-flex items-center gap-1 rounded-xl border border-surface-300 text-base text-surface-600 hover:bg-surface-50 disabled:opacity-50"
                           >
                             <RotateCcw className="h-3 w-3" />
                             Rollback
@@ -494,19 +522,19 @@ export function ContentDetailPage() {
         {/* Sidebar */}
         <div className="space-y-4">
           {/* Metadata card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Details
             </h3>
             <div className="space-y-2.5">
               <div>
                 <div className="text-xs text-surface-500">Name</div>
-                <div className="text-[13px] text-surface-900 font-medium">{content.name}</div>
+                <div className="text-base text-surface-900 font-medium">{content.name}</div>
               </div>
               {content.description && (
                 <div>
                   <div className="text-xs text-surface-500">Description</div>
-                  <div className="text-[13px] text-surface-700">{content.description}</div>
+                  <div className="text-base text-surface-700">{content.description}</div>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-2">
@@ -520,12 +548,12 @@ export function ContentDetailPage() {
                 </div>
                 <div>
                   <div className="text-xs text-surface-500">Version</div>
-                  <div className="text-[13px] text-surface-900">v{content.current_version}</div>
+                  <div className="text-base text-surface-900">v{content.current_version}</div>
                 </div>
               </div>
               <div>
                 <div className="text-xs text-surface-500">File Size</div>
-                <div className="text-[13px] text-surface-900">
+                <div className="text-base text-surface-900">
                   {formatFileSize(content.file_size)}
                 </div>
               </div>
@@ -539,26 +567,49 @@ export function ContentDetailPage() {
           </div>
 
           {/* Created info card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Created
             </h3>
             <div className="space-y-2.5">
               <div>
                 <div className="text-xs text-surface-500">Created By</div>
-                <div className="text-[13px] text-surface-900">{content.created_by}</div>
+                <div className="text-base text-surface-900">{content.created_by}</div>
               </div>
               <div>
                 <div className="text-xs text-surface-500">Created At</div>
-                <div className="text-[13px] text-surface-900">
+                <div className="text-base text-surface-900">
                   {formatDateTime(content.created_at)}
                 </div>
               </div>
             </div>
           </div>
 
+          {/* Used By card */}
+          <div className="bryzos-card rounded-3xl p-4">
+            <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
+              Used By
+            </h3>
+            {usedBy.length === 0 ? (
+              <p className="text-base text-surface-400">Not used by any apps or playlists.</p>
+            ) : (
+              <div className="space-y-1">
+                {usedBy.map((ref) => (
+                  <button
+                    key={ref.id}
+                    onClick={() => navigate(ref.type === 'app' ? `/apps/${ref.id}` : `/playlists/${ref.id}`)}
+                    className="w-full h-10 px-2 inline-flex items-center gap-2 rounded-xl text-base text-primary-600 hover:text-primary-700 hover:bg-surface-100 transition-colors"
+                  >
+                    {ref.type === 'app' ? <AppWindow className="h-3.5 w-3.5" /> : <ListMusic className="h-3.5 w-3.5" />}
+                    {ref.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Quick actions card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
+          <div className="bryzos-card rounded-3xl p-4">
             <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">
               Actions
             </h3>
@@ -566,14 +617,14 @@ export function ContentDetailPage() {
               <a
                 href={content.url}
                 download
-                className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
+                className="w-full h-10 px-2 inline-flex items-center gap-2 rounded-xl text-base text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download current version
               </a>
               <button
                 onClick={() => setUploadVersionOpen(true)}
-                className="w-full h-8 px-2 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
+                className="w-full h-10 px-2 inline-flex items-center gap-2 rounded-xl text-base text-surface-700 hover:text-surface-900 hover:bg-surface-100 transition-colors"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload new version

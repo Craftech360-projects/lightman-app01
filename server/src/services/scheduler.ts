@@ -3,6 +3,7 @@ import { getDb } from '../lib/db.js';
 import { broadcastToDevices } from './displayWs.js';
 import { pushToAdmins } from './adminWs.js';
 import { createAuditLog } from './auditLog.js';
+import { sendWolPacket } from './wol.js';
 
 // --- Types ---
 
@@ -44,7 +45,7 @@ export async function startScheduler(): Promise<void> {
       .select('*');
 
     for (const schedule of schedules) {
-      registerCronJob(schedule);
+      await registerCronJob(schedule);
     }
 
     console.log(`  Scheduler:   ${schedules.length} active schedule(s)`);
@@ -66,8 +67,9 @@ export function stopScheduler(): void {
 /**
  * Register a single schedule as a cron job.
  * If a job already exists for this schedule, it is replaced.
+ * Looks up the site's timezone from the DB; falls back to Asia/Kolkata.
  */
-export function registerCronJob(schedule: ScheduleRecord): void {
+export async function registerCronJob(schedule: ScheduleRecord): Promise<void> {
   // Remove existing job for this schedule if any
   unregisterCronJob(schedule.id);
 
@@ -78,14 +80,28 @@ export function registerCronJob(schedule: ScheduleRecord): void {
     return;
   }
 
+  // Resolve timezone from site
+  let timezone = 'Asia/Kolkata';
+  try {
+    const db = getDb();
+    const site = await db('sites')
+      .where({ id: schedule.site_id })
+      .select('timezone')
+      .first();
+    if (site && site.timezone) {
+      timezone = site.timezone;
+    }
+  } catch (err) {
+    console.warn(`[Scheduler] Could not fetch site timezone for schedule ${schedule.id}, using ${timezone}`);
+  }
+
   const task = cron.schedule(
     schedule.cron_expression,
     async () => {
       await executeSchedule(schedule);
     },
     {
-      // TODO: Use site timezone when available (currently hardcoded to IST)
-    timezone: 'Asia/Kolkata',
+      timezone,
     }
   );
 
@@ -119,7 +135,7 @@ export async function reloadSchedule(scheduleId: string): Promise<void> {
     return;
   }
 
-  registerCronJob(schedule);
+  await registerCronJob(schedule);
 }
 
 /**
@@ -150,7 +166,23 @@ export async function executeSchedule(
 
     // Execute action
     switch (schedule.action) {
-      case 'power_on':
+      case 'power_on': {
+        // Send WOL packets to all devices with MAC addresses
+        const devicesWithMac = await db('devices')
+          .whereIn('id', deviceIds)
+          .whereNotNull('mac_address')
+          .select('id', 'display_name', 'mac_address');
+
+        for (const device of devicesWithMac) {
+          try {
+            console.log(`[Scheduler] Sending WOL to ${device.display_name} (${device.mac_address})`);
+            await sendWolPacket(device.mac_address);
+          } catch (err) {
+            console.error(`[Scheduler] WOL failed for ${device.display_name}:`, err);
+          }
+        }
+
+        // Also send WebSocket activate command for devices already online
         broadcastToDevices(deviceIds, {
           type: 'command:activate',
           payload: {
@@ -160,6 +192,7 @@ export async function executeSchedule(
           timestamp: Date.now(),
         });
         break;
+      }
 
       case 'power_off':
         await db('devices')

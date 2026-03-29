@@ -9,9 +9,9 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700 shadow-sm',
-  secondary: 'bg-white text-surface-700 border border-surface-300 hover:bg-surface-50 shadow-sm',
-  danger: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
+  primary: 'bg-primary-600 text-white hover:bg-primary-500 shadow-sm shadow-primary-500/20',
+  secondary: 'bg-surface-100 text-surface-700 border border-surface-300 hover:bg-surface-200 shadow-sm',
+  danger: 'bg-red-600 text-white hover:bg-red-500 shadow-sm shadow-red-500/20',
   ghost: 'text-surface-600 hover:bg-surface-100',
 };
 
@@ -33,7 +33,7 @@ export function Button({
   return (
     <button
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all focus:outline-none focus:ring-2 focus:ring-primary-500/30 disabled:opacity-50 disabled:pointer-events-none',
         variants[variant],
         sizes[size],
         className

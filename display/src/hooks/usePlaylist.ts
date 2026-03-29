@@ -10,6 +10,7 @@ interface UsePlaylistOptions {
   shuffle: boolean;
   loop: boolean;
   enabled?: boolean;
+  autoAdvance?: boolean; // default true — set false to pause auto-advance timer
 }
 
 interface UsePlaylistReturn {
@@ -150,7 +151,9 @@ export function usePlaylist(options: UsePlaylistOptions): UsePlaylistReturn {
     : null;
 
   // Auto-advance timer for images
+  var autoAdvance = options.autoAdvance !== undefined ? options.autoAdvance : true;
   useEffect(function () {
+    if (autoAdvance === false) return;
     if (!currentItem) return;
     if (currentItem.type !== 'image') return;
 
@@ -170,7 +173,7 @@ export function usePlaylist(options: UsePlaylistOptions): UsePlaylistReturn {
         autoAdvanceTimerRef.current = null;
       }
     };
-  }, [currentItem, currentIndex, defaultDuration, onItemComplete]);
+  }, [autoAdvance, currentItem, currentIndex, defaultDuration, onItemComplete]);
 
   // Preload next 2 items
   useEffect(function () {

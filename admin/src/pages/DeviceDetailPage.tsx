@@ -12,6 +12,7 @@ import { AgentCommandDialog } from '../components/agent/AgentCommandDialog';
 import type { Device, Alert, App } from '../lib/types';
 import {
   AppWindow,
+  Calendar,
   ChevronRight,
   Check,
   Copy,
@@ -28,29 +29,30 @@ import {
   AlertTriangle,
   Clock,
   Cpu,
-  ScrollText,
+  Usb,
+  ScreenShare,
 } from 'lucide-react';
+
+interface ScheduleBasic {
+  id: string;
+  name: string;
+  schedule_type: string;
+  is_enabled: boolean;
+  cron_expression: string;
+}
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Online' },
-  error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-700', label: 'Error' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Online' },
+  error: { dot: 'bg-red-400', bg: 'bg-red-500/5', text: 'text-red-500', label: 'Error' },
   offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
 };
-
-// Log entry type
-interface DeviceLog {
-  id: string;
-  level: 'info' | 'warn' | 'error' | 'debug';
-  message: string;
-  created_at: string;
-}
 
 function StatusBadge({ status }: { status: Device['status'] }) {
   const cfg = STATUS_CONFIG[status];
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${cfg.bg} ${cfg.text}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium ${cfg.bg} ${cfg.text}`}>
+      <span className={`h-2 w-2 rounded-full ${cfg.dot}`} />
       {cfg.label}
     </span>
   );
@@ -64,28 +66,14 @@ function formatTimestamp(ts: string | null): string {
 
 function SeverityBadge({ severity }: { severity: Alert['severity'] }) {
   const styles: Record<Alert['severity'], string> = {
-    critical: 'bg-red-50 text-red-700',
-    high: 'bg-red-50 text-red-600',
-    medium: 'bg-amber-50 text-amber-700',
-    low: 'bg-sky-50 text-sky-700',
+    critical: 'bg-red-500/5 text-red-500',
+    high: 'bg-red-500/5 text-red-500',
+    medium: 'bg-amber-500/5 text-amber-500',
+    low: 'bg-sky-500/5 text-sky-500',
   };
   return (
-    <span className={`inline-flex px-1.5 py-0.5 rounded text-[11px] font-medium ${styles[severity]}`}>
+    <span className={`inline-flex px-2 py-0.5 rounded text-sm font-medium ${styles[severity]}`}>
       {severity}
-    </span>
-  );
-}
-
-function LogLevelBadge({ level }: { level: DeviceLog['level'] }) {
-  const styles: Record<DeviceLog['level'], string> = {
-    error: 'bg-red-50 text-red-700',
-    warn: 'bg-amber-50 text-amber-700',
-    info: 'bg-sky-50 text-sky-700',
-    debug: 'bg-surface-100 text-surface-500',
-  };
-  return (
-    <span className={`inline-flex px-1.5 py-0.5 rounded text-[11px] font-medium ${styles[level]}`}>
-      {level}
     </span>
   );
 }
@@ -100,20 +88,22 @@ export function DeviceDetailPage() {
   // Tab + form state
   const [activeTab, setActiveTab] = useState<'overview' | 'agent'>('overview');
   const [editName, setEditName] = useState('');
+  const [editComPort, setEditComPort] = useState('');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
-
-  // Logs state
-  const [logPage, setLogPage] = useState(1);
-  const [logLevel, setLogLevel] = useState<string>('');
-  const [logAutoRefresh, setLogAutoRefresh] = useState(false);
-  const LOG_PER_PAGE = 25;
+  const [screenMap, setScreenMap] = useState<Array<{ hardwareId: string; url: string; label?: string }>>([]);
+  const [editScreenIndex, setEditScreenIndex] = useState<string>('');
 
   // Fetch device from list query
   const { data: devices = [], isLoading: devicesLoading } = useQuery({
     queryKey: ['devices', activeSiteId],
     queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
     enabled: !!activeSiteId,
+    // Poll every 5s while any device is waiting for pairing
+    refetchInterval: (query) => {
+      const list = query.state.data as Device[] | undefined;
+      return list?.some((d) => d.id === id && d.pairing_code) ? 5000 : false;
+    },
   });
 
   const device = devices.find((d) => d.id === id) || null;
@@ -131,7 +121,32 @@ export function DeviceDetailPage() {
   useEffect(() => {
     if (device) {
       setEditName(device.display_name);
+      setEditComPort((device.config as Record<string, unknown>)?.com_port as string || '');
       setSelectedAppId(device.app_id);
+      const cfg = device.config as Record<string, unknown> || {};
+      const existingMap = (cfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
+
+      // If no screenMap saved yet but device has a multi-screen app, pre-fill empty rows
+      if (existingMap.length === 0 && device.app_id) {
+        const assignedApp = apps.find(a => a.id === device.app_id);
+        const appCfg = assignedApp?.config || {};
+        const appScreens = (appCfg.screens as Array<{ screenIndex: number; screenLabel?: string }>) || [];
+        const total = appScreens.length > 0 ? appScreens.length : ((appCfg.totalScreens as number) || 0);
+        if (total > 0) {
+          const prefilled: Array<{ hardwareId: string; url: string; label?: string }> = [];
+          for (let i = 0; i < total; i++) {
+            const label = appScreens.find(s => s.screenIndex === i)?.screenLabel || `Screen ${i + 1}`;
+            prefilled.push({ hardwareId: '', url: '', label });
+          }
+          setScreenMap(prefilled);
+        } else {
+          setScreenMap([]);
+        }
+      } else {
+        setScreenMap(existingMap);
+      }
+      const si = cfg.screenIndex;
+      setEditScreenIndex(si !== undefined && si !== null ? String(si) : '');
     }
   }, [device?.id, device?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -151,25 +166,6 @@ export function DeviceDetailPage() {
     return unsub;
   }, [activeSiteId, queryClient]);
 
-  // Fetch device logs
-  const { data: logsData, isLoading: logsLoading } = useQuery({
-    queryKey: ['device-logs', id, logPage, logLevel],
-    queryFn: () => {
-      const params = new URLSearchParams();
-      params.set('page', String(logPage));
-      params.set('per_page', String(LOG_PER_PAGE));
-      if (logLevel) params.set('level', logLevel);
-      return api.get<{ logs: DeviceLog[]; total: number }>(`/devices/${id}/logs?${params.toString()}`);
-    },
-    enabled: !!id,
-    retry: false,
-    refetchInterval: logAutoRefresh ? 5000 : false,
-  });
-
-  const logs = logsData?.logs ?? [];
-  const logsTotal = logsData?.total ?? 0;
-  const logTotalPages = Math.max(1, Math.ceil(logsTotal / LOG_PER_PAGE));
-
   // Fetch device alerts
   const { data: alerts = [], isLoading: alertsLoading } = useQuery({
     queryKey: ['device-alerts', activeSiteId, id],
@@ -182,12 +178,40 @@ export function DeviceDetailPage() {
     enabled: !!activeSiteId && !!id,
   });
 
-  // Save device name mutation
+  // Fetch schedules affecting this device
+  const { data: deviceSchedules = [] } = useQuery({
+    queryKey: ['device-schedules', activeSiteId, id],
+    queryFn: async () => {
+      const res = await api.get<ScheduleBasic[]>(
+        `/schedules?site_id=${activeSiteId}&device_id=${id}`
+      );
+      return res;
+    },
+    enabled: !!activeSiteId && !!id,
+    retry: false,
+  });
+
+  // Save device info mutation
   const saveMutation = useMutation({
     mutationFn: () =>
-      api.put(`/devices/${id}`, { display_name: editName }),
+      api.put(`/devices/${id}`, {
+        display_name: editName,
+        config: {
+          com_port: editComPort.trim() || null,
+          screenIndex: editScreenIndex !== '' ? parseInt(editScreenIndex, 10) : null,
+        },
+      }),
     onSuccess: () => {
-      addToast('success', 'Device name saved');
+      const comPortChanged = editComPort.trim() !== ((device?.config as Record<string, unknown>)?.com_port as string || '');
+      if (comPortChanged && editComPort.trim()) {
+        const agentOnline = device?.agent_connected;
+        addToast('success', agentOnline
+          ? `Saved — COM port "${editComPort.trim()}" sent to agent. Serial bridge starting.`
+          : `Saved — COM port "${editComPort.trim()}" stored. Agent is offline; bridge will start when agent connects.`
+        );
+      } else {
+        addToast('success', 'Device saved');
+      }
       queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
     },
     onError: (err) => {
@@ -221,24 +245,42 @@ export function DeviceDetailPage() {
     },
   });
 
-  // Wake-on-LAN mutation
-  const wakeMutation = useMutation({
+  // Screen map save mutation
+  const screenMapMutation = useMutation({
     mutationFn: () =>
-      api.post(`/devices/${id}/power`, { action: 'wake' }),
+      api.put(`/devices/${id}`, {
+        config: { screenMap },
+      }),
     onSuccess: () => {
-      addToast('success', 'Wake-on-LAN packet sent');
+      const agentOnline = device?.agent_connected;
+      addToast('success', agentOnline
+        ? `Screen mapping saved and pushed to agent`
+        : `Screen mapping saved. Agent is offline — will apply when it connects.`
+      );
+      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
     },
     onError: (err) => {
-      addToast('error', err instanceof Error ? err.message : 'Wake failed');
+      addToast('error', err instanceof Error ? err.message : 'Failed to save screen mapping');
     },
   });
 
-  // Copy URL feedback state
+  // Copy feedback states
   const [urlCopied, setUrlCopied] = useState(false);
+  const [slugCopied, setSlugCopied] = useState(false);
+
+  const copySlug = () => {
+    if (!device?.slug) return;
+    navigator.clipboard.writeText(device.slug).then(() => {
+      setSlugCopied(true);
+      setTimeout(() => setSlugCopied(false), 2000);
+    }).catch(() => {
+      addToast('error', 'Failed to copy slug');
+    });
+  };
 
   const copyDisplayUrl = () => {
     if (!device || !device.slug) return;
-    const url = `${window.location.origin}/display/${device.slug}`;
+    const url = `${window.location.protocol}//${window.location.hostname}:3401/display/${device.slug}`;
     navigator.clipboard.writeText(url).then(() => {
       setUrlCopied(true);
       setTimeout(() => setUrlCopied(false), 2000);
@@ -261,20 +303,20 @@ export function DeviceDetailPage() {
   // Device not found
   if (!device) {
     return (
-      <div className="space-y-4">
-        <nav className="flex items-center gap-1.5 text-[13px]">
+      <div className="space-y-6">
+        <nav className="flex items-center gap-1.5 text-base">
           <button onClick={() => navigate('/devices')} className="text-surface-500 hover:text-surface-700">
             Devices
           </button>
-          <ChevronRight className="h-3.5 w-3.5 text-surface-400" />
+          <ChevronRight className="h-5 w-5 text-surface-400" />
           <span className="text-surface-900">Not Found</span>
         </nav>
-        <div className="border border-surface-200 rounded-lg bg-white p-8 text-center">
-          <Monitor className="h-8 w-8 text-surface-300 mx-auto mb-2" />
-          <p className="text-[13px] text-surface-500">Device not found or no longer available.</p>
+        <div className="bryzos-card rounded-3xl p-8 text-center">
+          <Monitor className="h-12 w-12 text-surface-300 mx-auto mb-2" />
+          <p className="text-base text-surface-500">Device not found or no longer available.</p>
           <button
             onClick={() => navigate('/devices')}
-            className="mt-3 text-[13px] text-primary-600 hover:text-primary-700"
+            className="mt-3 text-base text-primary-600 hover:text-primary-700"
           >
             Back to Devices
           </button>
@@ -284,40 +326,75 @@ export function DeviceDetailPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-[13px]">
-        <button onClick={() => navigate('/devices')} className="text-surface-500 hover:text-surface-700">
-          Devices
-        </button>
-        <ChevronRight className="h-3.5 w-3.5 text-surface-400" />
-        <span className="text-surface-900">{device.display_name}</span>
-      </nav>
+    <div className="space-y-6">
+      {/* Header: breadcrumb + title + power actions */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <nav className="flex items-center gap-1.5 text-base">
+            <button onClick={() => navigate('/devices')} className="text-surface-500 hover:text-surface-700">
+              Devices
+            </button>
+            <ChevronRight className="h-5 w-5 text-surface-400" />
+            <span className="text-surface-900">{device.display_name}</span>
+          </nav>
+          <div className="flex items-center gap-3 mt-1">
+            <h1 className="text-3xl font-bold text-surface-900 tracking-tight">{device.display_name}</h1>
+            <StatusBadge status={device.status} />
+          </div>
+        </div>
+        {/* Power actions at top */}
+        <div className="flex items-center gap-2 shrink-0 pt-1">
+          <button
+            onClick={() => powerMutation.mutate('power_on')}
+            disabled={powerMutation.isPending}
+            className="h-10 px-4 inline-flex items-center gap-2 rounded-xl border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-700 transition-all disabled:opacity-50"
+          >
+            <Power className="h-4 w-4 text-emerald-500" />
+            Power On
+          </button>
+          <button
+            onClick={() => powerMutation.mutate('restart')}
+            disabled={powerMutation.isPending}
+            className="h-10 px-4 inline-flex items-center gap-2 rounded-xl border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-700 transition-all disabled:opacity-50"
+          >
+            <RotateCcw className="h-4 w-4 text-amber-500" />
+            Restart
+          </button>
+          <button
+            onClick={() => powerMutation.mutate('power_off')}
+            disabled={powerMutation.isPending}
+            className="h-10 px-4 inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white text-sm font-medium text-red-500 hover:bg-red-50 hover:border-red-300 transition-all disabled:opacity-50"
+          >
+            <PowerOff className="h-4 w-4" />
+            Power Off
+          </button>
+        </div>
+      </div>
 
       {/* Display URL banner */}
       {device.slug && (
-        <div className="border border-primary-200 rounded-lg bg-primary-50 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="border border-primary-500/20 rounded-3xl bg-primary-500/5 px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Link2 className="h-4 w-4 text-primary-500 shrink-0" />
+            <Link2 className="h-5 w-5 text-primary-500 shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-medium text-primary-700 mb-0.5">Display URL</div>
-              <div className="text-[13px] text-primary-900 font-mono truncate">
-                {window.location.origin}/display/{device.slug}
+              <div className="text-sm font-medium text-primary-700 mb-0.5">Display URL</div>
+              <div className="text-base text-primary-900 font-mono truncate">
+                {window.location.protocol}//{window.location.hostname}:3401/display/{device.slug}
               </div>
             </div>
           </div>
           <button
             onClick={copyDisplayUrl}
-            className="shrink-0 h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md border border-primary-300 bg-white text-[13px] font-medium text-primary-700 hover:bg-primary-100 transition-colors"
+            className="shrink-0 h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border border-primary-300 card-bg text-sm font-medium text-primary-700 hover:bg-primary-500/10 transition-colors"
           >
             {urlCopied ? (
               <>
-                <Check className="h-3.5 w-3.5" />
+                <Check className="h-4.5 w-4.5" />
                 Copied!
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5" />
+                <Copy className="h-4.5 w-4.5" />
                 Copy URL
               </>
             )}
@@ -327,11 +404,11 @@ export function DeviceDetailPage() {
 
       {/* Pairing code banner */}
       {device.pairing_code && device.status !== 'online' && (
-        <div className="border border-amber-200 rounded-lg bg-amber-50 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="border border-amber-500/20 rounded-3xl bg-amber-500/5 px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Radio className="h-4 w-4 text-amber-500 shrink-0" />
+            <Radio className="h-5 w-5 text-amber-500 shrink-0" />
             <div>
-              <div className="text-xs font-medium text-amber-700 mb-0.5">Pairing Code</div>
+              <div className="text-sm font-medium text-amber-500 mb-0.5">Pairing Code</div>
               <div className="text-xl font-bold text-amber-900 font-mono tracking-widest">
                 {device.pairing_code}
               </div>
@@ -340,27 +417,25 @@ export function DeviceDetailPage() {
           <Button
             size="sm"
             onClick={() => {
-              api.post(`/devices/provision/${device.slug}/pair`, {
-                code: device.pairing_code,
-              }).then(() => {
+              api.post(`/devices/provision/${device.slug}/pair`, {}).then(() => {
                 addToast('success', 'Device paired successfully');
-                queryClient.invalidateQueries({ queryKey: ['device', id] });
+                queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
               }).catch(() => {
                 addToast('error', 'Failed to pair device');
               });
             }}
           >
-            <Check className="h-4 w-4" />
+            <Check className="h-5 w-5" />
             Confirm Pairing
           </Button>
         </div>
       )}
 
       {/* Tab navigation */}
-      <div className="flex gap-0 border-b border-surface-200">
+      <div className="flex gap-0 border-b border-[var(--glass-border)]">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`px-4 py-2 text-[13px] font-medium border-b-2 transition-colors ${
+          className={`px-5 py-3 text-base font-medium border-b-2 transition-colors ${
             activeTab === 'overview'
               ? 'border-primary-600 text-primary-700'
               : 'border-transparent text-surface-500 hover:text-surface-700'
@@ -370,16 +445,16 @@ export function DeviceDetailPage() {
         </button>
         <button
           onClick={() => setActiveTab('agent')}
-          className={`px-4 py-2 text-[13px] font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+          className={`px-5 py-3 text-base font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 ${
             activeTab === 'agent'
               ? 'border-primary-600 text-primary-700'
               : 'border-transparent text-surface-500 hover:text-surface-700'
           }`}
         >
-          <Cpu className="h-3.5 w-3.5" />
+          <Cpu className="h-4.5 w-4.5" />
           Agent
           {device.agent_connected && (
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
           )}
         </button>
       </div>
@@ -401,393 +476,434 @@ export function DeviceDetailPage() {
 
       {/* Overview tab content */}
       {activeTab === 'overview' && (
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
         {/* Main content (left) */}
-        <div className="space-y-4">
-          {/* Info section */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-              <h2 className="text-sm font-medium text-surface-900">Device Info</h2>
-              <div className="flex items-center gap-2">
-                <StatusBadge status={device.status} />
-                {editName !== device.display_name && (
+        <div className="space-y-6">
+          {/* Device Info + App Assignment — 2-column */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Device Info */}
+            <div className="bryzos-card rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
+                <h2 className="text-lg font-bold text-surface-900">Device Info</h2>
+                <div className="flex items-center gap-2">
+                  {(editName !== device.display_name || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '')) && (
+                    <Button
+                      size="sm"
+                      onClick={() => saveMutation.mutate()}
+                      loading={saveMutation.isPending}
+                      className="h-9 px-3.5 text-sm"
+                    >
+                      <Save className="h-4.5 w-4.5" />
+                      Save
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="p-5 space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5">Name</label>
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-sm text-surface-500 mb-0.5">Type</div>
+                    <div className="text-base font-medium text-surface-700 capitalize">{device.type}</div>
+                  </div>
+                  <div>
+                    <div className="text-sm text-surface-500 mb-0.5">Slug</div>
+                    <div className="text-base text-surface-700 font-mono flex items-center gap-1">
+                      {device.slug || '--'}
+                      {device.slug && (
+                        <button onClick={copySlug} className="h-6 w-6 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100" title="Copy slug">
+                          {slugCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-sm text-surface-500 mb-0.5">MAC Address</div>
+                    <div className="text-base text-surface-700 font-mono">{device.mac_address || '--'}</div>
+                  </div>
+                  <div>
+                    <div className="text-sm text-surface-500 mb-0.5">IP Address</div>
+                    <div className="text-base text-surface-700 font-mono">{device.ip_address || '--'}</div>
+                  </div>
+                </div>
+                {device.hostname && (
+                  <div>
+                    <div className="text-sm text-surface-500 mb-0.5">Hostname</div>
+                    <div className="text-base text-surface-700">{device.hostname}</div>
+                  </div>
+                )}
+                <div className="pt-3 border-t border-surface-100">
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
+                    <Usb className="h-4 w-4 text-surface-400" />
+                    COM Port
+                  </label>
+                  <input
+                    type="text"
+                    value={editComPort}
+                    onChange={(e) => setEditComPort(e.target.value)}
+                    placeholder="e.g. COM3 or /dev/ttyUSB0"
+                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                  />
+                  <p className="text-xs text-surface-400 mt-1">Hardware port for monophone / ESP32. Leave blank if none.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* App Assignment */}
+            <div className="bryzos-card rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
+                <h2 className="text-lg font-bold text-surface-900 flex items-center gap-1.5">
+                  <AppWindow className="h-5 w-5 text-surface-400" />
+                  App Assignment
+                </h2>
+                {appChanged && (
                   <Button
                     size="sm"
-                    onClick={() => saveMutation.mutate()}
-                    loading={saveMutation.isPending}
-                    className="h-7 px-2.5 text-[13px]"
+                    onClick={() => appAssignMutation.mutate(selectedAppId)}
+                    loading={appAssignMutation.isPending}
+                    className="h-9 px-3.5 text-sm"
                   >
-                    <Save className="h-3.5 w-3.5" />
+                    <Save className="h-4.5 w-4.5" />
                     Save
                   </Button>
                 )}
               </div>
-            </div>
-            <div className="p-4">
-              {/* Editable name */}
-              <div className="mb-3">
-                <label className="block text-xs font-medium text-surface-500 mb-1">Name</label>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                />
-              </div>
-
-              {/* Read-only fields in a horizontal grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-5 space-y-4">
                 <div>
-                  <div className="text-xs text-surface-500">Type</div>
-                  <div className="text-[13px] text-surface-700">{device.type}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-surface-500">Slug</div>
-                  <div className="text-[13px] text-surface-700 font-mono">{device.slug || '--'}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-surface-500">MAC Address</div>
-                  <div className="text-[13px] text-surface-700 font-mono">{device.mac_address}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-surface-500">IP Address</div>
-                  <div className="text-[13px] text-surface-700 font-mono">{device.ip_address || '--'}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-surface-500">Hostname</div>
-                  <div className="text-[13px] text-surface-700">{device.hostname || '--'}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* App Assignment section — simplified to app picker */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-              <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
-                <AppWindow className="h-3.5 w-3.5 text-surface-400" />
-                App Assignment
-              </h2>
-              {appChanged && (
-                <Button
-                  size="sm"
-                  onClick={() => appAssignMutation.mutate(selectedAppId)}
-                  loading={appAssignMutation.isPending}
-                  className="h-7 px-2.5 text-[13px]"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  Save Assignment
-                </Button>
-              )}
-            </div>
-            <div className="p-4 space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-surface-500 mb-1">Assigned App</label>
-                <select
-                  value={selectedAppId || ''}
-                  onChange={(e) => setSelectedAppId(e.target.value || null)}
-                  className="h-8 w-full max-w-sm px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                >
-                  <option value="">No app assigned</option>
-                  {activeApps.map((app) => (
-                    <option key={app.id} value={app.id}>
-                      {app.name} ({app.template_type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {selectedAppId && (
-                <button
-                  onClick={() => navigate(`/apps/${selectedAppId}`)}
-                  className="inline-flex items-center gap-1 text-[13px] text-primary-600 hover:text-primary-700"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  Edit app configuration
-                </button>
-              )}
-              {activeApps.length === 0 && (
-                <p className="text-[11px] text-surface-400">
-                  No apps created yet.{' '}
-                  <button
-                    onClick={() => navigate('/apps/new')}
-                    className="text-primary-600 hover:text-primary-700"
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5">Assigned App</label>
+                  <select
+                    value={selectedAppId || ''}
+                    onChange={(e) => setSelectedAppId(e.target.value || null)}
+                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
                   >
-                    Create one
+                    <option value="">No app assigned</option>
+                    {activeApps.map((app) => (
+                      <option key={app.id} value={app.id}>
+                        {app.name} ({app.template_type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {selectedAppId && (
+                  <button
+                    onClick={() => navigate(`/apps/${selectedAppId}`)}
+                    className="inline-flex items-center gap-1.5 text-base text-primary-600 hover:text-primary-700"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Edit app configuration
                   </button>
-                </p>
-              )}
+                )}
+                {activeApps.length === 0 && (
+                  <p className="text-sm text-surface-400">
+                    No apps created yet.{' '}
+                    <button onClick={() => navigate('/apps/new')} className="text-primary-600 hover:text-primary-700">
+                      Create one
+                    </button>
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Device logs section */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
-                <ScrollText className="h-3.5 w-3.5 text-surface-400" />
-                Device Logs
-                {logsTotal > 0 && (
-                  <span className="text-xs text-surface-400 font-normal ml-1">({logsTotal})</span>
-                )}
-              </h2>
-              <div className="flex items-center gap-2">
-                {/* Level filter */}
-                <select
-                  value={logLevel}
-                  onChange={(e) => { setLogLevel(e.target.value); setLogPage(1); }}
-                  className="h-7 px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                >
-                  <option value="">All Levels</option>
-                  <option value="error">Error</option>
-                  <option value="warn">Warning</option>
-                  <option value="info">Info</option>
-                  <option value="debug">Debug</option>
-                </select>
-                {/* Auto-refresh toggle */}
-                <button
-                  onClick={() => setLogAutoRefresh((prev) => !prev)}
-                  className={`h-7 px-2.5 rounded-md border text-[13px] font-medium transition-colors ${
-                    logAutoRefresh
-                      ? 'border-primary-300 bg-primary-50 text-primary-700'
-                      : 'border-surface-300 bg-white text-surface-500 hover:text-surface-700'
-                  }`}
-                  title={logAutoRefresh ? 'Auto-refresh ON (5s)' : 'Auto-refresh OFF'}
-                >
-                  {logAutoRefresh ? 'Live' : 'Auto'}
-                </button>
-              </div>
-            </div>
-            <div>
-              {logsLoading && (
-                <div className="flex items-center justify-center py-8">
-                  <Spinner size="sm" className="text-surface-400" />
-                </div>
-              )}
-              {!logsLoading && logs.length === 0 && (
-                <div className="py-8 text-center text-[13px] text-surface-400">
-                  No logs available for this device.
-                </div>
-              )}
-              {!logsLoading && logs.length > 0 && (
-                <table className="w-full">
-                  <thead className="bg-surface-50 border-b border-surface-200">
-                    <tr>
-                      <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[70px]">
-                        Level
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                        Message
-                      </th>
-                      <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[160px]">
-                        Timestamp
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-100">
-                    {logs.map((log) => (
-                      <tr key={log.id} className="hover:bg-surface-50 transition-colors">
-                        <td className="px-3 py-2">
-                          <LogLevelBadge level={log.level} />
-                        </td>
-                        <td className="px-3 py-2 text-[13px] text-surface-700 truncate max-w-0">
-                          {log.message}
-                        </td>
-                        <td className="px-3 py-2 text-[13px] text-surface-400">
-                          {formatTimestamp(log.created_at)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {!logsLoading && logsTotal > LOG_PER_PAGE && (
-                <div className="px-4 py-2.5 border-t border-surface-200 flex items-center justify-between">
-                  <span className="text-xs text-surface-500">
-                    Page {logPage} of {logTotalPages}
-                  </span>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => setLogPage((p) => Math.max(1, p - 1))}
-                      disabled={logPage <= 1}
-                      className="h-7 px-2.5 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-40 disabled:cursor-not-allowed"
+          {/* Screen Mapping — assign display identity numbers to app content screens */}
+          {(() => {
+            // Get the assigned app's screen content (e.g. custom06 has screens[])
+            const assignedApp = device.app_id ? activeApps.find(a => a.id === device.app_id) : null;
+            const appConfig = assignedApp?.config || {};
+            const appScreens = (appConfig.screens as Array<{ screenIndex: number; screenLabel?: string }>) || [];
+
+            // Also check multi-screen template
+            const totalScreens = appScreens.length > 0
+              ? appScreens.length
+              : (appConfig.totalScreens as number) || 0;
+
+            if (totalScreens === 0) return null;
+
+            const deviceCfg = (device.config as Record<string, unknown>) || {};
+            const savedScreenMap = (deviceCfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
+            const screenMapChanged = JSON.stringify(screenMap) !== JSON.stringify(savedScreenMap);
+
+            // Build screen labels from app config
+            const screenLabels: string[] = [];
+            for (let i = 0; i < totalScreens; i++) {
+              const appScreen = appScreens.find(s => s.screenIndex === i);
+              screenLabels.push(appScreen?.screenLabel || `Screen ${i + 1}`);
+            }
+
+            // Ensure screenMap has exactly totalScreens entries (fill missing ones)
+            const ensureRows = () => {
+              if (screenMap.length < totalScreens) {
+                const newMap = [...screenMap];
+                for (let i = screenMap.length; i < totalScreens; i++) {
+                  newMap.push({ hardwareId: '', url: '', label: screenLabels[i] || `Screen ${i + 1}` });
+                }
+                setScreenMap(newMap);
+              }
+            };
+
+            // Get display numbers already used in other rows
+            const usedDisplayNos = (excludeIndex: number) =>
+              screenMap.filter((_, i) => i !== excludeIndex).map(m => m.hardwareId).filter(Boolean);
+
+            return (
+              <div className="bryzos-card rounded-2xl overflow-hidden">
+                <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-surface-900 flex items-center gap-1.5">
+                    <ScreenShare className="h-5 w-5 text-surface-400" />
+                    Display Assignment
+                    <span className="text-sm text-surface-400 font-normal ml-1">({totalScreens} screens)</span>
+                  </h2>
+                  {screenMapChanged && (
+                    <Button
+                      size="sm"
+                      onClick={() => screenMapMutation.mutate()}
+                      loading={screenMapMutation.isPending}
+                      className="h-9 px-3.5 text-sm"
                     >
-                      Prev
-                    </button>
-                    <button
-                      onClick={() => setLogPage((p) => Math.min(logTotalPages, p + 1))}
-                      disabled={logPage >= logTotalPages}
-                      className="h-7 px-2.5 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      Next
-                    </button>
+                      <Save className="h-4.5 w-4.5" />
+                      Save
+                    </Button>
+                  )}
+                </div>
+                <div className="p-5">
+                  <p className="text-sm text-surface-400 mb-4">
+                    Assign which physical display (identity number from Windows Display Settings) shows each screen's content.
+                  </p>
+                  <div className="space-y-3">
+                    {screenLabels.map((label, idx) => {
+                      const mapping = screenMap[idx];
+                      const currentDisplayNo = mapping?.hardwareId || '';
+                      const used = usedDisplayNos(idx);
+
+                      return (
+                        <div key={idx} className="flex items-center gap-4 p-3 rounded-xl border border-surface-200 bg-surface-50/50">
+                          {/* Screen label from app config */}
+                          <div className="shrink-0 w-36">
+                            <div className="flex items-center gap-2">
+                              <Monitor className="h-5 w-5 text-surface-400" />
+                              <span className="text-sm font-medium text-surface-700">{label}</span>
+                            </div>
+                            <div className="text-xs text-surface-400 ml-7">Screen {idx + 1}</div>
+                          </div>
+
+                          {/* Display number dropdown */}
+                          <div className="flex-1">
+                            <select
+                              value={currentDisplayNo}
+                              onChange={(e) => {
+                                const newDisplayId = e.target.value;
+                                setScreenMap(prev => {
+                                  const updated = [...prev];
+                                  while (updated.length <= idx) {
+                                    updated.push({ hardwareId: '', url: '', label: '' });
+                                  }
+                                  // If another row already has this display, swap them
+                                  if (newDisplayId) {
+                                    const conflictIdx = updated.findIndex((m, i) => i !== idx && m.hardwareId === newDisplayId);
+                                    if (conflictIdx !== -1) {
+                                      // Swap: give the conflicting row our current display
+                                      updated[conflictIdx] = { ...updated[conflictIdx], hardwareId: updated[idx]?.hardwareId || '' };
+                                    }
+                                  }
+                                  updated[idx] = { ...updated[idx], hardwareId: newDisplayId, label };
+                                  return updated;
+                                });
+                              }}
+                              className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-sm text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                            >
+                              <option value="">Not assigned</option>
+                              {Array.from({ length: totalScreens }, (_, i) => i + 1).map(displayNo => {
+                                const displayId = String(displayNo);
+                                const assignedTo = screenLabels[screenMap.findIndex(m => m.hardwareId === displayId)];
+                                const isOther = used.includes(displayId);
+                                return (
+                                  <option key={displayNo} value={displayId}>
+                                    Display {displayNo}{isOther ? ` (${assignedTo})` : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
+            );
+          })()}
 
-          {/* Alerts section */}
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200">
-              <h2 className="text-sm font-medium text-surface-900 flex items-center gap-1.5">
-                <AlertTriangle className="h-3.5 w-3.5 text-surface-400" />
-                Alerts
-                {alerts.length > 0 && (
-                  <span className="ml-1.5 bg-red-50 text-red-700 text-[11px] font-medium px-1.5 py-0.5 rounded-full">
-                    {alerts.length}
-                  </span>
+          {/* Schedules + Alerts — 2-column */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Schedules */}
+            <div className="bryzos-card rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
+                <h2 className="text-lg font-bold text-surface-900 flex items-center gap-1.5">
+                  <Calendar className="h-5 w-5 text-surface-400" />
+                  Schedules
+                  {deviceSchedules.length > 0 && (
+                    <span className="text-sm text-surface-400 font-normal ml-1">({deviceSchedules.length})</span>
+                  )}
+                </h2>
+                {deviceSchedules.length > 0 && (
+                  <button onClick={() => navigate('/schedules')} className="text-sm text-primary-600 hover:text-primary-700">
+                    View all
+                  </button>
                 )}
-              </h2>
-            </div>
-            <div>
-              {alertsLoading && (
-                <div className="flex items-center justify-center py-8">
-                  <Spinner size="sm" className="text-surface-400" />
+              </div>
+              {deviceSchedules.length === 0 ? (
+                <div className="py-10 text-center text-base text-surface-400">
+                  No schedules assigned
                 </div>
-              )}
-              {!alertsLoading && alerts.length === 0 && (
-                <div className="py-8 text-center text-[13px] text-surface-400">
-                  No alerts for this device.
-                </div>
-              )}
-              {!alertsLoading && alerts.length > 0 && (
+              ) : (
                 <div className="divide-y divide-surface-100">
-                  {alerts.map((alert) => (
-                    <div key={alert.id} className="px-4 py-2.5 flex items-start gap-3 hover:bg-surface-50 transition-colors">
-                      <SeverityBadge severity={alert.severity} />
+                  {deviceSchedules.map((sched) => (
+                    <button
+                      key={sched.id}
+                      onClick={() => navigate(`/schedules/${sched.id}`)}
+                      className="w-full px-5 py-3 flex items-center gap-3 hover:bg-surface-50 transition-colors text-left"
+                    >
+                      <span className={`h-2 w-2 rounded-full shrink-0 ${sched.is_enabled ? 'bg-emerald-400' : 'bg-surface-300'}`} />
                       <div className="flex-1 min-w-0">
-                        <p className="text-[13px] text-surface-700">{alert.message}</p>
-                        <p className="text-xs text-surface-400 mt-0.5">{formatTimestamp(alert.created_at)}</p>
+                        <div className="text-base font-medium text-surface-800 truncate">{sched.name}</div>
+                        <div className="text-sm text-surface-400">{sched.schedule_type} &middot; {sched.cron_expression}</div>
                       </div>
-                      {alert.is_acknowledged && (
-                        <span className="text-[11px] text-emerald-600 font-medium">ACK</span>
-                      )}
-                    </div>
+                      <span className={`text-sm font-medium px-2 py-0.5 rounded ${sched.is_enabled ? 'bg-emerald-500/5 text-emerald-500' : 'bg-surface-100 text-surface-500'}`}>
+                        {sched.is_enabled ? 'Active' : 'Disabled'}
+                      </span>
+                    </button>
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* Alerts */}
+            <div className="bryzos-card rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--glass-border)]">
+                <h2 className="text-lg font-bold text-surface-900 flex items-center gap-1.5">
+                  <AlertTriangle className="h-5 w-5 text-surface-400" />
+                  Alerts
+                  {alerts.length > 0 && (
+                    <span className="ml-1.5 bg-red-500/5 text-red-500 text-sm font-medium px-2 py-0.5 rounded-full">
+                      {alerts.length}
+                    </span>
+                  )}
+                </h2>
+              </div>
+              <div>
+                {alertsLoading && (
+                  <div className="flex items-center justify-center py-10">
+                    <Spinner size="sm" className="text-surface-400" />
+                  </div>
+                )}
+                {!alertsLoading && alerts.length === 0 && (
+                  <div className="py-10 text-center text-base text-surface-400">
+                    No alerts for this device
+                  </div>
+                )}
+                {!alertsLoading && alerts.length > 0 && (
+                  <div className="divide-y divide-surface-100">
+                    {alerts.map((alert) => (
+                      <div key={alert.id} className="px-5 py-3 flex items-start gap-3 hover:bg-surface-50 transition-colors">
+                        <SeverityBadge severity={alert.severity} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-base text-surface-700">{alert.message}</p>
+                          <p className="text-sm text-surface-400 mt-0.5">{formatTimestamp(alert.created_at)}</p>
+                        </div>
+                        {alert.is_acknowledged && (
+                          <span className="text-sm text-emerald-600 font-medium">ACK</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
         {/* Sidebar (right) */}
-        <div className="space-y-4">
-          {/* Status card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4 space-y-3">
+        <div className="space-y-6">
+          {/* Connection & Timing card */}
+          <div className="bryzos-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-surface-500 uppercase">Status</span>
-              <StatusBadge status={device.status} />
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-surface-500 uppercase">Last Seen</span>
-              <span className="text-[13px] text-surface-600 flex items-center gap-1">
-                <Clock className="h-3 w-3 text-surface-400" />
-                {formatTimestamp(device.last_seen)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-surface-500 uppercase">Connection</span>
-              <span className="text-[13px] text-surface-600 flex items-center gap-1">
+              <span className="text-sm font-medium text-surface-500 uppercase">Connection</span>
+              <span className="text-base text-surface-600 flex items-center gap-1.5">
                 {device.status === 'online' ? (
-                  <Wifi className="h-3 w-3 text-emerald-500" />
+                  <Wifi className="h-4 w-4 text-emerald-500" />
                 ) : (
-                  <WifiOff className="h-3 w-3 text-surface-400" />
+                  <WifiOff className="h-4 w-4 text-surface-400" />
                 )}
                 {device.status === 'online' ? 'Connected' : 'Disconnected'}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-surface-500 uppercase">Created</span>
-              <span className="text-[13px] text-surface-600">{new Date(device.created_at).toLocaleDateString()}</span>
+              <span className="text-sm font-medium text-surface-500 uppercase">Last Seen</span>
+              <span className="text-base text-surface-600 flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-surface-400" />
+                {formatTimestamp(device.last_seen)}
+              </span>
             </div>
-          </div>
-
-          {/* Actions card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
-            <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">Actions</h3>
-            <div className="space-y-1.5">
-              <button
-                onClick={() => powerMutation.mutate('power_on')}
-                disabled={powerMutation.isPending}
-                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
-              >
-                <Power className="h-3.5 w-3.5 text-emerald-500" />
-                Power On
-              </button>
-              <button
-                onClick={() => powerMutation.mutate('power_off')}
-                disabled={powerMutation.isPending}
-                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
-              >
-                <PowerOff className="h-3.5 w-3.5 text-red-500" />
-                Power Off
-              </button>
-              <button
-                onClick={() => powerMutation.mutate('restart')}
-                disabled={powerMutation.isPending}
-                className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-amber-500" />
-                Restart App
-              </button>
-              {device.mac_address && (
-                <button
-                  onClick={() => wakeMutation.mutate()}
-                  disabled={wakeMutation.isPending}
-                  className="w-full h-8 px-2.5 inline-flex items-center gap-2 rounded-md text-[13px] text-surface-700 hover:bg-surface-50 border border-surface-200 transition-colors disabled:opacity-50"
-                >
-                  <Radio className="h-3.5 w-3.5 text-sky-500" />
-                  {wakeMutation.isPending ? 'Sending...' : 'Wake Device'}
-                </button>
-              )}
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-surface-500 uppercase">Created</span>
+              <span className="text-base text-surface-600">{new Date(device.created_at).toLocaleDateString()}</span>
             </div>
           </div>
 
           {/* Agent status card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4 space-y-3">
+          <div className="bryzos-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-surface-500 uppercase">Agent</span>
+              <span className="text-sm font-medium text-surface-500 uppercase">Agent</span>
               {device.agent_connected ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-medium">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 text-sm text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full font-medium">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
                   Connected
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] text-surface-500 bg-surface-100 px-1.5 py-0.5 rounded font-medium">
-                  <span className="h-1.5 w-1.5 rounded-full bg-surface-300" />
+                <span className="inline-flex items-center gap-1.5 text-sm text-surface-500 bg-surface-100 px-2.5 py-1 rounded-full font-medium">
+                  <span className="h-2 w-2 rounded-full bg-surface-300" />
                   Offline
                 </span>
               )}
             </div>
             {device.agent_version && (
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-surface-500 uppercase">Version</span>
-                <span className="text-[13px] text-surface-600">v{device.agent_version}</span>
+                <span className="text-sm font-medium text-surface-500 uppercase">Version</span>
+                <span className="text-base text-surface-600">v{device.agent_version}</span>
               </div>
             )}
             <button
               onClick={() => setActiveTab('agent')}
-              className="w-full text-center text-[12px] text-primary-600 hover:text-primary-700 font-medium"
+              className="w-full text-center text-sm text-primary-600 hover:text-primary-700 font-medium py-1"
             >
               View Agent Details
             </button>
           </div>
 
           {/* Metadata card */}
-          <div className="border border-surface-200 rounded-lg bg-white p-4">
-            <h3 className="text-xs font-medium text-surface-500 uppercase mb-3">Metadata</h3>
-            <div className="space-y-2">
+          <div className="bryzos-card rounded-2xl p-5">
+            <h3 className="text-sm font-medium text-surface-500 uppercase mb-3">Metadata</h3>
+            <div className="space-y-3">
               <div>
-                <div className="text-xs text-surface-400">Device ID</div>
-                <div className="text-[13px] text-surface-600 font-mono break-all">{device.id}</div>
+                <div className="text-sm text-surface-400">Device ID</div>
+                <div className="text-base text-surface-600 font-mono break-all">{device.id}</div>
               </div>
               <div>
-                <div className="text-xs text-surface-400">Site ID</div>
-                <div className="text-[13px] text-surface-600 font-mono break-all">{device.site_id}</div>
+                <div className="text-sm text-surface-400">Site ID</div>
+                <div className="text-base text-surface-600 font-mono break-all">{device.site_id}</div>
               </div>
               {device.floor_id && (
                 <div>
-                  <div className="text-xs text-surface-400">Floor / Zone</div>
-                  <div className="text-[13px] text-surface-600">{device.floor_id}</div>
+                  <div className="text-sm text-surface-400">Floor / Zone</div>
+                  <div className="text-base text-surface-600">{device.floor_id}</div>
                 </div>
               )}
             </div>

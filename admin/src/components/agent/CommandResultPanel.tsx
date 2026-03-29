@@ -82,10 +82,10 @@ export function CommandResultPanel() {
       {results.map((result) => (
         <div
           key={result.id}
-          className={`rounded-lg border shadow-lg p-3 flex items-start gap-2.5 animate-in slide-in-from-right ${
+          className={`rounded-xl border shadow-lg p-3 flex items-start gap-2.5 animate-in slide-in-from-right ${
             result.success
-              ? 'bg-white border-emerald-200'
-              : 'bg-white border-red-200'
+              ? 'bryzos-card border-emerald-500/20'
+              : 'bryzos-card border-red-500/20'
           }`}
         >
           {result.success ? (

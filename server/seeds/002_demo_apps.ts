@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import crypto from 'node:crypto';
 
 export async function seed(knex: Knex): Promise<void> {
   // ── Lookup site created by 001_default_data ──────────────────────────
@@ -123,7 +124,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Lobby Video Loop',
-      template_type: 'video-loop',
+      template_type: 'app04-media-loop',
       config: JSON.stringify({
         videoUrl: '/demo-media/intro-video.mp4',
         muted: true,
@@ -146,7 +147,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Heritage Gallery Slideshow',
-      template_type: 'slideshow',
+      template_type: 'app03-touch-carousel',
       config: JSON.stringify({
         playlistId: playlist.id,
         defaultDuration: 8,
@@ -167,7 +168,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Floor Navigation Map',
-      template_type: 'nav-map',
+      template_type: 'app05-interactive-map',
       config: JSON.stringify({
         mapImageUrl: '/demo-media/floor-map.jpg',
         hotspots: [
@@ -193,7 +194,7 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Modern Art Explorer',
-      template_type: 'media-explorer',
+      template_type: 'app06-media-browser',
       config: JSON.stringify({
         items: [
           { id: 'item-1', title: 'Exhibit Hall',       url: '/demo-media/exhibit-hall.jpg',      type: 'image' },
@@ -214,15 +215,19 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Welcome Audio',
-      template_type: 'button-audio',
+      template_type: 'app01-monophone-audio-multi',
       config: JSON.stringify({
-        tracks: [
-          { id: 'track-1', label: 'Welcome Message',    url: '/demo-media/intro-video.mp4' },
-          { id: 'track-2', label: 'Heritage Wing Tour', url: '/demo-media/intro-video.mp4' },
-          { id: 'track-3', label: 'Gallery Guide',      url: '/demo-media/intro-video.mp4' },
+        controllerId: 'audio-guide-esp32',
+        buttons: [
+          { buttonId: 1, label: 'Welcome Message',    audioUrl: '/demo-media/intro-video.mp4' },
+          { buttonId: 2, label: 'Heritage Wing Tour', audioUrl: '/demo-media/intro-video.mp4' },
+          { buttonId: 3, label: 'Gallery Guide',      audioUrl: '/demo-media/intro-video.mp4' },
         ],
-        autoplay: false,
-        volume: 0.8,
+        idle: {
+          type: 'image',
+          url: '/demo-media/lobby-entrance.jpg',
+          transitionDuration: 1000,
+        },
       }),
       is_active: true,
     })
@@ -293,6 +298,7 @@ export async function seed(knex: Knex): Promise<void> {
   const devices: Record<string, any> = {};
 
   for (const def of deviceDefs) {
+    const apiKey = crypto.randomBytes(32).toString('hex');
     const [device] = await knex('devices')
       .insert({
         site_id: siteId,
@@ -306,7 +312,7 @@ export async function seed(knex: Knex): Promise<void> {
         status: 'offline',
         x_position: 0,
         y_position: 0,
-        config: JSON.stringify({}),
+        config: JSON.stringify({ apiKey }),
         app_id: def.app_id,
         slug: toSlug(def.display_name),
       })

@@ -1,29 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-200: #bfdbfe;
-  --color-primary-300: #93c5fd;
-  --color-primary-400: #60a5fa;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-800: #1e40af;
-  --color-primary-900: #1e3a8a;
-  --color-primary-950: #172554;
+  --color-primary-50: var(--theme-primary-50);
+  --color-primary-100: var(--theme-primary-100);
+  --color-primary-200: var(--theme-primary-200);
+  --color-primary-300: var(--theme-primary-300);
+  --color-primary-400: var(--theme-primary-400);
+  --color-primary-500: var(--theme-primary-500);
+  --color-primary-600: var(--theme-primary-600);
+  --color-primary-700: var(--theme-primary-700);
+  --color-primary-800: var(--theme-primary-800);
+  --color-primary-900: var(--theme-primary-900);
+  --color-primary-950: var(--theme-primary-950);
 
-  --color-surface-50: #f8fafc;
-  --color-surface-100: #f1f5f9;
-  --color-surface-200: #e2e8f0;
-  --color-surface-300: #cbd5e1;
-  --color-surface-400: #94a3b8;
-  --color-surface-500: #64748b;
-  --color-surface-600: #475569;
-  --color-surface-700: #334155;
-  --color-surface-800: #1e293b;
-  --color-surface-900: #0f172a;
-  --color-surface-950: #020617;
+  --color-surface-50: var(--theme-surface-50);
+  --color-surface-100: var(--theme-surface-100);
+  --color-surface-200: var(--theme-surface-200);
+  --color-surface-300: var(--theme-surface-300);
+  --color-surface-400: var(--theme-surface-400);
+  --color-surface-500: var(--theme-surface-500);
+  --color-surface-600: var(--theme-surface-600);
+  --color-surface-700: var(--theme-surface-700);
+  --color-surface-800: var(--theme-surface-800);
+  --color-surface-900: var(--theme-surface-900);
+  --color-surface-950: var(--theme-surface-950);
 
   --color-success: #22c55e;
   --color-warning: #f59e0b;
@@ -33,3 +33,211 @@
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
+
+/* ------------------------------------------------------------------ */
+/* Light theme (default) — Wipro Museum vibrant palette                */
+/* ------------------------------------------------------------------ */
+:root {
+  --theme-primary-50: #fdf2f8;
+  --theme-primary-100: #fce7f3;
+  --theme-primary-200: #fbcfe8;
+  --theme-primary-300: #f9a8d4;
+  --theme-primary-400: #e879a8;
+  --theme-primary-500: #c2185b;
+  --theme-primary-600: #a01550;
+  --theme-primary-700: #831146;
+  --theme-primary-800: #6b0f3b;
+  --theme-primary-900: #500b2d;
+  --theme-primary-950: #3a0720;
+
+  --theme-surface-50: #fdfcfa;
+  --theme-surface-100: #f8f5f0;
+  --theme-surface-200: #f0ebe3;
+  --theme-surface-300: #ddd5c8;
+  --theme-surface-400: #a89e8f;
+  --theme-surface-500: #766c5e;
+  --theme-surface-600: #594f43;
+  --theme-surface-700: #3f3830;
+  --theme-surface-800: #2a2520;
+  --theme-surface-900: #1a1613;
+  --theme-surface-950: #0d0b09;
+
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(210, 195, 170, 0.35);
+  --glass-bg-hover: rgba(255, 255, 255, 0.88);
+  --card-bg: rgba(255, 255, 255, 0.80);
+  --card-bg-solid: #ffffff;
+  --header-bg: rgba(255, 253, 248, 0.80);
+  --header-border: rgba(180, 165, 140, 0.15);
+  --page-bg: #f3efe8;
+  --page-gradient-1: rgba(194, 24, 91, 0.06);
+  --page-gradient-2: rgba(200, 170, 80, 0.06);
+  --page-gradient-3: rgba(156, 39, 176, 0.05);
+  --nav-pill-bg: rgba(255, 255, 255, 0.6);
+  --nav-pill-border: rgba(255, 255, 255, 0.8);
+  --nav-active-bg: #3a0720;
+  --nav-active-text: #ffffff;
+  --nav-inactive-text: #766c5e;
+  --accent-cyan: #00bcd4;
+  --accent-gold: #c9a84c;
+  --accent-gold-light: rgba(201, 168, 76, 0.12);
+  --sidebar-bg: linear-gradient(180deg, #2a1f1a 0%, #1a1210 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark theme                                                          */
+/* ------------------------------------------------------------------ */
+.dark {
+  color-scheme: dark;
+
+  --theme-primary-50: #3a0720;
+  --theme-primary-100: #500b2d;
+  --theme-primary-200: #6b0f3b;
+  --theme-primary-300: #c2185b;
+  --theme-primary-400: #e879a8;
+  --theme-primary-500: #e879a8;
+  --theme-primary-600: #f9a8d4;
+  --theme-primary-700: #fbcfe8;
+  --theme-primary-800: #fce7f3;
+  --theme-primary-900: #fdf2f8;
+  --theme-primary-950: #fff1f2;
+
+  --theme-surface-50: #141210;
+  --theme-surface-100: #1c1916;
+  --theme-surface-200: #2a2520;
+  --theme-surface-300: #3f3830;
+  --theme-surface-400: #766c5e;
+  --theme-surface-500: #a89e8f;
+  --theme-surface-600: #ddd5c8;
+  --theme-surface-700: #f0ebe3;
+  --theme-surface-800: #f8f5f0;
+  --theme-surface-900: #fdfcfa;
+  --theme-surface-950: #ffffff;
+
+  --glass-bg: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-bg-hover: rgba(255, 255, 255, 0.1);
+  --card-bg: rgba(255, 255, 255, 0.05);
+  --card-bg-solid: #1c1916;
+  --header-bg: rgba(20, 18, 16, 0.85);
+  --header-border: rgba(255, 255, 255, 0.06);
+  --page-bg: #111010;
+  --page-gradient-1: rgba(194, 24, 91, 0.08);
+  --page-gradient-2: rgba(201, 168, 76, 0.05);
+  --page-gradient-3: rgba(156, 39, 176, 0.06);
+  --nav-pill-bg: rgba(255, 255, 255, 0.08);
+  --nav-pill-border: rgba(255, 255, 255, 0.12);
+  --nav-active-bg: rgba(232, 121, 168, 0.2);
+  --nav-active-text: #ffffff;
+  --nav-inactive-text: rgba(255, 255, 255, 0.5);
+  --accent-cyan: #00bcd4;
+  --accent-gold: #c9a84c;
+  --accent-gold-light: rgba(201, 168, 76, 0.15);
+  --sidebar-bg: linear-gradient(180deg, #1a1210 0%, #111010 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Global styles                                                       */
+/* ------------------------------------------------------------------ */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Page background with subtle gradient orbs — warm cream style */
+.page-bg {
+  background-color: var(--page-bg);
+  background-image:
+    radial-gradient(ellipse 80% 60% at 20% 10%, var(--page-gradient-1), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 80% 20%, var(--page-gradient-2), transparent 60%),
+    radial-gradient(ellipse 70% 60% at 50% 90%, var(--page-gradient-3), transparent 70%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Glassmorphism utilities                                             */
+/* ------------------------------------------------------------------ */
+@layer utilities {
+  .glass-card {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 4px 16px rgba(0, 0, 0, 0.04);
+  }
+
+  .card-bg {
+    background: var(--card-bg);
+  }
+
+  .card-bg-solid {
+    background: var(--card-bg-solid);
+  }
+
+  .bryzos-card {
+    background: var(--card-bg);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.03),
+      0 8px 32px rgba(0, 0, 0, 0.05);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Animations                                                          */
+/* ------------------------------------------------------------------ */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark mode native selects & inputs                                   */
+/* ------------------------------------------------------------------ */
+.dark select,
+.dark select option {
+  background-color: #1c1435;
+  color: #f4f0f8;
+}
+
+.dark input,
+.dark textarea {
+  color-scheme: dark;
+}
+
+/* ------------------------------------------------------------------ */
+/* Custom scrollbar                                                    */
+/* ------------------------------------------------------------------ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+

@@ -78,6 +78,9 @@ function checkSiteAccess(req: Express.Request & { user?: { role: string; site_id
  * Build a storage URL for a content version file.
  */
 function buildStorageUrl(siteId: string, contentType: string, contentId: string, version: number, filePath: string): string {
+  if (filePath.startsWith('/demo-media/')) {
+    return filePath;
+  }
   const filename = path.basename(filePath);
   return `/storage/${siteId}/${contentType}/${contentId}/v${version}/${filename}`;
 }

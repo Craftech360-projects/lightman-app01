@@ -19,11 +19,6 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files
-.env
-.env.local
-.env*.local
-server/.env
 
 # storage
 server/storage/
@@ -34,3 +29,4 @@ server/storage/
 # vitepress
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+agent/

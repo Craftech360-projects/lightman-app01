@@ -62,7 +62,7 @@ export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
         <button
           onClick={captureScreenshot}
           disabled={capturing}
-          className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md border border-surface-300 bg-white text-[12px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-colors"
+          className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 card-bg text-[12px] font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-colors"
         >
           {capturing ? (
             <Spinner size="sm" className="text-surface-400" />
@@ -80,7 +80,7 @@ export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
       )}
 
       {!isLoading && !latest && (
-        <div className="py-6 text-center text-[13px] text-surface-400 border border-dashed border-surface-200 rounded-lg">
+        <div className="py-6 text-center text-[13px] text-surface-400 border border-dashed border-surface-200 rounded-xl">
           No screenshots yet. Click Capture to take one.
         </div>
       )}
@@ -89,7 +89,7 @@ export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
         <>
           {/* Main screenshot */}
           <div
-            className="relative group cursor-pointer rounded-lg overflow-hidden border border-surface-200 bg-surface-50"
+            className="relative group cursor-pointer rounded-xl overflow-hidden border border-surface-200 bg-surface-50"
             onClick={() => setLightboxUrl(latest.url)}
           >
             <img

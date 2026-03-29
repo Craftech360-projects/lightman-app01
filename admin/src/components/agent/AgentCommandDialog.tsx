@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, Terminal, Play } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { sendAgentCommand } from '../../lib/agentApi';
@@ -96,15 +96,25 @@ export function AgentCommandDialog({ open, deviceId, onClose }: AgentCommandDial
     }
   };
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
 
-      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md outline-none">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-md outline-none">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
           <h3 className="text-sm font-semibold text-surface-900 flex items-center gap-2">
             <Terminal className="h-4 w-4 text-surface-400" />
             Send Agent Command
@@ -112,9 +122,9 @@ export function AgentCommandDialog({ open, deviceId, onClose }: AgentCommandDial
           <button
             onClick={onClose}
             aria-label="Close command dialog"
-            className="h-6 w-6 flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+            className="h-8 w-8 flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -131,7 +141,7 @@ export function AgentCommandDialog({ open, deviceId, onClose }: AgentCommandDial
                 setResult(null);
                 setError(null);
               }}
-              className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               {COMMAND_GROUPS.map((group) => (
                 <optgroup key={group.label} label={group.label}>
@@ -156,7 +166,7 @@ export function AgentCommandDialog({ open, deviceId, onClose }: AgentCommandDial
                 value={argValue}
                 onChange={(e) => setArgValue(e.target.value)}
                 placeholder={`Enter ${argField}...`}
-                className="h-8 w-full px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
               />
             </div>
           )}
@@ -176,24 +186,24 @@ export function AgentCommandDialog({ open, deviceId, onClose }: AgentCommandDial
 
           {/* Result display */}
           {result && (
-            <div className="rounded-md bg-emerald-50 border border-emerald-200 p-3">
-              <div className="text-[11px] font-medium text-emerald-700 uppercase mb-1">Result</div>
-              <pre className="text-[12px] text-emerald-800 font-mono whitespace-pre-wrap break-all max-h-40 overflow-auto">
+            <div className="rounded-xl bg-emerald-500/5 border border-emerald-500/20 p-3">
+              <div className="text-[11px] font-medium text-emerald-500 uppercase mb-1">Result</div>
+              <pre className="text-[12px] text-emerald-500 font-mono whitespace-pre-wrap break-all max-h-40 overflow-auto">
                 {JSON.stringify(result, null, 2)}
               </pre>
             </div>
           )}
 
           {error && (
-            <div className="rounded-md bg-red-50 border border-red-200 p-3">
-              <div className="text-[11px] font-medium text-red-700 uppercase mb-1">Error</div>
-              <p className="text-[12px] text-red-800">{error}</p>
+            <div className="rounded-xl bg-red-500/5 border border-red-500/20 p-3">
+              <div className="text-[11px] font-medium text-red-500 uppercase mb-1">Error</div>
+              <p className="text-[12px] text-red-500">{error}</p>
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-end gap-2">
+        <div className="px-5 py-3 border-t border-[var(--glass-border)] flex items-center justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={onClose}>
             Close
           </Button>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from './Button';
 
 interface ConfirmDialogProps {
@@ -27,7 +28,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  // Close on Escape key
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -37,62 +37,71 @@ export function ConfirmDialog({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onCancel]);
 
-  // Focus trap
   useEffect(() => {
     if (open && dialogRef.current) {
       dialogRef.current.focus();
     }
   }, [open]);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/40"
-        onClick={onCancel}
-      />
-
-      {/* Dialog */}
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        className="relative bg-white rounded-xl shadow-xl w-full max-w-sm p-5 space-y-4 outline-none"
-      >
-        {/* Close button */}
-        <button
-          onClick={onCancel}
-          aria-label="Close dialog"
-          className="absolute top-3 right-3 h-6 w-6 flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-
-        <div>
-          <h3 className="text-sm font-semibold text-surface-900">{title}</h3>
-          <p className="text-[13px] text-surface-500 mt-1">{message}</p>
-        </div>
-
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
             onClick={onCancel}
-            disabled={loading}
+          />
+
+          {/* Dialog */}
+          <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
+            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="relative card-bg-solid rounded-2xl shadow-2xl border border-surface-200 w-full max-w-md p-8 space-y-6 outline-none"
           >
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={variant === 'danger' ? 'danger' : 'primary'}
-            size="sm"
-            onClick={onConfirm}
-            loading={loading}
-          >
-            {confirmLabel}
-          </Button>
+            {/* Close button */}
+            <button
+              onClick={onCancel}
+              aria-label="Close dialog"
+              className="absolute top-4 right-4 h-9 w-9 flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="pr-8">
+              <h3 className="font-bold text-surface-900" style={{ fontSize: '20px' }}>{title}</h3>
+              <p className="text-surface-500 mt-2" style={{ fontSize: '14px', lineHeight: '1.6' }}>{message}</p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <Button
+                variant="secondary"
+                onClick={onCancel}
+                disabled={loading}
+                className="h-10 px-5 rounded-xl"
+              >
+                {cancelLabel}
+              </Button>
+              <Button
+                variant={variant === 'danger' ? 'danger' : 'primary'}
+                onClick={onConfirm}
+                loading={loading}
+                className="h-10 px-5 rounded-xl"
+              >
+                {confirmLabel}
+              </Button>
+            </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }

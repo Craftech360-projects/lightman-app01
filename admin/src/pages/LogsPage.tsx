@@ -102,11 +102,11 @@ function AuditDetailRow({ log }: { log: AuditLog }) {
         <div className="space-y-2">
           <div>
             <span className="text-xs font-medium text-surface-500 uppercase">Details (JSON)</span>
-            <pre className="mt-1 p-2 rounded-md bg-surface-100 text-xs text-surface-700 font-mono overflow-x-auto max-h-48">
+            <pre className="mt-1 p-2 rounded-xl bg-surface-100 text-xs text-surface-700 font-mono overflow-x-auto max-h-48">
               {log.details ? JSON.stringify(log.details, null, 2) : 'No details available'}
             </pre>
           </div>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-[13px]">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-base">
             <div>
               <span className="text-xs font-medium text-surface-500 uppercase">Log ID</span>
               <p className="text-surface-600 font-mono text-xs">{log.id}</p>
@@ -197,7 +197,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
               setSearch(e.target.value);
               resetPage();
             }}
-            className="h-8 w-full pl-8 pr-3 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
             placeholder="Search logs..."
           />
         </div>
@@ -209,7 +209,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
             setAction(e.target.value as AuditActionFilter);
             resetPage();
           }}
-          className="h-8 w-[130px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           {AUDIT_ACTION_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
@@ -225,7 +225,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
             setEntityType(e.target.value as AuditEntityFilter);
             resetPage();
           }}
-          className="h-8 w-[130px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           {AUDIT_ENTITY_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
@@ -242,7 +242,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
             setDateFrom(e.target.value);
             resetPage();
           }}
-          className="h-8 w-[140px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         />
 
         {/* Date to */}
@@ -253,14 +253,14 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
             setDateTo(e.target.value);
             resetPage();
           }}
-          className="h-8 w-[140px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         />
 
         {/* Clear */}
         {hasActiveFilters && (
           <button
             onClick={clearFilters}
-            className="h-8 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-500 hover:text-surface-700 hover:bg-surface-100"
+            className="h-10 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-500 hover:text-surface-700 hover:bg-surface-100"
           >
             <X className="h-3.5 w-3.5" />
             Clear
@@ -289,7 +289,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
             hasActiveFilters ? (
               <button
                 onClick={clearFilters}
-                className="h-8 px-3 rounded-md border border-surface-300 text-[13px] text-surface-600 hover:bg-surface-50"
+                className="h-10 px-3 rounded-xl border border-surface-300 text-base text-surface-600 hover:bg-surface-50"
               >
                 Clear filters
               </button>
@@ -300,9 +300,9 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
 
       {/* Table */}
       {!isLoading && logs.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                   Timestamp
@@ -344,25 +344,25 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
       {/* Pagination */}
       {!isLoading && total > PER_PAGE && (
         <div className="flex items-center justify-between">
-          <span className="text-[13px] text-surface-500">
+          <span className="text-base text-surface-500">
             Showing {(page - 1) * PER_PAGE + 1}-{Math.min(page * PER_PAGE, total)} of {total}
           </span>
           <div className="flex items-center gap-1">
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="h-7 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
+              className="h-9 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               Prev
             </button>
-            <span className="text-[13px] text-surface-600 px-2">
+            <span className="text-base text-surface-600 px-2">
               {page} / {totalPages}
             </span>
             <button
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="h-7 px-2 inline-flex items-center gap-1 rounded-md text-[13px] text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
+              className="h-9 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" />
@@ -395,16 +395,16 @@ function AuditLogRow({ log, isExpanded, onToggle }: AuditLogRowProps) {
         )}
       >
         <td className="px-3 py-2">
-          <div className="text-[13px] text-surface-700" title={formatDateTime(log.created_at)}>
+          <div className="text-base text-surface-700" title={formatDateTime(log.created_at)}>
             {formatRelativeTime(log.created_at)}
           </div>
         </td>
         <td className="px-3 py-2">
           <div className="flex items-center gap-2">
-            <div className="h-6 w-6 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center text-[11px] font-semibold shrink-0">
+            <div className="h-6 w-6 rounded-full bg-primary-500/10 text-primary-500 flex items-center justify-center text-sm font-semibold shrink-0">
               {userInitial(log.user_name)}
             </div>
-            <span className="text-[13px] text-surface-800 truncate max-w-[120px]">
+            <span className="text-base text-surface-800 truncate max-w-[120px]">
               {log.user_name || 'System'}
             </span>
           </div>
@@ -412,14 +412,14 @@ function AuditLogRow({ log, isExpanded, onToggle }: AuditLogRowProps) {
         <td className="px-3 py-2">
           <Badge variant="neutral">{capitalize(log.action)}</Badge>
         </td>
-        <td className="px-3 py-2 text-[13px] text-surface-600 hidden sm:table-cell">
+        <td className="px-3 py-2 text-base text-surface-600 hidden sm:table-cell">
           {log.entity_type ? capitalize(log.entity_type) : '--'}
         </td>
         <td className="px-3 py-2 hidden md:table-cell">
           {log.entity_id ? (
             <span className="font-mono text-xs text-surface-500">{log.entity_id.slice(0, 8)}</span>
           ) : (
-            <span className="text-[13px] text-surface-400">--</span>
+            <span className="text-base text-surface-400">--</span>
           )}
         </td>
         <td className="px-3 py-2">
@@ -449,9 +449,9 @@ interface DeviceLog {
 type DeviceLogLevel = 'all' | 'error' | 'warn' | 'info' | 'debug';
 
 const LEVEL_BADGE_STYLES: Record<DeviceLog['level'], string> = {
-  error: 'bg-red-50 text-red-700',
-  warn: 'bg-amber-50 text-amber-700',
-  info: 'bg-sky-50 text-sky-700',
+  error: 'bg-red-500/5 text-red-500',
+  warn: 'bg-amber-500/5 text-amber-500',
+  info: 'bg-sky-500/5 text-sky-500',
   debug: 'bg-surface-100 text-surface-500',
 };
 
@@ -484,7 +484,7 @@ function DeviceLogsTab({ siteId }: { siteId: string }) {
         <select
           value={selectedDeviceId}
           onChange={(e) => setSelectedDeviceId(e.target.value)}
-          className="h-8 w-[200px] px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[200px] px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Select a device…</option>
           {(devices ?? []).map((d) => (
@@ -498,7 +498,7 @@ function DeviceLogsTab({ siteId }: { siteId: string }) {
         <select
           value={levelFilter}
           onChange={(e) => setLevelFilter(e.target.value as DeviceLogLevel)}
-          className="h-8 w-[200px] px-2.5 rounded-md border border-surface-300 bg-white text-[13px] text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-10 w-[200px] px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="all">All Levels</option>
           <option value="error">Error</option>
@@ -542,9 +542,9 @@ function DeviceLogsTab({ siteId }: { siteId: string }) {
 
       {/* Logs table */}
       {selectedDeviceId && !logsLoading && filteredLogs.length > 0 && (
-        <div className="border border-surface-200 rounded-lg overflow-hidden bg-white">
+        <div className="bryzos-card rounded-3xl overflow-hidden">
           <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
+            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[80px]">
                   Level
@@ -563,18 +563,18 @@ function DeviceLogsTab({ siteId }: { siteId: string }) {
                   <td className="px-3 py-2">
                     <span
                       className={clsx(
-                        'inline-flex px-1.5 py-0.5 rounded text-[11px] font-medium',
+                        'inline-flex px-1.5 py-0.5 rounded text-sm font-medium',
                         LEVEL_BADGE_STYLES[log.level]
                       )}
                     >
                       {log.level.toUpperCase()}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-[13px] text-surface-700">
+                  <td className="px-3 py-2 text-base text-surface-700">
                     {log.message}
                   </td>
                   <td
-                    className="px-3 py-2 text-[13px] text-surface-500"
+                    className="px-3 py-2 text-base text-surface-500"
                     title={formatDateTime(log.created_at)}
                   >
                     {formatRelativeTime(log.created_at)}
@@ -600,7 +600,7 @@ export function LogsPage() {
   if (!activeSiteId) {
     return (
       <div>
-        <h1 className="text-xl font-semibold text-surface-900 mb-4">Logs</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight mb-4">Logs</h1>
         <EmptyState
           icon={FileText}
           title="No Site Selected"
@@ -614,15 +614,15 @@ export function LogsPage() {
     <div className="space-y-4">
       {/* Header with tabs */}
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-surface-900">Logs</h1>
+        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Logs</h1>
       </div>
 
       {/* Tab bar */}
-      <div className="flex items-center border border-surface-300 rounded-md overflow-hidden w-fit">
+      <div className="flex items-center border border-surface-300 rounded-xl overflow-hidden w-fit">
         <button
           onClick={() => setTab('audit')}
           className={clsx(
-            'h-8 px-4 text-[13px] font-medium transition-colors inline-flex items-center gap-1.5',
+            'h-10 px-4 text-base font-medium transition-colors inline-flex items-center gap-1.5',
             tab === 'audit'
               ? 'bg-surface-100 text-surface-900'
               : 'text-surface-500 hover:text-surface-700 hover:bg-surface-50'
@@ -634,7 +634,7 @@ export function LogsPage() {
         <button
           onClick={() => setTab('device')}
           className={clsx(
-            'h-8 px-4 text-[13px] font-medium transition-colors inline-flex items-center gap-1.5',
+            'h-10 px-4 text-base font-medium transition-colors inline-flex items-center gap-1.5',
             tab === 'device'
               ? 'bg-surface-100 text-surface-900'
               : 'text-surface-500 hover:text-surface-700 hover:bg-surface-50'

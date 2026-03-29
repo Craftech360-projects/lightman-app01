@@ -3,6 +3,8 @@ import type { Server } from 'http';
 import { URL } from 'url';
 import { getDb } from '../lib/db.js';
 import { pushToDeviceSubscribers } from './adminWs.js';
+import { publishEvent as mqttPublishEvent } from './mqttClient.js';
+import { sendToDevice } from './displayWs.js';
 
 // --- Types ---
 interface AgentClient {
@@ -289,34 +291,61 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
 
         // Update agent_version and capabilities in DB (fire-and-forget)
         const db = getDb();
+        const configPatch: Record<string, unknown> = {};
+        if (client.capabilities) {
+          configPatch.agentCapabilities = client.capabilities;
+        }
+
+        // Store detected screens from agent
+        const screens = msg.payload.screens as Array<Record<string, unknown>> | undefined;
+        if (screens && Array.isArray(screens) && screens.length > 0) {
+          configPatch.detectedScreens = screens;
+          console.log(`[AgentWS] ${deviceId} reported ${screens.length} screen(s)`);
+        }
+
         const updates: Record<string, unknown> = {
           agent_version: client.agentVersion,
           updated_at: db.fn.now(),
         };
-        if (client.capabilities) {
+        if (Object.keys(configPatch).length > 0) {
           updates.config = db.raw("coalesce(config, '{}'::jsonb) || ?::jsonb", [
-            JSON.stringify({ agentCapabilities: client.capabilities }),
+            JSON.stringify(configPatch),
           ]);
         }
         db('devices')
           .where({ id: deviceId })
           .update(updates)
+          .then(async () => {
+            // After storing screens, push existing screenMap back to agent
+            // (so multi-screen resumes after agent restart)
+            const device = await db('devices').where({ id: deviceId }).first();
+            const devConfig = typeof device?.config === 'string'
+              ? JSON.parse(device.config)
+              : device?.config || {};
+            const screenMap = devConfig.screenMap;
+
+            const agentConfig: Record<string, unknown> = {
+              heartbeat_interval: 60,
+            };
+
+            // Include existing screenMap so agent can resume multi-screen
+            if (screenMap && Array.isArray(screenMap) && screenMap.length > 0) {
+              agentConfig.screenMap = screenMap;
+              console.log(`[AgentWS] Pushing existing screenMap (${screenMap.length} entries) to ${deviceId}`);
+            }
+
+            const c = clients.get(deviceId);
+            if (c && c.ws.readyState === WebSocket.OPEN) {
+              c.ws.send(JSON.stringify({
+                type: 'agent:config',
+                payload: agentConfig,
+                timestamp: Date.now(),
+              }));
+            }
+          })
           .catch((err: unknown) =>
             console.error(`[AgentWS] Register DB error: ${deviceId}`, err)
           );
-
-        // Send agent:config back to the agent
-        const agentConfig: Record<string, unknown> = {
-          heartbeat_interval: 60,
-        };
-        const c = clients.get(deviceId);
-        if (c && c.ws.readyState === WebSocket.OPEN) {
-          c.ws.send(JSON.stringify({
-            type: 'agent:config',
-            payload: agentConfig,
-            timestamp: Date.now(),
-          }));
-        }
       }
       break;
     }
@@ -336,6 +365,17 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
         // Push health to admin WS subscribers in real-time
         pushToDeviceSubscribers(deviceId, {
           type: 'agent:health',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
+    case 'agent:command_ack': {
+      // Agent acknowledged receipt of a command — forward to admin UI
+      if (msg.payload) {
+        pushToDeviceSubscribers(deviceId, {
+          type: 'agent:command_ack',
           payload: { deviceId, ...msg.payload },
           timestamp: Date.now(),
         });
@@ -394,6 +434,34 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
           .catch((err: unknown) =>
             console.error(`[AgentWS] Logs insert error: ${deviceId}`, err)
           );
+      }
+      break;
+    }
+    case 'serial-bridge:event': {
+      // Agent's serial bridge read a character from COM port and converted it to
+      // a hardware event (e.g., * → monophone:pickup, # → monophone:hangup).
+      // Forward it to MQTT so the display app receives it, and to admin WS.
+      if (msg.payload) {
+        const controllerId = msg.payload.controllerId as string;
+        const eventType = msg.payload.type as string;
+        console.log(`[AgentWS] Serial bridge event from ${deviceId}: ${eventType} (controllerId: ${controllerId})`);
+
+        // Publish to MQTT → display app picks it up
+        mqttPublishEvent(controllerId, msg.payload);
+
+        // Forward to display via WebSocket (fallback when MQTT is not connected)
+        sendToDevice(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+
+        // Also forward to admin UI
+        pushToDeviceSubscribers(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
       }
       break;
     }

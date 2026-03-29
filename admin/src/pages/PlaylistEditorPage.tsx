@@ -119,14 +119,14 @@ function AddContentModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="relative bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 max-h-[80vh] flex flex-col">
+      <div className="relative bryzos-card rounded-3xl shadow-xl w-full max-w-lg mx-4 max-h-[80vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200 shrink-0">
-          <h2 className="text-sm font-medium text-surface-900">Add Content</h2>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--glass-border)] shrink-0">
+          <h2 className="text-lg font-bold text-surface-900">Add Content</h2>
           <button
             onClick={onClose}
             aria-label="Close dialog"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-surface-600 hover:bg-surface-100"
           >
             <X className="h-4 w-4" />
           </button>
@@ -142,7 +142,7 @@ function AddContentModal({
 
           {!isLoading && items.length === 0 && (
             <div className="text-center py-12">
-              <p className="text-[13px] text-surface-500">No content available.</p>
+              <p className="text-base text-surface-500">No content available.</p>
             </div>
           )}
 
@@ -158,7 +158,7 @@ function AddContentModal({
                     onClick={() => handleAdd(content)}
                     disabled={isAdding}
                     className={clsx(
-                      'text-left border border-surface-200 rounded-lg overflow-hidden',
+                      'text-left border border-surface-200 rounded-xl overflow-hidden',
                       'hover:border-primary-300 hover:shadow-sm transition-all',
                       'disabled:opacity-50 disabled:pointer-events-none'
                     )}
@@ -176,10 +176,10 @@ function AddContentModal({
                       )}
                     </div>
                     <div className="p-2">
-                      <p className="text-[11px] font-medium text-surface-900 truncate">
+                      <p className="text-lg font-bold text-surface-900 truncate">
                         {content.name}
                       </p>
-                      <p className="text-[11px] text-surface-400">{content.type}</p>
+                      <p className="text-sm text-surface-400">{content.type}</p>
                     </div>
                   </button>
                 );
@@ -226,9 +226,9 @@ function ItemRow({
       onDragOver={(e) => onDragOver(e, index)}
       onDragEnd={onDragEnd}
       className={clsx(
-        'flex items-center gap-3 px-3 py-2 bg-white border-b border-surface-100 last:border-b-0',
+        'flex items-center gap-3 px-3 py-2 card-bg border-b border-surface-100 last:border-b-0',
         'transition-colors',
-        isDragTarget && 'bg-primary-50 border-primary-200'
+        isDragTarget && 'bg-primary-500/5 border-primary-500/20'
       )}
     >
       {/* Drag handle */}
@@ -246,10 +246,10 @@ function ItemRow({
 
       {/* Name */}
       <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-medium text-surface-900 truncate">
+        <p className="text-base font-medium text-surface-900 truncate">
           {item.content.name}
         </p>
-        <p className="text-[11px] text-surface-400">{item.content.type}</p>
+        <p className="text-sm text-surface-400">{item.content.type}</p>
       </div>
 
       {/* Duration */}
@@ -260,10 +260,10 @@ function ItemRow({
           max={3600}
           value={item.duration}
           onChange={(e) => onDurationChange(item.id, Number(e.target.value))}
-          className="h-7 w-16 px-2 rounded-md border border-surface-300 text-[13px] text-surface-900 text-center focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-9 w-16 px-2 rounded-xl border border-surface-300 text-base text-surface-900 text-center focus:outline-none focus:ring-1 focus:ring-primary-500"
           title="Duration (seconds)"
         />
-        <span className="text-[11px] text-surface-400 ml-1">sec</span>
+        <span className="text-sm text-surface-400 ml-1">sec</span>
       </div>
 
       {/* Transition */}
@@ -272,7 +272,7 @@ function ItemRow({
         onChange={(e) =>
           onTransitionChange(item.id, e.target.value as PlaylistItem['transition'])
         }
-        className="h-7 w-[90px] px-2 rounded-md border border-surface-300 bg-white text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500 shrink-0"
+        className="h-9 w-[90px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500 shrink-0"
       >
         {TRANSITIONS.map((t) => (
           <option key={t} value={t}>
@@ -284,7 +284,7 @@ function ItemRow({
       {/* Remove */}
       <button
         onClick={() => onRemove(item.id)}
-        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+        className="h-7 w-7 inline-flex items-center justify-center rounded-xl text-surface-400 hover:text-red-600 hover:bg-red-500/5 transition-colors shrink-0"
         title="Remove item"
         aria-label="Remove item"
       >
@@ -506,7 +506,7 @@ export function PlaylistEditorPage() {
   return (
     <div className="space-y-4">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-[13px]">
+      <nav className="flex items-center gap-1.5 text-base">
         <Link
           to="/playlists"
           className="text-surface-500 hover:text-surface-700 transition-colors"
@@ -523,7 +523,7 @@ export function PlaylistEditorPage() {
         <div className="space-y-4">
           {/* Items header */}
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-surface-900">
+            <h2 className="text-lg font-bold text-surface-900">
               Items ({displayItems.length})
             </h2>
             <Button size="sm" variant="secondary" onClick={() => setAddContentOpen(true)}>
@@ -546,9 +546,9 @@ export function PlaylistEditorPage() {
               }
             />
           ) : (
-            <div className="border border-surface-200 rounded-lg overflow-hidden">
+            <div className="bryzos-card rounded-3xl overflow-hidden">
               {/* Column headers */}
-              <div className="flex items-center gap-3 px-3 py-1.5 bg-surface-50 border-b border-surface-200 text-xs font-medium text-surface-500 uppercase tracking-wider">
+              <div className="flex items-center gap-3 px-3 py-1.5 bg-surface-50 border-b border-[var(--glass-border)] text-xs font-medium text-surface-500 uppercase tracking-wider">
                 <span className="w-4" />
                 <span className="w-5 text-center">#</span>
                 <span className="w-14" />
@@ -578,27 +578,27 @@ export function PlaylistEditorPage() {
 
         {/* Sidebar: Settings */}
         <div className="space-y-4">
-          <div className="border border-surface-200 rounded-lg bg-white">
-            <div className="px-4 py-3 border-b border-surface-200">
+          <div className="bryzos-card rounded-3xl">
+            <div className="px-4 py-3 border-b border-[var(--glass-border)]">
               <h3 className="text-xs font-medium text-surface-500 uppercase">Settings</h3>
             </div>
-            <div className="p-4 space-y-3">
+            <div className="p-4 space-y-5">
               {/* Name */}
               <div>
-                <label className="block text-xs font-medium text-surface-600 mb-1">
+                <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                   Name
                 </label>
                 <input
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="h-8 w-full px-3 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 />
               </div>
 
               {/* Description */}
               <div>
-                <label className="block text-xs font-medium text-surface-600 mb-1">
+                <label className="block text-sm font-semibold text-surface-600 mb-1.5">
                   Description
                 </label>
                 <textarea
@@ -606,13 +606,13 @@ export function PlaylistEditorPage() {
                   onChange={(e) => setEditDescription(e.target.value)}
                   placeholder="Optional description"
                   rows={3}
-                  className="w-full px-3 py-2 rounded-md border border-surface-300 text-[13px] text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
+                  className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
                 />
               </div>
 
               {/* Loop toggle */}
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-surface-600">
+                <label className="text-sm font-semibold text-surface-600">
                   Loop playlist
                 </label>
                 <button
