@@ -240,9 +240,16 @@ router.get('/provision/:slug', async (req: Request, res: Response) => {
         const config = typeof device.config === 'string'
           ? JSON.parse(device.config)
           : device.config || {};
+        // Generate API key if missing (e.g. seeded devices)
+        if (!config.apiKey) {
+          config.apiKey = crypto.randomBytes(32).toString('hex');
+          await db('devices').where('id', device.id).update({
+            config: JSON.stringify(config),
+          });
+        }
         return res.json({
           deviceId: device.id,
-          apiKey: config.apiKey || null,
+          apiKey: config.apiKey,
         });
       }
       // IP matches but is shared — fall through to pairing to avoid wrong device
@@ -302,17 +309,25 @@ router.get('/provision/:slug/status', async (req: Request, res: Response) => {
       const requestIp = req.ip || req.socket.remoteAddress || '';
       const normalizedReqIp = normalizeIp(requestIp);
 
-      // Update device IP to the polling display's IP
-      await db('devices')
-        .where('id', device.id)
-        .update({ ip_address: normalizedReqIp });
-
       const config = typeof device.config === 'string'
         ? JSON.parse(device.config)
         : device.config || {};
+      // Generate API key if missing (e.g. seeded devices)
+      if (!config.apiKey) {
+        config.apiKey = crypto.randomBytes(32).toString('hex');
+      }
+
+      // Update device IP and ensure config has API key
+      await db('devices')
+        .where('id', device.id)
+        .update({
+          ip_address: normalizedReqIp,
+          config: JSON.stringify(config),
+        });
+
       return res.json({
         deviceId: device.id,
-        apiKey: config.apiKey || null,
+        apiKey: config.apiKey,
       });
     }
 
