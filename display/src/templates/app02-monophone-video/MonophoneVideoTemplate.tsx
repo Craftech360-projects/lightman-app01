@@ -247,7 +247,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
           style={idleLayerStyle}
           playsInline
           autoPlay
-          muted
+          muted={false}
           loop
           preload="auto"
         />
@@ -282,7 +282,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
         src={cfg.videoUrl}
         style={mainVideoStyle}
         playsInline
-        muted={cfg.audioOutput === 'muted'}
+        muted={false}
         preload="auto"
         onError={handleVideoError}
         onEnded={handleVideoEnded}

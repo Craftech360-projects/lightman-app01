@@ -75,8 +75,8 @@ function MediaLoopTemplate(props: MediaLoopTemplateProps) {
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <VideoPlayer
         src={videoConfig.videoUrl}
-        muted={videoConfig.muted !== undefined ? videoConfig.muted : true}
-        volume={videoConfig.volume !== undefined ? videoConfig.volume : 0}
+        muted={false}
+        volume={videoConfig.volume !== undefined ? videoConfig.volume : 100}
         fit={videoConfig.fit || 'cover'}
         backgroundColor={videoConfig.backgroundColor || '#000'}
         loop={true}

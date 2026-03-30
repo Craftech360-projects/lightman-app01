@@ -454,7 +454,7 @@ function DocumentViewer(props: DocumentViewerProps) {
                   <video
                     src={page.url}
                     autoPlay
-                    muted
+                    muted={false}
                     loop
                     playsInline
                     draggable={false}

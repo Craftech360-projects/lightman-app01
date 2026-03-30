@@ -534,7 +534,7 @@ function SingleModeView(props: {
       {cfg.idleVideoUrl ? (
         <VideoPlayer
           src={cfg.idleVideoUrl}
-          muted={true}
+          muted={false}
           fit="cover"
           backgroundColor="#000"
           loop={true}
@@ -711,7 +711,7 @@ function MultiModeView(props: {
           <div style={activeMediaStyle}>
             <VideoPlayer
               src={activeButton.videoUrl}
-              muted={true}
+              muted={false}
               fit="cover"
               backgroundColor="#000"
               loop={true}
