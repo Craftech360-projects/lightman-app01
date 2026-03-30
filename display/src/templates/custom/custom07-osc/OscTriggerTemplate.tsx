@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useAppShell } from '@/components/core/AppShell';
 import { IdleScreen } from '@/components/core/IdleScreen';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useOscTrigger } from '@/hooks/useOscTrigger';
 import { config } from '@/lib/config';
+import type { IdleConfig } from '@/lib/types';
 import type { OscTriggerConfig } from './types';
 
 interface OscTriggerTemplateProps {
@@ -12,7 +12,6 @@ interface OscTriggerTemplateProps {
 }
 
 export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
-  const appShell = useAppShell();
   const cfg = props.config;
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -86,6 +85,13 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
 
   // ---- Render ----
   const idleImage = cfg.idleImageUrl || cfg.idle?.imageUrl;
+  const idleFallback: IdleConfig | undefined = cfg.idle?.enabled
+    ? (cfg.idle.videoUrl
+      ? { type: 'video', url: cfg.idle.videoUrl, transitionDuration: 800 }
+      : cfg.idle.imageUrl
+        ? { type: 'image', url: cfg.idle.imageUrl, transitionDuration: 800 }
+        : undefined)
+    : undefined;
 
   return (
     <div style={{
@@ -113,8 +119,8 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
       )}
 
       {/* Idle screen fallback */}
-      {!idleImage && !isPlaying && cfg.idle?.enabled && (
-        <IdleScreen config={cfg.idle} />
+      {!idleImage && !isPlaying && idleFallback && (
+        <IdleScreen isIdle={true} idle={idleFallback} />
       )}
 
       {/* Video — shown when triggered */}
