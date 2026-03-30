@@ -1,0 +1,127 @@
+/* ─── Font Face (unscoped) ─── */
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('/display/templates/custom08/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: block;
+}
+
+/* ─── CSS Variables (scoped to template root) ─── */
+.custom08-museum-kiosk {
+  /* Category Colors */
+  --color-origin: #ce847e;
+  --color-origin-dim: #ce847e66;
+  --color-businesses: #6377db;
+  --color-businesses-dim: #6377db66;
+  --color-community: #009853;
+  --color-community-dim: #00985366;
+
+  /* Gallery Colors */
+  --color-prologue: #634329;
+  --color-wipro-experience: #773736;
+  --color-it-story: #353535;
+  --color-consumer-care: #c87137;
+  --color-factory-experience: #388279;
+  --color-spirit-of-wipro: #009853;
+  --color-wintrol: #5555bc;
+  --color-people-garden: #5e8a5a;
+  --color-foundation: #5bb8d2;
+
+  /* Neutral Palette */
+  --color-bg: #f2f2f5;
+  --color-bg-elevated: #ffffff;
+  --color-bg-overlay: rgba(255, 255, 255, 0.85);
+  --color-surface: #eaeaef;
+  --color-surface-hover: #dfdfe6;
+  --color-text-primary: #1a1a24;
+  --color-text-secondary: #5a5a68;
+  --color-text-muted: #8a8a96;
+  --color-border: rgba(0, 0, 0, 0.08);
+  --color-border-accent: rgba(0, 0, 0, 0.12);
+
+  /* Typography */
+  --font-family: 'Cabinet Grotesk', -apple-system, sans-serif;
+  --font-weight-thin: 200;
+  --font-weight-light: 300;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  /* Spacing (scaled for 4K) */
+  --space-xs: 8px;
+  --space-sm: 16px;
+  --space-md: 24px;
+  --space-lg: 40px;
+  --space-xl: 64px;
+  --space-2xl: 96px;
+
+  /* Transitions */
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-cinematic: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 200ms;
+  --duration-normal: 400ms;
+  --duration-slow: 600ms;
+  --duration-zoom: 800ms;
+
+  /* Borders */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-popup: 0 16px 64px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-glow: 0 0 40px rgba(0, 0, 0, 0.03);
+}
+
+/* ─── Scoped Reset ─── */
+.custom08-museum-kiosk,
+.custom08-museum-kiosk *,
+.custom08-museum-kiosk *::before,
+.custom08-museum-kiosk *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* ─── Touch & Kiosk Overrides ─── */
+.custom08-museum-kiosk {
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  overflow: hidden;
+  font-family: var(--font-family);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-primary);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Disable text selection and context menu for kiosk */
+.custom08-museum-kiosk img,
+.custom08-museum-kiosk svg,
+.custom08-museum-kiosk button,
+.custom08-museum-kiosk a {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.custom08-museum-kiosk button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+  touch-action: manipulation;
+}
+
+/* Scrollbar hide */
+.custom08-museum-kiosk ::-webkit-scrollbar {
+  display: none;
+}

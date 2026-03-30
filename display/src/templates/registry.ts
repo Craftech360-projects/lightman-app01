@@ -23,8 +23,10 @@ import { TouchScrollTemplate } from './shared';
 // Template Imports — Custom
 // ==========================================
 
+import { WiproTimelineTemplate } from './custom/custom01-wipro-timeline';
 import { ReceptionProgramTemplate } from './custom/custom06-reception-program';
 import { OscTriggerTemplate } from './custom/custom07-osc';
+import { MuseumKioskTemplate } from './custom/custom08-museum-kiosk';
 
 // ==========================================
 // Template Registry
@@ -45,8 +47,10 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'touch-scroll': TouchScrollTemplate,
   'multi-screen': MultiScreenTemplate,
   // Custom
+  'custom01-wipro-timeline': WiproTimelineTemplate,
   'custom06-reception-program': ReceptionProgramTemplate,
   'custom07-osc': OscTriggerTemplate,
+  'custom08-museum-kiosk': MuseumKioskTemplate,
 };
 
 // ==========================================

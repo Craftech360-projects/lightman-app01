@@ -28,8 +28,10 @@ const TEMPLATE_TYPES = [
   'multi-screen',
   'diagnostics',
   // Custom
+  'custom01-wipro-timeline',
   'custom06-reception-program',
   'custom07-osc',
+  'custom08-museum-kiosk',
 ] as const;
 
 const createAppSchema = z.object({

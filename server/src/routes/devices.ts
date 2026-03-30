@@ -177,7 +177,7 @@ router.post('/', authUser, requireRole(['super_admin', 'site_admin']), validateB
     try {
       const [device] = await db('devices')
         .insert({
-          mac_address: mac_address || null,
+          mac_address: mac_address || `00:00:00:${crypto.randomBytes(3).toString('hex').match(/.{2}/g)!.join(':')}`,
           site_id,
           hostname: hostname || null,
           display_name: display_name || hostname || mac_address || 'Unnamed Device',

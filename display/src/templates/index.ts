@@ -21,8 +21,10 @@ export { TouchScrollTemplate } from './shared';
 // Custom Templates
 // ==========================================
 
+export { WiproTimelineTemplate } from './custom/custom01-wipro-timeline';
 export { ReceptionProgramTemplate } from './custom/custom06-reception-program';
 export { OscTriggerTemplate } from './custom/custom07-osc';
+export { MuseumKioskTemplate } from './custom/custom08-museum-kiosk';
 
 // ==========================================
 // Registry

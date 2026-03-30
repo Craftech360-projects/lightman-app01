@@ -27,6 +27,8 @@ import {
   LayoutGrid,
   Wrench,
   Sparkles,
+  Clock,
+  Navigation,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -160,6 +162,24 @@ const TEMPLATE_META: Record<string, {
     gradientTo: 'to-orange-500',
     description: 'OSC-triggered video playback with idle image.',
   },
+  'custom01-wipro-timeline': {
+    label: 'A-AV03',
+    shortLabel: 'Wipro Timeline',
+    icon: Clock,
+    color: '#5072b6',
+    gradientFrom: 'from-blue-500',
+    gradientTo: 'to-indigo-600',
+    description: 'Animated interactive timeline with sector dandelions.',
+  },
+  'custom08-museum-kiosk': {
+    label: 'A-AV01',
+    shortLabel: 'Museum Kiosk',
+    icon: Navigation,
+    color: '#059669',
+    gradientFrom: 'from-emerald-500',
+    gradientTo: 'to-teal-600',
+    description: 'Interactive SVG map navigation with categories & galleries.',
+  },
 };
 
 function getTemplateMeta(type: string) {
@@ -194,7 +214,7 @@ const TEMPLATE_GROUPS = [
   },
   {
     group: 'Custom',
-    items: ['custom06-reception-program', 'custom07-osc'],
+    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk'],
   },
   {
     group: 'System',
@@ -238,6 +258,8 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
     schedule: null,
   },
   'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idle: null },
+  'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null },
+  'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null },
   'diagnostics': {},
 };
 

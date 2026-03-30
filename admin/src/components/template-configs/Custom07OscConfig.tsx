@@ -1,5 +1,5 @@
 import {
-  useFieldHelpers, useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig,
+  useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
 
@@ -10,7 +10,7 @@ const SECTIONS: SectionDef[] = [
 ];
 
 export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { images, videos, contentItems } = useConfigData(siteId);
+  const { images, videos } = useConfigData(siteId);
 
   return (
     <ConfigPageLayout sections={SECTIONS}>
