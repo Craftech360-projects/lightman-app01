@@ -8,8 +8,10 @@ import { App04MediaLoopConfig } from './App04MediaLoopConfig';
 import { App05MapConfig } from './App05MapConfig';
 import { App06BrowserConfig } from './App06BrowserConfig';
 import { ProximityConfig, TouchScrollConfig, MultiScreenConfig, DiagnosticsConfig } from './SharedTemplateConfigs';
+import { Custom01TimelineConfig } from './Custom01TimelineConfig';
 import { Custom06ReceptionConfig } from './Custom06ReceptionConfig';
 import { Custom07OscConfig } from './Custom07OscConfig';
+import { Custom08MuseumKioskConfig } from './Custom08MuseumKioskConfig';
 
 // ==========================================
 // Config Panel Registry
@@ -44,8 +46,10 @@ export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
   'diagnostics': DiagnosticsConfig as unknown as ComponentType<ConfigPanelProps>,
 
   // Custom
+  'custom01-wipro-timeline': Custom01TimelineConfig,
   'custom06-reception-program': Custom06ReceptionConfig,
   'custom07-osc': Custom07OscConfig,
+  'custom08-museum-kiosk': Custom08MuseumKioskConfig,
 };
 
 // Re-export shared types

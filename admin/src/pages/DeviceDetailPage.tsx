@@ -639,16 +639,6 @@ export function DeviceDetailPage() {
             }
 
             // Ensure screenMap has exactly totalScreens entries (fill missing ones)
-            const ensureRows = () => {
-              if (screenMap.length < totalScreens) {
-                const newMap = [...screenMap];
-                for (let i = screenMap.length; i < totalScreens; i++) {
-                  newMap.push({ hardwareId: '', url: '', label: screenLabels[i] || `Screen ${i + 1}` });
-                }
-                setScreenMap(newMap);
-              }
-            };
-
             // Get display numbers already used in other rows
             const usedDisplayNos = (excludeIndex: number) =>
               screenMap.filter((_, i) => i !== excludeIndex).map(m => m.hardwareId).filter(Boolean);

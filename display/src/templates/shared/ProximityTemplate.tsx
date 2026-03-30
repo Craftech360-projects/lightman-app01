@@ -152,7 +152,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
       return (
         <VideoPlayer
           src={cfg.videoUrl}
-          muted={true}
+          muted={false}
           fit={cfg.fit || 'cover'}
           backgroundColor={cfg.backgroundColor || '#000'}
           loop={true}
@@ -184,7 +184,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
           {currentItem.type === 'video' ? (
             <VideoPlayer
               src={currentItem.url}
-              muted={true}
+              muted={false}
               fit={cfg.fit || 'cover'}
               backgroundColor={cfg.backgroundColor || '#000'}
               loop={false}

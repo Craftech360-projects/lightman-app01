@@ -498,7 +498,7 @@ export function TouchScroller({
               src={section.content}
               loop={true}
               autoPlay={true}
-              muted={true}
+              muted={false}
             />
             {section.caption && (
               <div

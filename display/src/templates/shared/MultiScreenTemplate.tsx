@@ -199,7 +199,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
       {contentType === 'video' && videoUrl && (
         <VideoPlayer
           src={videoUrl}
-          muted
+          muted={false}
           fit={fit}
           backgroundColor={backgroundColor}
           loop
@@ -232,7 +232,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
           <VideoPlayer
             key={currentItem.id}
             src={currentItem.url}
-            muted
+            muted={false}
             fit={fit}
             backgroundColor={backgroundColor}
             loop={false}

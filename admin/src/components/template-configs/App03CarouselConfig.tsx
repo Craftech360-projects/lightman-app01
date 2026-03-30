@@ -4,7 +4,7 @@ import {
   FIT_OPTIONS, TRANSITION_OPTIONS, LABEL_CLS, INPUT_CLS, SegmentedControl,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
-import { Plus, Trash2, GripVertical, ChevronDown, ChevronUp, FileText, Upload, Loader2 } from 'lucide-react';
+import { Plus, Trash2, ChevronDown, ChevronUp, FileText, Upload, Loader2 } from 'lucide-react';
 import { SearchableContentMultiPicker } from '../SearchableContentPicker';
 import { useAuthStore } from '../../stores/auth';
 import { useQueryClient } from '@tanstack/react-query';
@@ -307,7 +307,7 @@ function DocumentEditor({ doc, index, contentItems, siteId, onChange, onRemove }
                     if (newIds.length > 0) addPages(newIds);
                     setPickerOpen(false);
                   }}
-                  items={contentItems.filter((c) => c.type === 'image')}
+                  contentItems={contentItems.filter((c) => c.type === 'image')}
                   label=""
                 />
                 <div className="px-5 py-3 border-t border-surface-200 flex justify-end">
