@@ -465,6 +465,29 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
       }
       break;
     }
+    case 'presence-sensor:event': {
+      // Agent's presence sensor detected a state change (Present/Clear).
+      // Forward to display via WebSocket and to admin UI for analytics.
+      if (msg.payload) {
+        const eventType = msg.payload.type as string;
+        console.log(`[AgentWS] Presence sensor event from ${deviceId}: ${eventType}`);
+
+        // Forward to display via WebSocket
+        sendToDevice(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+
+        // Forward to admin UI for analytics
+        pushToDeviceSubscribers(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
     default:
       console.log(
         `[AgentWS] Unknown message type from ${deviceId}: ${msg.type}`

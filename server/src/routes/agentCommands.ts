@@ -40,6 +40,7 @@ const ALLOWED_COMMANDS = [
   'agent:update', 'agent:rollback', 'agent:update-status',
   'serial:close',
   'serial:bridge-start', 'serial:bridge-stop', 'serial:bridge-status',
+  'sensor:status', 'sensor:enable', 'sensor:disable',
 ] as const;
 
 const healthQuerySchema = z.object({

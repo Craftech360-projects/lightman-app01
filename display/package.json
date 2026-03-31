@@ -23,7 +23,7 @@
     "@vitejs/plugin-legacy": "^7.2.1",
     "@vitejs/plugin-react": "^5.1.4",
     "tailwindcss": "^4",
-    "terser": "^5.46.0",
+    "terser": "^5.46.1",
     "typescript": "^5",
     "vite": "^7"
   }

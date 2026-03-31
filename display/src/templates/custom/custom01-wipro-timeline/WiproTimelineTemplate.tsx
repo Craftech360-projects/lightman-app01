@@ -8,6 +8,7 @@ import AmbientScene from './components/ambient/AmbientScene';
 import SectorDetailView from './components/sector/SectorDetailView';
 import { CENTERED_DANDELION_SIZE } from './constants/animation';
 import type { AppState, SectorConfig } from './types';
+import { usePresenceSensor } from '@/hooks/usePresenceSensor';
 import './styles/global.css';
 
 gsap.registerPlugin(useGSAP);
@@ -34,7 +35,25 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
   const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { data } = useTimelineData();
 
-  // ── Activity detection: idle → active on mouse/keyboard ──
+  // ── Presence sensor: hardware-driven activity detection ──
+  const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
+
+  // Sensor-driven: wake on presence, idle on absence
+  useEffect(() => {
+    if (!sensorConnected) return;
+
+    if (isPresent) {
+      setAppState((prev) => (prev === 'idle' ? 'active' : prev));
+      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+    } else {
+      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+      inactivityTimer.current = setTimeout(() => {
+        setAppState((prev) => (prev === 'active' ? 'idle' : prev));
+      }, inactivityTimeoutSec * 1000);
+    }
+  }, [isPresent, sensorConnected, inactivityTimeoutSec]);
+
+  // ── Touch/mouse fallback: always active as complement ──
   useEffect(() => {
     const resetTimer = () => {
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
@@ -93,6 +112,23 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
 
   return (
     <FullscreenContainer>
+      {!sensorConnected && (
+        <div style={{
+          position: 'absolute',
+          top: 12,
+          right: 12,
+          zIndex: 9999,
+          background: 'rgba(255, 60, 60, 0.85)',
+          color: '#fff',
+          padding: '4px 12px',
+          borderRadius: 6,
+          fontSize: 12,
+          fontFamily: 'monospace',
+          pointerEvents: 'none',
+        }}>
+          Sensor offline
+        </div>
+      )}
       <BackgroundGradient sectorColor={selectedSector?.color ?? null} />
       <AmbientScene
         appState={appState}
