@@ -10,9 +10,9 @@ COPY admin/package.json admin/package-lock.json* admin/
 COPY display/package.json display/package-lock.json* display/
 
 # Install all workspace dependencies
-RUN cd server && npm ci --ignore-scripts \
- && cd ../admin && npm ci --ignore-scripts \
- && cd ../display && npm ci --ignore-scripts
+RUN cd server && npm ci --include=dev --ignore-scripts \
+ && cd ../admin && npm ci --include=dev --ignore-scripts \
+ && cd ../display && npm ci --include=dev --ignore-scripts
 
 # ─── Stage 2: Build everything ───
 FROM node:20-alpine AS builder
