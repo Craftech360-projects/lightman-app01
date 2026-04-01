@@ -8,11 +8,13 @@ COPY package.json ./
 COPY server/package.json server/package-lock.json* server/
 COPY admin/package.json admin/package-lock.json* admin/
 COPY display/package.json display/package-lock.json* display/
+COPY docs/package.json docs/package-lock.json* docs/
 
 # Install all workspace dependencies
-RUN cd server && npm ci --include=dev --ignore-scripts \
- && cd ../admin && npm ci --include=dev --ignore-scripts \
- && cd ../display && npm ci --include=dev --ignore-scripts
+RUN cd server && npm ci --ignore-scripts \
+ && cd ../admin && npm ci --ignore-scripts \
+ && cd ../display && npm ci --ignore-scripts \
+ && cd ../docs && npm ci --ignore-scripts
 
 # ─── Stage 2: Build everything ───
 FROM node:20-alpine AS builder
@@ -26,6 +28,7 @@ COPY --from=deps /app .
 COPY server/ server/
 COPY admin/ admin/
 COPY display/ display/
+COPY docs/ docs/
 COPY demo-media/ demo-media/
 
 # Build server (TypeScript → dist/)
@@ -37,8 +40,13 @@ RUN cd admin && npm run build
 # Build display app (Vite → dist/)
 RUN cd display && npm run build
 
+# Build docs (VitePress → .vitepress/dist/)
+RUN cd docs && npm run build
+
 # ─── Stage 3: Production runner ───
 FROM node:20-alpine AS runner
+
+RUN apk add --no-cache tini
 
 # Create non-root user
 RUN addgroup -g 1001 -S lightman && \
@@ -61,7 +69,11 @@ COPY --from=builder /app/server/seeds server/seeds
 # Copy built static assets
 COPY --from=builder /app/admin/dist admin/dist
 COPY --from=builder /app/display/dist display/dist
+COPY --from=builder /app/docs/.vitepress/dist docs/.vitepress/dist
 COPY --from=builder /app/demo-media demo-media
+
+# Install tsx for migrations (needed at runtime)
+RUN cd server && npm install tsx --save-prod
 
 # Set ownership and switch to non-root user
 RUN chown -R lightman:lightman /app
@@ -69,5 +81,8 @@ USER lightman
 
 EXPOSE 3401
 
+# Use tini for proper signal handling
+ENTRYPOINT ["/sbin/tini", "--"]
+
 # Run migrations + seeds then start server
-CMD ["sh", "-c", "cd server && NODE_OPTIONS='--import tsx' npx knex migrate:latest --knexfile src/lib/knexfile.ts && NODE_OPTIONS='--import tsx' npx knex seed:run --knexfile src/lib/knexfile.ts && exec node dist/index.js"]
+CMD ["sh", "-c", "cd server && NODE_OPTIONS='--import tsx' npx knex migrate:latest --knexfile src/lib/knexfile.ts && NODE_OPTIONS='--import tsx' npx knex seed:run --knexfile src/lib/knexfile.ts && node dist/index.js"]
