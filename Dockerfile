@@ -34,7 +34,7 @@ RUN cd server \
  && npm run build
 
 # Build admin UI (Vite → dist/)
-RUN cd admin && npm run build
+RUN cd admin && npm exec vite build
 
 # Build display app (Vite → dist/)
 RUN cd display && npm run build
