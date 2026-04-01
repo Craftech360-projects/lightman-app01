@@ -30,7 +30,8 @@ COPY demo-media/ demo-media/
 
 # Build server (TypeScript → dist/)
 RUN cd server \
- && ([ -x node_modules/.bin/tsc ] || npm ci --include=dev) \
+ && npm ci --include=dev --no-audit --no-fund \
+ && test -x node_modules/.bin/tsc \
  && npm run build
 
 # Build admin UI (Vite → dist/)
