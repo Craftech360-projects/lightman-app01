@@ -8,6 +8,7 @@ import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { createAuditLog } from '../services/auditLog.js';
 import { broadcastToApp } from '../services/displayWs.js';
+import { sendCommandToAgent } from '../services/agentWs.js';
 
 const router = Router();
 
@@ -57,6 +58,62 @@ function checkSiteAccess(req: Express.Request & { user?: { role: string; site_id
   if (!req.user?.site_ids || !req.user.site_ids.includes(siteId)) {
     throw new ForbiddenError('No access to this site');
   }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+      return {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function buildAgentConfigPayload(
+  appConfig: Record<string, unknown>,
+  deviceConfig: Record<string, unknown>
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+
+  if (appConfig.inputSource !== undefined) payload.inputSource = appConfig.inputSource;
+  if (appConfig.oscPort !== undefined) payload.oscPort = appConfig.oscPort;
+  if (appConfig.oscAddress !== undefined) payload.oscAddress = appConfig.oscAddress;
+  if (appConfig.oscHost !== undefined) payload.oscHost = appConfig.oscHost;
+
+  const rawComPort = deviceConfig.com_port;
+  const comPort = typeof rawComPort === 'string' ? rawComPort.trim() : '';
+  const rawControllerId = appConfig.controllerId;
+  const controllerId = typeof rawControllerId === 'string' && rawControllerId.trim().length > 0
+    ? rawControllerId.trim()
+    : comPort;
+
+  const rawBaudRate = deviceConfig.baud_rate;
+  const parsedBaudRate = typeof rawBaudRate === 'number'
+    ? rawBaudRate
+    : typeof rawBaudRate === 'string'
+      ? Number(rawBaudRate)
+      : NaN;
+  const baudRate = Number.isFinite(parsedBaudRate) ? parsedBaudRate : undefined;
+
+  if (comPort) {
+    payload.com_port = comPort;
+    payload.controllerId = controllerId;
+    if (baudRate !== undefined) {
+      payload.baudRate = baudRate;
+    }
+  }
+
+  return payload;
 }
 
 // --- Routes ---
@@ -213,13 +270,38 @@ router.put(
         .update(updates)
         .returning('*');
 
-      // If config changed, broadcast to all assigned devices
+      // If config changed, broadcast to all assigned displays and push app-related agent config.
       if (req.body.config !== undefined) {
-        broadcastToApp(id, {
+        const nextAppConfig = req.body.config as Record<string, unknown>;
+        const wsConfig = {
+          ...nextAppConfig,
+          templateType: updatedApp.template_type,
+          instanceId: updatedApp.id,
+        };
+
+        await broadcastToApp(id, {
           type: 'config:updated',
-          payload: { config: req.body.config },
+          payload: { config: wsConfig },
           timestamp: Date.now(),
         });
+
+        const assignedDevices = await db('devices')
+          .where({ app_id: id })
+          .select('id', 'config');
+
+        for (const device of assignedDevices as Array<{ id: string; config: unknown }>) {
+          const deviceConfig = asRecord(device.config);
+          const agentPayload = buildAgentConfigPayload(nextAppConfig, deviceConfig);
+          if (Object.keys(agentPayload).length === 0) {
+            continue;
+          }
+
+          sendCommandToAgent(device.id, {
+            type: 'agent:config',
+            payload: agentPayload,
+            timestamp: Date.now(),
+          });
+        }
       }
 
       createAuditLog({

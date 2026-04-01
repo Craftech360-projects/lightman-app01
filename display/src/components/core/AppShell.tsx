@@ -412,11 +412,25 @@ function AppShellInner(props: AppShellProps) {
     function handleConfigUpdated(event: WSEvent) {
       var payload = event.payload as WSConfigUpdated;
       if (payload && payload.config) {
-        log.info('Received config update', { templateType: payload.config.templateType });
+        var rawConfig = payload.config as unknown as Record<string, unknown>;
+        var nextTemplateType = typeof rawConfig.templateType === 'string'
+          ? rawConfig.templateType
+          : '';
+        var nextInstanceId = typeof rawConfig.instanceId === 'string'
+          ? rawConfig.instanceId
+          : '';
+
+        log.info('Received config update', {
+          templateType: nextTemplateType || templateType || 'unchanged',
+          instanceId: nextInstanceId || instanceId || 'unchanged',
+        });
+
         setAppConfig(payload.config);
-        setTemplateType(payload.config.templateType);
-        if (payload.config.instanceId) {
-          setInstanceId(payload.config.instanceId);
+        if (nextTemplateType) {
+          setTemplateType(nextTemplateType);
+        }
+        if (nextInstanceId) {
+          setInstanceId(nextInstanceId);
         }
       }
     }

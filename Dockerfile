@@ -46,7 +46,11 @@ RUN cd docs && npm run build
 # ─── Stage 3: Production runner ───
 FROM node:20-alpine AS runner
 
-RUN apk add --no-cache tini
+# `tini` is in Alpine's community repo; add it explicitly for this install.
+RUN ALPINE_MINOR="$(cut -d. -f1,2 /etc/alpine-release)" \
+ && apk add --no-cache \
+    --repository "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_MINOR}/community" \
+    tini
 
 # Create non-root user
 RUN addgroup -g 1001 -S lightman && \
