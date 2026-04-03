@@ -302,7 +302,6 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
     return (
       <div
         ref={containerRef}
-        onClick={onClick}
         style={{
           position: 'absolute',
           left: x,
@@ -312,7 +311,7 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
           opacity: 0.85,
           filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`,
           willChange: 'transform, opacity',
-          cursor: onClick ? 'pointer' : 'default',
+          pointerEvents: 'none',
         }}
         aria-label={label}
       >
@@ -330,6 +329,7 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
         </div>
         {label && (
           <span
+            onClick={onClick}
             style={{
               position: 'absolute',
               left: '50%',
@@ -343,10 +343,12 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
               whiteSpace: 'pre-line',
               textAlign: 'center',
               lineHeight: 1.25,
-              pointerEvents: 'none',
+              pointerEvents: onClick ? 'auto' : 'none',
               letterSpacing: '0.02em',
               opacity: showLabel ? 1 : 0,
               transition: 'opacity 0.5s ease',
+              cursor: onClick ? 'pointer' : 'default',
+              padding: '8px 16px',
             }}
           >
             {label}

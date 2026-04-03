@@ -14,7 +14,7 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
   const recalc = useCallback(() => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    setScale(Math.min(vw / CANVAS_W, vh / CANVAS_H));
+    setScale(Math.max(vw / CANVAS_W, vh / CANVAS_H));
   }, []);
 
   useEffect(() => {

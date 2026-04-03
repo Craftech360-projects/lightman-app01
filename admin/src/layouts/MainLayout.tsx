@@ -12,6 +12,7 @@ import {
   LayoutDashboard, Monitor, AppWindow, FileImage, ListMusic, Landmark,
   Clock, Map, Group, Bell, ScrollText, Users, Settings, BookOpen,
   LogOut, Menu, X, Sun, Moon, Search, ChevronsLeft, ChevronsRight, Trash2,
+  ChevronDown, MapPin,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -41,7 +42,7 @@ const navItems: NavItem[] = [
 
 export function MainLayout() {
   const { user, logout } = useAuthStore();
-  const { activeSiteId, setSites, setActiveSite } = useSiteStore();
+  const { sites, activeSiteId, setSites, setActiveSite } = useSiteStore();
   const addToast = useToastStore((s) => s.addToast);
   const { theme, toggleTheme } = useThemeStore();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -49,7 +50,9 @@ export function MainLayout() {
   const [alertCount, setAlertCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [siteDropOpen, setSiteDropOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const siteDropRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const preSearchPath = useRef<string | null>(null);
   const navigate = useNavigate();
@@ -74,7 +77,10 @@ export function MainLayout() {
 
   // search click-outside
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (searchRef.current && !searchRef.current.contains(e.target as Node)) setSearchOpen(false); };
+    const h = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) setSearchOpen(false);
+      if (siteDropRef.current && !siteDropRef.current.contains(e.target as Node)) setSiteDropOpen(false);
+    };
     document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h);
   }, []);
 
@@ -119,6 +125,8 @@ export function MainLayout() {
     filtered.forEach(i => { const s = i.section || 'Other'; (map[s] ||= []).push(i); });
     return Object.entries(map);
   }, [filtered]);
+
+  const activeSite = sites.find(s => s.id === activeSiteId);
 
   const sideW = collapsed ? 'w-[68px]' : 'w-[240px]';
   const mlVal = collapsed ? 'lg:ml-[68px]' : 'lg:ml-[240px]';
@@ -292,6 +300,57 @@ export function MainLayout() {
               )}
             </AnimatePresence>
           </div>
+
+          {/* site selector */}
+          {sites.length > 0 && (
+            <div className="relative ml-3" ref={siteDropRef}>
+              <button
+                onClick={() => setSiteDropOpen(!siteDropOpen)}
+                className={clsx(
+                  'flex items-center gap-2 h-8 px-3 rounded-lg border text-[13px] font-medium transition-colors',
+                  siteDropOpen
+                    ? 'border-primary-400 ring-1 ring-primary-400/20 bg-white text-surface-800'
+                    : 'border-surface-200 bg-surface-50 hover:bg-surface-100 text-surface-700',
+                )}
+              >
+                <MapPin className="h-3.5 w-3.5 text-surface-400 shrink-0" />
+                <span className="truncate max-w-[140px]">{activeSite?.name || 'Select site'}</span>
+                <ChevronDown className={clsx('h-3.5 w-3.5 text-surface-400 transition-transform', siteDropOpen && 'rotate-180')} />
+              </button>
+              <AnimatePresence>
+                {siteDropOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.12 }}
+                    className="absolute top-full right-0 mt-1 min-w-[200px] rounded-xl bg-white border border-surface-200 shadow-lg shadow-black/8 overflow-hidden z-50"
+                  >
+                    <div className="px-3 py-2 border-b border-surface-100">
+                      <span className="text-xs font-medium text-surface-400 uppercase tracking-wider">Sites</span>
+                    </div>
+                    <div className="py-1 max-h-[240px] overflow-y-auto">
+                      {sites.map(s => (
+                        <button
+                          key={s.id}
+                          onClick={() => { setActiveSite(s.id); setSiteDropOpen(false); }}
+                          className={clsx(
+                            'flex items-center gap-2.5 w-full px-3 py-2 text-left text-[13px] transition-colors',
+                            s.id === activeSiteId
+                              ? 'bg-primary-50 text-primary-700 font-medium'
+                              : 'text-surface-600 hover:bg-surface-50',
+                          )}
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{s.name}</span>
+                          {s.id === activeSiteId && (
+                            <span className="ml-auto text-[11px] text-primary-500 font-medium">Active</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
 
           {/* right */}
           <div className="flex items-center gap-1 ml-auto pl-3">
