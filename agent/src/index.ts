@@ -16,6 +16,7 @@ import { registerDisplayCommands } from './commands/display.js';
 import { registerNetworkCommands } from './commands/network.js';
 import { Updater } from './services/updater.js';
 import { registerUpdateCommands } from './commands/update.js';
+import { AutoUpdater } from './services/autoUpdater.js';
 import { Watchdog } from './services/watchdog.js';
 import { registerMaintenanceCommands } from './commands/maintenance.js';
 import { LogForwarder } from './services/logForwarder.js';
@@ -188,6 +189,17 @@ async function main(): Promise<void> {
   // Create Updater and register OTA update commands (Phase 20)
   const updater = new Updater(logger);
   registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger);
+
+  // Auto-updater: polls server every 5 minutes for new agent versions
+  const autoUpdater = new AutoUpdater({
+    logger,
+    updater,
+    wsClient,
+    serverUrl: config.serverUrl,
+    identity,
+    currentVersion: getAgentVersion(),
+  });
+  autoUpdater.start();
 
   // Register RPi-specific commands when running on Raspberry Pi
   if (isRaspberryPi()) {
@@ -510,6 +522,7 @@ async function main(): Promise<void> {
       }
     }
 
+    autoUpdater.stop();
     logForwarder.stop();
     powerScheduler.stop();
     if (presenceSensor) presenceSensor.stop();

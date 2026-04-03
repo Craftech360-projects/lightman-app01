@@ -5,10 +5,11 @@ import path from 'path';
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import { sendSuccess, sendError, sendCreated } from '../lib/response.js';
-import { authUser, requireRole } from '../middleware/auth.js';
+import { authUser, requireRole, authDevice } from '../middleware/auth.js';
 import { validateQuery } from '../middleware/validate.js';
 import { getDb } from '../lib/db.js';
 import { getStorage } from '../services/storageBackend.js';
+import semver from 'semver';
 
 const router = Router();
 
@@ -141,13 +142,77 @@ router.get(
   }
 );
 
+const checkUpdateSchema = z.object({
+  current_version: z.string().min(1),
+  platform: z.string().optional(),
+});
+
+/**
+ * GET /api/agent/check-update?current_version=1.0.0&platform=linux
+ * Device-auth endpoint: agent polls this to check if a newer version exists.
+ * Returns the latest version if newer than current_version, or null.
+ */
+router.get(
+  '/check-update',
+  authDevice,
+  validateQuery(checkUpdateSchema),
+  async (req, res, next) => {
+    try {
+      const currentVersion = req.query.current_version as string;
+      const platform = (req.query.platform as string) || 'linux';
+      const db = getDb();
+
+      const latest = await db('agent_versions')
+        .where({ platform })
+        .orderBy('created_at', 'desc')
+        .first();
+
+      if (!latest) {
+        sendSuccess(res, { update_available: false });
+        return;
+      }
+
+      const isNewer = semver.valid(latest.version) && semver.valid(currentVersion)
+        ? semver.gt(latest.version, currentVersion)
+        : latest.version !== currentVersion;
+
+      if (!isNewer) {
+        sendSuccess(res, { update_available: false });
+        return;
+      }
+
+      sendSuccess(res, {
+        update_available: true,
+        version: latest.version,
+        checksum: latest.checksum,
+        file_size: latest.file_size,
+        download_url: `/api/agent/download/${latest.id}`,
+        created_at: latest.created_at,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 /**
  * GET /api/agent/download/:id
  * Download an agent update tarball by version ID.
+ * Accepts both JWT (admin) and API key (device/agent) auth.
  */
 router.get(
   '/download/:id',
-  authUser,
+  // Accept either auth method
+  (req, res, next) => {
+    // Try JWT first, fall back to device API key
+    authUser(req, res, (err) => {
+      if (err) {
+        authDevice(req, res, next);
+      } else {
+        next();
+      }
+    });
+  },
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
