@@ -26,13 +26,6 @@ const CANVAS_W = 1080;
 const CANVAS_H = 1920;
 const PAD = 40;
 
-// ── Breathing animation (path-level scale pulse) ──
-const BREATHING = {
-  scale: 1.06,
-  duration: 1.5,
-  delaySpread: 2.5,
-  svgOrigin: '74 72',
-} as const;
 
 interface FloatingDandelionProps {
   color: string;
