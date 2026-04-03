@@ -13,14 +13,24 @@ import { env } from '../lib/env.js';
 
 const router = Router();
 
+import { execSync } from 'child_process';
+
 // Read version from package.json at startup
 let serverVersion = '1.0.0';
+let gitHash = 'unknown';
+let buildDate = 'unknown';
 try {
   const pkgPath = new URL('../../package.json', import.meta.url);
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
   serverVersion = pkg.version || '1.0.0';
 } catch {
   // Fall back to default version
+}
+try {
+  gitHash = execSync('git rev-parse --short HEAD', { encoding: 'utf-8', timeout: 3000 }).trim();
+  buildDate = execSync('git log -1 --format=%cd --date=short', { encoding: 'utf-8', timeout: 3000 }).trim();
+} catch {
+  // Not in a git repo or git not available
 }
 
 /**
@@ -44,6 +54,8 @@ router.get('/', async (_req, res) => {
       heapTotal: Math.round(memUsage.heapTotal / 1024 / 1024),
     },
     version: serverVersion,
+    gitHash,
+    buildDate,
   });
 });
 
@@ -74,6 +86,8 @@ router.get('/detailed', authUser, requireRole(['super_admin']), async (_req, res
     uptime: Math.floor(uptime),
     timestamp: new Date().toISOString(),
     version: serverVersion,
+    gitHash,
+    buildDate,
     node: process.version,
     platform: os.platform(),
     services: {

@@ -214,6 +214,12 @@ export function MainLayout() {
               </div>
             </div>
           )}
+
+          {!collapsed && (
+            <div className="px-3 pt-1 pb-0.5 text-center">
+              <span className="text-[10px] text-white/20 font-mono">LIGHTMAN v{__APP_VERSION__} ({__GIT_HASH__})</span>
+            </div>
+          )}
         </div>
       </aside>
 

@@ -304,8 +304,17 @@ function IntegrationForm({ site }: { site: Site }) {
 
 // -- System Information (read-only) -----------------------------------------
 
+const ADMIN_VERSION = __APP_VERSION__;
+
 function SystemInfo({ site }: { site: Site }) {
   const [copied, setCopied] = useState(false);
+  const [serverInfo, setServerInfo] = useState<{ version: string; gitHash: string; buildDate: string } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/health').then(r => r.json())
+      .then(d => { if (d.success) setServerInfo({ version: d.data.version, gitHash: d.data.gitHash, buildDate: d.data.buildDate }); })
+      .catch(() => {});
+  }, []);
 
   const handleCopy = async () => {
     try { await navigator.clipboard.writeText(site.id); setCopied(true); setTimeout(() => setCopied(false), 2000); }
@@ -364,7 +373,18 @@ function SystemInfo({ site }: { site: Site }) {
             Server
           </label>
           <div className="h-10 px-4 rounded-xl bg-surface-50 border border-surface-200 flex items-center">
-            <span className="text-sm text-surface-600 font-mono">v1.0.0</span>
+            <span className="text-sm text-surface-600 font-mono">{serverInfo ? `v${serverInfo.version} (${serverInfo.gitHash})` : '—'}</span>
+          </div>
+        </div>
+
+        {/* Admin Version */}
+        <div>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-surface-400 uppercase tracking-wider mb-2">
+            <Activity className="h-3 w-3" />
+            Admin UI
+          </label>
+          <div className="h-10 px-4 rounded-xl bg-surface-50 border border-surface-200 flex items-center">
+            <span className="text-sm text-surface-600 font-mono">v{ADMIN_VERSION} ({__GIT_HASH__})</span>
           </div>
         </div>
       </div>
