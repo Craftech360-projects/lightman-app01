@@ -15,6 +15,11 @@ gsap.registerPlugin(useGSAP);
 
 interface WiproTimelineConfig {
   inactivityTimeoutSec?: number;
+  dandelionAnimationMode?: string;
+  dandelionAnimationParams?: Record<string, number>;
+  dandelionScaleMin?: number;
+  dandelionScaleMax?: number;
+  timelineData?: { dandelions: Array<{ sector: { id: string; label: string; color: string; glowColor: string }; placement: { x: number; y: number; size: number; delay: number } }>; milestones: Array<{ id: string; year: number; description: string; sectorId: string; decade: string }> } | null;
   [key: string]: unknown;
 }
 
@@ -23,11 +28,19 @@ interface WiproTimelineTemplateProps {
   instanceId: string;
 }
 
-interface TimelineAppProps {
-  inactivityTimeoutSec: number;
+interface DandelionAnimConfig {
+  mode: string;
+  params: Record<string, number>;
+  scaleMin: number;
+  scaleMax: number;
 }
 
-function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
+interface TimelineAppProps {
+  inactivityTimeoutSec: number;
+  dandelionAnim: DandelionAnimConfig;
+}
+
+function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) {
   const [appState, setAppState] = useState<AppState>('idle');
   const [selectedSector, setSelectedSector] = useState<SectorConfig | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -135,6 +148,7 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
         selectedSector={selectedSector}
         selectedIndex={selectedIndex}
         onSelectSector={handleSelectSector}
+        dandelionAnim={dandelionAnim}
       />
       {appState === 'sector' && selectedSector && (
         <SectorDetailView
@@ -151,10 +165,17 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
 }
 
 export function WiproTimelineTemplate({ config }: WiproTimelineTemplateProps) {
+  var dandelionAnim: DandelionAnimConfig = {
+    mode: config.dandelionAnimationMode ?? 'breathing',
+    params: config.dandelionAnimationParams ?? { scale: 1.05, duration: 3, delaySpread: 3 },
+    scaleMin: config.dandelionScaleMin ?? 0.8,
+    scaleMax: config.dandelionScaleMax ?? 1.5,
+  };
+
   return (
     <div className="custom01-wipro-timeline" style={{ width: '100%', height: '100%' }}>
-      <TimelineDataProvider>
-        <TimelineApp inactivityTimeoutSec={config.inactivityTimeoutSec ?? 15} />
+      <TimelineDataProvider initialData={config.timelineData ?? undefined}>
+        <TimelineApp inactivityTimeoutSec={config.inactivityTimeoutSec ?? 15} dandelionAnim={dandelionAnim} />
       </TimelineDataProvider>
     </div>
   );

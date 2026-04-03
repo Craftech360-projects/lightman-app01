@@ -69,11 +69,19 @@ const CLUSTER_EASE = 'power2.inOut';
 
 // ── Component ──
 
+interface DandelionAnimConfig {
+  mode: string;
+  params: Record<string, number>;
+  scaleMin: number;
+  scaleMax: number;
+}
+
 interface AmbientSceneProps {
   appState: AppState;
   selectedSector?: SectorConfig | null;
   selectedIndex?: number | null;
   onSelectSector?: (sector: SectorConfig, index: number) => void;
+  dandelionAnim?: DandelionAnimConfig;
 }
 
 export default function AmbientScene({
@@ -81,6 +89,7 @@ export default function AmbientScene({
   selectedSector = null,
   selectedIndex = null,
   onSelectSector,
+  dandelionAnim,
 }: AmbientSceneProps) {
   const { data } = useTimelineData();
   const dataRef = useRef(data);
@@ -385,6 +394,10 @@ export default function AmbientScene({
               y={d.placement.y}
               delay={d.placement.delay}
               label={d.sector.label}
+              animationMode={dandelionAnim?.mode}
+              animationParams={dandelionAnim?.params}
+              scaleMin={dandelionAnim?.scaleMin}
+              scaleMax={dandelionAnim?.scaleMax}
               labelScale={
                 d.sector.id === Sector.General ? 0.5
                 : d.sector.id === Sector.Sustainability ? 0.5

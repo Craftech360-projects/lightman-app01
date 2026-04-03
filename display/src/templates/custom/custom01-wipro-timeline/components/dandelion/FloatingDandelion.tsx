@@ -17,6 +17,7 @@ import { useRef, forwardRef, useImperativeHandle, useEffect } from 'react';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import DandelionSimplified from './DandelionSimplified';
+import { MODES } from './dandelionModes';
 import { ANIMATION, randomInRange } from '../../constants/animation';
 import type { DandelionHandle } from '../../types';
 
@@ -47,6 +48,14 @@ interface FloatingDandelionProps {
   dimmed?: boolean;
   /** Whether the label text is visible (animates opacity). Defaults to true. */
   showLabel?: boolean;
+  /** Animation mode for strand animation (breathing, waveRipple, shimmer). */
+  animationMode?: string;
+  /** Parameters for the selected animation mode. */
+  animationParams?: Record<string, number>;
+  /** Min depth scale (default 0.8). */
+  scaleMin?: number;
+  /** Max depth scale (default 1.5). */
+  scaleMax?: number;
 }
 
 function depthToOpacity(scale: number, minScale: number, maxScale: number): number {
@@ -119,7 +128,7 @@ function pickWanderTarget(
 
 const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
   function FloatingDandelion(
-    { color, glowColor, size, x, y, delay = 0, label, labelScale = 1, getOtherPositions, onClick, dimmed, showLabel = true },
+    { color, glowColor, size, x, y, delay = 0, label, labelScale = 1, getOtherPositions, onClick, dimmed, showLabel = true, animationMode, animationParams, scaleMin: propScaleMin, scaleMax: propScaleMax },
     ref,
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -140,8 +149,8 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
       tweensRef.current = [];
 
       const cfg = ANIMATION.floatingDandelion;
-      const minScale = cfg.depth.scaleRange[0];
-      const maxScale = cfg.depth.scaleRange[1];
+      const minScale = propScaleMin ?? cfg.depth.scaleRange[0];
+      const maxScale = propScaleMax ?? cfg.depth.scaleRange[1];
       const svgEl = svgWrapperRef.current;
 
       // On first mount: set random scale + rotation. On restart: keep current values.
@@ -235,7 +244,7 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
       createTweens(false);
     }, { scope: containerRef });
 
-    // ── Breathing: subtle path-level scale pulse (persists through all state transitions) ──
+    // ── Strand animation: configurable mode (breathing, waveRipple, shimmer) ──
     useEffect(() => {
       const container = containerRef.current;
       if (!container) return;
@@ -243,25 +252,23 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
       const paths = Array.from(container.querySelectorAll('svg g path'));
       if (!paths.length) return;
 
-      const tweens = paths.map((path) =>
-        gsap.to(path, {
-          scale: BREATHING.scale,
-          svgOrigin: BREATHING.svgOrigin,
-          duration: BREATHING.duration * (0.8 + Math.random() * 0.4),
-          ease: 'sine.inOut',
-          yoyo: true,
-          repeat: -1,
-          delay: Math.random() * BREATHING.delaySpread,
-        }),
-      );
+      const modeId = animationMode || 'breathing';
+      const modeDef = MODES.find((m) => m.id === modeId) || MODES[0];
 
-      breathingTweensRef.current = tweens;
+      // Build values from props or mode defaults
+      const values: Record<string, number> = {};
+      for (const p of modeDef.params) {
+        values[p.key] = animationParams?.[p.key] ?? p.default;
+      }
+
+      const cleanup = modeDef.apply(paths, values);
+      breathingTweensRef.current = []; // managed by mode cleanup
 
       return () => {
-        tweens.forEach((t) => t.kill());
+        cleanup();
         breathingTweensRef.current = [];
       };
-    }, []);
+    }, [animationMode, animationParams]);
 
     useImperativeHandle(ref, () => ({
       getContainer: () => containerRef.current,

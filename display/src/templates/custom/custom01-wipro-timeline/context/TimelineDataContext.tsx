@@ -10,8 +10,8 @@ interface TimelineDataContextValue {
 
 const TimelineDataContext = createContext<TimelineDataContextValue | null>(null);
 
-export function TimelineDataProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<TimelineData>(loadData);
+export function TimelineDataProvider({ children, initialData }: { children: ReactNode; initialData?: TimelineData }) {
+  const [data, setData] = useState<TimelineData>(() => initialData ?? loadData());
 
   const updateData = useCallback((updater: (prev: TimelineData) => TimelineData) => {
     setData((prev) => {
