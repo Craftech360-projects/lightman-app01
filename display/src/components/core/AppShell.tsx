@@ -311,7 +311,10 @@ function AppShellInner(props: AppShellProps) {
           var urlParams = new URLSearchParams(window.location.search);
           var screenIndexParam = urlParams.get('screenIndex');
           if (screenIndexParam !== null) {
-            finalConfig = Object.assign({}, finalConfig, { screenIndex: parseInt(screenIndexParam, 10) });
+            var parsedScreenIndex = parseInt(screenIndexParam, 10);
+            if (!Number.isNaN(parsedScreenIndex) && parsedScreenIndex >= 0) {
+              finalConfig = Object.assign({}, finalConfig, { screenIndex: parsedScreenIndex });
+            }
           }
         } catch (_e) {
           // ignore URL parsing errors

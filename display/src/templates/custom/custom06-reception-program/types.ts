@@ -20,6 +20,8 @@
 export interface ScreenContent {
   screenIndex: number;                    // 0, 1, or 2
   screenLabel?: string;                   // friendly name e.g. "Left Screen"
+  mode?: 'slides' | 'video';              // slides workflow or full-screen video-only mode
+  videoUrl?: string;                      // used when mode='video'
   welcomeSlides: WelcomeSlide[];          // State 1: Branding & Welcome View slides
   infoSlides: InfoSlide[];                // State 2: Visitor Information View slides
 }

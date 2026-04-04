@@ -510,12 +510,37 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
     // If screenMap changed, push to agent so it launches/relaunches Chrome on mapped screens
     if (req.body.config !== undefined && req.body.config.screenMap !== undefined) {
       const screenMap = req.body.config.screenMap as Array<{ hardwareId: string; url: string }>;
+      let totalScreens = Array.isArray(screenMap) ? screenMap.length : 0;
+
+      // Prefer totalScreens from assigned app config when available.
+      const effectiveAppId = req.body.app_id !== undefined
+        ? req.body.app_id
+        : existingDevice.app_id;
+      if (effectiveAppId) {
+        const linkedApp = await db('apps')
+          .select('config')
+          .where({ id: effectiveAppId })
+          .first();
+        const appConfig = typeof linkedApp?.config === 'string'
+          ? JSON.parse(linkedApp.config)
+          : (linkedApp?.config || {});
+        const appScreens = Array.isArray(appConfig.screens) ? appConfig.screens : [];
+        const appTotal = appScreens.length > 0
+          ? appScreens.length
+          : Number(appConfig.totalScreens || 0);
+        if (Number.isFinite(appTotal) && appTotal > 0) {
+          totalScreens = Math.max(totalScreens, Math.floor(appTotal));
+        }
+      }
+
       const sent = sendCommandToAgent(id, {
         type: 'agent:screenMap',
-        payload: { screenMap },
+        payload: { screenMap, totalScreens },
         timestamp: Date.now(),
       });
-      console.log(`[Devices] screenMap update for ${id}: ${screenMap.length} mapping(s) — agent push ${sent ? 'sent' : 'agent offline'}`);
+      console.log(
+        `[Devices] screenMap update for ${id}: ${screenMap.length} mapping(s), totalScreens=${totalScreens} — agent push ${sent ? 'sent' : 'agent offline'}`
+      );
     }
 
     // Notify display app of config change via WebSocket (legacy config path)

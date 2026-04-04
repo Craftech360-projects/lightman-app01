@@ -92,7 +92,6 @@ export function DeviceDetailPage() {
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [screenMap, setScreenMap] = useState<Array<{ hardwareId: string; url: string; label?: string }>>([]);
-  const [editScreenIndex, setEditScreenIndex] = useState<string>('');
 
   // Fetch device from list query
   const { data: devices = [], isLoading: devicesLoading } = useQuery({
@@ -145,8 +144,6 @@ export function DeviceDetailPage() {
       } else {
         setScreenMap(existingMap);
       }
-      const si = cfg.screenIndex;
-      setEditScreenIndex(si !== undefined && si !== null ? String(si) : '');
     }
   }, [device?.id, device?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -198,7 +195,6 @@ export function DeviceDetailPage() {
         display_name: editName,
         config: {
           com_port: editComPort.trim() || null,
-          screenIndex: editScreenIndex !== '' ? parseInt(editScreenIndex, 10) : null,
         },
       }),
     onSuccess: () => {

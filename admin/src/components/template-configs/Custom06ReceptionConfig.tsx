@@ -234,17 +234,21 @@ function InfoSlideEditor({ slide, onChange, onRemove, images, siteId }: {
 interface ScreenContent {
   screenIndex: number;
   screenLabel?: string;
+  mode?: 'slides' | 'video';
+  videoUrl?: string;
   welcomeSlides: WelcomeSlide[];
   infoSlides: InfoSlide[];
 }
 
-function ScreenEditor({ screen, onChange, images, siteId }: {
+function ScreenEditor({ screen, onChange, images, videos, siteId }: {
   screen: ScreenContent;
   onChange: (updated: ScreenContent) => void;
   images: Content[];
+  videos: Content[];
   siteId?: string;
 }) {
   const [tab, setTab] = useState<'welcome' | 'info'>('welcome');
+  const mode = screen.mode === 'video' ? 'video' : 'slides';
 
   const addWelcomeSlide = () => {
     const slides = [...screen.welcomeSlides];
@@ -281,82 +285,113 @@ function ScreenEditor({ screen, onChange, images, siteId }: {
         </div>
       </div>
 
-      {/* Tab switcher */}
-      <div className="flex border-b border-surface-200 bg-white">
-        <button
-          className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${tab === 'welcome' ? 'text-primary-600 border-b-2 border-primary-500' : 'text-surface-400 hover:text-surface-600'}`}
-          onClick={() => setTab('welcome')}
-        >
-          State 1: Welcome ({screen.welcomeSlides.length})
-        </button>
-        <button
-          className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${tab === 'info' ? 'text-primary-600 border-b-2 border-primary-500' : 'text-surface-400 hover:text-surface-600'}`}
-          onClick={() => setTab('info')}
-        >
-          State 2: Visitor Info ({screen.infoSlides.length})
-        </button>
+      <div className="px-4 pt-4">
+        <SegmentedControl
+          label="Screen Mode"
+          value={mode}
+          options={[
+            { value: 'slides', label: 'Slides (Welcome + Info)' },
+            { value: 'video', label: 'Video Only' },
+          ]}
+          onChange={(value) => onChange({ ...screen, mode: value as 'slides' | 'video' })}
+        />
       </div>
 
-      <div className="p-4 space-y-3">
-        {tab === 'welcome' && (
-          <>
-            {screen.welcomeSlides.map((slide, idx) => (
-              <WelcomeSlideEditor
-                key={slide.id}
-                slide={slide}
-                images={images}
-                siteId={siteId}
-                onChange={(updated) => {
-                  const slides = [...screen.welcomeSlides];
-                  slides[idx] = updated;
-                  onChange({ ...screen, welcomeSlides: slides });
-                }}
-                onRemove={() => {
-                  const slides = [...screen.welcomeSlides];
-                  slides.splice(idx, 1);
-                  onChange({ ...screen, welcomeSlides: slides });
-                }}
-              />
-            ))}
-            <button onClick={addWelcomeSlide}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 text-sm font-medium text-surface-400 hover:text-primary-600 hover:border-primary-300 transition-colors">
-              <Plus className="h-4 w-4" /> Add Welcome Slide
+      {mode === 'video' ? (
+        <div className="p-4 space-y-3">
+          <ContentPicker
+            configKey="videoUrl"
+            label="Screen Video"
+            items={videos}
+            emptyLabel="Select or upload video..."
+            config={screen as unknown as Record<string, unknown>}
+            onChange={(updated) => onChange({ ...screen, videoUrl: updated.videoUrl as string })}
+            siteId={siteId}
+            accept="video/*"
+          />
+          <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+            This screen will play only the selected video in a loop.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Tab switcher */}
+          <div className="flex border-y border-surface-200 bg-white mt-4">
+            <button
+              className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${tab === 'welcome' ? 'text-primary-600 border-b-2 border-primary-500' : 'text-surface-400 hover:text-surface-600'}`}
+              onClick={() => setTab('welcome')}
+            >
+              State 1: Welcome ({screen.welcomeSlides.length})
             </button>
-          </>
-        )}
-        {tab === 'info' && (
-          <>
-            {screen.infoSlides.map((slide, idx) => (
-              <InfoSlideEditor
-                key={slide.id}
-                slide={slide}
-                images={images}
-                siteId={siteId}
-                onChange={(updated) => {
-                  const slides = [...screen.infoSlides];
-                  slides[idx] = updated as InfoSlide;
-                  onChange({ ...screen, infoSlides: slides });
-                }}
-                onRemove={() => {
-                  const slides = [...screen.infoSlides];
-                  slides.splice(idx, 1);
-                  onChange({ ...screen, infoSlides: slides });
-                }}
-              />
-            ))}
-            <div className="flex gap-2">
-              <button onClick={() => addInfoSlide('pre-info')}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 text-sm font-medium text-surface-400 hover:text-primary-600 hover:border-primary-300 transition-colors">
-                <Plus className="h-4 w-4" /> Add Pre-Info Slide
-              </button>
-              <button onClick={() => addInfoSlide('timeline')}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 text-sm font-medium text-surface-400 hover:text-teal-600 hover:border-teal-300 transition-colors">
-                <Plus className="h-4 w-4" /> Add Timeline Slide
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+            <button
+              className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${tab === 'info' ? 'text-primary-600 border-b-2 border-primary-500' : 'text-surface-400 hover:text-surface-600'}`}
+              onClick={() => setTab('info')}
+            >
+              State 2: Visitor Info ({screen.infoSlides.length})
+            </button>
+          </div>
+          <div className="p-4 space-y-3">
+            {tab === 'welcome' && (
+              <>
+                {screen.welcomeSlides.map((slide, idx) => (
+                  <WelcomeSlideEditor
+                    key={slide.id}
+                    slide={slide}
+                    images={images}
+                    siteId={siteId}
+                    onChange={(updated) => {
+                      const slides = [...screen.welcomeSlides];
+                      slides[idx] = updated;
+                      onChange({ ...screen, welcomeSlides: slides });
+                    }}
+                    onRemove={() => {
+                      const slides = [...screen.welcomeSlides];
+                      slides.splice(idx, 1);
+                      onChange({ ...screen, welcomeSlides: slides });
+                    }}
+                  />
+                ))}
+                <button onClick={addWelcomeSlide}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 text-sm font-medium text-surface-400 hover:text-primary-600 hover:border-primary-300 transition-colors">
+                  <Plus className="h-4 w-4" /> Add Welcome Slide
+                </button>
+              </>
+            )}
+            {tab === 'info' && (
+              <>
+                {screen.infoSlides.map((slide, idx) => (
+                  <InfoSlideEditor
+                    key={slide.id}
+                    slide={slide}
+                    images={images}
+                    siteId={siteId}
+                    onChange={(updated) => {
+                      const slides = [...screen.infoSlides];
+                      slides[idx] = updated as InfoSlide;
+                      onChange({ ...screen, infoSlides: slides });
+                    }}
+                    onRemove={() => {
+                      const slides = [...screen.infoSlides];
+                      slides.splice(idx, 1);
+                      onChange({ ...screen, infoSlides: slides });
+                    }}
+                  />
+                ))}
+                <div className="flex gap-2">
+                  <button onClick={() => addInfoSlide('pre-info')}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 text-sm font-medium text-surface-400 hover:text-primary-600 hover:border-primary-300 transition-colors">
+                    <Plus className="h-4 w-4" /> Add Pre-Info Slide
+                  </button>
+                  <button onClick={() => addInfoSlide('timeline')}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed border-surface-200 text-sm font-medium text-surface-400 hover:text-teal-600 hover:border-teal-300 transition-colors">
+                    <Plus className="h-4 w-4" /> Add Timeline Slide
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -373,9 +408,9 @@ export function Custom06ReceptionConfig({ config, onChange, siteId }: ConfigPane
 
   // Ensure screens array exists with 3 entries
   const screens: ScreenContent[] = (config.screens as ScreenContent[]) || [
-    { screenIndex: 0, screenLabel: 'Left Screen', welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 1, screenLabel: 'Center Screen', welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 2, screenLabel: 'Right Screen', welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', welcomeSlides: [], infoSlides: [] },
   ];
 
   const updateScreen = (idx: number, updated: ScreenContent) => {
@@ -428,10 +463,10 @@ export function Custom06ReceptionConfig({ config, onChange, siteId }: ConfigPane
 
       {/* Screen Content */}
       <ConfigSection id="screens" title="Screen Content" accentColor="#7c3aed"
-        description="Configure content for each of the 3 reception screens. State 1 (Welcome) and State 2 (Visitor Info) cycle automatically.">
+        description="Configure each of the 3 screens as either slide mode (Welcome + Visitor Info) or full-screen video mode.">
         <div className="space-y-5">
           {screens.map((screen, idx) => (
-            <ScreenEditor key={idx} screen={screen} onChange={(updated) => updateScreen(idx, updated)} images={images} siteId={siteId} />
+            <ScreenEditor key={idx} screen={screen} onChange={(updated) => updateScreen(idx, updated)} images={images} videos={videos} siteId={siteId} />
           ))}
         </div>
       </ConfigSection>

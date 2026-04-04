@@ -331,6 +331,7 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
             // Include existing screenMap so agent can resume multi-screen
             if (screenMap && Array.isArray(screenMap) && screenMap.length > 0) {
               agentConfig.screenMap = screenMap;
+              agentConfig.totalScreens = screenMap.length;
               console.log(`[AgentWS] Pushing existing screenMap (${screenMap.length} entries) to ${deviceId}`);
             }
 

@@ -314,6 +314,8 @@ export interface ReceptionProgramConfig extends AppConfig {
 export interface ReceptionScreenContent {
   screenIndex: number;
   screenLabel?: string;
+  mode?: 'slides' | 'video';
+  videoUrl?: string;
   welcomeSlides: ReceptionWelcomeSlide[];
   infoSlides: ReceptionInfoSlide[];
 }

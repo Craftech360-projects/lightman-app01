@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAppShell } from '@/components/core/AppShell';
 import { TransitionLayer } from '@/components/core/TransitionLayer';
 import { IdleScreen } from '@/components/core/IdleScreen';
+import { VideoPlayer } from '@/components/core/VideoPlayer';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
@@ -253,9 +254,14 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
   var screenIndex = cfg.screenIndex || 0;
   var screens = cfg.screens || [];
   var myScreen = screens.find(function (s) { return s.screenIndex === screenIndex; }) || screens[0];
+  var screenMode = myScreen && myScreen.mode === 'video' ? 'video' : 'slides';
+  var screenVideoUrl = myScreen && myScreen.videoUrl ? myScreen.videoUrl : '';
 
   var welcomeSlides = myScreen ? myScreen.welcomeSlides || [] : [];
   var infoSlides = myScreen ? myScreen.infoSlides || [] : [];
+  var hasSlideContent = welcomeSlides.length > 0 || infoSlides.length > 0;
+  var hasVideoModeContent = screenMode === 'video' && Boolean(screenVideoUrl);
+  var hasPlayableContent = hasSlideContent || hasVideoModeContent;
 
   var welcomeSlideDuration = (cfg.welcomeSlideDuration || 8) * 1000;
   var infoSlideDuration = (cfg.infoSlideDuration || 10) * 1000;
@@ -279,7 +285,7 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
     enabled: Boolean(hasIdle),
     schedule: cfg.schedule,
     inactivityTimeout: config().idleTimeout || 300000,
-    hasContent: welcomeSlides.length > 0 || infoSlides.length > 0,
+    hasContent: hasPlayableContent,
     hasContentError: false,
   });
 
@@ -293,6 +299,8 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
 
   // State cycling: welcome -> info -> welcome -> ...
   useEffect(function () {
+    if (screenMode === 'video') return;
+
     var hasWelcome = welcomeSlides.length > 0;
     var hasInfo = infoSlides.length > 0;
 
@@ -311,10 +319,12 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
     return function () {
       if (stateTimerRef.current) clearTimeout(stateTimerRef.current);
     };
-  }, [currentState, stateCycleDuration, welcomeSlides.length, infoSlides.length]);
+  }, [screenMode, currentState, stateCycleDuration, welcomeSlides.length, infoSlides.length]);
 
   // Slide cycling within current state
   useEffect(function () {
+    if (screenMode === 'video') return;
+
     var slides = currentState === 'welcome' ? welcomeSlides : infoSlides;
     if (slides.length <= 1) return;
 
@@ -329,19 +339,22 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
     return function () {
       if (slideTimerRef.current) clearInterval(slideTimerRef.current);
     };
-  }, [currentState, welcomeSlides.length, infoSlides.length, welcomeSlideDuration, infoSlideDuration]);
+  }, [screenMode, currentState, welcomeSlides.length, infoSlides.length, welcomeSlideDuration, infoSlideDuration]);
 
   // Heartbeat
   useEffect(function () {
     if (hasIdle && idle.isIdle) {
       setStatus('idle');
-    } else if (welcomeSlides.length > 0 || infoSlides.length > 0) {
+    } else if (hasVideoModeContent) {
+      setStatus('playing');
+      setCurrentContent('video-only');
+    } else if (hasSlideContent) {
       setStatus('playing');
       setCurrentContent(currentState + '-' + slideIndex);
     } else {
       setStatus('idle');
     }
-  }, [hasIdle, idle.isIdle, currentState, slideIndex, welcomeSlides.length, infoSlides.length, setStatus, setCurrentContent]);
+  }, [hasIdle, idle.isIdle, hasVideoModeContent, hasSlideContent, currentState, slideIndex, setStatus, setCurrentContent]);
 
   // WebSocket idle command
   useEffect(function () {
@@ -352,7 +365,7 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
   }, [appShell.isIdle]);
 
   // Empty state
-  if (welcomeSlides.length === 0 && infoSlides.length === 0) {
+  if (!hasPlayableContent) {
     return (
       <div style={{
         width: '100%', height: '100%',
@@ -377,52 +390,64 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
       position: 'relative', width: '100%', height: '100%',
       backgroundColor, fontFamily: 'system-ui, -apple-system, sans-serif', overflow: 'hidden',
     }}>
-      {/* Header: logo + clock */}
-      <div style={{
-        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '24px 40px',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          {cfg.logoUrl && <img src={cfg.logoUrl} alt="" style={{ height: 36, objectFit: 'contain' }} />}
-        </div>
-        {showClock && <Clock textColor={textColor} showDate={showDate} dateFormat={dateFormat} />}
-      </div>
+      {screenMode === 'video' && screenVideoUrl ? (
+        <VideoPlayer
+          src={screenVideoUrl}
+          fit="cover"
+          backgroundColor={backgroundColor}
+          loop
+          autoPlay
+        />
+      ) : (
+        <>
+          {/* Header: logo + clock */}
+          <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '24px 40px',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              {cfg.logoUrl && <img src={cfg.logoUrl} alt="" style={{ height: 36, objectFit: 'contain' }} />}
+            </div>
+            {showClock && <Clock textColor={textColor} showDate={showDate} dateFormat={dateFormat} />}
+          </div>
 
-      {/* Slide content */}
-      <TransitionLayer
-        contentKey={currentState + '-' + safeIndex + '-' + (currentSlide?.id || '')}
-        transition={(cfg.transition || 'fade') as 'fade' | 'slide-left' | 'dissolve' | 'none'}
-        transitionDuration={cfg.transitionDuration || 800}
-      >
-        <div style={{ width: '100%', height: '100%', paddingTop: 90 }}>
-          {currentState === 'welcome' && currentSlide ? (
-            <WelcomeView
-              slide={currentSlide as WelcomeSlide}
-              accentColor={accentColor}
-              textColor={textColor}
-            />
-          ) : currentSlide ? (
-            <InfoView
-              slide={currentSlide as InfoSlide}
-              accentColor={accentColor}
-              textColor={textColor}
-            />
-          ) : null}
-        </div>
-      </TransitionLayer>
+          {/* Slide content */}
+          <TransitionLayer
+            contentKey={currentState + '-' + safeIndex + '-' + (currentSlide?.id || '')}
+            transition={(cfg.transition || 'fade') as 'fade' | 'slide-left' | 'dissolve' | 'none'}
+            transitionDuration={cfg.transitionDuration || 800}
+          >
+            <div style={{ width: '100%', height: '100%', paddingTop: 90 }}>
+              {currentState === 'welcome' && currentSlide ? (
+                <WelcomeView
+                  slide={currentSlide as WelcomeSlide}
+                  accentColor={accentColor}
+                  textColor={textColor}
+                />
+              ) : currentSlide ? (
+                <InfoView
+                  slide={currentSlide as InfoSlide}
+                  accentColor={accentColor}
+                  textColor={textColor}
+                />
+              ) : null}
+            </div>
+          </TransitionLayer>
 
-      {/* Footer: state indicator + footer text */}
-      <div style={{
-        position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10,
-        padding: '16px 40px',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      }}>
-        <div style={{ fontSize: '0.8rem', color: textColor, opacity: 0.35 }}>
-          {cfg.footerText || ''}
-        </div>
-        <StateIndicator currentState={currentState} accentColor={accentColor} textColor={textColor} />
-      </div>
+          {/* Footer: state indicator + footer text */}
+          <div style={{
+            position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10,
+            padding: '16px 40px',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          }}>
+            <div style={{ fontSize: '0.8rem', color: textColor, opacity: 0.35 }}>
+              {cfg.footerText || ''}
+            </div>
+            <StateIndicator currentState={currentState} accentColor={accentColor} textColor={textColor} />
+          </div>
+        </>
+      )}
 
       {/* Idle overlay */}
       {hasIdle && cfg.idle && <IdleScreen isIdle={idle.isIdle} idle={cfg.idle} />}
