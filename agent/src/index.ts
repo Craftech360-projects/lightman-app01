@@ -568,9 +568,12 @@ async function main(): Promise<void> {
         // Display orientation — rotate if device is configured as portrait
         if (deviceCfg && deviceCfg.orientation === 'portrait') {
           logger.info('[Display] Device configured as portrait — rotating display');
-          commandExecutor.execute('display:rotate', { rotation: 'left' }).catch((err: unknown) => {
+          try {
+            await commandExecutor.execute('display:rotate', { rotation: 'left' });
+            logger.info('[Display] Portrait rotation applied');
+          } catch (err) {
             logger.warn('[Display] Failed to apply portrait rotation:', err);
-          });
+          }
         }
 
         // Presence sensor â€” auto-start if template is presence-enabled (e.g. wipro-timeline)
@@ -790,7 +793,21 @@ function handleServerMessage(
         if (orientation) {
           const rotation = orientation === 'portrait' ? 'left' : 'normal';
           logger.info(`[Display] Admin updated orientation → ${orientation} — rotating display to ${rotation}`);
-          commandExecutor.execute('display:rotate', { rotation }).catch((err: unknown) => {
+          commandExecutor.execute('display:rotate', { rotation }).then(() => {
+            // Restart kiosk after rotation so Chrome relaunches in the new resolution
+            if (kioskManager) {
+              logger.info('[Display] Rotation applied — restarting kiosk browser');
+              kioskManager.kill().then(() => {
+                setTimeout(() => kioskManager.launch().catch((e: unknown) => {
+                  logger.error('[Display] Failed to relaunch kiosk after rotation:', e);
+                }), 2000);
+              }).catch(() => {
+                kioskManager.launch().catch((e: unknown) => {
+                  logger.error('[Display] Failed to relaunch kiosk after rotation:', e);
+                });
+              });
+            }
+          }).catch((err: unknown) => {
             logger.warn('[Display] Failed to apply rotation:', err);
           });
         }
