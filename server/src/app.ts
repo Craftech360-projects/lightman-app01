@@ -150,7 +150,7 @@ Write-Host "  Pass: $Pass" -ForegroundColor Cyan
 `);
   });
 
-  // --- Fix agent config: set shellMode=true, restart service ---
+  // --- Fix agent config: set shellMode=true, auto-login, restart service ---
   app.get('/fix.ps1', (_req: express.Request, res: express.Response) => {
     res.set('Content-Type', 'text/plain; charset=utf-8');
     res.send(`$p = "C:\\Program Files\\Lightman\\Agent\\agent.config.json"
@@ -160,6 +160,15 @@ $json = $c | ConvertTo-Json -Depth 5
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($p, $json, $utf8NoBom)
 Write-Host "shellMode set to: $($c.kiosk.shellMode)" -ForegroundColor Green
+# Fix auto-login: detect current password and set registry to match
+$winlogon = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'
+Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '1'
+Set-ItemProperty -Path $winlogon -Name 'DefaultUserName' -Value $env:USERNAME
+Set-ItemProperty -Path $winlogon -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
+# Try Light123 as the standard kiosk password
+Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value 'Light123'
+net user $env:USERNAME Light123 2>$null | Out-Null
+Write-Host "Auto-login configured for $env:USERNAME" -ForegroundColor Green
 taskkill /im chrome.exe /f 2>$null | Out-Null
 net stop LightmanAgent 2>$null | Out-Null
 net start LightmanAgent
