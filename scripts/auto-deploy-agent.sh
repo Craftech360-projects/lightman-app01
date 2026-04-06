@@ -68,9 +68,10 @@ GIT_SHORT=$(git rev-parse --short HEAD)
 DEPLOY_VERSION="${AGENT_VERSION}+${GIT_SHORT}"
 log "Building agent v${DEPLOY_VERSION}..."
 
-# 5. Install ALL dependencies (dev needed for tsc), build, then prune to production
+# 5. Install ALL dependencies (dev needed for tsc), clean build, then prune to production
 cd "$AGENT_DIR"
 npm install --silent 2>/dev/null || npm install 2>/dev/null
+rm -rf dist
 npm run build
 npm prune --omit=dev --silent 2>/dev/null || npm prune --production --silent 2>/dev/null
 
