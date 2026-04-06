@@ -1,10 +1,11 @@
-import { createWriteStream, createReadStream, existsSync, mkdirSync, renameSync, rmSync, readdirSync, statSync } from 'fs';
-import { resolve, join } from 'path';
+import { createWriteStream, createReadStream, existsSync, mkdirSync, renameSync, rmSync, readdirSync, statSync, cpSync } from 'fs';
+import { resolve, join, dirname } from 'path';
 import { createHash } from 'crypto';
 import { pipeline } from 'stream/promises';
 import http from 'http';
 import https from 'https';
 import { execFileSync } from 'child_process';
+import { platform } from 'os';
 import type { Logger } from '../lib/logger.js';
 
 interface UpdatePaths {
@@ -28,13 +29,17 @@ export class Updater {
 
   constructor(logger: Logger, basePath?: string) {
     this.logger = logger;
-    const base = basePath || '/opt/lightman';
+    // Derive base from agent's actual location: process.cwd() is the agent dir,
+    // parent is the base (e.g. /opt/lightman or C:\Program Files\Lightman)
+    const base = basePath || dirname(process.cwd());
     this.paths = {
       current: resolve(base, 'agent'),
       staging: resolve(base, 'agent-staging'),
       backup: resolve(base, 'agent-backup'),
       downloads: resolve(base, 'agent-downloads'),
     };
+    this.logger.info(`[Updater] Base path: ${base}`);
+    this.logger.info(`[Updater] Current: ${this.paths.current}`);
   }
 
   getStatus(): UpdateStatus {
@@ -158,26 +163,45 @@ export class Updater {
       throw new Error(`Failed to extract tarball: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    // Atomic swap: current -> backup, staging -> current
+    // Swap: replace current with staging contents
     try {
-      // Remove old backup if it exists
-      if (existsSync(this.paths.backup)) {
-        rmSync(this.paths.backup, { recursive: true, force: true });
+      if (platform() === 'win32') {
+        // Windows: can't rename the directory we're running from.
+        // Instead, copy staging contents over current in-place.
+        // Backup the key files first (package.json for rollback version detection).
+        if (existsSync(this.paths.backup)) {
+          rmSync(this.paths.backup, { recursive: true, force: true });
+        }
+        mkdirSync(this.paths.backup, { recursive: true });
+
+        // Copy current package.json to backup for rollback
+        const currentPkg = join(this.paths.current, 'package.json');
+        if (existsSync(currentPkg)) {
+          cpSync(currentPkg, join(this.paths.backup, 'package.json'));
+        }
+
+        // Overwrite current with staging contents
+        cpSync(this.paths.staging, this.paths.current, { recursive: true, force: true });
+
+        this.logger.info(`Update v${version} installed successfully (Windows in-place copy)`);
+      } else {
+        // Linux/macOS: atomic swap via rename
+        if (existsSync(this.paths.backup)) {
+          rmSync(this.paths.backup, { recursive: true, force: true });
+        }
+
+        if (existsSync(this.paths.current)) {
+          renameSync(this.paths.current, this.paths.backup);
+        }
+
+        renameSync(this.paths.staging, this.paths.current);
+
+        this.logger.info(`Update v${version} installed successfully`);
       }
-
-      // Move current -> backup (preserve for rollback)
-      if (existsSync(this.paths.current)) {
-        renameSync(this.paths.current, this.paths.backup);
-      }
-
-      // Move staging -> current
-      renameSync(this.paths.staging, this.paths.current);
-
-      this.logger.info(`Update v${version} installed successfully`);
     } catch (err) {
       this.status = { phase: 'error', version, error: 'Swap failed' };
-      // Attempt recovery: if backup exists and current doesn't, restore backup
-      if (!existsSync(this.paths.current) && existsSync(this.paths.backup)) {
+      // Attempt recovery on Linux: if backup exists and current doesn't, restore
+      if (platform() !== 'win32' && !existsSync(this.paths.current) && existsSync(this.paths.backup)) {
         try {
           renameSync(this.paths.backup, this.paths.current);
           this.logger.warn('Recovered from failed swap using backup');
