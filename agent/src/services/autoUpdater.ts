@@ -108,8 +108,10 @@ export class AutoUpdater {
         ? download_url
         : `${this.serverUrl}${download_url}`;
 
-      // Download
-      const filePath = await this.updater.download(fullUrl);
+      // Download (pass API key for auth)
+      const filePath = await this.updater.download(fullUrl, {
+        'Authorization': `Bearer ${this.identity.apiKey}`,
+      });
 
       // Verify
       this.wsClient.send({

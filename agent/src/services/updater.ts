@@ -54,7 +54,7 @@ export class Updater {
    * Download a file from URL to a local temp path.
    * Returns the local file path.
    */
-  async download(url: string): Promise<string> {
+  async download(url: string, headers?: Record<string, string>): Promise<string> {
     // Validate URL protocol
     const parsed = new URL(url);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -74,7 +74,8 @@ export class Updater {
 
     return new Promise<string>((resolvePromise, reject) => {
       const client = parsed.protocol === 'https:' ? https : http;
-      const req = client.get(url, (res) => {
+      const opts = { headers: headers || {} };
+      const req = client.get(url, opts, (res) => {
         if (res.statusCode !== 200) {
           reject(new Error(`Download failed with status ${res.statusCode}`));
           return;
