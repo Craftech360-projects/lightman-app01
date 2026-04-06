@@ -1,12 +1,15 @@
 import si from 'systeminformation';
 import net from 'net';
+import os from 'os';
 import { URL } from 'url';
 import type { HealthReport, WsMessage } from '../lib/types.js';
 import type { WsClient } from './websocket.js';
 import type { Logger } from '../lib/logger.js';
+import type { DetectedScreen } from '../lib/screens.js';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { isRaspberryPi, getGpuTemp, getThrottled, isSdCardReadOnly } from '../lib/rpi.js';
+import { getPlatform } from '../lib/platform.js';
 
 export class HealthMonitor {
   private wsClient: WsClient;
@@ -15,6 +18,9 @@ export class HealthMonitor {
   private timer: NodeJS.Timeout | null = null;
   private agentVersion: string;
   private serverUrl: string;
+  private detectedScreens: DetectedScreen[] = [];
+  // Cache static system info (doesn't change between reports)
+  private systemInfo: { platform: string; osVersion: string; hostname: string; nodeVersion: string; cpuModel: string; cpuCores: number } | null = null;
 
   constructor(wsClient: WsClient, logger: Logger, intervalMs: number, serverUrl?: string) {
     this.wsClient = wsClient;
@@ -31,6 +37,35 @@ export class HealthMonitor {
     } catch {
       this.agentVersion = '0.0.0';
     }
+  }
+
+  setScreens(screens: DetectedScreen[]): void {
+    this.detectedScreens = screens;
+  }
+
+  private async getSystemInfo(): Promise<typeof this.systemInfo> {
+    if (this.systemInfo) return this.systemInfo;
+    try {
+      const [osInfo, cpuInfo] = await Promise.all([si.osInfo(), si.cpu()]);
+      this.systemInfo = {
+        platform: getPlatform(),
+        osVersion: `${osInfo.distro} ${osInfo.release}`.trim(),
+        hostname: os.hostname(),
+        nodeVersion: process.version,
+        cpuModel: `${cpuInfo.manufacturer} ${cpuInfo.brand}`.trim(),
+        cpuCores: cpuInfo.cores,
+      };
+    } catch {
+      this.systemInfo = {
+        platform: getPlatform(),
+        osVersion: `${os.type()} ${os.release()}`,
+        hostname: os.hostname(),
+        nodeVersion: process.version,
+        cpuModel: os.cpus()[0]?.model || 'unknown',
+        cpuCores: os.cpus().length,
+      };
+    }
+    return this.systemInfo;
   }
 
   start(): void {
@@ -65,6 +100,8 @@ export class HealthMonitor {
     // Use the first/main disk
     const mainDisk = disk[0] || { size: 0, used: 0, use: 0 };
 
+    const sysInfo = await this.getSystemInfo();
+
     const report: HealthReport = {
       cpuUsage: Math.round(cpu.currentLoad * 100) / 100,
       memTotal: mem.total,
@@ -76,6 +113,25 @@ export class HealthMonitor {
       cpuTemp: temp.main !== null ? Math.round(temp.main * 10) / 10 : null,
       uptime: Math.round(process.uptime()),
       agentVersion: this.agentVersion,
+      // System info
+      platform: sysInfo?.platform,
+      osVersion: sysInfo?.osVersion,
+      hostname: sysInfo?.hostname,
+      nodeVersion: sysInfo?.nodeVersion,
+      cpuModel: sysInfo?.cpuModel,
+      cpuCores: sysInfo?.cpuCores,
+      systemUptime: Math.round(os.uptime()),
+      // Screen info
+      screenCount: this.detectedScreens.length,
+      screens: this.detectedScreens.map(s => ({
+        hardwareId: s.hardwareId,
+        name: s.name,
+        width: s.width,
+        height: s.height,
+        x: s.x,
+        y: s.y,
+        primary: s.primary,
+      })),
     };
 
     // Add RPi-specific fields when running on Raspberry Pi

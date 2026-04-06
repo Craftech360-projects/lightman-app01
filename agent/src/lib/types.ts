@@ -40,6 +40,25 @@ export interface HealthReport {
   cpuTemp: number | null;
   uptime: number;
   agentVersion: string;
+  // System info
+  platform?: string;
+  osVersion?: string;
+  hostname?: string;
+  nodeVersion?: string;
+  cpuModel?: string;
+  cpuCores?: number;
+  systemUptime?: number;
+  // Screen info
+  screenCount?: number;
+  screens?: Array<{
+    hardwareId: string;
+    name: string;
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+    primary: boolean;
+  }>;
   // RPi-specific fields (optional, only present on Raspberry Pi)
   gpuTemp?: number | null;
   throttled?: number | null;

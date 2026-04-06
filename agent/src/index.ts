@@ -188,6 +188,7 @@ async function main(): Promise<void> {
   let lastKnownTotalScreens = 0;
   let detectedScreens = detectScreens(logger);
   multiScreenKiosk.setDetectedScreens(detectedScreens);
+  healthMonitor.setScreens(detectedScreens);
 
   const toScreenPayload = (screens: DetectedScreen[]) => (
     screens.map((s) => ({
@@ -220,6 +221,7 @@ async function main(): Promise<void> {
     logger.info(`[Screens] Topology changed (${reason}): ${detectedScreens.length} -> ${latest.length}`);
     detectedScreens = latest;
     multiScreenKiosk.setDetectedScreens(detectedScreens);
+    healthMonitor.setScreens(detectedScreens);
 
     if (wsClient.isConnected()) {
       sendAgentRegister();
