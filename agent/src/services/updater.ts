@@ -51,6 +51,14 @@ export class Updater {
   }
 
   /**
+   * Reset status to idle. Called after a failed update so the updater
+   * doesn't stay permanently stuck in 'downloading' or 'verifying'.
+   */
+  resetStatus(): void {
+    this.status = { phase: 'idle' };
+  }
+
+  /**
    * Download a file from URL to a local temp path.
    * Returns the local file path.
    */

@@ -127,6 +127,7 @@ export class AutoUpdater {
           timestamp: Date.now(),
         });
         this.logger.error('[AutoUpdate] Checksum mismatch — aborting');
+        this.updater.resetStatus();
         return;
       }
 
@@ -150,6 +151,7 @@ export class AutoUpdater {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(`[AutoUpdate] Error: ${msg}`);
+      this.updater.resetStatus();
     } finally {
       this.checking = false;
     }

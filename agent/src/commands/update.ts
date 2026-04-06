@@ -91,6 +91,7 @@ export function registerUpdateCommands(
       return { success: true, version, restarting: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      updater.resetStatus();
       sendStatus('error', { error: message });
       logger.error(`Update failed: ${message}`);
       throw new Error(`Update failed: ${message}`);
