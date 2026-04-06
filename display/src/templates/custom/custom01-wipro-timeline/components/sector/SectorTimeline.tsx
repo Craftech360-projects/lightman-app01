@@ -84,7 +84,7 @@ export default function SectorTimeline({
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animTlRef = useRef<gsap.core.Timeline | null>(null);
   const fadeTop = dandelionSize / 2;
-  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 90%, transparent 100%)`;
+  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 95%, transparent 100%)`;
 
   // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
@@ -144,6 +144,7 @@ export default function SectorTimeline({
               container.style.overflow = '';
               container.style.overflowY = 'auto';
               container.style.overflowX = 'hidden';
+              container.style.touchAction = 'pan-y';
               container.style.maskImage = maskGradient;
               container.style.webkitMaskImage = maskGradient;
             }
@@ -244,6 +245,7 @@ export default function SectorTimeline({
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
           WebkitOverflowScrolling: 'touch',
+          touchAction: 'pan-y',
           maskImage: maskGradient,
           WebkitMaskImage: maskGradient,
         }}
