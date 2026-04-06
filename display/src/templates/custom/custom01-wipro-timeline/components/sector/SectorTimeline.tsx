@@ -25,8 +25,6 @@ interface SectorTimelineProps {
   overrideCenterY?: number;
   initialDecade?: string | null;
   onDecadeChange?: (decade: string) => void;
-  /** Called when animation state changes — true = animating, false = idle */
-  onAnimatingChange?: (animating: boolean) => void;
 }
 
 export default function SectorTimeline({
@@ -38,7 +36,6 @@ export default function SectorTimeline({
   overrideCenterY,
   initialDecade = null,
   onDecadeChange,
-  onAnimatingChange,
 }: SectorTimelineProps) {
   const { data } = useTimelineData();
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -86,65 +83,37 @@ export default function SectorTimeline({
 
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animTlRef = useRef<gsap.core.Timeline | null>(null);
-  /** True while stem/entry animation is running — blocks swipes */
-  const animatingRef = useRef(false);
   const fadeTop = dandelionSize / 2;
   const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 100%)`;
 
   // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
-    // Kill any running animations first
-    animTlRef.current?.kill();
-    animTlRef.current = null;
-    animatingRef.current = true;
-    onAnimatingChange?.(true);
+    const validLines = lineRefs.current.filter(Boolean);
+    const validEntries = entryRefs.current.filter(Boolean);
+    if (validLines.length > 0) gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
+    if (validEntries.length > 0) gsap.set(validEntries, { opacity: 0, y: 0 });
 
-    // Reset scroll BEFORE touching entries
+    // Reset scroll position and disable overflow clipping during animation
     const container = contentRef.current;
     if (container) {
       container.scrollTop = 0;
-      container.style.overflow = 'hidden';
+      container.style.overflow = 'visible';
       container.style.maskImage = 'none';
       container.style.webkitMaskImage = 'none';
-    }
-
-    // Hide whatever entries/stems currently exist (may include stale refs — that's fine,
-    // they'll be overwritten by React's ref callbacks during the next render)
-    const validEntries = entryRefs.current.filter(Boolean);
-    const validLines = lineRefs.current.filter(Boolean);
-    if (validEntries.length > 0) {
-      gsap.killTweensOf(validEntries);
-      gsap.set(validEntries, { opacity: 0, y: 0 });
-    }
-    if (validLines.length > 0) {
-      gsap.killTweensOf(validLines);
-      gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
     }
   }, [sector.id]);
 
   // Animate: dandelion centers → stem grows → entries slide up one by one from the bottom
   useEffect(() => {
     animTlRef.current?.kill();
-    animatingRef.current = true;
 
     // Wait for dandelion to finish centering (0.8s) before stem starts
     const startDelay = ANIMATION.sectorTransition.dandelionMove.duration;
 
     const frameId = requestAnimationFrame(() => {
-      // Trim refs to current milestone count to avoid animating stale nodes
-      const count = filteredMilestones.length;
-      entryRefs.current.length = count;
       const validLines = lineRefs.current.filter(Boolean);
       const validEntries = entryRefs.current.filter(Boolean);
       const container = contentRef.current;
-
-      // Hide stems + entries before animation starts
-      if (validLines.length > 0) {
-        gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
-      }
-      if (validEntries.length > 0) {
-        gsap.set(validEntries, { opacity: 0, y: 1200 });
-      }
 
       const tl = gsap.timeline({ delay: startDelay });
       animTlRef.current = tl;
@@ -158,8 +127,12 @@ export default function SectorTimeline({
         });
       }
 
-      // 2. After stem finishes, entries appear one by one from the bottom
+      // 2. After stem finishes, entries appear one by one from the bottom of the screen
+      //    Each entry starts far below and slides up to its natural position
       if (validEntries.length > 0) {
+        // Set all entries below the visible area
+        gsap.set(validEntries, { opacity: 0, y: 1200 });
+
         tl.to(validEntries, {
           opacity: 1,
           y: 0,
@@ -167,8 +140,6 @@ export default function SectorTimeline({
           stagger: 0.1,
           ease: 'power2.out',
           onComplete: () => {
-            animatingRef.current = false;
-            onAnimatingChange?.(false);
             // Re-enable scrolling + mask after animation
             if (container) {
               container.style.overflow = '';
@@ -180,20 +151,6 @@ export default function SectorTimeline({
             }
           },
         }, '>');
-      } else {
-        // No entries — unlock and re-enable scroll immediately after stem
-        tl.call(() => {
-          animatingRef.current = false;
-          onAnimatingChange?.(false);
-          if (container) {
-            container.style.overflow = '';
-            container.style.overflowY = 'auto';
-            container.style.overflowX = 'hidden';
-            container.style.touchAction = 'pan-y';
-            container.style.maskImage = maskGradient;
-            container.style.webkitMaskImage = maskGradient;
-          }
-        });
       }
     });
 
@@ -201,7 +158,7 @@ export default function SectorTimeline({
       cancelAnimationFrame(frameId);
       animTlRef.current?.kill();
     };
-  }, [sector.id, filteredMilestones.length]);
+  }, [sector.id]);
 
   // Scroll to initialDecade milestone ONLY when sector changes (not on every decade update)
   const initialDecadeRef = useRef(initialDecade);
