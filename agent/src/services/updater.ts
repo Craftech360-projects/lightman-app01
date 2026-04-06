@@ -200,6 +200,19 @@ export class Updater {
         // Overwrite current with staging contents
         cpSync(this.paths.staging, this.paths.current, { recursive: true, force: true });
 
+        // Copy shell scripts to install root (parent of agent dir) so the
+        // Windows shell replacement picks up updated bat files on next boot.
+        const installRoot = dirname(this.paths.current);
+        const shellBat = join(this.paths.current, 'scripts', 'lightman-shell.bat');
+        if (existsSync(shellBat)) {
+          try {
+            cpSync(shellBat, join(installRoot, 'lightman-shell.bat'), { force: true });
+            this.logger.info(`[Updater] Copied lightman-shell.bat to ${installRoot}`);
+          } catch (copyErr) {
+            this.logger.warn(`[Updater] Could not copy lightman-shell.bat to install root: ${copyErr instanceof Error ? copyErr.message : String(copyErr)}`);
+          }
+        }
+
         this.logger.info(`Update v${version} installed successfully (Windows in-place copy)`);
       } else {
         // Linux/macOS: atomic swap via rename
