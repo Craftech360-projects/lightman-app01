@@ -507,8 +507,12 @@ function AppShellInner(props: AppShellProps) {
 
   var isPortrait = orientation === 'portrait';
 
+  // For portrait: the physical screen is landscape (e.g. 1024x768) but monitor is rotated.
+  // We rotate the container -90deg and swap dimensions so content renders portrait.
+  // We set CSS vars --app-width/--app-height so child components use the correct dimensions
+  // instead of 100vw/100vh which still refer to the unrotated viewport.
   var shellStyle: React.CSSProperties = isPortrait
-    ? {
+    ? ({
         position: 'fixed',
         top: 0,
         left: 0,
@@ -518,8 +522,10 @@ function AppShellInner(props: AppShellProps) {
         backgroundColor: '#000',
         transform: 'rotate(-90deg) translateX(-100vh)',
         transformOrigin: 'top left',
-      }
-    : {
+        '--app-width': '100vh',
+        '--app-height': '100vw',
+      } as React.CSSProperties)
+    : ({
         position: 'fixed',
         top: 0,
         left: 0,
@@ -527,7 +533,9 @@ function AppShellInner(props: AppShellProps) {
         height: '100vh',
         overflow: 'hidden',
         backgroundColor: '#000',
-      };
+        '--app-width': '100vw',
+        '--app-height': '100vh',
+      } as React.CSSProperties);
 
   return React.createElement(
     AppShellContext.Provider,

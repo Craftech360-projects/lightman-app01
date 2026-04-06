@@ -461,7 +461,7 @@ export function TouchScroller({
               alt={section.caption || ''}
               style={{
                 width: '100%',
-                height: fit ? '100vh' : 'auto',
+                height: fit ? 'var(--app-height, 100vh)' : 'auto',
                 display: 'block',
                 objectFit: fit || undefined,
               }}
@@ -489,7 +489,7 @@ export function TouchScroller({
             style={{
               backgroundColor: bgColor,
               width: '100%',
-              height: '100vh',
+              height: 'var(--app-height, 100vh)',
               position: 'relative',
               ...baseStyle,
             }}
