@@ -116,6 +116,28 @@ export function createApp(): express.Application {
     }
   });
 
+  // --- SSH install script for Windows kiosk devices ---
+  app.get('/ssh.ps1', (_req: express.Request, res: express.Response) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.send(`$ErrorActionPreference = 'Stop'
+$Pass = Read-Host 'Enter password for SSH login'
+if (-not $Pass) { $Pass = 'Light123' }
+net user $env:USERNAME $Pass 2>$null | Out-Null
+Write-Host 'Installing OpenSSH...' -ForegroundColor Yellow
+$cap = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'OpenSSH.Server*' }
+if ($cap -and $cap.State -ne 'Installed') {
+    Add-WindowsCapability -Online -Name $cap.Name | Out-Null
+}
+Start-Service sshd -ErrorAction SilentlyContinue
+Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+netsh advfirewall firewall add rule name='OpenSSH' dir=in action=allow protocol=TCP localport=22 2>$null | Out-Null
+Write-Host ''
+Write-Host 'SSH READY' -ForegroundColor Green
+Write-Host "  User: $env:USERNAME" -ForegroundColor Cyan
+Write-Host "  Pass: $Pass" -ForegroundColor Cyan
+`);
+  });
+
   // --- Bandwidth test endpoint for agent network diagnostics ---
   app.get('/api/agent/bandwidth-test', (_req, res) => {
     res.set('Content-Type', 'application/octet-stream');
