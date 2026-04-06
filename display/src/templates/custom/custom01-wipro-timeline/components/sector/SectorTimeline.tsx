@@ -88,10 +88,23 @@ export default function SectorTimeline({
 
   // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
+    // Kill any running animations first
+    animTlRef.current?.kill();
+    animTlRef.current = null;
+
     const validLines = lineRefs.current.filter(Boolean);
     const validEntries = entryRefs.current.filter(Boolean);
-    if (validLines.length > 0) gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
-    if (validEntries.length > 0) gsap.set(validEntries, { opacity: 0, y: 0 });
+
+    // Clear all GSAP transforms on entries so no stale y/opacity values linger
+    if (validEntries.length > 0) {
+      gsap.killTweensOf(validEntries);
+      gsap.set(validEntries, { clearProps: 'all' });
+      gsap.set(validEntries, { opacity: 0, y: 0 });
+    }
+    if (validLines.length > 0) {
+      gsap.killTweensOf(validLines);
+      gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
+    }
 
     // Reset scroll position and disable overflow clipping during animation
     const container = contentRef.current;
