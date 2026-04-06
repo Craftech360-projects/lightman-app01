@@ -243,10 +243,22 @@ if (-not $isUpdate) {
     Set-ItemProperty -Path $WER -Name 'DontShowUI' -Value 1
     Set-ItemProperty -Path $WER -Name 'Disabled' -Value 1
     Write-Host '  Kiosk hardening applied' -ForegroundColor Green
+
+    # Shell replacement: use lightman-shell.bat instead of explorer.exe
+    Write-Host '[11] Setting shell replacement...' -ForegroundColor Yellow
+    $shellBat = Join-Path $InstallDir 'lightman-shell.bat'
+    $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    Set-ItemProperty -Path $winlogon -Name 'Shell' -Value "`"$shellBat`""
+    # Auto-login without password
+    Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '1'
+    Set-ItemProperty -Path $winlogon -Name 'DefaultUserName' -Value $env:USERNAME
+    Set-ItemProperty -Path $winlogon -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
+    Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value ''
+    Write-Host '  Shell replacement enabled (reboot to activate)' -ForegroundColor Green
 }
 
 # --- Start service ---
-Write-Host '[11] Starting agent...' -ForegroundColor Yellow
+Write-Host '[12] Starting agent...' -ForegroundColor Yellow
 Start-Service $ServiceName -ErrorAction SilentlyContinue
 Start-Sleep 3
 $svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
