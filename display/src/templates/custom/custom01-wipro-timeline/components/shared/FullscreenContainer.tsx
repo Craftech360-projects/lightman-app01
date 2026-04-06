@@ -52,8 +52,11 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
     <div
       ref={wrapperRef}
       style={{
-        position: 'fixed',
-        inset: 0,
+        width: '100vw',
+        height: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
         overflow: 'hidden',
         background: '#d2cdc5',
       }}
@@ -62,12 +65,11 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
         style={{
           width: CANVAS_W,
           height: CANVAS_H,
-          position: 'absolute',
-          left: '50%',
-          top: '50%',
+          position: 'relative',
           overflow: 'hidden',
-          transform: `translate(-50%, -50%) ${transform}`,
+          transform,
           transformOrigin: 'center center',
+          flexShrink: 0,
         }}
       >
         {children}
