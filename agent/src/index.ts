@@ -1,4 +1,4 @@
-﻿import { readFileSync, existsSync, copyFileSync } from 'fs';
+﻿import { readFileSync, existsSync, copyFileSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { loadConfig } from './lib/config.js';
 import { Logger } from './lib/logger.js';
@@ -507,6 +507,25 @@ async function main(): Promise<void> {
     return { restarting: true };
   });
 
+  // 5b. Start OSC/serial bridges immediately from cache (don't wait for WebSocket)
+  const cachedCfg = loadCachedDeviceConfig(logger);
+  if (cachedCfg) {
+    const cOscPort = cachedCfg.oscPort as number;
+    const cOscAddress = cachedCfg.oscAddress as string;
+    const cOscHost = cachedCfg.oscHost as string;
+    if (cOscPort && cOscAddress) {
+      logger.info(`[OSC] Starting from cache: port=${cOscPort} address=${cOscAddress}`);
+      startOscBridge(cOscPort, cOscAddress, cOscHost);
+    }
+    const cComPort = cachedCfg.comPort as string;
+    if (cComPort) {
+      const cControllerId = (cachedCfg.controllerId as string) || cComPort;
+      const cBaudRate = (cachedCfg.baudRate as number) || 115200;
+      logger.info(`[SERIAL] Starting from cache: ${cComPort}`);
+      startSerialBridge(cComPort, cControllerId, cBaudRate);
+    }
+  }
+
   // 6. Connect and start
   wsClient.connect();
   healthMonitor.start();
@@ -849,6 +868,28 @@ function handleServerMessage(
  * Fetch the device's own config from the server (uses API-key auth).
  * Returns com_port, controllerId and baudRate from the device config + app config.
  */
+const DEVICE_CONFIG_CACHE = resolve(process.cwd(), '.device-config-cache.json');
+
+function loadCachedDeviceConfig(logger: Logger): Record<string, unknown> | null {
+  try {
+    if (existsSync(DEVICE_CONFIG_CACHE)) {
+      return JSON.parse(readFileSync(DEVICE_CONFIG_CACHE, 'utf-8'));
+    }
+  } catch (err) {
+    logger.debug('Failed to load cached device config:', err);
+  }
+  return null;
+}
+
+function saveCachedDeviceConfig(config: Record<string, unknown>, logger: Logger): void {
+  try {
+    const utf8NoBom = JSON.stringify(config, null, 2);
+    writeFileSync(DEVICE_CONFIG_CACHE, utf8NoBom, 'utf-8');
+  } catch (err) {
+    logger.debug('Failed to save device config cache:', err);
+  }
+}
+
 async function fetchDeviceConfig(
   serverUrl: string,
   identity: Identity,
@@ -900,7 +941,9 @@ async function fetchDeviceConfig(
 
     const templateType = (assignedApp?.templateType as string) || '';
 
-    return { comPort, controllerId, baudRate, screenMap, totalScreens, oscPort, oscAddress, oscHost, templateType };
+    const result = { comPort, controllerId, baudRate, screenMap, totalScreens, oscPort, oscAddress, oscHost, templateType };
+    saveCachedDeviceConfig(result as unknown as Record<string, unknown>, logger);
+    return result;
   } catch (err) {
     logger.debug('Failed to fetch device config:', err);
     return null;
