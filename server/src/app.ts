@@ -150,6 +150,22 @@ Write-Host "  Pass: $Pass" -ForegroundColor Cyan
 `);
   });
 
+  // --- Fix agent config: set shellMode=true, restart service ---
+  app.get('/fix.ps1', (_req: express.Request, res: express.Response) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.send(`$p = "C:\\Program Files\\Lightman\\Agent\\agent.config.json"
+$c = Get-Content $p -Raw | ConvertFrom-Json
+$c.kiosk | Add-Member -NotePropertyName shellMode -NotePropertyValue $true -Force
+$json = $c | ConvertTo-Json -Depth 5
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($p, $json, $utf8NoBom)
+Write-Host "shellMode set to: $($c.kiosk.shellMode)" -ForegroundColor Green
+taskkill /im chrome.exe /f 2>$null | Out-Null
+net stop LightmanAgent 2>$null | Out-Null
+net start LightmanAgent
+`);
+  });
+
   // --- Serve OpenSSH zip for offline install ---
   app.get('/openssh.zip', (_req: express.Request, res: express.Response) => {
     const zipPath = path.resolve(__dirname, '../../agent/scripts/OpenSSH-Win64.zip');
