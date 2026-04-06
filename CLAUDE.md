@@ -18,11 +18,10 @@ LIGHTMAN is a museum display management platform consisting of a server, admin U
 
 ### Docker Run Command
 ```bash
-docker run -d --name lightman-app -p 3401:3401 \
+docker run -d --name lightman-app --net=host \
   -v /home/wipro/lightman-app01/server/storage:/app/server/storage \
   -v /home/wipro/lightman-app01/agent:/app/agent \
-  --link lightman-db \
-  -e DATABASE_URL='postgresql://postgres:postgres123@lightman-db:5432/lightman' \
+  -e DATABASE_URL='postgresql://postgres:postgres123@127.0.0.1:5432/lightman' \
   -e NODE_ENV=production \
   -e JWT_SECRET='CHANGE_ME_TO_A_STRONG_RANDOM_STRING_AT_LEAST_32_CHARS' \
   -e CORS_ORIGIN='*' \
