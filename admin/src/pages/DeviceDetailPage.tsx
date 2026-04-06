@@ -89,6 +89,7 @@ export function DeviceDetailPage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'agent'>('overview');
   const [editName, setEditName] = useState('');
   const [editComPort, setEditComPort] = useState('');
+  const [editOrientation, setEditOrientation] = useState<'landscape' | 'portrait'>('landscape');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [screenMap, setScreenMap] = useState<Array<{ hardwareId: string; url: string; label?: string }>>([]);
@@ -121,6 +122,7 @@ export function DeviceDetailPage() {
     if (device) {
       setEditName(device.display_name);
       setEditComPort((device.config as Record<string, unknown>)?.com_port as string || '');
+      setEditOrientation(((device.config as Record<string, unknown>)?.orientation as string || 'landscape') as 'landscape' | 'portrait');
       setSelectedAppId(device.app_id);
       const cfg = device.config as Record<string, unknown> || {};
       const existingMap = (cfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
@@ -195,6 +197,7 @@ export function DeviceDetailPage() {
         display_name: editName,
         config: {
           com_port: editComPort.trim() || null,
+          orientation: editOrientation,
         },
       }),
     onSuccess: () => {
@@ -482,7 +485,7 @@ export function DeviceDetailPage() {
               <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <h2 className="text-lg font-bold text-surface-900">Device Info</h2>
                 <div className="flex items-center gap-2">
-                  {(editName !== device.display_name || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '')) && (
+                  {(editName !== device.display_name || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '') || editOrientation !== ((device.config as Record<string, unknown>)?.orientation as string || 'landscape')) && (
                     <Button
                       size="sm"
                       onClick={() => saveMutation.mutate()}
@@ -549,6 +552,21 @@ export function DeviceDetailPage() {
                     className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
                   />
                   <p className="text-xs text-surface-400 mt-1">Hardware port for monophone / ESP32. Leave blank if none.</p>
+                </div>
+                <div className="pt-3 border-t border-surface-100">
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
+                    <Monitor className="h-4 w-4 text-surface-400" />
+                    Display Orientation
+                  </label>
+                  <select
+                    value={editOrientation}
+                    onChange={(e) => setEditOrientation(e.target.value as 'landscape' | 'portrait')}
+                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                  >
+                    <option value="landscape">Landscape</option>
+                    <option value="portrait">Portrait</option>
+                  </select>
+                  <p className="text-xs text-surface-400 mt-1">Set to Portrait if the monitor is physically rotated. Agent will rotate Windows display automatically.</p>
                 </div>
               </div>
             </div>

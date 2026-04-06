@@ -565,6 +565,14 @@ async function main(): Promise<void> {
           logger.info('[OSC] No OSC config on this device â€” OSC bridge not started');
         }
 
+        // Display orientation — rotate if device is configured as portrait
+        if (deviceCfg && deviceCfg.orientation === 'portrait') {
+          logger.info('[Display] Device configured as portrait — rotating display');
+          commandExecutor.execute('display:rotate', { rotation: 'left' }).catch((err: unknown) => {
+            logger.warn('[Display] Failed to apply portrait rotation:', err);
+          });
+        }
+
         // Presence sensor â€” auto-start if template is presence-enabled (e.g. wipro-timeline)
         if (deviceCfg && deviceCfg.templateType === 'custom01-wipro-timeline') {
           logger.info('[Presence] Template is custom01-wipro-timeline â€” auto-starting presence sensor');
@@ -777,6 +785,16 @@ function handleServerMessage(
           stopSerialBridge();
         }
 
+        // Admin pushed orientation change
+        const orientation = msg.payload.orientation as string | undefined;
+        if (orientation) {
+          const rotation = orientation === 'portrait' ? 'left' : 'normal';
+          logger.info(`[Display] Admin updated orientation → ${orientation} — rotating display to ${rotation}`);
+          commandExecutor.execute('display:rotate', { rotation }).catch((err: unknown) => {
+            logger.warn('[Display] Failed to apply rotation:', err);
+          });
+        }
+
         // Admin pushed OSC config via app config save
         const oscPort = msg.payload.oscPort as number | undefined;
         const oscAddress = msg.payload.oscAddress as string | undefined;
@@ -909,6 +927,7 @@ async function fetchDeviceConfig(
   oscAddress: string;
   oscHost: string;
   templateType: string;
+  orientation: string;
 } | null> {
   try {
     const url = `${serverUrl}/api/devices/${identity.deviceId}/config`;
@@ -945,8 +964,9 @@ async function fetchDeviceConfig(
     const oscHost = (appConfig.oscHost as string) || '0.0.0.0';
 
     const templateType = (assignedApp?.templateType as string) || '';
+    const orientation = (device?.orientation as string) || 'landscape';
 
-    const result = { comPort, controllerId, baudRate, screenMap, totalScreens, oscPort, oscAddress, oscHost, templateType };
+    const result = { comPort, controllerId, baudRate, screenMap, totalScreens, oscPort, oscAddress, oscHost, templateType, orientation };
     saveCachedDeviceConfig(result as unknown as Record<string, unknown>, logger);
     return result;
   } catch (err) {

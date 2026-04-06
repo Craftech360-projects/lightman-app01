@@ -494,29 +494,15 @@ function AppShellInner(props: AppShellProps) {
     send: ws.send,
   };
 
-  var isPortrait = (appConfig as unknown as Record<string, unknown>).orientation === 'portrait';
-
-  var shellStyle: React.CSSProperties = isPortrait
-    ? {
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100vh',
-        height: '100vw',
-        overflow: 'hidden',
-        backgroundColor: '#000',
-        transform: 'rotate(-90deg) translateX(-100vh)',
-        transformOrigin: 'top left',
-      }
-    : {
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        width: '100vw',
-        height: '100vh',
-        overflow: 'hidden',
-        backgroundColor: '#000',
-      };
+  var shellStyle: React.CSSProperties = {
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    width: '100vw',
+    height: '100vh',
+    overflow: 'hidden',
+    backgroundColor: '#000',
+  };
 
   return React.createElement(
     AppShellContext.Provider,

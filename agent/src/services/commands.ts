@@ -26,6 +26,15 @@ export class CommandExecutor {
     return Array.from(this.registry.keys());
   }
 
+  /** Execute a registered command locally (no WS ack/result). */
+  async execute(command: string, args?: unknown): Promise<unknown> {
+    const handler = this.registry.get(command);
+    if (!handler) {
+      throw new Error(`Unknown command: ${command}`);
+    }
+    return handler(args);
+  }
+
   /**
    * Handle an incoming command message from the server.
    * Lifecycle: validate → ack → execute → result

@@ -507,6 +507,17 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
       console.log(`[Devices] com_port update for ${id}: "${newComPort}" — agent push ${sent ? 'sent' : 'agent offline'}`);
     }
 
+    // If orientation changed, push to agent so it rotates the display
+    if (req.body.config !== undefined && req.body.config.orientation !== undefined) {
+      const orientation = req.body.config.orientation as string;
+      const sent = sendCommandToAgent(id, {
+        type: 'agent:config',
+        payload: { orientation },
+        timestamp: Date.now(),
+      });
+      console.log(`[Devices] orientation update for ${id}: "${orientation}" — agent push ${sent ? 'sent' : 'agent offline'}`);
+    }
+
     // If screenMap changed, push to agent so it launches/relaunches Chrome on mapped screens
     if (req.body.config !== undefined && req.body.config.screenMap !== undefined) {
       const screenMap = req.body.config.screenMap as Array<{ hardwareId: string; url: string }>;
