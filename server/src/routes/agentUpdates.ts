@@ -2,14 +2,15 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
-import { createHash } from 'crypto';
+import crypto, { createHash } from 'crypto';
 import { z } from 'zod';
 import { sendSuccess, sendError, sendCreated } from '../lib/response.js';
 import { authUser, requireRole, authDevice } from '../middleware/auth.js';
-import { validateQuery } from '../middleware/validate.js';
+import { validateQuery, validateBody } from '../middleware/validate.js';
 import { getDb } from '../lib/db.js';
 import { getStorage } from '../services/storageBackend.js';
 import semver from 'semver';
+import { sendCommandToAgent } from '../services/agentWs.js';
 
 const router = Router();
 
@@ -238,6 +239,183 @@ router.get(
 
       const stream = await storage.getFileStream(key);
       stream.pipe(res);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/agent/status?site_id=xxx
+ * Shows all devices with current agent version vs latest available version.
+ */
+router.get(
+  '/status',
+  authUser,
+  async (req, res, next) => {
+    try {
+      const db = getDb();
+      const siteId = req.query.site_id as string | undefined;
+
+      // Get latest versions per platform
+      const latestByPlatform: Record<string, { version: string; id: string; checksum: string; created_at: string }> = {};
+      for (const plat of ['linux', 'windows']) {
+        const latest = await db('agent_versions')
+          .where({ platform: plat })
+          .orderBy('created_at', 'desc')
+          .first();
+        if (latest) {
+          latestByPlatform[plat] = {
+            version: latest.version,
+            id: latest.id,
+            checksum: latest.checksum,
+            created_at: latest.created_at,
+          };
+        }
+      }
+
+      // Get all devices
+      let query = db('devices')
+        .select('id', 'slug', 'display_name', 'agent_version', 'agent_connected', 'status', 'last_health', 'last_seen');
+      if (siteId) {
+        query = query.where({ site_id: siteId });
+      }
+      const devices = await query.orderBy('slug', 'asc');
+
+      const result = devices.map((d: Record<string, unknown>) => {
+        const health = typeof d.last_health === 'string' ? JSON.parse(d.last_health as string) : d.last_health;
+        const platform = (health as Record<string, unknown>)?.platform as string || 'windows';
+        const latest = latestByPlatform[platform] || latestByPlatform['windows'] || null;
+        const currentVersion = d.agent_version as string || null;
+        const latestVersion = latest?.version || null;
+
+        let updateStatus: string;
+        if (!currentVersion) {
+          updateStatus = 'unknown';
+        } else if (!latestVersion) {
+          updateStatus = 'no_release';
+        } else if (currentVersion === latestVersion || (latestVersion && currentVersion && latestVersion.startsWith(currentVersion.split('+')[0]) && currentVersion.includes('+'))) {
+          // Handle version+hash format
+          const currentBase = currentVersion.split('+')[0];
+          const latestBase = latestVersion.split('+')[0];
+          updateStatus = currentBase === latestBase ? 'up_to_date' : 'update_available';
+        } else {
+          updateStatus = semver.valid(currentVersion) && semver.valid(latestVersion)
+            ? (semver.gte(currentVersion, latestVersion) ? 'up_to_date' : 'update_available')
+            : (currentVersion === latestVersion ? 'up_to_date' : 'update_available');
+        }
+
+        return {
+          id: d.id,
+          slug: d.slug,
+          display_name: d.display_name,
+          agent_connected: d.agent_connected,
+          status: d.status,
+          platform,
+          current_version: currentVersion,
+          latest_version: latestVersion,
+          update_status: updateStatus,
+          last_seen: d.last_seen,
+        };
+      });
+
+      sendSuccess(res, {
+        latest_versions: latestByPlatform,
+        devices: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const pushUpdateSchema = z.object({
+  device_id: z.string().uuid().optional(),
+  all: z.boolean().optional(),
+});
+
+/**
+ * POST /api/agent/push-update
+ * Trigger instant agent update on a device or all connected devices.
+ * Body: { device_id: "uuid" } or { all: true }
+ */
+router.post(
+  '/push-update',
+  authUser,
+  requireRole(['super_admin']),
+  validateBody(pushUpdateSchema),
+  async (req, res, next) => {
+    try {
+      const { device_id, all } = req.body as { device_id?: string; all?: boolean };
+      const db = getDb();
+
+      if (!device_id && !all) {
+        sendError(res, 400, 'Provide device_id or set all=true', 'MISSING_PARAMS');
+        return;
+      }
+
+      // Get target devices
+      let devices: Array<Record<string, unknown>>;
+      if (all) {
+        devices = await db('devices').where({ agent_connected: true });
+      } else {
+        const device = await db('devices').where({ id: device_id }).first();
+        if (!device) {
+          sendError(res, 404, 'Device not found', 'NOT_FOUND');
+          return;
+        }
+        devices = [device];
+      }
+
+      const results: Array<{ id: string; slug: string; delivered: boolean; error?: string }> = [];
+
+      for (const device of devices) {
+        const deviceId = device.id as string;
+        const slug = device.slug as string;
+        const health = typeof device.last_health === 'string' ? JSON.parse(device.last_health as string) : device.last_health;
+        const platform = (health as Record<string, unknown>)?.platform as string || 'windows';
+
+        // Find latest version for this device's platform
+        const latest = await db('agent_versions')
+          .where({ platform })
+          .orderBy('created_at', 'desc')
+          .first();
+
+        if (!latest) {
+          results.push({ id: deviceId, slug, delivered: false, error: 'No release for platform' });
+          continue;
+        }
+
+        if (!device.agent_connected) {
+          results.push({ id: deviceId, slug, delivered: false, error: 'Agent not connected' });
+          continue;
+        }
+
+        const commandId = crypto.randomUUID();
+        const wsMessage = {
+          type: 'command',
+          payload: {
+            id: commandId,
+            command: 'agent:update',
+            args: {
+              url: `${req.protocol}://${req.headers.host}/api/agent/download/${latest.id}`,
+              version: latest.version,
+              checksum: latest.checksum,
+            },
+          },
+          timestamp: Date.now(),
+        };
+
+        const delivered = sendCommandToAgent(deviceId, wsMessage);
+        results.push({ id: deviceId, slug, delivered });
+      }
+
+      sendSuccess(res, {
+        total: results.length,
+        delivered: results.filter(r => r.delivered).length,
+        failed: results.filter(r => !r.delivered).length,
+        devices: results,
+      });
     } catch (err) {
       next(err);
     }
