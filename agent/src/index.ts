@@ -568,12 +568,11 @@ async function main(): Promise<void> {
         // Display orientation — rotate if device is configured as portrait
         if (deviceCfg && deviceCfg.orientation === 'portrait') {
           logger.info('[Display] Device configured as portrait — rotating display');
-          try {
-            await commandExecutor.execute('display:rotate', { rotation: 'left' });
+          commandExecutor.execute('display:rotate', { rotation: 'left' }).then(() => {
             logger.info('[Display] Portrait rotation applied');
-          } catch (err) {
+          }).catch((err: unknown) => {
             logger.warn('[Display] Failed to apply portrait rotation:', err);
-          }
+          });
         }
 
         // Presence sensor â€” auto-start if template is presence-enabled (e.g. wipro-timeline)
