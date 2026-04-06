@@ -151,7 +151,7 @@ async function main(): Promise<void> {
   // Register Phase 15 system management commands
   registerPowerCommands(commandExecutor.register.bind(commandExecutor), logger);
   registerDisplayCommands(commandExecutor.register.bind(commandExecutor), logger);
-  registerScreenshotCommands(commandExecutor.register.bind(commandExecutor), logger);
+  registerScreenshotCommands(commandExecutor.register.bind(commandExecutor), logger, config.serverUrl, identity.deviceId, identity.apiKey);
 
   // Create KioskManager if kiosk config is present
   const baseKioskConfig: KioskConfig = config.kiosk || {
@@ -260,7 +260,7 @@ async function main(): Promise<void> {
 
   // Create Updater and register OTA update commands (Phase 20)
   const updater = new Updater(logger);
-  registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger);
+  registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger, identity);
 
   // Auto-updater: polls server every 5 minutes for new agent versions
   const autoUpdater = new AutoUpdater({

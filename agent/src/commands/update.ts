@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Logger } from '../lib/logger.js';
 import type { Updater } from '../services/updater.js';
 import type { WsClient } from '../services/websocket.js';
-import type { CommandHandler } from '../lib/types.js';
+import type { CommandHandler, Identity } from '../lib/types.js';
 
 type RegisterFn = (name: string, handler: CommandHandler) => void;
 
@@ -27,7 +27,8 @@ export function registerUpdateCommands(
   register: RegisterFn,
   updater: Updater,
   wsClient: WsClient,
-  logger: Logger
+  logger: Logger,
+  identity?: Identity
 ): void {
   /**
    * agent:update — Download, verify, install an update, then restart.
@@ -65,7 +66,11 @@ export function registerUpdateCommands(
 
     try {
       sendStatus('downloading');
-      const filePath = await updater.download(url);
+      const downloadHeaders: Record<string, string> = {};
+      if (identity?.apiKey) {
+        downloadHeaders['Authorization'] = `Bearer ${identity.apiKey}`;
+      }
+      const filePath = await updater.download(url, downloadHeaders);
 
       sendStatus('verifying');
       const valid = await updater.verify(filePath, checksum);

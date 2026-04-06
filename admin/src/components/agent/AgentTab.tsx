@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, useRef, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToastStore } from '../../stores/toast';
 import { useSiteStore } from '../../stores/site';
 import { useAgentHealth } from '../../hooks/useAgentHealth';
 import { sendAgentCommand, fetchAgentStatus, pushAgentUpdate } from '../../lib/agentApi';
+import { adminWs } from '../../lib/ws';
 import { HealthGauges } from './HealthGauges';
 import { ScreenshotViewer } from './ScreenshotViewer';
 import { Spinner } from '../ui/Spinner';
@@ -52,8 +53,42 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
   const { agentInfo, isLoading } = useAgentHealth(deviceId);
   const activeSiteId = useSiteStore((s) => s.activeSiteId);
   const addToast = useToastStore((s) => s.addToast);
+  const queryClient = useQueryClient();
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [updatePushed, setUpdatePushed] = useState(false);
+  const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Listen for agent reconnect after update push
+  useEffect(() => {
+    if (!updatePushed) return;
+
+    const unsub = adminWs.on('agent:status', (_event, data: unknown) => {
+      const d = data as { device_id?: string };
+      if (d.device_id === deviceId) {
+        // Agent reconnected with new version
+        queryClient.invalidateQueries({ queryKey: ['agent-status'] });
+        queryClient.invalidateQueries({ queryKey: ['agent-info'] });
+        setUpdatePushed(false);
+        if (updateTimeoutRef.current) {
+          clearTimeout(updateTimeoutRef.current);
+          updateTimeoutRef.current = null;
+        }
+        addToast('success', 'Agent updated successfully');
+      }
+    });
+
+    return unsub;
+  }, [updatePushed, deviceId, queryClient, addToast]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (updateTimeoutRef.current) {
+        clearTimeout(updateTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Fetch agent version status
   const { data: agentStatus } = useQuery({
@@ -87,7 +122,16 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       const result = await pushAgentUpdate(deviceId);
       const dev = result.devices[0];
       if (dev?.delivered) {
-        addToast('success', `Update to ${latestVersion} pushed`);
+        addToast('info', `Update to ${latestVersion} pushed — waiting for agent to restart…`);
+        setUpdatePushed(true);
+        // 90s timeout fallback — if agent doesn't reconnect, reset state
+        updateTimeoutRef.current = setTimeout(() => {
+          updateTimeoutRef.current = null;
+          setUpdatePushed(false);
+          queryClient.invalidateQueries({ queryKey: ['agent-status'] });
+          queryClient.invalidateQueries({ queryKey: ['agent-info'] });
+          addToast('warning', 'Agent has not reconnected yet — check device');
+        }, 90_000);
       } else {
         addToast('error', dev?.error || 'Update could not be delivered');
       }
@@ -145,14 +189,14 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          {updateAvailable && agentInfo?.agent_connected && (
+          {(updateAvailable || updatePushed) && agentInfo?.agent_connected && (
             <button
               onClick={handleUpdate}
-              disabled={updating}
+              disabled={updating || updatePushed}
               className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl bg-blue-500 text-white text-[12px] font-medium hover:bg-blue-600 transition-colors disabled:opacity-50"
             >
-              {updating ? <Spinner size="sm" /> : <Download className="h-3.5 w-3.5" />}
-              Update
+              {(updating || updatePushed) ? <Spinner size="sm" /> : <Download className="h-3.5 w-3.5" />}
+              {updatePushed ? 'Updating…' : 'Update'}
             </button>
           )}
           {onOpenCommandDialog && (

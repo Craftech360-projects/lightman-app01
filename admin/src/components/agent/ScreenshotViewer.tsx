@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchScreenshots, sendAgentCommand } from '../../lib/agentApi';
+import { useToastStore } from '../../stores/toast';
 import { Spinner } from '../ui/Spinner';
 import { Camera, Maximize2, X } from 'lucide-react';
 import type { Screenshot } from '../../lib/types';
@@ -15,6 +16,7 @@ function formatTime(ts: number): string {
 }
 
 export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
+  const addToast = useToastStore((s) => s.addToast);
   const [capturing, setCapturing] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const captureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -38,14 +40,27 @@ export function ScreenshotViewer({ deviceId }: ScreenshotViewerProps) {
   const captureScreenshot = async () => {
     setCapturing(true);
     try {
-      await sendAgentCommand(deviceId, 'kiosk:screenshot', undefined, true, 15_000);
+      const result = await sendAgentCommand(deviceId, 'kiosk:screenshot', undefined, true, 15_000);
+      // Check if the agent reported a failure
+      const agentResult = result?.result;
+      if (agentResult && 'error' in agentResult) {
+        addToast('error', `Screenshot failed: ${agentResult.error}`);
+        setCapturing(false);
+        return;
+      }
+      if (result && !result.delivered) {
+        addToast('error', 'Screenshot command could not be delivered to agent');
+        setCapturing(false);
+        return;
+      }
       // Wait briefly for the upload to complete, then refetch
       captureTimerRef.current = setTimeout(() => {
         captureTimerRef.current = null;
         refetch();
         setCapturing(false);
       }, 2000);
-    } catch {
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Screenshot capture failed');
       setCapturing(false);
     }
   };

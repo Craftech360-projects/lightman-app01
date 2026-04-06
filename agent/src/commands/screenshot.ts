@@ -1,12 +1,13 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { z } from 'zod';
 import type { CommandHandler } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
 import { getPlatform } from '../lib/platform.js';
 
-const ALLOWED_CAPTURE_TOOLS = ['scrot', 'import', 'screencapture'] as const;
+const ALLOWED_CAPTURE_TOOLS = ['scrot', 'import', 'screencapture', 'powershell'] as const;
 
 // --- Zod Schema ---
 const ScreenshotArgsSchema = z.object({
@@ -18,7 +19,10 @@ const ScreenshotArgsSchema = z.object({
 
 export function registerScreenshotCommands(
   register: (command: string, handler: CommandHandler) => void,
-  logger: Logger
+  logger: Logger,
+  defaultServerUrl?: string,
+  defaultDeviceId?: string,
+  defaultApiKey?: string
 ): void {
   register('kiosk:screenshot', async (args) => {
     const parsed = ScreenshotArgsSchema.safeParse(args ?? {});
@@ -26,10 +30,12 @@ export function registerScreenshotCommands(
       throw new Error(`Invalid screenshot args: ${parsed.error.issues.map((i) => i.message).join(', ')}`);
     }
 
-    const { serverUrl, deviceId, apiKey, quality: parsedQuality } = parsed.data;
-    const quality = parsedQuality ?? 75;
+    const serverUrl = parsed.data.serverUrl ?? defaultServerUrl;
+    const deviceId = parsed.data.deviceId ?? defaultDeviceId;
+    const apiKey = parsed.data.apiKey ?? defaultApiKey;
+    const quality = parsed.data.quality ?? 75;
 
-    const tmpFile = `/tmp/lightman-screenshot-${Date.now()}.jpg`;
+    const tmpFile = path.join(os.tmpdir(), `lightman-screenshot-${Date.now()}.jpg`);
 
     try {
       // --- Capture screenshot ---
@@ -109,6 +115,27 @@ function resolveCapture(
     return { tool: 'screencapture', toolArgs: ['-x', '-t', 'jpg', tmpFile] };
   }
 
+  if (platform === 'windows') {
+    // Use PowerShell + .NET System.Drawing to capture the primary screen
+    const psScript = `
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing;
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds;
+$bmp = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height);
+$g = [System.Drawing.Graphics]::FromImage($bmp);
+$g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size);
+$g.Dispose();
+$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' };
+$ep = New-Object System.Drawing.Imaging.EncoderParameters(1);
+$ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${quality});
+$bmp.Save('${tmpFile.replace(/\\/g, '\\\\')}', $codec, $ep);
+$bmp.Dispose();
+`.trim();
+    return {
+      tool: 'powershell',
+      toolArgs: ['-NoProfile', '-NonInteractive', '-Command', psScript],
+    };
+  }
+
   throw new Error(`Screenshot capture not supported on platform: ${platform}`);
 }
 
@@ -120,7 +147,8 @@ function commandExists(cmd: string): boolean {
     return false;
   }
   try {
-    execFileSync('which', [cmd], { stdio: 'pipe' });
+    const whichCmd = getPlatform() === 'windows' ? 'where.exe' : 'which';
+    execFileSync(whichCmd, [cmd], { stdio: 'pipe' });
     return true;
   } catch {
     return false;
