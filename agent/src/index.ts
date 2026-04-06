@@ -260,7 +260,7 @@ async function main(): Promise<void> {
 
   // Create Updater and register OTA update commands (Phase 20)
   const updater = new Updater(logger);
-  registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger, identity);
+  registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger, config.serverUrl, identity);
 
   // Auto-updater: polls server every 5 minutes for new agent versions
   const autoUpdater = new AutoUpdater({

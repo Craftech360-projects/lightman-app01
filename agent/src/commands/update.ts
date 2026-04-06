@@ -8,52 +8,49 @@ type RegisterFn = (name: string, handler: CommandHandler) => void;
 
 // --- Zod Schemas ---
 const UpdateArgsSchema = z.object({
-  url: z.string().url().refine(
-    (val) => {
-      try {
-        const parsed = new URL(val);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-      } catch {
-        return false;
-      }
-    },
-    { message: 'Only http/https URLs are supported' }
-  ),
+  url: z.string().min(1),
   version: z.string().min(1),
   checksum: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid checksum format (expected SHA256 hex)'),
 });
+
+/**
+ * Resolve a download URL that may be relative (e.g. /api/agent/download/xxx)
+ * or absolute (http://...) against the agent's configured serverUrl.
+ * Mirrors the pattern used in AutoUpdater.check().
+ */
+function resolveDownloadUrl(url: string, serverUrl: string): string {
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  // Relative path — prepend the agent's server URL
+  return `${serverUrl.replace(/\/+$/, '')}${url}`;
+}
 
 export function registerUpdateCommands(
   register: RegisterFn,
   updater: Updater,
   wsClient: WsClient,
   logger: Logger,
+  serverUrl: string,
   identity?: Identity
 ): void {
   /**
    * agent:update — Download, verify, install an update, then restart.
-   * Args: { url: string, version: string, checksum: string }
+   * Args: { url: string (absolute or relative), version: string, checksum: string }
    */
   register('agent:update', async (args) => {
     const parsed = UpdateArgsSchema.safeParse(args ?? {});
     if (!parsed.success) {
       const issues = parsed.error.issues;
-      const urlIssue = issues.find((i) => i.path.includes('url'));
       const checksumIssue = issues.find((i) => i.path.includes('checksum'));
-
-      if (urlIssue && urlIssue.code === 'invalid_string') {
-        throw new Error('Invalid URL');
-      }
-      if (urlIssue && urlIssue.message === 'Only http/https URLs are supported') {
-        throw new Error('Only http/https URLs are supported');
-      }
       if (checksumIssue) {
         throw new Error('Invalid checksum format (expected SHA256 hex)');
       }
       throw new Error('Missing required args: url, version, checksum');
     }
 
-    const { url, version, checksum } = parsed.data;
+    const { version, checksum } = parsed.data;
+    const url = resolveDownloadUrl(parsed.data.url, serverUrl);
 
     // Send status update
     const sendStatus = (phase: string, detail?: Record<string, unknown>) => {

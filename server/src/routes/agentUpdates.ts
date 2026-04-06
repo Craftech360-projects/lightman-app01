@@ -398,7 +398,7 @@ router.post(
             id: commandId,
             command: 'agent:update',
             args: {
-              url: `${req.protocol}://${req.headers.host}/api/agent/download/${latest.id}`,
+              url: `/api/agent/download/${latest.id}`,
               version: latest.version,
               checksum: latest.checksum,
             },
