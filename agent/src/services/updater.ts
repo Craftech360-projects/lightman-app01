@@ -163,6 +163,23 @@ export class Updater {
       throw new Error(`Failed to extract tarball: ${err instanceof Error ? err.message : String(err)}`);
     }
 
+    // Preserve device-specific config files: copy from current into staging
+    // so they survive the swap. The tarball ships a template config that must
+    // NOT overwrite the device's real identity and settings.
+    const preserveFiles = ['agent.config.json', '.lightman-identity.json'];
+    for (const file of preserveFiles) {
+      const src = join(this.paths.current, file);
+      const dst = join(this.paths.staging, file);
+      if (existsSync(src)) {
+        try {
+          cpSync(src, dst, { force: true });
+          this.logger.debug(`[Updater] Preserved ${file}`);
+        } catch {
+          this.logger.warn(`[Updater] Could not preserve ${file}`);
+        }
+      }
+    }
+
     // Swap: replace current with staging contents
     try {
       if (platform() === 'win32') {
