@@ -1,4 +1,4 @@
-﻿import { readFileSync } from 'fs';
+﻿import { readFileSync, existsSync, copyFileSync } from 'fs';
 import { resolve } from 'path';
 import { loadConfig } from './lib/config.js';
 import { Logger } from './lib/logger.js';
@@ -43,12 +43,36 @@ function getAgentVersion(): string {
   }
 }
 
+/** Copy scripts/lightman-shell.bat → lightman-shell.bat (agent root) if they differ.
+ *  Covers the OTA chicken-and-egg: old agent code runs install(), so the bat
+ *  only gets synced once the NEW agent starts up. */
+function syncShellBat(logger: Logger): void {
+  if (process.platform !== 'win32') return;
+  try {
+    const src = resolve(process.cwd(), 'scripts', 'lightman-shell.bat');
+    const dst = resolve(process.cwd(), 'lightman-shell.bat');
+    if (!existsSync(src)) return;
+    const srcBuf = readFileSync(src);
+    if (existsSync(dst)) {
+      const dstBuf = readFileSync(dst);
+      if (srcBuf.equals(dstBuf)) return;
+    }
+    copyFileSync(src, dst);
+    logger.info('Synced lightman-shell.bat to install root');
+  } catch (err) {
+    logger.warn('Failed to sync shell bat:', err);
+  }
+}
+
 async function main(): Promise<void> {
   // 1. Load config
   const config = loadConfig();
   const logger = new Logger(config.logLevel, config.logFile);
 
   logger.info('LIGHTMAN Agent starting...');
+
+  // Sync shell bat file on startup (belt-and-suspenders for OTA updates)
+  syncShellBat(logger);
   logger.info(`Server: ${config.serverUrl}`);
   logger.info(`Device slug: ${config.deviceSlug}`);
 

@@ -6,7 +6,7 @@ LIGHTMAN is a museum display management platform consisting of a server, admin U
 ## Architecture
 
 ### Components
-- **Server** (`server/`) — Express.js + TypeScript API, runs in Docker at port 3401 (mapped to 3405 externally)
+- **Server** (`server/`) — Express.js + TypeScript API, runs in Docker at port 3401
 - **Admin UI** (`admin/`) — React 19 + TypeScript + Tailwind CSS + Vite, served from Docker
 - **Display** (`display/`) — Vite SPA served at `/display/:slug`, shown on kiosk devices
 - **Agent** (`agent/`) — Node.js daemon installed on Windows/Linux museum display machines
@@ -18,7 +18,7 @@ LIGHTMAN is a museum display management platform consisting of a server, admin U
 
 ### Docker Run Command
 ```bash
-docker run -d --name lightman-app -p 3405:3401 \
+docker run -d --name lightman-app -p 3401:3401 \
   -v /home/wipro/lightman-app01/server/storage:/app/server/storage \
   -v /home/wipro/lightman-app01/agent:/app/agent \
   --link lightman-db \
@@ -52,7 +52,7 @@ The agent (`agent/`) is a Node.js daemon that runs on each display machine. It m
 ### Agent Install/Update (One-Liner)
 On any Windows device, run in PowerShell as Administrator:
 ```powershell
-powershell -ep bypass -c "irm 'http://192.168.10.100:3405/setup.ps1' | iex"
+powershell -ep bypass -c "irm 'http://192.168.10.100:3401/setup.ps1' | iex"
 ```
 - **Fresh install**: Installs Node.js, Chrome, NSSM service, prompts for device slug
 - **Update**: Downloads latest agent, backs up, extracts, restarts service
@@ -115,7 +115,7 @@ docker stop lightman-app && docker rm lightman-app
 
 ## Server Access
 - **SSH**: `sshpass -p '12345Six' ssh wipro@100.124.40.69` (via Tailscale)
-- **Admin UI**: `http://192.168.10.100:3405` (LAN) or `http://100.124.40.69:3405` (Tailscale)
+- **Admin UI**: `http://192.168.10.100:3401` (LAN) or `http://100.124.40.69:3401` (Tailscale)
 - **Admin Login**: `admin@lightman.local` / `admin123`
 
 ## External Repos

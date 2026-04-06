@@ -103,6 +103,13 @@ tar -xzf $TempFile -C $InstallDir
 Remove-Item $TempFile -Force -ErrorAction SilentlyContinue
 Write-Host '  Extracted' -ForegroundColor Green
 
+# Copy updated shell bat to install root (where Windows shell replacement points)
+$shellSrc = Join-Path $InstallDir 'scripts\lightman-shell.bat'
+if (Test-Path $shellSrc) {
+    Copy-Item $shellSrc (Join-Path $InstallDir 'lightman-shell.bat') -Force
+    Write-Host '  Updated shell bat' -ForegroundColor Green
+}
+
 # --- Fresh install only ---
 if (-not $isUpdate) {
     $Slug = Read-Host 'Enter device slug (e.g. a-av03)'
