@@ -25,6 +25,8 @@ interface SectorTimelineProps {
   overrideCenterY?: number;
   initialDecade?: string | null;
   onDecadeChange?: (decade: string) => void;
+  /** Called when animation state changes — true = animating, false = idle */
+  onAnimatingChange?: (animating: boolean) => void;
 }
 
 export default function SectorTimeline({
@@ -36,6 +38,7 @@ export default function SectorTimeline({
   overrideCenterY,
   initialDecade = null,
   onDecadeChange,
+  onAnimatingChange,
 }: SectorTimelineProps) {
   const { data } = useTimelineData();
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -83,6 +86,8 @@ export default function SectorTimeline({
 
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animTlRef = useRef<gsap.core.Timeline | null>(null);
+  /** True while stem/entry animation is running — blocks swipes */
+  const animatingRef = useRef(false);
   const fadeTop = dandelionSize / 2;
   const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 100%)`;
 
@@ -91,6 +96,12 @@ export default function SectorTimeline({
     // Kill any running animations first
     animTlRef.current?.kill();
     animTlRef.current = null;
+    animatingRef.current = true;
+    onAnimatingChange?.(true);
+
+    // Clear stale refs from previous sector before anything else
+    entryRefs.current = [];
+    lineRefs.current = [];
 
     // Reset scroll BEFORE touching entries
     const container = contentRef.current;
@@ -100,69 +111,70 @@ export default function SectorTimeline({
       container.style.maskImage = 'none';
       container.style.webkitMaskImage = 'none';
     }
-
-    const validLines = lineRefs.current.filter(Boolean);
-    const validEntries = entryRefs.current.filter(Boolean);
-
-    if (validEntries.length > 0) {
-      gsap.killTweensOf(validEntries);
-      gsap.set(validEntries, { opacity: 0, y: 0 });
-    }
-    if (validLines.length > 0) {
-      gsap.killTweensOf(validLines);
-      gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
-    }
   }, [sector.id]);
 
   // Animate: dandelion centers → stem grows → entries slide up one by one from the bottom
   useEffect(() => {
     animTlRef.current?.kill();
+    animatingRef.current = true;
 
     // Wait for dandelion to finish centering (0.8s) before stem starts
     const startDelay = ANIMATION.sectorTransition.dandelionMove.duration;
 
+    // Wait two frames so React has rendered the new entries and populated refs
     const frameId = requestAnimationFrame(() => {
-      const validLines = lineRefs.current.filter(Boolean);
-      const validEntries = entryRefs.current.filter(Boolean);
-      const container = contentRef.current;
+      requestAnimationFrame(() => {
+        const validLines = lineRefs.current.filter(Boolean);
+        const validEntries = entryRefs.current.filter(Boolean);
+        const container = contentRef.current;
 
-      const tl = gsap.timeline({ delay: startDelay });
-      animTlRef.current = tl;
+        // Hide stems + entries immediately before animation starts
+        if (validLines.length > 0) {
+          gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
+        }
+        if (validEntries.length > 0) {
+          gsap.set(validEntries, { opacity: 0, y: 1200 });
+        }
 
-      // 1. Stem grows from dandelion center to bottom
-      if (validLines.length > 0) {
-        tl.to(validLines, {
-          scaleY: 1,
-          duration: 0.6,
-          ease: 'power1.out',
-        });
-      }
+        const tl = gsap.timeline({ delay: startDelay });
+        animTlRef.current = tl;
 
-      // 2. After stem finishes, entries appear one by one from the bottom of the screen
-      //    Each entry starts far below and slides up to its natural position
-      if (validEntries.length > 0) {
-        // Set all entries below the visible area
-        gsap.set(validEntries, { opacity: 0, y: 1200 });
+        // 1. Stem grows from dandelion center to bottom
+        if (validLines.length > 0) {
+          tl.to(validLines, {
+            scaleY: 1,
+            duration: 0.6,
+            ease: 'power1.out',
+          });
+        }
 
-        tl.to(validEntries, {
-          opacity: 1,
-          y: 0,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: 'power2.out',
-          onComplete: () => {
-            // Re-enable scrolling + mask after animation
-            if (container) {
-              container.style.overflow = '';
-              container.style.overflowY = 'auto';
-              container.style.overflowX = 'hidden';
-              container.style.touchAction = 'pan-y';
-              container.style.maskImage = maskGradient;
-              container.style.webkitMaskImage = maskGradient;
-            }
-          },
-        }, '>');
-      }
+        // 2. After stem finishes, entries appear one by one from the bottom
+        if (validEntries.length > 0) {
+          tl.to(validEntries, {
+            opacity: 1,
+            y: 0,
+            duration: 0.6,
+            stagger: 0.1,
+            ease: 'power2.out',
+            onComplete: () => {
+              animatingRef.current = false;
+              onAnimatingChange?.(false);
+              // Re-enable scrolling + mask after animation
+              if (container) {
+                container.style.overflow = '';
+                container.style.overflowY = 'auto';
+                container.style.overflowX = 'hidden';
+                container.style.touchAction = 'pan-y';
+                container.style.maskImage = maskGradient;
+                container.style.webkitMaskImage = maskGradient;
+              }
+            },
+          }, '>');
+        } else {
+          // No entries — unlock immediately after stem
+          tl.call(() => { animatingRef.current = false; onAnimatingChange?.(false); });
+        }
+      });
     });
 
     return () => {

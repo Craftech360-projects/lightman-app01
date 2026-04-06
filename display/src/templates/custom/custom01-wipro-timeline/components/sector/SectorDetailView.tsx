@@ -1,11 +1,11 @@
-import { useRef, useMemo, useEffect } from 'react';
+import { useRef, useMemo, useEffect, useCallback } from 'react';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import SectorTimeline from './SectorTimeline';
 import type { SectorConfig } from '../../types';
 
 /** Minimum horizontal distance (px) for a swipe to register */
-const SWIPE_THRESHOLD = 80;
+const SWIPE_THRESHOLD = 120;
 
 interface SectorDetailViewProps {
   sector: SectorConfig;
@@ -31,6 +31,12 @@ export default function SectorDetailView({
   onDecadeChange,
 }: SectorDetailViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  /** Blocks swipe while timeline animation is running */
+  const animatingRef = useRef(true);
+
+  const handleAnimatingChange = useCallback((animating: boolean) => {
+    animatingRef.current = animating;
+  }, []);
 
   useGSAP(() => {
     const el = containerRef.current;
@@ -56,34 +62,40 @@ export default function SectorDetailView({
     };
 
     const onTouchEnd = (e: TouchEvent) => {
+      if (animatingRef.current) return; // block swipe during animation
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
-      // Only fire if primarily horizontal
-      if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      // Only fire if clearly horizontal: dx must dominate dy by 3x
+      if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 3) {
         onSwipeSector?.(dx > 0 ? -1 : 1);
       }
     };
 
     // Mouse drag for desktop testing
     let mouseStartX = 0;
+    let mouseStartY = 0;
     let mouseDown = false;
 
     const onMouseDown = (e: MouseEvent) => {
       mouseStartX = e.clientX;
+      mouseStartY = e.clientY;
       mouseDown = true;
     };
 
     const onMouseUp = (e: MouseEvent) => {
       if (!mouseDown) return;
       mouseDown = false;
+      if (animatingRef.current) return; // block swipe during animation
       const dx = e.clientX - mouseStartX;
-      if (Math.abs(dx) > SWIPE_THRESHOLD) {
+      const dy = e.clientY - mouseStartY;
+      if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 3) {
         onSwipeSector?.(dx > 0 ? -1 : 1);
       }
     };
 
     // Keyboard left/right arrows
     const onKeyDown = (e: KeyboardEvent) => {
+      if (animatingRef.current) return;
       if (e.key === 'ArrowLeft') onSwipeSector?.(-1);
       if (e.key === 'ArrowRight') onSwipeSector?.(1);
     };
@@ -122,6 +134,7 @@ export default function SectorDetailView({
         decadeRange={decadeRange}
         initialDecade={initialDecade}
         onDecadeChange={onDecadeChange}
+        onAnimatingChange={handleAnimatingChange}
       />
     </div>
   );
