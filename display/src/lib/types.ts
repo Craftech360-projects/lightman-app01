@@ -274,6 +274,7 @@ export interface DeviceInfo {
   chromiumVersion?: number;
   resolution?: { width: number; height: number };
   capabilities?: string[];
+  orientation?: 'landscape' | 'portrait';
 }
 
 export interface DeviceConfig {

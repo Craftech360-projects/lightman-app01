@@ -684,6 +684,7 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         baud_rate: config.baud_rate || null,
         screenMap: config.screenMap || [],
         detectedScreens: config.detectedScreens || [],
+        orientation: config.orientation || 'landscape',
       },
       assignedApp,
     };

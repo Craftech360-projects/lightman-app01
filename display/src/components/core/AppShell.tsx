@@ -260,6 +260,10 @@ function AppShellInner(props: AppShellProps) {
   var isIdle = isIdleTuple[0];
   var setIsIdle = isIdleTuple[1];
 
+  var orientationTuple = useState<'landscape' | 'portrait'>('landscape');
+  var orientation = orientationTuple[0];
+  var setOrientation = orientationTuple[1];
+
   var mountedRef = useRef(true);
   var fetchRetryCountRef = useRef(0);
   var fetchRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -318,6 +322,13 @@ function AppShellInner(props: AppShellProps) {
           }
         } catch (_e) {
           // ignore URL parsing errors
+        }
+
+        // Read device orientation
+        if (deviceConfig.device?.orientation === 'portrait') {
+          setOrientation('portrait');
+        } else {
+          setOrientation('landscape');
         }
 
         setAppConfig(finalConfig);
@@ -494,15 +505,29 @@ function AppShellInner(props: AppShellProps) {
     send: ws.send,
   };
 
-  var shellStyle: React.CSSProperties = {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    width: '100vw',
-    height: '100vh',
-    overflow: 'hidden',
-    backgroundColor: '#000',
-  };
+  var isPortrait = orientation === 'portrait';
+
+  var shellStyle: React.CSSProperties = isPortrait
+    ? {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: '100vh',
+        height: '100vw',
+        overflow: 'hidden',
+        backgroundColor: '#000',
+        transform: 'rotate(-90deg) translateX(-100vh)',
+        transformOrigin: 'top left',
+      }
+    : {
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: '100vw',
+        height: '100vh',
+        overflow: 'hidden',
+        backgroundColor: '#000',
+      };
 
   return React.createElement(
     AppShellContext.Provider,
