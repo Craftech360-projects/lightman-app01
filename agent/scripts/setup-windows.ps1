@@ -244,21 +244,47 @@ if (-not $isUpdate) {
     Set-ItemProperty -Path $WER -Name 'Disabled' -Value 1
     Write-Host '  Kiosk hardening applied' -ForegroundColor Green
 
+    # Set kiosk password (used for auto-login and SSH)
+    $KioskPass = Read-Host 'Enter kiosk password (for auto-login & SSH)'
+    if (-not $KioskPass) { $KioskPass = 'Light123' }
+    net user $env:USERNAME $KioskPass 2>$null | Out-Null
+
     # Shell replacement: use lightman-shell.bat instead of explorer.exe
     Write-Host '[11] Setting shell replacement...' -ForegroundColor Yellow
     $shellBat = Join-Path $InstallDir 'lightman-shell.bat'
     $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
     Set-ItemProperty -Path $winlogon -Name 'Shell' -Value "`"$shellBat`""
-    # Auto-login without password
     Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '1'
     Set-ItemProperty -Path $winlogon -Name 'DefaultUserName' -Value $env:USERNAME
     Set-ItemProperty -Path $winlogon -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
-    Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value ''
+    Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value $KioskPass
     Write-Host '  Shell replacement enabled (reboot to activate)' -ForegroundColor Green
+
+    # Install OpenSSH for remote management
+    Write-Host '[12] Installing OpenSSH...' -ForegroundColor Yellow
+    $sshCap = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'OpenSSH.Server*' }
+    if ($sshCap -and $sshCap.State -ne 'Installed') {
+        try {
+            Add-WindowsCapability -Online -Name $sshCap.Name | Out-Null
+        } catch {
+            Write-Host "  Could not install via Windows Update, trying portable..." -ForegroundColor Yellow
+            $z = "$env:TEMP\openssh.zip"
+            Invoke-WebRequest -Uri "$Server/storage/OpenSSH.zip" -OutFile $z -UseBasicParsing -ErrorAction SilentlyContinue
+            if (Test-Path $z) {
+                Expand-Archive $z 'C:\OpenSSH' -Force
+                & 'C:\OpenSSH\OpenSSH-Win64\install-sshd.ps1'
+                Remove-Item $z -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    Start-Service sshd -ErrorAction SilentlyContinue
+    Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+    netsh advfirewall firewall add rule name='OpenSSH' dir=in action=allow protocol=TCP localport=22 2>$null | Out-Null
+    Write-Host '  OpenSSH ready' -ForegroundColor Green
 }
 
 # --- Start service ---
-Write-Host '[12] Starting agent...' -ForegroundColor Yellow
+Write-Host '[13] Starting agent...' -ForegroundColor Yellow
 Start-Service $ServiceName -ErrorAction SilentlyContinue
 Start-Sleep 3
 $svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
