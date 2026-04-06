@@ -93,9 +93,10 @@ export default function SectorTimeline({
     if (validLines.length > 0) gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
     if (validEntries.length > 0) gsap.set(validEntries, { opacity: 0, y: 0 });
 
-    // Disable overflow clipping during animation so entries are visible sliding in
+    // Reset scroll position and disable overflow clipping during animation
     const container = contentRef.current;
     if (container) {
+      container.scrollTop = 0;
       container.style.overflow = 'visible';
       container.style.maskImage = 'none';
       container.style.webkitMaskImage = 'none';
