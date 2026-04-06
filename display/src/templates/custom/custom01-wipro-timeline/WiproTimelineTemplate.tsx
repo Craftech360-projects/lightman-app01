@@ -126,8 +126,32 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
     setSelectedIndex(newIndex);
   }, [selectedIndex, data.dandelions]);
 
+  // Debug overlay — shows viewport dimensions on screen
+  const [debugInfo, setDebugInfo] = useState('');
+  useEffect(() => {
+    const update = () => setDebugInfo(`${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio} scr=${screen.width}x${screen.height}`);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
   return (
     <FullscreenContainer>
+      <div style={{
+        position: 'absolute',
+        bottom: 12,
+        left: 12,
+        zIndex: 9999,
+        background: 'rgba(0, 0, 0, 0.85)',
+        color: '#0f0',
+        padding: '4px 12px',
+        borderRadius: 6,
+        fontSize: 14,
+        fontFamily: 'monospace',
+        pointerEvents: 'none',
+      }}>
+        {debugInfo}
+      </div>
       {!sensorConnected && (
         <div style={{
           position: 'absolute',

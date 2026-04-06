@@ -15,19 +15,26 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
   const recalc = useCallback(() => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const dpr = window.devicePixelRatio;
+
+    // Log viewport info for debugging
+    console.log(`[FullscreenContainer] viewport=${vw}x${vh} dpr=${dpr} screen=${screen.width}x${screen.height}`);
 
     const canvasIsPortrait = CANVAS_H > CANVAS_W;
     const viewportIsLandscape = vw > vh;
 
     // If canvas is portrait but viewport is landscape (display not rotated in OS),
-    // we rotate the canvas 90° via CSS and scale to fit the swapped viewport
+    // rotate the canvas 90° via CSS and scale to fit the swapped viewport
     if (canvasIsPortrait && viewportIsLandscape) {
       setNeedsRotation(true);
-      // After 90° rotation, canvas W maps to viewport H and canvas H maps to viewport W
-      setScale(Math.min(vh / CANVAS_W, vw / CANVAS_H));
+      const s = Math.min(vh / CANVAS_W, vw / CANVAS_H);
+      console.log(`[FullscreenContainer] ROTATED mode, scale=${s.toFixed(4)}`);
+      setScale(s);
     } else {
       setNeedsRotation(false);
-      setScale(Math.min(vw / CANVAS_W, vh / CANVAS_H));
+      const s = Math.min(vw / CANVAS_W, vh / CANVAS_H);
+      console.log(`[FullscreenContainer] NORMAL mode, scale=${s.toFixed(4)}`);
+      setScale(s);
     }
   }, []);
 
