@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
+import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { env } from './lib/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -106,8 +107,7 @@ export function createApp(): express.Application {
     const serverUrl = `${protocol}://${host}`;
     const scriptPath = path.resolve(__dirname, '../../agent/scripts/setup-windows.ps1');
     try {
-      const fs = require('fs');
-      let script = fs.readFileSync(scriptPath, 'utf-8');
+      let script = readFileSync(scriptPath, 'utf-8');
       script = script.replace(/\$Server\s*=\s*'[^']*'/, `$Server = '${serverUrl}'`);
       res.set('Content-Type', 'text/plain; charset=utf-8');
       res.send(script);
