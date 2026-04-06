@@ -74,14 +74,14 @@ npm install --silent 2>/dev/null || npm install 2>/dev/null
 npm run build
 npm prune --omit=dev --silent 2>/dev/null || npm prune --production --silent 2>/dev/null
 
-# 6. Create tarball (include dist/, node_modules/, package.json, config templates)
+# 6. Create tarball (dist/, node_modules/, package.json — NO agent.config.json,
+#    that's device-specific and must not be overwritten by OTA updates)
 TARBALL="/tmp/lightman-agent-${DEPLOY_VERSION}.tar.gz"
 tar -czf "$TARBALL" \
   -C "$AGENT_DIR" \
   dist/ \
   node_modules/ \
   package.json \
-  agent.config.json \
   2>/dev/null || true
 
 TARBALL_SIZE=$(stat -f%z "$TARBALL" 2>/dev/null || stat -c%s "$TARBALL" 2>/dev/null)
