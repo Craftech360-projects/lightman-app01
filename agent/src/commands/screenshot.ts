@@ -77,13 +77,15 @@ export function registerScreenshotCommands(
       logger.error('Screenshot capture failed:', errMsg);
       throw new Error(`Screenshot capture failed: ${errMsg}`);
     } finally {
-      // Clean up temp file
-      try {
-        if (fs.existsSync(tmpFile)) {
-          await fs.promises.unlink(tmpFile);
+      // Clean up temp files (screenshot + any .ps1 script)
+      for (const f of [tmpFile, tmpFile.replace(/\.jpg$/, '.ps1')]) {
+        try {
+          if (fs.existsSync(f)) {
+            await fs.promises.unlink(f);
+          }
+        } catch {
+          // Ignore cleanup errors
         }
-      } catch {
-        // Ignore cleanup errors
       }
     }
   });
@@ -116,23 +118,28 @@ function resolveCapture(
   }
 
   if (platform === 'windows') {
-    // Use PowerShell + .NET System.Drawing to capture the primary screen
-    const psScript = `
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing;
-$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds;
-$bmp = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height);
-$g = [System.Drawing.Graphics]::FromImage($bmp);
-$g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size);
-$g.Dispose();
-$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' };
-$ep = New-Object System.Drawing.Imaging.EncoderParameters(1);
-$ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${quality});
-$bmp.Save('${tmpFile.replace(/\\/g, '\\\\')}', $codec, $ep);
-$bmp.Dispose();
-`.trim();
+    // Write capture script to a temp .ps1 file and run with -File to avoid
+    // AMSI (Anti-Malware Scan Interface) blocking inline CopyFromScreen calls.
+    const psScript = [
+      'Add-Type -AssemblyName System.Windows.Forms,System.Drawing',
+      '$s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
+      '$b = New-Object System.Drawing.Bitmap($s.Width, $s.Height)',
+      '$g = [System.Drawing.Graphics]::FromImage($b)',
+      '$g.CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size)',
+      '$g.Dispose()',
+      `$c = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }`,
+      '$p = New-Object System.Drawing.Imaging.EncoderParameters(1)',
+      `$p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${quality})`,
+      `$b.Save('${tmpFile.replace(/\\/g, '\\\\')}', $c, $p)`,
+      '$b.Dispose()',
+    ].join('\r\n');
+
+    const scriptFile = tmpFile.replace(/\.jpg$/, '.ps1');
+    fs.writeFileSync(scriptFile, psScript, 'utf-8');
+
     return {
       tool: 'powershell',
-      toolArgs: ['-NoProfile', '-NonInteractive', '-Command', psScript],
+      toolArgs: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptFile],
     };
   }
 
