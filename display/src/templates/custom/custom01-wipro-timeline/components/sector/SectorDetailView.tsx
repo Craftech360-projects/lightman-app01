@@ -66,10 +66,12 @@ export default function SectorDetailView({
 
     // Mouse drag for desktop testing
     let mouseStartX = 0;
+    let mouseStartY = 0;
     let mouseDown = false;
 
     const onMouseDown = (e: MouseEvent) => {
       mouseStartX = e.clientX;
+      mouseStartY = e.clientY;
       mouseDown = true;
     };
 
@@ -77,15 +79,18 @@ export default function SectorDetailView({
       if (!mouseDown) return;
       mouseDown = false;
       const dx = e.clientX - mouseStartX;
-      if (Math.abs(dx) > SWIPE_THRESHOLD) {
+      const dy = e.clientY - mouseStartY;
+      if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 2) {
         onSwipeSector?.(dx > 0 ? -1 : 1);
       }
     };
 
     // Keyboard left/right arrows
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') onSwipeSector?.(-1);
-      if (e.key === 'ArrowRight') onSwipeSector?.(1);
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        onSwipeSector?.(e.key === 'ArrowLeft' ? -1 : 1);
+      }
     };
 
     el.addEventListener('touchstart', onTouchStart, { passive: true });

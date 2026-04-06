@@ -86,96 +86,70 @@ export default function SectorTimeline({
   const fadeTop = dandelionSize / 2;
   const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 100%)`;
 
-  // Hide entries + stem immediately on sector change (before browser paints)
+  // Before paint: kill old animation, reset scroll, hide stems + entries
   useLayoutEffect(() => {
-    const validLines = lineRefs.current.filter(Boolean);
-    const validEntries = entryRefs.current.filter(Boolean);
-    if (validLines.length > 0) gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
-    if (validEntries.length > 0) gsap.set(validEntries, { opacity: 0, y: 0 });
+    animTlRef.current?.kill();
+    animTlRef.current = null;
 
-    // Reset scroll position and disable overflow clipping during animation
-    const container = contentRef.current;
-    if (container) {
-      container.scrollTop = 0;
-      container.style.overflow = 'visible';
-      container.style.maskImage = 'none';
-      container.style.webkitMaskImage = 'none';
+    // Reset scroll to top
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+
+    // Hide stems
+    const validLines = lineRefs.current.filter(Boolean);
+    if (validLines.length > 0) {
+      gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
+    }
+
+    // Hide entries below the screen
+    const validEntries = entryRefs.current.filter(Boolean);
+    if (validEntries.length > 0) {
+      gsap.set(validEntries, { opacity: 0, y: 1200 });
     }
   }, [sector.id]);
 
-  // Animate: dandelion centers → stem grows → entries slide up one by one from the bottom
+  // After paint: animate stem grows → entries ride up
   useEffect(() => {
-    animTlRef.current?.kill();
-
-    // Wait for dandelion to finish centering (0.8s) before stem starts
     const startDelay = ANIMATION.sectorTransition.dandelionMove.duration;
+    const validLines = lineRefs.current.filter(Boolean);
+    const validEntries = entryRefs.current.filter(Boolean);
 
-    const frameId = requestAnimationFrame(() => {
-      const validLines = lineRefs.current.filter(Boolean);
-      const validEntries = entryRefs.current.filter(Boolean);
-      const container = contentRef.current;
+    const tl = gsap.timeline({ delay: startDelay });
+    animTlRef.current = tl;
 
-      const tl = gsap.timeline({ delay: startDelay });
-      animTlRef.current = tl;
+    // 1. Stem grows from dandelion center to bottom
+    if (validLines.length > 0) {
+      tl.to(validLines, {
+        scaleY: 1,
+        duration: 0.6,
+        ease: 'power1.out',
+      });
+    }
 
-      // 1. Stem grows from dandelion center to bottom
-      if (validLines.length > 0) {
-        tl.to(validLines, {
-          scaleY: 1,
-          duration: 0.6,
-          ease: 'power1.out',
-        });
-      }
-
-      // 2. After stem finishes, entries appear one by one from the bottom of the screen
-      //    Each entry starts far below and slides up to its natural position
-      if (validEntries.length > 0) {
-        // Set all entries below the visible area
-        gsap.set(validEntries, { opacity: 0, y: 1200 });
-
-        tl.to(validEntries, {
-          opacity: 1,
-          y: 0,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: 'power2.out',
-          onComplete: () => {
-            // Re-enable scrolling + mask after animation
-            if (container) {
-              container.style.overflow = '';
-              container.style.overflowY = 'auto';
-              container.style.overflowX = 'hidden';
-              container.style.touchAction = 'pan-y';
-              container.style.maskImage = maskGradient;
-              container.style.webkitMaskImage = maskGradient;
-            }
-          },
-        }, '>');
-      }
-    });
+    // 2. After stem reaches bottom, entries slide up along the stem
+    if (validEntries.length > 0) {
+      tl.to(validEntries, {
+        opacity: 1,
+        y: 0,
+        duration: 0.8,
+        stagger: 0.12,
+        ease: 'power2.out',
+      }, '>');
+    }
 
     return () => {
-      cancelAnimationFrame(frameId);
-      animTlRef.current?.kill();
+      tl.kill();
     };
   }, [sector.id]);
 
-  // Scroll to initialDecade milestone ONLY when sector changes (not on every decade update)
-  const initialDecadeRef = useRef(initialDecade);
-  initialDecadeRef.current = initialDecade;
-  const prevSectorRef = useRef(sector.id);
-
+  // Scroll to initialDecade milestone on sector change
   useEffect(() => {
-    if (prevSectorRef.current === sector.id) return;
-    prevSectorRef.current = sector.id;
+    if (!initialDecade || !contentRef.current) return;
 
-    const decade = initialDecadeRef.current;
-    if (!decade || !contentRef.current) return;
-
-    // Defer to next frame so DOM has rendered
     requestAnimationFrame(() => {
       if (!contentRef.current) return;
-      const idx = filteredMilestones.findIndex(m => m.decade === decade);
+      const idx = filteredMilestones.findIndex(m => m.decade === initialDecade);
       if (idx <= 0) return;
       const entryEls = contentRef.current.querySelectorAll('[data-milestone]');
       const target = entryEls[idx] as HTMLElement | undefined;
@@ -226,11 +200,13 @@ export default function SectorTimeline({
             marginLeft: -1.5,
             background: `linear-gradient(180deg, ${stem.color} 0%, ${stem.color}66 80%, transparent 100%)`,
             zIndex: 2,
+            transform: 'scaleY(0)',
+            transformOrigin: 'top center',
           }}
         />
       ))}
 
-      {/* All milestones — always present, free scroll */}
+      {/* All milestones — scrollable */}
       <div
         ref={contentRef}
         style={{
