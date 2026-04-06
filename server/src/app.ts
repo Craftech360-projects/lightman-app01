@@ -117,16 +117,28 @@ export function createApp(): express.Application {
   });
 
   // --- SSH install script for Windows kiosk devices ---
-  app.get('/ssh.ps1', (_req: express.Request, res: express.Response) => {
+  app.get('/ssh.ps1', (req: express.Request, res: express.Response) => {
+    const host = req.headers.host || req.hostname;
+    const protocol = req.protocol;
+    const serverUrl = `${protocol}://${host}`;
     res.set('Content-Type', 'text/plain; charset=utf-8');
     res.send(`$ErrorActionPreference = 'Stop'
+$Server = '${serverUrl}'
 $Pass = Read-Host 'Enter password for SSH login'
 if (-not $Pass) { $Pass = 'Light123' }
 net user $env:USERNAME $Pass 2>$null | Out-Null
 Write-Host 'Installing OpenSSH...' -ForegroundColor Yellow
-$cap = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'OpenSSH.Server*' }
-if ($cap -and $cap.State -ne 'Installed') {
-    Add-WindowsCapability -Online -Name $cap.Name | Out-Null
+# Check if already installed
+$sshd = Get-Service sshd -ErrorAction SilentlyContinue
+if ($sshd) {
+    Write-Host '  OpenSSH already installed' -ForegroundColor Green
+} else {
+    $z = "$env:TEMP\\openssh.zip"
+    Invoke-WebRequest -Uri "$Server/openssh.zip" -OutFile $z -UseBasicParsing
+    Expand-Archive $z 'C:\\OpenSSH' -Force
+    & 'C:\\OpenSSH\\OpenSSH-Win64\\install-sshd.ps1'
+    Remove-Item $z -Force -ErrorAction SilentlyContinue
+    Write-Host '  OpenSSH installed' -ForegroundColor Green
 }
 Start-Service sshd -ErrorAction SilentlyContinue
 Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
@@ -136,6 +148,16 @@ Write-Host 'SSH READY' -ForegroundColor Green
 Write-Host "  User: $env:USERNAME" -ForegroundColor Cyan
 Write-Host "  Pass: $Pass" -ForegroundColor Cyan
 `);
+  });
+
+  // --- Serve OpenSSH zip for offline install ---
+  app.get('/openssh.zip', (_req: express.Request, res: express.Response) => {
+    const zipPath = path.resolve(__dirname, '../../agent/scripts/OpenSSH-Win64.zip');
+    try {
+      res.sendFile(zipPath);
+    } catch {
+      res.status(404).send('OpenSSH zip not found');
+    }
   });
 
   // --- Bandwidth test endpoint for agent network diagnostics ---

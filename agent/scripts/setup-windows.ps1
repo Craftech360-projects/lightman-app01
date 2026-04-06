@@ -260,22 +260,15 @@ if (-not $isUpdate) {
     Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value $KioskPass
     Write-Host '  Shell replacement enabled (reboot to activate)' -ForegroundColor Green
 
-    # Install OpenSSH for remote management
+    # Install OpenSSH for remote management (from server, no internet needed)
     Write-Host '[12] Installing OpenSSH...' -ForegroundColor Yellow
-    $sshCap = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'OpenSSH.Server*' }
-    if ($sshCap -and $sshCap.State -ne 'Installed') {
-        try {
-            Add-WindowsCapability -Online -Name $sshCap.Name | Out-Null
-        } catch {
-            Write-Host "  Could not install via Windows Update, trying portable..." -ForegroundColor Yellow
-            $z = "$env:TEMP\openssh.zip"
-            Invoke-WebRequest -Uri "$Server/storage/OpenSSH.zip" -OutFile $z -UseBasicParsing -ErrorAction SilentlyContinue
-            if (Test-Path $z) {
-                Expand-Archive $z 'C:\OpenSSH' -Force
-                & 'C:\OpenSSH\OpenSSH-Win64\install-sshd.ps1'
-                Remove-Item $z -Force -ErrorAction SilentlyContinue
-            }
-        }
+    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+    if (-not $sshd) {
+        $z = "$env:TEMP\openssh.zip"
+        Invoke-WebRequest -Uri "$Server/openssh.zip" -OutFile $z -UseBasicParsing
+        Expand-Archive $z 'C:\OpenSSH' -Force
+        & 'C:\OpenSSH\OpenSSH-Win64\install-sshd.ps1'
+        Remove-Item $z -Force -ErrorAction SilentlyContinue
     }
     Start-Service sshd -ErrorAction SilentlyContinue
     Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
