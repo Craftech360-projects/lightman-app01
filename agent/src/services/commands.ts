@@ -27,7 +27,7 @@ export class CommandExecutor {
   }
 
   /** Execute a registered command locally (no WS ack/result). */
-  async execute(command: string, args?: unknown): Promise<unknown> {
+  async execute(command: string, args?: Record<string, unknown>): Promise<unknown> {
     const handler = this.registry.get(command);
     if (!handler) {
       throw new Error(`Unknown command: ${command}`);
