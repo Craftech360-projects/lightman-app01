@@ -114,12 +114,28 @@ export class PresenceSensor {
         const out = execSync('ls /dev/tty.usbmodem* 2>/dev/null || true', { encoding: 'utf-8' }).trim();
         candidates = out ? out.split('\n').filter(Boolean) : [];
       } else if (os === 'win32') {
-        // Windows: enumerate COM ports via PowerShell
+        // Windows: enumerate USB serial ports via WMI (filters out legacy COM1/COM2)
         const out = execSync(
-          'powershell -NoProfile -Command "[System.IO.Ports.SerialPort]::GetPortNames() -join \',\'"',
-          { encoding: 'utf-8', timeout: 5000 }
+          'powershell -NoProfile -Command "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match \'USB Serial Device \\(COM\\d+\\)\' -or $_.Name -match \'USB-SERIAL\\|CH340\\|CP210\\|FTDI\\|usbmodem\' } | ForEach-Object { if ($_.Name -match \'COM(\\d+)\') { \'COM\' + $matches[1] } } | Sort-Object"',
+          { encoding: 'utf-8', timeout: 10000 }
         ).trim();
-        candidates = out ? out.split(',').filter(Boolean) : [];
+        candidates = out ? out.split(/\r?\n/).filter(Boolean) : [];
+        // Fallback: if WMI found nothing, enumerate all but deprioritize COM1/COM2
+        if (candidates.length === 0) {
+          const allOut = execSync(
+            'powershell -NoProfile -Command "[System.IO.Ports.SerialPort]::GetPortNames() -join \',\'"',
+            { encoding: 'utf-8', timeout: 5000 }
+          ).trim();
+          const allPorts = allOut ? allOut.split(',').filter(Boolean) : [];
+          // Sort: USB ports (COM3+) first, legacy ports (COM1/COM2) last
+          candidates = allPorts.sort((a, b) => {
+            const numA = parseInt(a.replace('COM', ''), 10) || 0;
+            const numB = parseInt(b.replace('COM', ''), 10) || 0;
+            const isLegacyA = numA <= 2 ? 1 : 0;
+            const isLegacyB = numB <= 2 ? 1 : 0;
+            return isLegacyA - isLegacyB || numA - numB;
+          });
+        }
       } else {
         // Linux: /dev/ttyACM* or /dev/ttyUSB*
         const out = execSync('ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || true', { encoding: 'utf-8' }).trim();
@@ -142,9 +158,62 @@ export class PresenceSensor {
 
     this.logger.info(`[Presence] Found ${candidates.length} candidate port(s): ${candidates.join(', ')}`);
 
-    // Try the first candidate — in most museum setups there's only one sensor
-    this.detectedPort = candidates[0];
-    this.openPort(candidates[0]);
+    // Try candidates in order — prefer USB serial (COM3+) over legacy (COM1/COM2)
+    this.tryCandidates(candidates, 0);
+  }
+
+  /**
+   * Try candidate ports in order. If a port doesn't produce sensor data
+   * ("Present" or "Clear") within 10s, move to the next candidate.
+   */
+  private tryCandidates(candidates: string[], index: number): void {
+    if (!this.running || index >= candidates.length) {
+      this.logger.warn('[Presence] No working sensor port found, retrying in 30s...');
+      this.scheduleRetry();
+      return;
+    }
+
+    const port = candidates[index];
+    this.logger.info(`[Presence] Trying port ${port} (${index + 1}/${candidates.length})...`);
+    this.detectedPort = port;
+
+    // If this is not the only candidate, set a probe timeout
+    if (candidates.length > 1) {
+      const probeTimeout = setTimeout(() => {
+        // If state is still unknown after 10s, this is probably the wrong port
+        if (this.state === 'unknown' && this.running) {
+          this.logger.warn(`[Presence] No sensor data on ${port} after 10s, trying next port...`);
+          // Kill the current connection
+          if (this.psProcess) {
+            try { this.psProcess.kill(); } catch { /* ignore */ }
+            this.psProcess = null;
+          }
+          this.connected = false;
+          this.buffer = '';
+          this.tryCandidates(candidates, index + 1);
+        }
+      }, 10_000);
+
+      // Store original emitEvent to detect successful data
+      const origState = this.state;
+      const checkInterval = setInterval(() => {
+        if (this.state !== origState || !this.running) {
+          clearTimeout(probeTimeout);
+          clearInterval(checkInterval);
+        }
+      }, 500);
+
+      // Clean up on stop
+      const origStop = this.stop.bind(this);
+      this.stop = () => {
+        clearTimeout(probeTimeout);
+        clearInterval(checkInterval);
+        this.stop = origStop;
+        origStop();
+      };
+    }
+
+    this.openPort(port);
   }
 
   private openPort(port: string): void {
