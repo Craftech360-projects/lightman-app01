@@ -44,8 +44,8 @@ RUN cd display && npm run build
 FROM node:20-alpine AS runner
 
 # Create non-root user
-RUN addgroup -g 1000 -S lightman && \
-    adduser -S lightman -u 1000 -G lightman
+RUN addgroup -g 1001 -S lightman && \
+    adduser -S lightman -u 1001 -G lightman
 
 WORKDIR /app
 
