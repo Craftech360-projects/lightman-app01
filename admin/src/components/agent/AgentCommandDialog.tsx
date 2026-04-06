@@ -15,6 +15,7 @@ interface CommandDef {
   label: string;
   hasArgs?: boolean;
   argField?: string;
+  options?: string[];
 }
 
 interface CommandGroup {
@@ -37,8 +38,8 @@ const COMMAND_GROUPS: CommandGroup[] = [
     label: 'Display',
     commands: [
       { value: 'display:brightness', label: 'Brightness', hasArgs: true, argField: 'level' },
-      { value: 'display:power', label: 'Power', hasArgs: true, argField: 'state' },
-      { value: 'display:rotate', label: 'Rotate', hasArgs: true, argField: 'degrees' },
+      { value: 'display:power', label: 'Power', hasArgs: true, argField: 'state', options: ['on', 'off', 'standby'] },
+      { value: 'display:rotate', label: 'Rotate', hasArgs: true, argField: 'rotation', options: ['normal', 'left', 'right', 'inverted'] },
       { value: 'display:volume', label: 'Volume', hasArgs: true, argField: 'level' },
       { value: 'display:info', label: 'Display Info' },
     ],
@@ -161,13 +162,26 @@ export function AgentCommandDialog({ open, deviceId, onClose }: AgentCommandDial
               <label className="block text-xs font-medium text-surface-500 mb-1.5">
                 {argField}
               </label>
-              <input
-                type="text"
-                value={argValue}
-                onChange={(e) => setArgValue(e.target.value)}
-                placeholder={`Enter ${argField}...`}
-                className="h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
-              />
+              {cmdDef?.options ? (
+                <select
+                  value={argValue}
+                  onChange={(e) => setArgValue(e.target.value)}
+                  className="h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                >
+                  <option value="">Select {argField}...</option>
+                  {cmdDef.options.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={argValue}
+                  onChange={(e) => setArgValue(e.target.value)}
+                  placeholder={`Enter ${argField}...`}
+                  className="h-8 w-full px-2.5 rounded-xl border border-surface-300 bg-surface-100 text-[13px] text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                />
+              )}
             </div>
           )}
 
