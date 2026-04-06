@@ -110,6 +110,29 @@ if (Test-Path $shellSrc) {
     Write-Host '  Updated shell bat' -ForegroundColor Green
 }
 
+# Ensure shellMode is true in config (so agent doesn't fight bat file over Chrome)
+$cfgPath = Join-Path $InstallDir 'agent.config.json'
+if (Test-Path $cfgPath) {
+    try {
+        $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+        $needsWrite = $false
+        if ($cfg.kiosk -and $cfg.kiosk.PSObject.Properties['shellMode'] -and $cfg.kiosk.shellMode -eq $true) {
+            # already set
+        } elseif ($cfg.kiosk) {
+            $cfg.kiosk | Add-Member -NotePropertyName shellMode -NotePropertyValue $true -Force
+            $needsWrite = $true
+        }
+        if ($needsWrite) {
+            $json = $cfg | ConvertTo-Json -Depth 5
+            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+            [System.IO.File]::WriteAllText($cfgPath, $json, $utf8NoBom)
+            Write-Host '  shellMode set to true' -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "  WARNING: Could not update shellMode: $_" -ForegroundColor Yellow
+    }
+}
+
 # --- Fresh install only ---
 if (-not $isUpdate) {
     $Slug = Read-Host 'Enter device slug (e.g. a-av03)'
@@ -149,7 +172,7 @@ if (-not $isUpdate) {
     "pollIntervalMs": 10000,
     "maxCrashesInWindow": 10,
     "crashWindowMs": 300000,
-    "shellMode": false
+    "shellMode": true
   },
   "powerSchedule": {
     "shutdownCron": "0 19 * * *",
