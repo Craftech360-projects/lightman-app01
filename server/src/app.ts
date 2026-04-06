@@ -99,6 +99,23 @@ export function createApp(): express.Application {
   // --- Agent update management routes ---
   app.use('/api/agent', agentUpdatesRoutes);
 
+  // --- Agent setup script: one-liner install & update for Windows devices ---
+  app.get('/setup.ps1', (req: express.Request, res: express.Response) => {
+    const host = req.headers.host || req.hostname;
+    const protocol = req.protocol;
+    const serverUrl = `${protocol}://${host}`;
+    const scriptPath = path.resolve(__dirname, '../../agent/scripts/setup-windows.ps1');
+    try {
+      const fs = require('fs');
+      let script = fs.readFileSync(scriptPath, 'utf-8');
+      script = script.replace(/\$Server\s*=\s*'[^']*'/, `$Server = '${serverUrl}'`);
+      res.set('Content-Type', 'text/plain; charset=utf-8');
+      res.send(script);
+    } catch {
+      res.status(404).send('# setup.ps1 not found');
+    }
+  });
+
   // --- Bandwidth test endpoint for agent network diagnostics ---
   app.get('/api/agent/bandwidth-test', (_req, res) => {
     res.set('Content-Type', 'application/octet-stream');
