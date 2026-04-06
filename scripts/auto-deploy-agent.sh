@@ -29,7 +29,7 @@ ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
 
 AGENT_DIR="$LIGHTMAN_DIR/agent"
 DEPLOY_STATE_FILE="$LIGHTMAN_DIR/.agent-deploy-hash"
-PLATFORM="${PLATFORM:-linux}"
+PLATFORMS="${PLATFORMS:-linux,windows}"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -68,10 +68,11 @@ GIT_SHORT=$(git rev-parse --short HEAD)
 DEPLOY_VERSION="${AGENT_VERSION}+${GIT_SHORT}"
 log "Building agent v${DEPLOY_VERSION}..."
 
-# 5. Install dependencies and build
+# 5. Install ALL dependencies (dev needed for tsc), build, then prune to production
 cd "$AGENT_DIR"
-npm install --omit=dev --silent 2>/dev/null || npm install --production --silent 2>/dev/null
+npm install --silent 2>/dev/null || npm install 2>/dev/null
 npm run build
+npm prune --omit=dev --silent 2>/dev/null || npm prune --production --silent 2>/dev/null
 
 # 6. Create tarball (include dist/, node_modules/, package.json, config templates)
 TARBALL="/tmp/lightman-agent-${DEPLOY_VERSION}.tar.gz"
@@ -98,19 +99,30 @@ if [ -z "$TOKEN" ]; then
   exit 1
 fi
 
-# 8. Upload tarball to server
-log "Uploading to server..."
-UPLOAD_RESULT=$(curl -sf "$LIGHTMAN_URL/api/agent/upload" \
-  -H "Authorization: Bearer $TOKEN" \
-  -F "file=@${TARBALL}" \
-  -F "version=${DEPLOY_VERSION}" \
-  -F "platform=${PLATFORM}")
+# 8. Upload tarball to server for each platform
+UPLOAD_OK=true
+IFS=',' read -ra PLATFORM_LIST <<< "$PLATFORMS"
+for PLAT in "${PLATFORM_LIST[@]}"; do
+  log "Uploading for platform: ${PLAT}..."
+  UPLOAD_RESULT=$(curl -sf "$LIGHTMAN_URL/api/agent/upload" \
+    -H "Authorization: Bearer $TOKEN" \
+    -F "file=@${TARBALL}" \
+    -F "version=${DEPLOY_VERSION}" \
+    -F "platform=${PLAT}")
 
-if echo "$UPLOAD_RESULT" | node -e "process.stdin.on('data',d=>{const j=JSON.parse(d);process.exit(j.success?0:1)})" 2>/dev/null; then
-  log "Upload successful! Agents will auto-update to v${DEPLOY_VERSION}"
+  if echo "$UPLOAD_RESULT" | node -e "process.stdin.on('data',d=>{const j=JSON.parse(d);process.exit(j.success?0:1)})" 2>/dev/null; then
+    log "Upload successful for ${PLAT}!"
+  else
+    log "ERROR: Upload failed for ${PLAT}: $UPLOAD_RESULT"
+    UPLOAD_OK=false
+  fi
+done
+
+if [ "$UPLOAD_OK" = true ]; then
+  log "All platforms uploaded. Agents will auto-update to v${DEPLOY_VERSION}"
   echo "$CURRENT_HASH" > "$DEPLOY_STATE_FILE"
 else
-  log "ERROR: Upload failed: $UPLOAD_RESULT"
+  log "WARNING: Some platform uploads failed"
   rm -f "$TARBALL"
   exit 1
 fi
