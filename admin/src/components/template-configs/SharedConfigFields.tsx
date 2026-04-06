@@ -760,6 +760,11 @@ export const FIT_OPTIONS = [
   { value: 'fill', label: 'Fill' },
 ];
 
+export const ORIENTATION_OPTIONS = [
+  { value: 'landscape', label: 'Landscape' },
+  { value: 'portrait', label: 'Portrait' },
+];
+
 export const TRANSITION_OPTIONS = [
   { value: 'fade', label: 'Fade' },
   { value: 'dissolve', label: 'Dissolve' },
