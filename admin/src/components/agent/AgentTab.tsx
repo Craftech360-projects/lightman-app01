@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useToastStore } from '../../stores/toast';
+import { useSiteStore } from '../../stores/site';
 import { useAgentHealth } from '../../hooks/useAgentHealth';
-import { sendAgentCommand } from '../../lib/agentApi';
+import { sendAgentCommand, fetchAgentStatus, pushAgentUpdate } from '../../lib/agentApi';
 import { HealthGauges } from './HealthGauges';
 import { ScreenshotViewer } from './ScreenshotViewer';
 import { Spinner } from '../ui/Spinner';
@@ -12,6 +14,9 @@ import {
   RefreshCw,
   Terminal,
   Cpu,
+  Download,
+  Monitor,
+  HardDrive,
 } from 'lucide-react';
 
 interface AgentTabProps {
@@ -34,10 +39,33 @@ const QUICK_ACTIONS: QuickAction[] = [
   { label: 'Shutdown', command: 'system:shutdown', icon: PowerOff, variant: 'danger', confirm: 'Shut down this device?' },
 ];
 
+function formatUptime(seconds: number): string {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
 export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
   const { agentInfo, isLoading } = useAgentHealth(deviceId);
+  const activeSiteId = useSiteStore((s) => s.activeSiteId);
   const addToast = useToastStore((s) => s.addToast);
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+
+  // Fetch agent version status
+  const { data: agentStatus } = useQuery({
+    queryKey: ['agent-status', activeSiteId],
+    queryFn: () => fetchAgentStatus(activeSiteId!),
+    enabled: !!activeSiteId,
+    refetchInterval: 60_000,
+  });
+
+  const deviceStatus = agentStatus?.devices.find((d) => d.id === deviceId);
+  const latestVersion = deviceStatus?.latest_version || null;
+  const updateAvailable = deviceStatus?.update_status === 'update_available';
 
   const handleQuickAction = async (action: QuickAction) => {
     if (action.confirm && !window.confirm(action.confirm)) return;
@@ -53,6 +81,23 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
     }
   };
 
+  const handleUpdate = async () => {
+    setUpdating(true);
+    try {
+      const result = await pushAgentUpdate(deviceId);
+      const dev = result.devices[0];
+      if (dev?.delivered) {
+        addToast('success', `Update to ${latestVersion} pushed`);
+      } else {
+        addToast('error', dev?.error || 'Update could not be delivered');
+      }
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Update failed');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
@@ -60,6 +105,8 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       </div>
     );
   }
+
+  const health = agentInfo?.last_health;
 
   return (
     <div className="space-y-4">
@@ -82,31 +129,128 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
                 </span>
               )}
             </div>
-            {agentInfo?.agent_version && (
-              <div className="text-[11px] text-surface-400 mt-0.5">
-                v{agentInfo.agent_version}
+            <div className="flex items-center gap-2 mt-0.5">
+              {agentInfo?.agent_version && (
+                <span className="text-[11px] text-surface-400">
+                  v{agentInfo.agent_version}
+                </span>
+              )}
+              {updateAvailable && latestVersion && (
+                <span className="text-[11px] text-amber-500 font-medium">
+                  (v{latestVersion.split('+')[0]} available)
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {updateAvailable && agentInfo?.agent_connected && (
+            <button
+              onClick={handleUpdate}
+              disabled={updating}
+              className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl bg-blue-500 text-white text-[12px] font-medium hover:bg-blue-600 transition-colors disabled:opacity-50"
+            >
+              {updating ? <Spinner size="sm" /> : <Download className="h-3.5 w-3.5" />}
+              Update
+            </button>
+          )}
+          {onOpenCommandDialog && (
+            <button
+              onClick={onOpenCommandDialog}
+              className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 card-bg text-[12px] font-medium text-surface-700 hover:bg-surface-50 transition-colors"
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              Send Command
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* System info */}
+      {health && (health.platform || health.osVersion || health.cpuModel) && (
+        <div className="bryzos-card rounded-3xl p-4">
+          <h3 className="text-xs font-medium text-surface-500 uppercase tracking-wider mb-3">
+            System Info
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {health.platform && (
+              <div>
+                <div className="text-[11px] text-surface-400">Platform</div>
+                <div className="text-[13px] font-medium text-surface-800 capitalize">{health.platform}</div>
+              </div>
+            )}
+            {health.osVersion && (
+              <div>
+                <div className="text-[11px] text-surface-400">OS</div>
+                <div className="text-[13px] font-medium text-surface-800">{health.osVersion}</div>
+              </div>
+            )}
+            {health.hostname && (
+              <div>
+                <div className="text-[11px] text-surface-400">Hostname</div>
+                <div className="text-[13px] font-medium text-surface-800">{health.hostname}</div>
+              </div>
+            )}
+            {health.cpuModel && (
+              <div>
+                <div className="text-[11px] text-surface-400">CPU</div>
+                <div className="text-[13px] font-medium text-surface-800">{health.cpuModel} ({health.cpuCores} cores)</div>
+              </div>
+            )}
+            {health.nodeVersion && (
+              <div>
+                <div className="text-[11px] text-surface-400">Node.js</div>
+                <div className="text-[13px] font-medium text-surface-800">{health.nodeVersion}</div>
+              </div>
+            )}
+            {health.systemUptime != null && (
+              <div>
+                <div className="text-[11px] text-surface-400">System Uptime</div>
+                <div className="text-[13px] font-medium text-surface-800">{formatUptime(health.systemUptime)}</div>
               </div>
             )}
           </div>
         </div>
+      )}
 
-        {onOpenCommandDialog && (
-          <button
-            onClick={onOpenCommandDialog}
-            className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-xl border border-surface-300 card-bg text-[12px] font-medium text-surface-700 hover:bg-surface-50 transition-colors"
-          >
-            <Terminal className="h-3.5 w-3.5" />
-            Send Command
-          </button>
-        )}
-      </div>
+      {/* Screens */}
+      {health && health.screens && health.screens.length > 0 && (
+        <div className="bryzos-card rounded-3xl p-4">
+          <h3 className="text-xs font-medium text-surface-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <Monitor className="h-3.5 w-3.5" />
+            Displays ({health.screenCount || health.screens.length})
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {health.screens.map((screen, i) => (
+              <div
+                key={screen.hardwareId || i}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl bg-surface-50 border border-surface-100"
+              >
+                <HardDrive className="h-3.5 w-3.5 text-surface-400 shrink-0" />
+                <div>
+                  <div className="text-[12px] font-medium text-surface-800">
+                    {screen.width}x{screen.height}
+                    {screen.primary && (
+                      <span className="ml-1.5 text-[10px] text-blue-500 bg-blue-500/10 px-1 py-0.5 rounded">Primary</span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-surface-400">
+                    {screen.name} @ ({screen.x}, {screen.y})
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Health gauges */}
       <div className="bryzos-card rounded-3xl p-4">
         <h3 className="text-xs font-medium text-surface-500 uppercase tracking-wider mb-3">
           System Health
         </h3>
-        <HealthGauges health={agentInfo?.last_health || null} />
+        <HealthGauges health={health || null} />
       </div>
 
       {/* Quick actions */}

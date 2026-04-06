@@ -263,6 +263,23 @@ export interface HealthReport {
   uptime: number;
   throttled: boolean | null;
   sdCardReadOnly: boolean | null;
+  platform?: string;
+  osVersion?: string;
+  hostname?: string;
+  nodeVersion?: string;
+  cpuModel?: string;
+  cpuCores?: number;
+  systemUptime?: number;
+  screenCount?: number;
+  screens?: Array<{
+    hardwareId: string;
+    name: string;
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+    primary: boolean;
+  }>;
 }
 
 export interface HealthHistoryEntry {
@@ -293,6 +310,31 @@ export interface Screenshot {
   size: number;
   timestamp: number;
   url: string;
+}
+
+export interface AgentStatusDevice {
+  id: string;
+  slug: string;
+  display_name: string;
+  agent_connected: boolean;
+  status: string;
+  platform: string;
+  current_version: string | null;
+  latest_version: string | null;
+  update_status: 'up_to_date' | 'update_available' | 'unknown' | 'no_release';
+  last_seen: string | null;
+}
+
+export interface AgentStatusResponse {
+  latest_versions: Record<string, { version: string; id: string; checksum: string; created_at: string }>;
+  devices: AgentStatusDevice[];
+}
+
+export interface PushUpdateResponse {
+  total: number;
+  delivered: number;
+  failed: number;
+  devices: Array<{ id: string; slug: string; delivered: boolean; error?: string }>;
 }
 
 // Floor types

@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { AgentInfo, AgentCommandResult, HealthHistoryEntry, Screenshot } from './types';
+import type { AgentInfo, AgentCommandResult, HealthHistoryEntry, Screenshot, AgentStatusResponse, PushUpdateResponse } from './types';
 
 export function fetchAgentInfo(deviceId: string): Promise<AgentInfo> {
   return api.get<AgentInfo>(`/devices/${deviceId}/agent`);
@@ -30,5 +30,16 @@ export function sendAgentCommand(
     args,
     await_response: awaitResponse,
     ...(timeout ? { timeout } : {}),
+  });
+}
+
+export function fetchAgentStatus(siteId: string): Promise<AgentStatusResponse> {
+  return api.get<AgentStatusResponse>(`/agent/status?site_id=${siteId}`);
+}
+
+export function pushAgentUpdate(deviceId?: string, all?: boolean): Promise<PushUpdateResponse> {
+  return api.post<PushUpdateResponse>('/agent/push-update', {
+    ...(deviceId ? { device_id: deviceId } : {}),
+    ...(all ? { all: true } : {}),
   });
 }
