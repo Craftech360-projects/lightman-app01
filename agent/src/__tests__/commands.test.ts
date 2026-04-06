@@ -232,7 +232,14 @@ describe('registerDisplayCommands', () => {
     await expect(handler({ level: 50 })).rejects.toThrow('Not supported on this platform');
   });
 
-  it('display:rotate throws not-supported on non-linux', async () => {
+  it('display:rotate works on windows', async () => {
+    mockGetPlatform.mockReturnValue('windows');
+    const handler = registry.get('display:rotate')!;
+    const result = await handler({ rotation: 'left' });
+    expect(result).toEqual({ rotation: 'left' });
+  });
+
+  it('display:rotate throws not-supported on darwin', async () => {
     mockGetPlatform.mockReturnValue('darwin');
     const handler = registry.get('display:rotate')!;
     await expect(handler({ rotation: 'normal' })).rejects.toThrow('Not supported on this platform');

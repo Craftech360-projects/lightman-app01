@@ -124,9 +124,10 @@ export function registerDisplayCommands(
     return { state };
   });
 
-  // display:rotate — rotate display output (Linux only)
+  // display:rotate — rotate display output (Linux + Windows)
   register('display:rotate', async (args) => {
-    if (getPlatform() !== 'linux') {
+    const plat = getPlatform();
+    if (plat !== 'linux' && plat !== 'windows') {
       throw new Error('Not supported on this platform');
     }
 
@@ -139,8 +140,109 @@ export function registerDisplayCommands(
 
     logger.info(`Setting display rotation to ${rotation}`);
 
-    const display = await getConnectedDisplay();
-    await execFilePromise('xrandr', ['--output', display, '--rotate', rotation]);
+    if (plat === 'linux') {
+      const display = await getConnectedDisplay();
+      await execFilePromise('xrandr', ['--output', display, '--rotate', rotation]);
+    } else {
+      // Windows: use Add-Type with DEVMODE P/Invoke to rotate the primary display
+      const orientationMap: Record<string, number> = {
+        normal: 0,    // DMDO_DEFAULT
+        left: 1,      // DMDO_90 (portrait)
+        inverted: 2,  // DMDO_180
+        right: 3,     // DMDO_270 (portrait flipped)
+      };
+      const orient = orientationMap[rotation];
+
+      // PowerShell script that uses Win32 API to change display orientation
+      const ps = `
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+
+public class DisplayRotation {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern int EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+
+    [DllImport("user32.dll")]
+    public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+
+    public const int ENUM_CURRENT_SETTINGS = -1;
+    public const int DM_DISPLAYORIENTATION = 0x00000080;
+    public const int DM_PELSWIDTH = 0x00080000;
+    public const int DM_PELSHEIGHT = 0x00100000;
+
+    public static string Rotate(int orientation) {
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+
+        if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref dm) == 0)
+            return "ERROR: Failed to read current display settings";
+
+        int oldOrientation = dm.dmDisplayOrientation;
+
+        // Swap width/height when switching between landscape and portrait
+        bool wasPortrait = (oldOrientation == 1 || oldOrientation == 3);
+        bool willBePortrait = (orientation == 1 || orientation == 3);
+        if (wasPortrait != willBePortrait) {
+            int tmp = dm.dmPelsWidth;
+            dm.dmPelsWidth = dm.dmPelsHeight;
+            dm.dmPelsHeight = tmp;
+        }
+
+        dm.dmDisplayOrientation = orientation;
+        dm.dmFields = DM_DISPLAYORIENTATION | DM_PELSWIDTH | DM_PELSHEIGHT;
+
+        int result = ChangeDisplaySettings(ref dm, 0);
+        if (result == 0) return "OK";
+        return "ERROR: ChangeDisplaySettings returned " + result;
+    }
+}
+'@
+
+$r = [DisplayRotation]::Rotate(${orient})
+if ($r -ne 'OK') { throw $r }
+Write-Output $r
+`;
+
+      await execFilePromise('powershell', ['-NoProfile', '-Command', ps]);
+    }
+
     return { rotation };
   });
 
