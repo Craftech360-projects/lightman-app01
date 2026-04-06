@@ -168,10 +168,11 @@ REM ----------------------------------------------------------------
     if %MULTI_COUNT% gtr 1 if exist "%MULTI_LAUNCHER%" (
         echo [%date% %time%] Launching multi-screen shell session (!MULTI_COUNT! screens) >> "%LOG_FILE%"
         powershell -ExecutionPolicy Bypass -NoProfile -File "%MULTI_LAUNCHER%" -BrowserPath "%BROWSER%" -MultiConfigPath "%MULTI_SIDECAR%" -FallbackUrl "!URL!" -LogFile "%LOG_FILE%"
-    ) else (
-        echo [%date% %time%] Launching browser: !URL! >> "%LOG_FILE%"
-        start /wait "" "%BROWSER%" --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble --no-first-run --no-default-browser-check --start-fullscreen --disable-translate --disable-extensions --autoplay-policy=no-user-gesture-required --disable-features=TranslateUI --proxy-server=direct:// --proxy-bypass-list=* --user-data-dir="%CHROME_DATA%" "!URL!"
+        goto after_launch
     )
+    echo [%date% %time%] Launching browser: !URL! >> "%LOG_FILE%"
+    start /wait "" "%BROWSER%" --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble --no-first-run --no-default-browser-check --start-fullscreen --disable-translate --disable-extensions --autoplay-policy=no-user-gesture-required --disable-features=TranslateUI --proxy-server=direct:// --proxy-bypass-list=* --user-data-dir="%CHROME_DATA%" "!URL!"
+    :after_launch
 
     echo [%date% %time%] Browser exited (code: %errorlevel%). Restarting in 3s... >> "%LOG_FILE%"
     timeout /t 3 /nobreak >nul

@@ -83,6 +83,8 @@ tar -czf "$TARBALL" \
   dist/ \
   node_modules/ \
   package.json \
+  scripts/ \
+  bin/ \
   2>/dev/null || true
 
 TARBALL_SIZE=$(stat -f%z "$TARBALL" 2>/dev/null || stat -c%s "$TARBALL" 2>/dev/null)
