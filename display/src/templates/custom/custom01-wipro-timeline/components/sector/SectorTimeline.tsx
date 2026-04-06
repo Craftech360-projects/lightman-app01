@@ -84,7 +84,7 @@ export default function SectorTimeline({
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animTlRef = useRef<gsap.core.Timeline | null>(null);
   const fadeTop = dandelionSize / 2;
-  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 95%, transparent 100%)`;
+  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 100%)`;
 
   // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
@@ -269,7 +269,7 @@ export default function SectorTimeline({
           );
         })}
 
-        <div style={{ height: 60, flexShrink: 0 }} />
+        <div style={{ height: 200, flexShrink: 0 }} />
       </div>
     </div>
   );
