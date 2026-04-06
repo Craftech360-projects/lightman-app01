@@ -13,6 +13,11 @@ import type { Logger } from '../lib/logger.js';
  *   # (hash)      → monophone:hangup   (handset replaced)
  *   1-9           → button:press with buttonId 1-9
  *
+ * Also recognises line-delimited presence sensor words from combined boards:
+ *   Present       → sensor:present
+ *   Clear         → sensor:clear
+ *   Ready.        → sensor:ready
+ *
  * Events are forwarded to the server via WebSocket as `serial-bridge:event`.
  * The server then publishes them to MQTT so the display app receives them.
  *
@@ -185,15 +190,46 @@ try {
     });
   }
 
+  /** Words that arrive as full lines from a combined presence-sensor board. */
+  private static readonly SENSOR_WORDS: Record<string, string> = {
+    'Present': 'sensor:present',
+    'Clear': 'sensor:clear',
+    'Ready.': 'sensor:ready',
+  };
+
+  private sensorState: 'present' | 'clear' | 'unknown' = 'unknown';
+
   /**
    * Process received characters and emit hardware events.
    *
    *   *  → monophone:pickup
    *   #  → monophone:hangup
    *   1-9 → button:press (buttonId = digit)
+   *
+   * Also buffers incoming text to detect line-delimited sensor words
+   * ("Present", "Clear", "Ready.") from combined sensor boards.
    */
   private processChars(text: string): void {
     for (const char of text) {
+      if (char === '\n' || char === '\r') {
+        // End of line — check if the buffer matches a sensor word
+        const word = this.buffer.trim();
+        if (word) {
+          const sensorEvent = SerialBridge.SENSOR_WORDS[word];
+          if (sensorEvent) {
+            // Only emit on state change (deduplicate)
+            const newState = word === 'Present' ? 'present' : word === 'Clear' ? 'clear' : this.sensorState;
+            if (newState !== this.sensorState || sensorEvent === 'sensor:ready') {
+              this.sensorState = newState;
+              this.emitEvent(sensorEvent);
+            }
+          }
+        }
+        this.buffer = '';
+        continue;
+      }
+
+      // Immediate single-char events
       if (char === '*') {
         this.emitEvent('monophone:pickup');
       } else if (char === '#') {
@@ -201,7 +237,14 @@ try {
       } else if (char >= '1' && char <= '9') {
         this.emitEvent('button:press', parseInt(char, 10));
       }
-      // Ignore all other characters (newlines, spaces, noise)
+
+      // Accumulate into line buffer for sensor word detection
+      this.buffer += char;
+
+      // Safety: prevent buffer bloat from garbage data
+      if (this.buffer.length > 50) {
+        this.buffer = '';
+      }
     }
   }
 

@@ -373,6 +373,12 @@ async function main(): Promise<void> {
   let presenceSensor: PresenceSensor | null = null;
 
   const startPresenceSensor = (port?: string) => {
+    // If the serial bridge is already running, it handles sensor words
+    // ("Present"/"Clear") from the combined board — no separate sensor needed
+    if (!port && serialBridge?.isRunning()) {
+      logger.info('[Presence] Serial bridge is active — sensor words handled via bridge, skipping standalone sensor');
+      return;
+    }
     if (presenceSensor) {
       logger.info('[Presence] Stopping existing sensor before restart');
       presenceSensor.stop();
@@ -384,7 +390,6 @@ async function main(): Promise<void> {
       logger,
       port: port || 'auto',
       onEvent: (event) => localEventServer.broadcast({ type: 'hardware:event', payload: event }),
-      excludePort: serialBridge?.isRunning() ? undefined : undefined,
     });
     presenceSensor.start();
   };
