@@ -134,14 +134,7 @@ set HTTP_WAIT=0
 :http_ready
 echo [%date% %time%] HTTP ready on 127.0.0.1:3403 >> "%LOG_FILE%"
 
-REM Force Windows into Extend mode only if multiple displays are connected.
-set SCREEN_COUNT=1
-for /f "delims=" %%n in ('node -e "try{const si=require(\"child_process\").execSync(\"wmic path Win32_VideoController get CurrentHorizontalResolution /format:list\",{encoding:\"utf8\"});console.log((si.match(/CurrentHorizontalResolution/g)||[]).length)}catch(e){console.log(1)}" 2^>nul') do set SCREEN_COUNT=%%n
-if %SCREEN_COUNT% gtr 1 if exist "%SystemRoot%\System32\DisplaySwitch.exe" (
-    echo [%date% %time%] Multiple displays detected (%SCREEN_COUNT%), setting extend mode >> "%LOG_FILE%"
-    "%SystemRoot%\System32\DisplaySwitch.exe" /extend >nul 2>&1
-    timeout /t 2 /nobreak >nul
-)
+REM Display extend mode is handled by the multi-screen kiosk launcher when needed.
 
 REM ----------------------------------------------------------------
 REM Infinite Chrome loop
