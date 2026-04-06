@@ -494,7 +494,7 @@ function AppShellInner(props: AppShellProps) {
     send: ws.send,
   };
 
-  var isPortrait = (appConfig as Record<string, unknown>).orientation === 'portrait';
+  var isPortrait = (appConfig as unknown as Record<string, unknown>).orientation === 'portrait';
 
   var shellStyle: React.CSSProperties = isPortrait
     ? {
