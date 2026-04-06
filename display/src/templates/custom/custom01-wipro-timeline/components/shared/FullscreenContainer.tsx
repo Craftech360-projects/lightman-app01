@@ -10,11 +10,25 @@ interface FullscreenContainerProps {
 export default function FullscreenContainer({ children }: FullscreenContainerProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  const [needsRotation, setNeedsRotation] = useState(false);
 
   const recalc = useCallback(() => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    setScale(Math.max(vw / CANVAS_W, vh / CANVAS_H));
+
+    const canvasIsPortrait = CANVAS_H > CANVAS_W;
+    const viewportIsLandscape = vw > vh;
+
+    // If canvas is portrait but viewport is landscape (display not rotated in OS),
+    // we rotate the canvas 90° via CSS and scale to fit the swapped viewport
+    if (canvasIsPortrait && viewportIsLandscape) {
+      setNeedsRotation(true);
+      // After 90° rotation, canvas W maps to viewport H and canvas H maps to viewport W
+      setScale(Math.min(vh / CANVAS_W, vw / CANVAS_H));
+    } else {
+      setNeedsRotation(false);
+      setScale(Math.min(vw / CANVAS_W, vh / CANVAS_H));
+    }
   }, []);
 
   useEffect(() => {
@@ -22,6 +36,10 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
     window.addEventListener('resize', recalc);
     return () => window.removeEventListener('resize', recalc);
   }, [recalc]);
+
+  const transform = needsRotation
+    ? `rotate(90deg) scale(${scale})`
+    : `scale(${scale})`;
 
   return (
     <div
@@ -42,7 +60,7 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
           height: CANVAS_H,
           position: 'relative',
           overflow: 'hidden',
-          transform: `scale(${scale})`,
+          transform,
           transformOrigin: 'center center',
           flexShrink: 0,
         }}
