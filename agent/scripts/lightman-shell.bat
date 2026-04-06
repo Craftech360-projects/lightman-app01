@@ -1,4 +1,5 @@
 @echo off
+setlocal enabledelayedexpansion
 REM ================================================================
 REM LIGHTMAN Shell - Replaces explorer.exe as the Windows shell
 REM ================================================================
@@ -72,10 +73,12 @@ if not "%DEVICE_SLUG%"=="" (
 )
 
 REM If agent wrote a URL sidecar (includes deviceId/apiKey), prefer it.
+REM NOTE: Must use delayed expansion (!VAR!) because the URL contains "&"
+REM which CMD would otherwise interpret as a command separator.
 if exist "%URL_SIDECAR%" (
-    for /f "usebackq delims=" %%u in ("%URL_SIDECAR%") do set SIDE_URL=%%u
-    if not "%SIDE_URL%"=="" (
-        set URL=%SIDE_URL%
+    for /f "usebackq delims=" %%u in ("%URL_SIDECAR%") do set "SIDE_URL=%%u"
+    if not "!SIDE_URL!"=="" (
+        set "URL=!SIDE_URL!"
         echo [%date% %time%] Using sidecar URL >> "%LOG_FILE%"
     )
 )
@@ -98,7 +101,7 @@ if "%BROWSER%"=="" (
 )
 
 echo [%date% %time%] Browser: %BROWSER% >> "%LOG_FILE%"
-echo [%date% %time%] URL: %URL% >> "%LOG_FILE%"
+echo [%date% %time%] URL: !URL! >> "%LOG_FILE%"
 
 REM ----------------------------------------------------------------
 REM Wait for agent service (port 3403)
@@ -134,10 +137,10 @@ REM ----------------------------------------------------------------
     REM Prefer sidecar URL for auth params/device routing; fallback to slug URL.
     set SIDE_URL=
     if exist "%URL_SIDECAR%" (
-        for /f "usebackq delims=" %%u in ("%URL_SIDECAR%") do set SIDE_URL=%%u
+        for /f "usebackq delims=" %%u in ("%URL_SIDECAR%") do set "SIDE_URL=%%u"
     )
-    if not "%SIDE_URL%"=="" (
-        set URL=%SIDE_URL%
+    if not "!SIDE_URL!"=="" (
+        set "URL=!SIDE_URL!"
     ) else (
         REM Re-read slug from config on every loop iteration.
         if exist "%CONFIG_FILE%" (
@@ -153,11 +156,11 @@ REM ----------------------------------------------------------------
     )
 
     if %MULTI_COUNT% gtr 1 if exist "%MULTI_LAUNCHER%" (
-        echo [%date% %time%] Launching multi-screen shell session (%MULTI_COUNT% screens) >> "%LOG_FILE%"
-        powershell -ExecutionPolicy Bypass -NoProfile -File "%MULTI_LAUNCHER%" -BrowserPath "%BROWSER%" -MultiConfigPath "%MULTI_SIDECAR%" -FallbackUrl "%URL%" -LogFile "%LOG_FILE%"
+        echo [%date% %time%] Launching multi-screen shell session (!MULTI_COUNT! screens) >> "%LOG_FILE%"
+        powershell -ExecutionPolicy Bypass -NoProfile -File "%MULTI_LAUNCHER%" -BrowserPath "%BROWSER%" -MultiConfigPath "%MULTI_SIDECAR%" -FallbackUrl "!URL!" -LogFile "%LOG_FILE%"
     ) else (
-        echo [%date% %time%] Launching browser: %URL% >> "%LOG_FILE%"
-        start /wait "" "%BROWSER%" --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble --no-first-run --no-default-browser-check --start-fullscreen --disable-translate --disable-extensions --autoplay-policy=no-user-gesture-required --disable-features=TranslateUI --user-data-dir="%CHROME_DATA%" "%URL%"
+        echo [%date% %time%] Launching browser: !URL! >> "%LOG_FILE%"
+        start /wait "" "%BROWSER%" --kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubble --no-first-run --no-default-browser-check --start-fullscreen --disable-translate --disable-extensions --autoplay-policy=no-user-gesture-required --disable-features=TranslateUI --user-data-dir="%CHROME_DATA%" "!URL!"
     )
 
     echo [%date% %time%] Browser exited (code: %errorlevel%). Restarting in 3s... >> "%LOG_FILE%"
