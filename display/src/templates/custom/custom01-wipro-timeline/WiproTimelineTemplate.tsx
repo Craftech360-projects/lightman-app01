@@ -51,6 +51,14 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
   // ── Presence sensor: hardware-driven activity detection ──
   const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
 
+  // Reset everything back to idle
+  const resetToIdle = useCallback(() => {
+    setSelectedSector(null);
+    setSelectedIndex(null);
+    setCurrentDecade(null);
+    setAppState('idle');
+  }, []);
+
   // Sensor-driven: wake on presence, idle on absence
   useEffect(() => {
     if (!sensorConnected) return;
@@ -61,17 +69,17 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
     } else {
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
       inactivityTimer.current = setTimeout(() => {
-        setAppState((prev) => (prev === 'active' ? 'idle' : prev));
+        resetToIdle();
       }, inactivityTimeoutSec * 1000);
     }
-  }, [isPresent, sensorConnected, inactivityTimeoutSec]);
+  }, [isPresent, sensorConnected, inactivityTimeoutSec, resetToIdle]);
 
   // ── Touch/mouse fallback: always active as complement ──
   useEffect(() => {
     const resetTimer = () => {
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
       inactivityTimer.current = setTimeout(() => {
-        setAppState((prev) => (prev === 'active' ? 'idle' : prev));
+        resetToIdle();
       }, inactivityTimeoutSec * 1000);
     };
 
@@ -93,7 +101,7 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
       window.removeEventListener('touchstart', handleActivity);
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
     };
-  }, [inactivityTimeoutSec]);
+  }, [inactivityTimeoutSec, resetToIdle]);
 
   const handleSelectSector = useCallback((sector: SectorConfig, index: number) => {
     setSelectedSector(sector);
@@ -101,12 +109,7 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
     setAppState('sector');
   }, []);
 
-  const handleBack = useCallback(() => {
-    setSelectedSector(null);
-    setSelectedIndex(null);
-    setCurrentDecade(null);
-    setAppState('idle');
-  }, []);
+  const handleBack = resetToIdle;
 
   // ── Horizontal swipe between sectors ──
   const handleSwipeSector = useCallback((direction: -1 | 1) => {
