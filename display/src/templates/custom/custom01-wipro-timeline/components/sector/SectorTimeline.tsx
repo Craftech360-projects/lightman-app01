@@ -92,27 +92,25 @@ export default function SectorTimeline({
     animTlRef.current?.kill();
     animTlRef.current = null;
 
+    // Reset scroll BEFORE touching entries
+    const container = contentRef.current;
+    if (container) {
+      container.scrollTop = 0;
+      container.style.overflow = 'hidden';
+      container.style.maskImage = 'none';
+      container.style.webkitMaskImage = 'none';
+    }
+
     const validLines = lineRefs.current.filter(Boolean);
     const validEntries = entryRefs.current.filter(Boolean);
 
-    // Clear all GSAP transforms on entries so no stale y/opacity values linger
     if (validEntries.length > 0) {
       gsap.killTweensOf(validEntries);
-      gsap.set(validEntries, { clearProps: 'all' });
       gsap.set(validEntries, { opacity: 0, y: 0 });
     }
     if (validLines.length > 0) {
       gsap.killTweensOf(validLines);
       gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
-    }
-
-    // Reset scroll position and disable overflow clipping during animation
-    const container = contentRef.current;
-    if (container) {
-      container.scrollTop = 0;
-      container.style.overflow = 'visible';
-      container.style.maskImage = 'none';
-      container.style.webkitMaskImage = 'none';
     }
   }, [sector.id]);
 
