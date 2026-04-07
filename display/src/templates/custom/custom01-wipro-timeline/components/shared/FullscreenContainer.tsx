@@ -10,6 +10,7 @@ interface FullscreenContainerProps {
 export default function FullscreenContainer({ children }: FullscreenContainerProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [needsRotation, setNeedsRotation] = useState(false);
 
   const recalc = useCallback(() => {
@@ -30,11 +31,13 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
       const s = Math.min(vh / CANVAS_W, vw / CANVAS_H);
       console.log(`[FullscreenContainer] ROTATED mode, scale=${s.toFixed(4)}`);
       setScale(s);
+      setOffset({ x: (vw - CANVAS_H * s) / 2, y: (vh - CANVAS_W * s) / 2 });
     } else {
       setNeedsRotation(false);
       const s = Math.min(vw / CANVAS_W, vh / CANVAS_H);
       console.log(`[FullscreenContainer] NORMAL mode, scale=${s.toFixed(4)}`);
       setScale(s);
+      setOffset({ x: (vw - CANVAS_W * s) / 2, y: (vh - CANVAS_H * s) / 2 });
     }
   }, []);
 
@@ -69,8 +72,8 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
   }, [recalc]);
 
   const transform = needsRotation
-    ? `rotate(90deg) scale(${scale})`
-    : `scale(${scale})`;
+    ? `translate(${offset.x}px, ${offset.y}px) rotate(90deg) scale(${scale})`
+    : `translate(${offset.x}px, ${offset.y}px) scale(${scale})`;
 
   return (
     <div
@@ -81,9 +84,6 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
         left: 0,
         width: '100vw',
         height: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         overflow: 'hidden',
         background: '#d2cdc5',
       }}
@@ -92,11 +92,12 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
         style={{
           width: CANVAS_W,
           height: CANVAS_H,
-          position: 'relative',
+          position: 'absolute',
+          top: 0,
+          left: 0,
           overflow: 'hidden',
           transform,
-          transformOrigin: 'center center',
-          flexShrink: 0,
+          transformOrigin: 'top left',
         }}
       >
         {children}
