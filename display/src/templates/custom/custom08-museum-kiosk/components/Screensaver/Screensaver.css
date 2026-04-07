@@ -44,24 +44,24 @@
 .custom08-museum-kiosk .screensaver__heading {
   font-family: 'Playfair Display', serif;
   font-weight: 800;
-  font-size: 142px;
-  margin: 0 0 24px;
+  font-size: 4.9vw;
+  margin: 0 0 0.7vw;
   letter-spacing: -0.02em;
 }
 
 .custom08-museum-kiosk .screensaver__body {
   font-family: 'Playfair Display', serif;
   font-weight: 500;
-  font-size: 71px;
-  line-height: 1.4;
-  margin: 0 0 48px;
-  max-width: 85%;
+  font-size: 2.4vw;
+  line-height: 1.5;
+  margin: 0 0 1.8vw;
+  max-width: 75%;
 }
 
 .custom08-museum-kiosk .screensaver__cta {
   font-family: 'Playfair Display', serif;
   font-weight: 800;
-  font-size: 96px;
+  font-size: 3.4vw;
   margin: 0;
   letter-spacing: -0.01em;
 }
