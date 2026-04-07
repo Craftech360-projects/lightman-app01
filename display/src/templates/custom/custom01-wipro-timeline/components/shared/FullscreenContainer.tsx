@@ -41,7 +41,31 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
   useEffect(() => {
     recalc();
     window.addEventListener('resize', recalc);
-    return () => window.removeEventListener('resize', recalc);
+
+    // Prevent any page-level scroll (body/html) — kiosk safety net
+    var preventPageScroll = function () {
+      if (document.documentElement.scrollTop !== 0) {
+        console.warn('[FullscreenContainer] html scrollTop was ' + document.documentElement.scrollTop + ', resetting to 0');
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body.scrollTop !== 0) {
+        console.warn('[FullscreenContainer] body scrollTop was ' + document.body.scrollTop + ', resetting to 0');
+        document.body.scrollTop = 0;
+      }
+      var wrapper = wrapperRef.current;
+      if (wrapper && wrapper.scrollTop !== 0) {
+        console.warn('[FullscreenContainer] wrapper scrollTop was ' + wrapper.scrollTop + ', resetting to 0');
+        wrapper.scrollTop = 0;
+      }
+    };
+    window.addEventListener('scroll', preventPageScroll, true);
+    document.addEventListener('scroll', preventPageScroll, true);
+
+    return function () {
+      window.removeEventListener('resize', recalc);
+      window.removeEventListener('scroll', preventPageScroll, true);
+      document.removeEventListener('scroll', preventPageScroll, true);
+    };
   }, [recalc]);
 
   const transform = needsRotation
@@ -52,6 +76,9 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
     <div
       ref={wrapperRef}
       style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
         width: '100vw',
         height: '100vh',
         display: 'flex',
