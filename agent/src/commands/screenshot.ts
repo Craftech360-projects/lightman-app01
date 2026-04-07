@@ -1,20 +1,17 @@
-import { execFileSync } from 'child_process';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { z } from 'zod';
+import WebSocket from 'ws';
 import type { CommandHandler } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
-import { getPlatform } from '../lib/platform.js';
 
-const ALLOWED_CAPTURE_TOOLS = ['scrot', 'import', 'screencapture', 'powershell'] as const;
+const DEFAULT_CDP_PORT = 9222;
+const CDP_TIMEOUT_MS = 10_000;
 
-// --- Zod Schema ---
 const ScreenshotArgsSchema = z.object({
   serverUrl: z.string().url().optional(),
   deviceId: z.string().uuid().optional(),
   apiKey: z.string().min(1).optional(),
   quality: z.number().int().min(1).max(100).optional(),
+  cdpPort: z.number().int().min(1).max(65535).optional(),
 });
 
 export function registerScreenshotCommands(
@@ -27,139 +24,163 @@ export function registerScreenshotCommands(
   register('kiosk:screenshot', async (args) => {
     const parsed = ScreenshotArgsSchema.safeParse(args ?? {});
     if (!parsed.success) {
-      throw new Error(`Invalid screenshot args: ${parsed.error.issues.map((i) => i.message).join(', ')}`);
+      throw new Error(
+        `Invalid screenshot args: ${parsed.error.issues.map((i) => i.message).join(', ')}`
+      );
     }
 
     const serverUrl = parsed.data.serverUrl ?? defaultServerUrl;
     const deviceId = parsed.data.deviceId ?? defaultDeviceId;
     const apiKey = parsed.data.apiKey ?? defaultApiKey;
     const quality = parsed.data.quality ?? 75;
+    const cdpPort = parsed.data.cdpPort ?? DEFAULT_CDP_PORT;
 
-    const tmpFile = path.join(os.tmpdir(), `lightman-screenshot-${Date.now()}.jpg`);
+    logger.info(`Capturing screenshot via CDP on port ${cdpPort}`);
 
-    try {
-      // --- Capture screenshot ---
-      const { tool, toolArgs } = resolveCapture(quality, tmpFile);
-      logger.info(`Capturing screenshot: ${tool} ${toolArgs.join(' ')}`);
+    // Step 1: Get the page's debugger WebSocket URL
+    const targets = await fetchCdpTargets(cdpPort);
+    const page = targets.find((t: { type: string }) => t.type === 'page');
+    if (!page) {
+      throw new Error(
+        'No Chrome page found via CDP. Is Chrome running with --remote-debugging-port?'
+      );
+    }
 
-      execFileSync(tool, toolArgs, { timeout: 10_000, stdio: 'pipe' });
+    // Step 2: Validate and capture via CDP WebSocket
+    validateCdpWsUrl(page.webSocketDebuggerUrl, cdpPort);
+    const buffer = await captureViaCdp(page.webSocketDebuggerUrl, quality);
+    logger.info(`Screenshot captured: ${buffer.length} bytes`);
 
-      if (!fs.existsSync(tmpFile)) {
-        throw new Error('Screenshot file was not created');
-      }
-
-      const buffer = await fs.promises.readFile(tmpFile);
-      logger.info(`Screenshot captured: ${buffer.length} bytes`);
-
-      // --- Upload if server info provided ---
-      if (serverUrl && deviceId && apiKey) {
-        try {
-          const uploaded = await uploadScreenshot(
-            buffer,
-            tmpFile,
-            serverUrl,
-            deviceId,
-            apiKey,
-            logger
-          );
-          return { captured: true, size: buffer.length, uploaded };
-        } catch (uploadErr) {
-          const errMsg =
-            uploadErr instanceof Error ? uploadErr.message : String(uploadErr);
-          logger.error('Screenshot upload failed:', errMsg);
-          return { captured: true, size: buffer.length, uploaded: false, error: errMsg };
-        }
-      }
-
-      return { captured: true, size: buffer.length, uploaded: false };
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      logger.error('Screenshot capture failed:', errMsg);
-      throw new Error(`Screenshot capture failed: ${errMsg}`);
-    } finally {
-      // Clean up temp files (screenshot + any .ps1 script)
-      for (const f of [tmpFile, tmpFile.replace(/\.jpg$/, '.ps1')]) {
-        try {
-          if (fs.existsSync(f)) {
-            await fs.promises.unlink(f);
-          }
-        } catch {
-          // Ignore cleanup errors
-        }
+    // Step 3: Upload if server info provided
+    if (serverUrl && deviceId && apiKey) {
+      try {
+        const uploaded = await uploadScreenshot(
+          buffer,
+          serverUrl,
+          deviceId,
+          apiKey,
+          logger
+        );
+        return { captured: true, size: buffer.length, uploaded };
+      } catch (uploadErr) {
+        const errMsg =
+          uploadErr instanceof Error ? uploadErr.message : String(uploadErr);
+        logger.error('Screenshot upload failed:', errMsg);
+        return {
+          captured: true,
+          size: buffer.length,
+          uploaded: false,
+          error: errMsg,
+        };
       }
     }
+
+    return { captured: true, size: buffer.length, uploaded: false };
   });
 }
 
 /**
- * Determine the capture tool and arguments based on platform.
- * No user-controlled command strings — only allowlisted tools with safe args.
+ * Validate that the CDP WebSocket URL points to localhost on the expected port.
  */
-function resolveCapture(
-  quality: number,
-  tmpFile: string
-): { tool: string; toolArgs: string[] } {
-  const platform = getPlatform();
-
-  if (platform === 'linux') {
-    if (commandExists('scrot')) {
-      return { tool: 'scrot', toolArgs: ['-q', String(quality), tmpFile] };
-    }
-    if (commandExists('import')) {
-      return { tool: 'import', toolArgs: ['-window', 'root', '-quality', String(quality), tmpFile] };
-    }
+function validateCdpWsUrl(url: string, expectedPort: number): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('Invalid CDP WebSocket URL');
+  }
+  if (parsed.protocol !== 'ws:') {
+    throw new Error(`Unexpected CDP WebSocket protocol: ${parsed.protocol}`);
+  }
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
     throw new Error(
-      'No screenshot tool available. Install scrot or ImageMagick (import).'
+      `CDP WebSocket URL points to non-local host: ${parsed.hostname}`
     );
   }
-
-  if (platform === 'darwin') {
-    return { tool: 'screencapture', toolArgs: ['-x', '-t', 'jpg', tmpFile] };
+  const port = parsed.port ? parseInt(parsed.port, 10) : 80;
+  if (port !== expectedPort) {
+    throw new Error(`CDP WebSocket URL port mismatch: ${port} vs ${expectedPort}`);
   }
-
-  if (platform === 'windows') {
-    // Write capture script to a temp .ps1 file and run with -File to avoid
-    // AMSI (Anti-Malware Scan Interface) blocking inline CopyFromScreen calls.
-    const psScript = [
-      'Add-Type -AssemblyName System.Windows.Forms,System.Drawing',
-      '$s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
-      '$b = New-Object System.Drawing.Bitmap($s.Width, $s.Height)',
-      '$g = [System.Drawing.Graphics]::FromImage($b)',
-      '$g.CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size)',
-      '$g.Dispose()',
-      `$c = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }`,
-      '$p = New-Object System.Drawing.Imaging.EncoderParameters(1)',
-      `$p.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${quality})`,
-      `$b.Save('${tmpFile.replace(/\\/g, '\\\\')}', $c, $p)`,
-      '$b.Dispose()',
-    ].join('\r\n');
-
-    const scriptFile = tmpFile.replace(/\.jpg$/, '.ps1');
-    fs.writeFileSync(scriptFile, psScript, 'utf-8');
-
-    return {
-      tool: 'powershell',
-      toolArgs: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptFile],
-    };
-  }
-
-  throw new Error(`Screenshot capture not supported on platform: ${platform}`);
 }
 
 /**
- * Check if a command exists on the system using execFileSync (no shell injection).
+ * Fetch the list of CDP targets (pages, workers, etc.) from Chrome.
  */
-function commandExists(cmd: string): boolean {
-  if (!ALLOWED_CAPTURE_TOOLS.includes(cmd as typeof ALLOWED_CAPTURE_TOOLS[number])) {
-    return false;
+async function fetchCdpTargets(
+  port: number
+): Promise<Array<{ type: string; webSocketDebuggerUrl: string }>> {
+  const url = `http://127.0.0.1:${port}/json`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) {
+    throw new Error(`CDP targets request failed: HTTP ${response.status}`);
   }
-  try {
-    const whichCmd = getPlatform() === 'windows' ? 'where.exe' : 'which';
-    execFileSync(whichCmd, [cmd], { stdio: 'pipe' });
-    return true;
-  } catch {
-    return false;
-  }
+  return response.json() as Promise<
+    Array<{ type: string; webSocketDebuggerUrl: string }>
+  >;
+}
+
+/**
+ * Connect to a CDP page via WebSocket and capture a screenshot.
+ * Returns the raw JPEG buffer.
+ */
+function captureViaCdp(wsUrl: string, quality: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+
+    const ws = new WebSocket(wsUrl);
+
+    const timer = setTimeout(() => {
+      settle(() => {
+        ws.close();
+        reject(new Error('CDP screenshot timed out'));
+      });
+    }, CDP_TIMEOUT_MS);
+
+    ws.on('error', (err) => {
+      settle(() => reject(new Error(`CDP WebSocket error: ${err.message}`)));
+    });
+
+    ws.on('open', () => {
+      ws.send(
+        JSON.stringify({
+          id: 1,
+          method: 'Page.captureScreenshot',
+          params: { format: 'jpeg', quality },
+        })
+      );
+    });
+
+    ws.on('message', (data: Buffer | string) => {
+      try {
+        const raw = typeof data === 'string' ? data : data.toString('utf-8');
+        const msg = JSON.parse(raw);
+        if (msg.id === 1 && msg.result?.data) {
+          settle(() => {
+            ws.close();
+            resolve(Buffer.from(msg.result.data, 'base64'));
+          });
+        } else if (msg.id === 1 && msg.error) {
+          settle(() => {
+            ws.close();
+            reject(new Error(`CDP error: ${msg.error.message}`));
+          });
+        }
+        // Ignore unrelated CDP events — keep timer running
+      } catch (err) {
+        settle(() => {
+          ws.close();
+          reject(err instanceof Error ? err : new Error(String(err)));
+        });
+      }
+    });
+  });
 }
 
 /**
@@ -167,7 +188,6 @@ function commandExists(cmd: string): boolean {
  */
 async function uploadScreenshot(
   buffer: Buffer,
-  filePath: string,
   serverUrl: string,
   deviceId: string,
   apiKey: string,
@@ -175,7 +195,7 @@ async function uploadScreenshot(
 ): Promise<boolean> {
   const endpoint = `/api/devices/${deviceId}/screenshot`;
   const url = `${serverUrl}${endpoint}`;
-  const filename = path.basename(filePath);
+  const filename = `screenshot-${Date.now()}.jpg`;
 
   logger.info(`Uploading screenshot to ${url}`);
 
@@ -185,9 +205,7 @@ async function uploadScreenshot(
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: {
-      'x-api-key': apiKey,
-    },
+    headers: { 'x-api-key': apiKey },
     body: formData,
   });
 

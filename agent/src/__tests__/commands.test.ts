@@ -50,6 +50,30 @@ vi.mock('../lib/platform.js', () => ({
   getPlatform: vi.fn(() => 'linux'),
 }));
 
+vi.mock('ws', () => {
+  const EventEmitter = require('events');
+  class MockWebSocket extends EventEmitter {
+    constructor() {
+      super();
+      process.nextTick(() => this.emit('open'));
+    }
+    send(data: string) {
+      const msg = JSON.parse(data);
+      if (msg.method === 'Page.captureScreenshot') {
+        const fakeData = Buffer.from('fake-screenshot-data').toString('base64');
+        process.nextTick(() => {
+          this.emit('message', JSON.stringify({
+            id: msg.id,
+            result: { data: fakeData },
+          }));
+        });
+      }
+    }
+    close() {}
+  }
+  return { default: MockWebSocket };
+});
+
 vi.mock('fs', async () => {
   const actual = await vi.importActual<typeof import('fs')>('fs');
   return {
@@ -372,10 +396,7 @@ describe('registerScreenshotCommands', () => {
   let registry: Map<string, HandlerFn>;
   let register: (cmd: string, handler: HandlerFn) => void;
   let logger: ReturnType<typeof createMockLogger>;
-  let mockExecFileSync: ReturnType<typeof vi.fn>;
-  let mockExistsSync: ReturnType<typeof vi.fn>;
-  let mockReadFile: ReturnType<typeof vi.fn>;
-  let mockGetPlatform: ReturnType<typeof vi.fn>;
+  let originalFetch: typeof globalThis.fetch;
 
   beforeEach(async () => {
     logger = createMockLogger();
@@ -383,38 +404,29 @@ describe('registerScreenshotCommands', () => {
     registry = r.registry;
     register = r.register;
 
-    // Set up mocks before importing
-    const cp = await import('child_process');
-    mockExecFileSync = cp.execFileSync as ReturnType<typeof vi.fn>;
-    // Mock 'which' for commandExists and scrot for capture
-    mockExecFileSync.mockImplementation((cmd: string, args: string[]) => {
-      if (cmd === 'which') {
-        if (args[0] === 'scrot') return Buffer.from('/usr/bin/scrot');
-        throw new Error('not found');
-      }
-      return Buffer.from('');
-    });
+    originalFetch = globalThis.fetch;
 
-    const fsMod = await import('fs');
-    mockExistsSync = fsMod.existsSync as ReturnType<typeof vi.fn>;
-    mockExistsSync.mockReturnValue(true);
-
-    mockReadFile = fsMod.promises.readFile as ReturnType<typeof vi.fn>;
-    mockReadFile.mockResolvedValue(Buffer.from('fake-screenshot-data'));
-
-    const platformMod = await import('../lib/platform.js');
-    mockGetPlatform = platformMod.getPlatform as ReturnType<typeof vi.fn>;
-    mockGetPlatform.mockReturnValue('linux');
+    // Mock fetch to return CDP targets with a valid page
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          type: 'page',
+          webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/ABC',
+        },
+      ],
+    }) as unknown as typeof fetch;
 
     const { registerScreenshotCommands } = await import('../commands/screenshot.js');
     registerScreenshotCommands(register, logger as never);
   });
 
   afterEach(() => {
+    globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
 
-  it('captures screenshot and returns captured result', async () => {
+  it('captures screenshot via CDP and returns result', async () => {
     const handler = registry.get('kiosk:screenshot')!;
     const result = await handler();
 
@@ -426,26 +438,23 @@ describe('registerScreenshotCommands', () => {
     expect((result as Record<string, unknown>).size).toBeGreaterThan(0);
   });
 
-  it('throws when capture fails', async () => {
-    mockExecFileSync.mockImplementation((cmd: string, args: string[]) => {
-      if (cmd === 'which') {
-        if (args[0] === 'scrot') return Buffer.from('/usr/bin/scrot');
-        throw new Error('not found');
-      }
-      throw new Error('Command failed: scrot');
-    });
+  it('throws when CDP is not reachable', async () => {
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('fetch failed')
+    );
 
     const handler = registry.get('kiosk:screenshot')!;
-    await expect(handler()).rejects.toThrow('Screenshot capture failed');
+    await expect(handler()).rejects.toThrow('fetch failed');
   });
 
-  it('throws when no screenshot tool is available on linux', async () => {
-    mockExecFileSync.mockImplementation(() => {
-      throw new Error('command not found');
+  it('throws when no Chrome page found via CDP', async () => {
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => [],
     });
 
     const handler = registry.get('kiosk:screenshot')!;
-    await expect(handler()).rejects.toThrow('Screenshot capture failed');
+    await expect(handler()).rejects.toThrow('No Chrome page found');
   });
 });
 

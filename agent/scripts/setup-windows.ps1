@@ -168,7 +168,7 @@ if (-not $isUpdate) {
   "kiosk": {
     "browserPath": "$($chromePath -replace '\\','\\')",
     "defaultUrl": "http://localhost:3403/display/$Slug",
-    "extraArgs": ["--start-fullscreen","--disable-translate","--disable-extensions","--autoplay-policy=no-user-gesture-required","--user-data-dir=C:\\ProgramData\\Lightman\\chrome-kiosk"],
+    "extraArgs": ["--start-fullscreen","--disable-translate","--disable-extensions","--autoplay-policy=no-user-gesture-required","--remote-debugging-address=127.0.0.1","--remote-debugging-port=9222","--user-data-dir=C:\\ProgramData\\Lightman\\chrome-kiosk"],
     "pollIntervalMs": 10000,
     "maxCrashesInWindow": 10,
     "crashWindowMs": 300000,
