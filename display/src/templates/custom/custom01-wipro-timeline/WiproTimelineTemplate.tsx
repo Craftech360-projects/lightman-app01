@@ -45,13 +45,15 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
   const [selectedSector, setSelectedSector] = useState<SectorConfig | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [currentDecade, setCurrentDecade] = useState<string | null>(null);
-  const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTouchTime = useRef(0);
+  const sensorClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sensorClearDebounced = useRef(false);
   const { data } = useTimelineData();
 
-  // ── Presence sensor: hardware-driven activity detection ──
+  // ── Presence sensor ──
   const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
 
-  // Reset everything back to idle
   const resetToIdle = useCallback(() => {
     setSelectedSector(null);
     setSelectedIndex(null);
@@ -59,49 +61,67 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
     setAppState('idle');
   }, []);
 
-  // Sensor-driven: wake on presence, idle on absence
+  // Check if idle conditions are met: no recent touch AND (sensor clear OR sensor offline)
+  const checkIdle = useCallback(() => {
+    const touchAge = Date.now() - lastTouchTime.current;
+    const touchExpired = touchAge >= inactivityTimeoutSec * 1000;
+    const sensorSaysClear = !sensorConnected || sensorClearDebounced.current;
+
+    if (touchExpired && sensorSaysClear) {
+      resetToIdle();
+    }
+  }, [inactivityTimeoutSec, sensorConnected, resetToIdle]);
+
+  // Start or restart the idle countdown
+  const scheduleIdleCheck = useCallback(() => {
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(checkIdle, inactivityTimeoutSec * 1000);
+  }, [inactivityTimeoutSec, checkIdle]);
+
+  // ── Sensor: wake on present, debounce clear ──
   useEffect(() => {
     if (!sensorConnected) return;
 
     if (isPresent) {
-      setAppState((prev) => (prev === 'idle' ? 'active' : prev));
-      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+      // Sensor sees someone — cancel any clear debounce, wake from idle
+      sensorClearDebounced.current = false;
+      if (sensorClearTimer.current) {
+        clearTimeout(sensorClearTimer.current);
+        sensorClearTimer.current = null;
+      }
+      setAppState(function (prev) { return prev === 'idle' ? 'active' : prev; });
+      // Clear idle timer — someone is here
+      if (idleTimer.current) clearTimeout(idleTimer.current);
     } else {
-      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
-      inactivityTimer.current = setTimeout(() => {
-        resetToIdle();
-      }, inactivityTimeoutSec * 1000);
+      // Sensor says clear — debounce for 3s before believing it
+      if (sensorClearTimer.current) clearTimeout(sensorClearTimer.current);
+      sensorClearTimer.current = setTimeout(function () {
+        sensorClearDebounced.current = true;
+        scheduleIdleCheck();
+      }, 3000);
     }
-  }, [isPresent, sensorConnected, inactivityTimeoutSec, resetToIdle]);
+  }, [isPresent, sensorConnected, scheduleIdleCheck]);
 
-  // ── Touch/mouse fallback: always active as complement ──
+  // ── Touch/mouse/keyboard activity — strongest keep-alive signal ──
   useEffect(() => {
-    const resetTimer = () => {
-      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
-      inactivityTimer.current = setTimeout(() => {
-        resetToIdle();
-      }, inactivityTimeoutSec * 1000);
-    };
-
-    const handleActivity = () => {
-      setAppState((prev) => {
-        if (prev === 'idle') return 'active';
-        return prev;
-      });
-      resetTimer();
+    var handleActivity = function () {
+      lastTouchTime.current = Date.now();
+      setAppState(function (prev) { return prev === 'idle' ? 'active' : prev; });
+      scheduleIdleCheck();
     };
 
     window.addEventListener('mousemove', handleActivity);
     window.addEventListener('keydown', handleActivity);
     window.addEventListener('touchstart', handleActivity);
 
-    return () => {
+    return function () {
       window.removeEventListener('mousemove', handleActivity);
       window.removeEventListener('keydown', handleActivity);
       window.removeEventListener('touchstart', handleActivity);
-      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+      if (idleTimer.current) clearTimeout(idleTimer.current);
+      if (sensorClearTimer.current) clearTimeout(sensorClearTimer.current);
     };
-  }, [inactivityTimeoutSec, resetToIdle]);
+  }, [scheduleIdleCheck]);
 
   const handleSelectSector = useCallback((sector: SectorConfig, index: number) => {
     setSelectedSector(sector);
@@ -128,23 +148,6 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
 
   return (
     <FullscreenContainer>
-      {!sensorConnected && (
-        <div style={{
-          position: 'absolute',
-          top: 12,
-          right: 12,
-          zIndex: 9999,
-          background: 'rgba(255, 60, 60, 0.85)',
-          color: '#fff',
-          padding: '4px 12px',
-          borderRadius: 6,
-          fontSize: 12,
-          fontFamily: 'monospace',
-          pointerEvents: 'none',
-        }}>
-          Sensor offline
-        </div>
-      )}
       <BackgroundGradient sectorColor={selectedSector?.color ?? null} />
       <AmbientScene
         appState={appState}
