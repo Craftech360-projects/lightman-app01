@@ -32,4 +32,36 @@
 
 .custom08-museum-kiosk .screensaver__text {
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #2b4447;
+  padding: 0 12%;
+}
+
+.custom08-museum-kiosk .screensaver__heading {
+  font-family: 'Playfair Display', serif;
+  font-weight: 800;
+  font-size: 142px;
+  margin: 0 0 24px;
+  letter-spacing: -0.02em;
+}
+
+.custom08-museum-kiosk .screensaver__body {
+  font-family: 'Playfair Display', serif;
+  font-weight: 500;
+  font-size: 71px;
+  line-height: 1.4;
+  margin: 0 0 48px;
+  max-width: 85%;
+}
+
+.custom08-museum-kiosk .screensaver__cta {
+  font-family: 'Playfair Display', serif;
+  font-weight: 800;
+  font-size: 96px;
+  margin: 0;
+  letter-spacing: -0.01em;
 }
