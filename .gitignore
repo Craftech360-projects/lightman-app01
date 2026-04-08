@@ -5,6 +5,7 @@ node_modules/
 coverage/
 
 # build outputs
+display/.next/
 display/dist/
 admin/dist/
 server/dist/
