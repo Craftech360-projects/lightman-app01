@@ -77,13 +77,13 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
         clearTimeout(sensorClearTimer.current);
         sensorClearTimer.current = null;
       }
-      setAppState(function (prev) { return prev === 'idle' ? 'active' : prev; });
+      setAppState((prev) => prev === 'idle' ? 'active' : prev);
       // Clear idle timer — someone is here
       if (idleTimer.current) clearTimeout(idleTimer.current);
     } else {
       // Sensor says clear — debounce for 3s before believing it
       if (sensorClearTimer.current) clearTimeout(sensorClearTimer.current);
-      sensorClearTimer.current = setTimeout(function () {
+      sensorClearTimer.current = setTimeout(() => {
         sensorClearDebounced.current = true;
         scheduleIdleCheck();
       }, 3000);
@@ -92,9 +92,9 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
 
   // ── Touch/mouse/keyboard activity — strongest keep-alive signal ──
   useEffect(() => {
-    var handleActivity = function () {
+    const handleActivity = () => {
       lastTouchTime.current = Date.now();
-      setAppState(function (prev) { return prev === 'idle' ? 'active' : prev; });
+      setAppState((prev) => prev === 'idle' ? 'active' : prev);
       scheduleIdleCheck();
     };
 
@@ -102,7 +102,7 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
     window.addEventListener('keydown', handleActivity);
     window.addEventListener('touchstart', handleActivity);
 
-    return function () {
+    return () => {
       window.removeEventListener('mousemove', handleActivity);
       window.removeEventListener('keydown', handleActivity);
       window.removeEventListener('touchstart', handleActivity);

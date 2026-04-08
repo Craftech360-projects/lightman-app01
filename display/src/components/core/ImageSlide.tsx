@@ -12,15 +12,15 @@ export function ImageSlide({
   fit = 'cover',
   backgroundColor = '#000',
 }: ImageSlideProps) {
-  var [isLoaded, setIsLoaded] = useState(false);
-  var [hasError, setHasError] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   if (hasError) {
     return (
       <div style={{
         width: '100%',
         height: '100%',
-        backgroundColor: backgroundColor,
+        backgroundColor,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -35,14 +35,14 @@ export function ImageSlide({
       position: 'relative',
       width: '100%',
       height: '100%',
-      backgroundColor: backgroundColor,
+      backgroundColor,
       overflow: 'hidden',
     }}>
       <img
         src={src}
         alt=""
-        onLoad={function () { setIsLoaded(true); }}
-        onError={function () { setHasError(true); }}
+        onLoad={() => { setIsLoaded(true); }}
+        onError={() => { setHasError(true); }}
         style={{
           position: 'absolute',
           top: 0,

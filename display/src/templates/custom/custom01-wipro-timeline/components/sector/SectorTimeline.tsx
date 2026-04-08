@@ -175,13 +175,17 @@ export default function SectorTimeline({
 
     // Defer to next frame so DOM has rendered
     requestAnimationFrame(() => {
-      if (!contentRef.current) return;
+      const container = contentRef.current;
+      if (!container) return;
       const idx = filteredMilestones.findIndex(m => m.decade === decade);
       if (idx <= 0) return;
-      const entryEls = contentRef.current.querySelectorAll('[data-milestone]');
+      const entryEls = container.querySelectorAll('[data-milestone]');
       const target = entryEls[idx] as HTMLElement | undefined;
       if (target) {
-        target.scrollIntoView({ block: 'start', behavior: 'instant' });
+        // Use manual scrollTop instead of scrollIntoView to avoid
+        // shifting ancestor containers (which causes the entire viewport to move up).
+        const paddingTop = parseFloat(getComputedStyle(container).paddingTop) || 0;
+        container.scrollTop = target.offsetTop - paddingTop;
       }
     });
   }, [sector.id, filteredMilestones]);

@@ -11,10 +11,10 @@ import { ErrorScreen } from '@/components/core/ErrorScreen';
 
 function getSlugFromUrl(): string {
   // URL pattern: /display/{slug}
-  var path = window.location.pathname;
-  var prefix = '/display/';
+  const path = window.location.pathname;
+  const prefix = '/display/';
   if (path.indexOf(prefix) === 0) {
-    var slug = path.substring(prefix.length);
+    let slug = path.substring(prefix.length);
     // Remove trailing slash
     if (slug.charAt(slug.length - 1) === '/') {
       slug = slug.substring(0, slug.length - 1);
@@ -25,11 +25,11 @@ function getSlugFromUrl(): string {
 }
 
 function getQueryParam(name: string): string {
-  var search = window.location.search;
+  const search = window.location.search;
   if (!search || search.length < 2) return '';
-  var pairs = search.substring(1).split('&');
-  for (var i = 0; i < pairs.length; i++) {
-    var parts = pairs[i].split('=');
+  const pairs = search.substring(1).split('&');
+  for (let i = 0; i < pairs.length; i++) {
+    const parts = pairs[i].split('=');
     if (decodeURIComponent(parts[0]) === name) {
       return parts.length > 1 ? decodeURIComponent(parts[1]) : '';
     }
@@ -42,20 +42,18 @@ function getQueryParam(name: string): string {
 // ==========================================
 
 function App() {
-  var slug = getSlugFromUrl();
+  const slug = getSlugFromUrl();
 
   // Check for direct provisioning via query params
-  var qDeviceId = getQueryParam('deviceId');
-  var qApiKey = getQueryParam('apiKey');
+  const qDeviceId = getQueryParam('deviceId');
+  const qApiKey = getQueryParam('apiKey');
   if (qDeviceId && qApiKey) {
     initFromProvisioning(qDeviceId, qApiKey);
   }
 
-  var isProvisionedTuple = useState(hasCredentials());
-  var isProvisioned = isProvisionedTuple[0];
-  var setIsProvisioned = isProvisionedTuple[1];
+  const [isProvisioned, setIsProvisioned] = useState(hasCredentials());
 
-  var handleProvisioned = useCallback(function () {
+  const handleProvisioned = useCallback(() => {
     setIsProvisioned(true);
   }, [setIsProvisioned]);
 
@@ -69,18 +67,18 @@ function App() {
   // Not provisioned — show provisioning screen
   if (!isProvisioned) {
     return React.createElement(ProvisioningScreen, {
-      slug: slug,
+      slug,
       onProvisioned: handleProvisioned,
     });
   }
 
   // Provisioned — render AppShell with template router
   return React.createElement(AppShell, {
-    children: function (appConfig, templateType, instanceId) {
+    children: (appConfig, templateType, instanceId) => {
       return React.createElement(TemplateRouter, {
         config: appConfig,
-        templateType: templateType,
-        instanceId: instanceId,
+        templateType,
+        instanceId,
       });
     },
   });

@@ -22,10 +22,8 @@ class MqttManager {
       return;
     }
 
-    var mqttUrl = config().mqttUrl;
+    const mqttUrl = config().mqttUrl;
     console.info('[MQTT] Connecting to', mqttUrl);
-
-    var self = this;
 
     try {
       this.client = mqtt.connect(mqttUrl, {
@@ -36,45 +34,43 @@ class MqttManager {
         protocolVersion: 4,
       });
 
-      this.client.on('connect', function () {
+      this.client.on('connect', () => {
         console.info('[MQTT] Connected');
-        self.connected = true;
-        self.reconnectAttempts = 0;
-        self.notifyState(true);
+        this.connected = true;
+        this.reconnectAttempts = 0;
+        this.notifyState(true);
 
         // Re-subscribe to all active topics
-        self.subscriptions.forEach(function (_callbacks, topic) {
-          if (self.client) {
-            self.client.subscribe(topic, function (err) {
-              if (err) {
-                console.error('[MQTT] Re-subscribe failed for', topic, err);
-              }
-            });
-          }
+        this.subscriptions.forEach((_callbacks, topic) => {
+          this.client?.subscribe(topic, (err) => {
+            if (err) {
+              console.error('[MQTT] Re-subscribe failed for', topic, err);
+            }
+          });
         });
       });
 
-      this.client.on('message', function (_topic: string, message: { toString(): string }) {
+      this.client.on('message', (_topic: string, message: { toString(): string }) => {
         try {
-          var payload = JSON.parse(message.toString()) as MqttEvent;
-          self.dispatch(payload);
+          const payload = JSON.parse(message.toString()) as MqttEvent;
+          this.dispatch(payload);
         } catch (err) {
           console.error('[MQTT] Failed to parse message:', err);
         }
       });
 
-      this.client.on('close', function () {
+      this.client.on('close', () => {
         console.info('[MQTT] Connection closed');
-        self.connected = false;
-        self.notifyState(false);
+        this.connected = false;
+        this.notifyState(false);
       });
 
-      this.client.on('reconnect', function () {
-        self.reconnectAttempts = self.reconnectAttempts + 1;
-        console.info('[MQTT] Reconnecting (attempt', self.reconnectAttempts, ')');
+      this.client.on('reconnect', () => {
+        this.reconnectAttempts = this.reconnectAttempts + 1;
+        console.info(`[MQTT] Reconnecting (attempt ${this.reconnectAttempts})`);
       });
 
-      this.client.on('error', function (err) {
+      this.client.on('error', (err) => {
         console.error('[MQTT] Error:', err);
       });
     } catch (err) {
@@ -104,15 +100,15 @@ class MqttManager {
   }
 
   subscribe(controllerId: string, callback: MqttEventCallback): void {
-    var topic = 'lightman/devices/' + controllerId + '/events';
-    var set = this.subscriptions.get(topic);
+    const topic = `lightman/devices/${controllerId}/events`;
+    let set = this.subscriptions.get(topic);
 
     if (!set) {
       set = new Set();
       this.subscriptions.set(topic, set);
 
       if (this.client && this.connected) {
-        this.client.subscribe(topic, function (err) {
+        this.client.subscribe(topic, (err) => {
           if (err) {
             console.error('[MQTT] Subscribe failed for', topic, err);
           } else {
@@ -126,8 +122,8 @@ class MqttManager {
   }
 
   unsubscribe(controllerId: string, callback: MqttEventCallback): void {
-    var topic = 'lightman/devices/' + controllerId + '/events';
-    var set = this.subscriptions.get(topic);
+    const topic = `lightman/devices/${controllerId}/events`;
+    const set = this.subscriptions.get(topic);
 
     if (set) {
       set.delete(callback);
@@ -136,7 +132,7 @@ class MqttManager {
         this.subscriptions.delete(topic);
 
         if (this.client && this.connected) {
-          this.client.unsubscribe(topic, function (err: Error | undefined) {
+          this.client.unsubscribe(topic, (err: Error | undefined) => {
             if (err) {
               console.error('[MQTT] Unsubscribe failed for', topic, err);
             }
@@ -159,11 +155,11 @@ class MqttManager {
   }
 
   private dispatch(event: MqttEvent): void {
-    var topic = 'lightman/devices/' + event.controllerId + '/events';
-    var listeners = this.subscriptions.get(topic);
+    const topic = `lightman/devices/${event.controllerId}/events`;
+    const listeners = this.subscriptions.get(topic);
 
     if (listeners) {
-      listeners.forEach(function (cb) {
+      listeners.forEach((cb) => {
         try {
           cb(event);
         } catch (err) {
@@ -174,7 +170,7 @@ class MqttManager {
   }
 
   private notifyState(connected: boolean): void {
-    this.stateListeners.forEach(function (cb) {
+    this.stateListeners.forEach((cb) => {
       try {
         cb(connected);
       } catch (err) {
@@ -185,4 +181,4 @@ class MqttManager {
 }
 
 // Singleton export
-export var mqttManager = new MqttManager();
+export const mqttManager = new MqttManager();

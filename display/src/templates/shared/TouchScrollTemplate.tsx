@@ -33,24 +33,24 @@ interface TouchScrollTemplateProps {
 
 function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   useAppShell();
-  var scrollConfig = props.config;
+  const scrollConfig = props.config;
 
   // Determine content mode: playlist-based or legacy contentUrl
-  var usePlaylistMode = Boolean(scrollConfig.playlistId);
+  const usePlaylistMode = Boolean(scrollConfig.playlistId);
 
   // Legacy content URL mode
-  var contentUrlTuple = useState<ScrollSection[]>([]);
-  var urlContent = contentUrlTuple[0];
-  var setUrlContent = contentUrlTuple[1];
-  var urlLoadingTuple = useState(!usePlaylistMode);
-  var urlLoading = urlLoadingTuple[0];
-  var setUrlLoading = urlLoadingTuple[1];
-  var urlErrorTuple = useState<string | null>(null);
-  var urlError = urlErrorTuple[0];
-  var setUrlError = urlErrorTuple[1];
+  const contentUrlTuple = useState<ScrollSection[]>([]);
+  const urlContent = contentUrlTuple[0];
+  const setUrlContent = contentUrlTuple[1];
+  const urlLoadingTuple = useState(!usePlaylistMode);
+  const urlLoading = urlLoadingTuple[0];
+  const setUrlLoading = urlLoadingTuple[1];
+  const urlErrorTuple = useState<string | null>(null);
+  const urlError = urlErrorTuple[0];
+  const setUrlError = urlErrorTuple[1];
 
   // Playlist mode
-  var playlist = usePlaylist({
+  const playlist = usePlaylist({
     playlistId: scrollConfig.playlistId || '',
     defaultDuration: 0, // not used for scroll
     shuffle: false,
@@ -59,27 +59,27 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     autoAdvance: false, // no auto-advance in scroll mode
   });
 
-  var idle = useIdleTimer({
+  const idle = useIdleTimer({
     enabled: Boolean((scrollConfig.idle && scrollConfig.idle.url) || scrollConfig.resetToFirstFrame),
     inactivityTimeout: scrollConfig.inactivityTimeout || 30000,
     hasContent: usePlaylistMode ? playlist.items.length > 0 : urlContent.length > 0,
     hasContentError: usePlaylistMode ? Boolean(playlist.error) : urlError !== null,
   });
 
-  var { setStatus } = useHeartbeat({
+  const { setStatus } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: 'touch-scroll',
     instanceId: props.instanceId,
   });
 
   // Legacy: fetch content from URL
-  var loadUrlContent = useCallback(
-    async function () {
+  const loadUrlContent = useCallback(
+    async () {
       if (usePlaylistMode || !scrollConfig.contentUrl) return;
       try {
         setUrlLoading(true);
         setUrlError(null);
-        var response = await fetchWithTimeout(
+        const response = await fetchWithTimeout(
           scrollConfig.contentUrl,
           { method: 'GET', headers: { 'Content-Type': 'application/json' } },
           10000
@@ -87,14 +87,14 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
         if (!response.ok) {
           throw new Error('Failed to fetch content: ' + response.status);
         }
-        var data = await response.json();
+        const data = await response.json();
         if (Array.isArray(data)) {
           setUrlContent(data);
         } else {
           throw new Error('Invalid content format');
         }
       } catch (err) {
-        var message = err instanceof Error ? err.message : 'Failed to load content';
+        const message = err instanceof Error ? err.message : 'Failed to load content';
         setUrlError(message);
       } finally {
         setUrlLoading(false);
@@ -103,14 +103,14 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     [scrollConfig.contentUrl, usePlaylistMode]
   );
 
-  useEffect(function () {
+  useEffect(() => {
     if (!usePlaylistMode) loadUrlContent();
   }, [loadUrlContent, usePlaylistMode]);
 
   // Convert playlist items to scroll sections
-  var playlistSections: ScrollSection[] = [];
+  const playlistSections: ScrollSection[] = [];
   if (usePlaylistMode) {
-    playlistSections = playlist.items.map(function (item, i) {
+    playlistSections = playlist.items.map((item, i) => {
       return {
         id: item.id || String(i),
         type: item.type === 'video' ? 'video' : 'image',
@@ -120,25 +120,25 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     });
   }
 
-  var sections = usePlaylistMode ? playlistSections : urlContent;
-  var isLoading = usePlaylistMode ? playlist.isLoading : urlLoading;
-  var hasError = usePlaylistMode ? Boolean(playlist.error) : urlError !== null;
-  var errorMessage = usePlaylistMode
+  const sections = usePlaylistMode ? playlistSections : urlContent;
+  const isLoading = usePlaylistMode ? playlist.isLoading : urlLoading;
+  const hasError = usePlaylistMode ? Boolean(playlist.error) : urlError !== null;
+  const errorMessage = usePlaylistMode
     ? (playlist.error ? playlist.error.message : '')
     : (urlError || '');
 
   useContentUpdates({
-    onPlaylistUpdated: function (playlistId) {
+    onPlaylistUpdated: (playlistId) => {
       if (usePlaylistMode && playlistId === scrollConfig.playlistId) {
         playlist.refresh();
       }
     },
-    onConfigUpdated: function () {
+    onConfigUpdated: () => {
       if (!usePlaylistMode) loadUrlContent();
     },
   });
 
-  useEffect(function () {
+  useEffect(() => {
     if (isLoading) {
       setStatus('loading');
     } else if (hasError) {

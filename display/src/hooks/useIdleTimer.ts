@@ -36,15 +36,15 @@ interface UseIdleTimerReturn {
 
 function isWithinSchedule(sched: ScheduleConfig): boolean {
   try {
-    var now = new Date();
+    const now = new Date();
     // Parse activeFrom and activeTo as HH:MM
-    var fromParts = sched.activeFrom.split(':');
-    var toParts = sched.activeTo.split(':');
-    var fromMinutes = parseInt(fromParts[0], 10) * 60 + parseInt(fromParts[1], 10);
-    var toMinutes = parseInt(toParts[0], 10) * 60 + parseInt(toParts[1], 10);
+    const fromParts = sched.activeFrom.split(':');
+    const toParts = sched.activeTo.split(':');
+    const fromMinutes = parseInt(fromParts[0], 10) * 60 + parseInt(fromParts[1], 10);
+    const toMinutes = parseInt(toParts[0], 10) * 60 + parseInt(toParts[1], 10);
 
     // Get current time in minutes (simple approach - timezone handling is approximate)
-    var currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
     if (fromMinutes <= toMinutes) {
       // Normal range (e.g., 09:00 to 18:00)
@@ -63,7 +63,7 @@ function isWithinSchedule(sched: ScheduleConfig): boolean {
 // ==========================================
 
 export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
-  var {
+  const {
     enabled,
     schedule,
     inactivityTimeout = 0,
@@ -71,28 +71,28 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
     hasContentError = false,
   } = options;
 
-  var [isIdle, setIsIdle] = useState(false);
-  var [idleReason, setIdleReason] = useState<IdleReason | null>(null);
-  var inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var scheduleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [isIdle, setIsIdle] = useState(false);
+  const [idleReason, setIdleReason] = useState<IdleReason | null>(null);
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ─── Manual activation (e.g., from WebSocket command:activate) ──
 
-  var activate = useCallback(function () {
+  const activate = useCallback(() => {
     setIsIdle(false);
     setIdleReason(null);
   }, []);
 
   // ─── Manual deactivation (e.g., from WebSocket command:idle) ────
 
-  var deactivate = useCallback(function (reason?: IdleReason) {
+  const deactivate = useCallback((reason?: IdleReason) => {
     setIsIdle(true);
     setIdleReason(reason || 'command');
   }, []);
 
   // ─── Reset inactivity timer (called on user interaction) ────────
 
-  var resetInactivityTimer = useCallback(function () {
+  const resetInactivityTimer = useCallback(() => {
     if (inactivityTimerRef.current) {
       clearTimeout(inactivityTimerRef.current);
       inactivityTimerRef.current = null;
@@ -103,7 +103,7 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
     }
 
     if (inactivityTimeout > 0 && enabled) {
-      inactivityTimerRef.current = setTimeout(function () {
+      inactivityTimerRef.current = setTimeout(() => {
         setIsIdle(true);
         setIdleReason('inactivity');
       }, inactivityTimeout);
@@ -112,7 +112,7 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
 
   // ─── No content → idle ─────────────────────────────────────────
 
-  useEffect(function () {
+  useEffect(() => {
     if (!enabled) return;
 
     if (!hasContent) {
@@ -126,7 +126,7 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
 
   // ─── Content error → idle ──────────────────────────────────────
 
-  useEffect(function () {
+  useEffect(() => {
     if (!enabled) return;
 
     if (hasContentError) {
@@ -140,11 +140,11 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
 
   // ─── Schedule checking ─────────────────────────────────────────
 
-  useEffect(function () {
+  useEffect(() => {
     if (!enabled || !schedule) return;
 
-    function checkSchedule() {
-      var withinSchedule = isWithinSchedule(schedule!);
+    const checkSchedule = () => {
+      const withinSchedule = isWithinSchedule(schedule!);
       if (!withinSchedule) {
         setIsIdle(true);
         setIdleReason('schedule');
@@ -152,12 +152,12 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
         setIsIdle(false);
         setIdleReason(null);
       }
-    }
+    };
 
     checkSchedule(); // Check immediately
     scheduleTimerRef.current = setInterval(checkSchedule, 60000); // Check every minute
 
-    return function () {
+    return () => {
       if (scheduleTimerRef.current) {
         clearInterval(scheduleTimerRef.current);
       }
@@ -166,15 +166,15 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
 
   // ─── Inactivity timeout - touch/mouse/key listeners ────────────
 
-  useEffect(function () {
+  useEffect(() => {
     if (!enabled || inactivityTimeout <= 0) return;
 
-    function handleInteraction() {
+    const handleInteraction = () => {
       resetInactivityTimer();
-    }
+    };
 
     // Start the initial timer
-    inactivityTimerRef.current = setTimeout(function () {
+    inactivityTimerRef.current = setTimeout(() => {
       setIsIdle(true);
       setIdleReason('inactivity');
     }, inactivityTimeout);
@@ -186,7 +186,7 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
     document.addEventListener('mousemove', handleInteraction);
     document.addEventListener('keydown', handleInteraction);
 
-    return function () {
+    return () => {
       if (inactivityTimerRef.current) {
         clearTimeout(inactivityTimerRef.current);
       }
@@ -200,8 +200,8 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
 
   // ─── Cleanup on unmount ────────────────────────────────────────
 
-  useEffect(function () {
-    return function () {
+  useEffect(() => {
+    return () => {
       if (inactivityTimerRef.current) {
         clearTimeout(inactivityTimerRef.current);
       }
@@ -217,9 +217,9 @@ export function useIdleTimer(options: UseIdleTimerOptions): UseIdleTimerReturn {
     return {
       isIdle: false,
       idleReason: null,
-      activate: function () {},
-      deactivate: function () {},
-      resetInactivityTimer: function () {},
+      activate: () => {},
+      deactivate: () => {},
+      resetInactivityTimer: () => {},
     };
   }
 

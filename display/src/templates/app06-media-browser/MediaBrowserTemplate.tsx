@@ -24,14 +24,14 @@ interface MediaBrowserTemplateProps {
 
 function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   useAppShell();
-  var explorerConfig = props.config;
+  const explorerConfig = props.config;
 
-  var [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  var [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   // ─── Hooks ────────────────────────────────────────────────────
 
-  var playlist = usePlaylist({
+  const playlist = usePlaylist({
     playlistId: explorerConfig.playlistId,
     defaultDuration: 5,
     shuffle: false,
@@ -39,14 +39,14 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
     enabled: true,
   });
 
-  var idle = useIdleTimer({
+  const idle = useIdleTimer({
     enabled: true,
     inactivityTimeout: explorerConfig.inactivityTimeout,
     hasContent: playlist.items.length > 0,
     hasContentError: playlist.error !== null,
   });
 
-  var heartbeat = useHeartbeat({
+  const heartbeat = useHeartbeat({
     deviceId: explorerConfig.deviceId,
     templateType: explorerConfig.templateType,
     instanceId: explorerConfig.instanceId,
@@ -55,7 +55,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   useContentUpdates({
     enabled: true,
-    onPlaylistUpdated: function (playlistId) {
+    onPlaylistUpdated: (playlistId) => {
       if (playlistId === explorerConfig.playlistId) {
         playlist.refresh();
       }
@@ -64,7 +64,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   // ─── Update heartbeat status ──────────────────────────────────
 
-  useEffect(function () {
+  useEffect(() => {
     if (idle.isIdle) {
       heartbeat.setStatus('idle');
     } else if (playlist.isLoading) {
@@ -76,7 +76,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
     }
   }, [idle.isIdle, playlist.isLoading, playlist.error]);
 
-  useEffect(function () {
+  useEffect(() => {
     if (selectedItemId) {
       heartbeat.setCurrentContent(selectedItemId);
     } else {
@@ -86,27 +86,27 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   // ─── Category filtering ───────────────────────────────────────
 
-  var filteredItems = playlist.items;
+  const filteredItems = playlist.items;
   if (selectedCategory) {
-    filteredItems = playlist.items.filter(function (item) {
-      var itemCategory = item.metadata && item.metadata.category;
+    filteredItems = playlist.items.filter((item) => {
+      const itemCategory = item.metadata && item.metadata.category;
       return itemCategory === selectedCategory;
     });
   }
 
   // ─── Selection handlers ───────────────────────────────────────
 
-  var handleItemSelect = useCallback(function (itemId: string) {
+  const handleItemSelect = useCallback((itemId: string) => {
     setSelectedItemId(itemId);
     idle.resetInactivityTimer();
   }, [idle]);
 
-  var handleViewerClose = useCallback(function () {
+  const handleViewerClose = useCallback(() => {
     setSelectedItemId(null);
     idle.resetInactivityTimer();
   }, [idle]);
 
-  var handleCategoryChange = useCallback(function (category: string | null) {
+  const handleCategoryChange = useCallback((category: string | null) => {
     setSelectedCategory(category);
     idle.resetInactivityTimer();
   }, [idle]);
@@ -114,7 +114,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   // ─── Error/loading states ─────────────────────────────────────
 
   if (playlist.error) {
-    var errorStyle: React.CSSProperties = {
+    const errorStyle: React.CSSProperties = {
       position: 'fixed',
       top: 0,
       left: 0,
@@ -137,7 +137,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   }
 
   if (playlist.isLoading) {
-    var loadingStyle: React.CSSProperties = {
+    const loadingStyle: React.CSSProperties = {
       position: 'fixed',
       top: 0,
       left: 0,
@@ -161,7 +161,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   // ─── Main render ──────────────────────────────────────────────
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
     left: 0,

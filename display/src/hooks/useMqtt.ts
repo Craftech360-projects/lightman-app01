@@ -15,30 +15,30 @@ interface UseMqttResult {
 }
 
 export function useMqtt(options: UseMqttOptions): UseMqttResult {
-  var controllerId = options.controllerId;
-  var enabled = options.enabled !== undefined ? options.enabled : true;
+  const { controllerId } = options;
+  const enabled = options.enabled ?? true;
 
-  var [isConnected, setIsConnected] = useState(false);
-  var [lastEvent, setLastEvent] = useState<MqttEvent | null>(null);
-  var callbacksRef = useRef<Map<MqttEventType, Array<Function>>>(new Map());
+  const [isConnected, setIsConnected] = useState(false);
+  const [lastEvent, setLastEvent] = useState<MqttEvent | null>(null);
+  const callbacksRef = useRef<Map<MqttEventType, Array<Function>>>(new Map());
 
   useEffect(
-    function () {
+    () => {
       if (!enabled || !controllerId) return;
 
       mqttManager.connect();
 
-      var stateHandler = function (connected: boolean) {
+      const stateHandler = (connected: boolean) => {
         setIsConnected(connected);
       };
 
-      var eventHandler = function (event: MqttEvent) {
+      const eventHandler = (event: MqttEvent) => {
         setLastEvent(event);
 
         // Dispatch to registered type-specific callbacks
-        var handlers = callbacksRef.current.get(event.type);
+        const handlers = callbacksRef.current.get(event.type);
         if (handlers) {
-          handlers.forEach(function (cb) {
+          handlers.forEach((cb) => {
             try {
               if (event.type === 'button:press' && event.buttonId !== undefined) {
                 cb(event.buttonId);
@@ -59,7 +59,7 @@ export function useMqtt(options: UseMqttOptions): UseMqttResult {
 
       setIsConnected(mqttManager.isConnected());
 
-      return function () {
+      return () => {
         mqttManager.offStateChange(stateHandler);
         mqttManager.unsubscribe(controllerId, eventHandler);
         mqttManager.disconnect();
@@ -68,7 +68,7 @@ export function useMqtt(options: UseMqttOptions): UseMqttResult {
     [controllerId, enabled]
   );
 
-  return { isConnected: isConnected, lastEvent: lastEvent };
+  return { isConnected, lastEvent };
 }
 
 // ==========================================
@@ -87,21 +87,21 @@ interface UseMonophoneResult {
 }
 
 export function useMonophone(options: UseMonophoneOptions): UseMonophoneResult {
-  var controllerId = options.controllerId;
-  var enabled = options.enabled !== undefined ? options.enabled : true;
-  var debounceMs = options.debounceMs || 200;
+  const { controllerId } = options;
+  const enabled = options.enabled ?? true;
+  const debounceMs = options.debounceMs || 200;
 
-  var [isPickedUp, setIsPickedUp] = useState(false);
-  var debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var debounceRef = useRef(debounceMs);
+  const [isPickedUp, setIsPickedUp] = useState(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debounceRef = useRef(debounceMs);
   debounceRef.current = debounceMs;
-  var mqtt = useMqtt({ controllerId: controllerId, enabled: enabled });
+  const mqtt = useMqtt({ controllerId, enabled });
 
-  var applyPickupStateRef = useRef(function (newState: boolean) {
+  const applyPickupStateRef = useRef((newState: boolean) => {
     if (debounceTimerRef.current !== null) {
       clearTimeout(debounceTimerRef.current);
     }
-    debounceTimerRef.current = setTimeout(function () {
+    debounceTimerRef.current = setTimeout(() => {
       setIsPickedUp(newState);
       debounceTimerRef.current = null;
     }, debounceRef.current);
@@ -109,13 +109,13 @@ export function useMonophone(options: UseMonophoneOptions): UseMonophoneResult {
 
   // MQTT path
   useEffect(
-    function () {
+    () => {
       if (!mqtt.lastEvent) return;
-      var event = mqtt.lastEvent;
+      const event = mqtt.lastEvent;
       if (event.type === 'monophone:pickup' || event.type === 'monophone:hangup') {
         applyPickupStateRef.current(event.type === 'monophone:pickup');
       }
-      return function () {
+      return () => {
         if (debounceTimerRef.current !== null) {
           clearTimeout(debounceTimerRef.current);
         }
@@ -126,32 +126,32 @@ export function useMonophone(options: UseMonophoneOptions): UseMonophoneResult {
 
   // Local agent WebSocket path — direct from agent on this device (no server round-trip)
   useEffect(
-    function () {
+    () => {
       if (!enabled) return;
 
-      var ws: WebSocket | null = null;
-      var closed = false;
+      let ws: WebSocket | null = null;
+      let closed = false;
 
-      function connect() {
+      const connect = () => {
         try {
           ws = new WebSocket('ws://127.0.0.1:3402');
-          ws.onmessage = function (e) {
+          ws.onmessage = (e) => {
             try {
-              var msg = JSON.parse(e.data) as { type?: string; payload?: { type?: string; controllerId?: string } };
+              const msg = JSON.parse(e.data) as { type?: string; payload?: { type?: string; controllerId?: string } };
               if (msg.type !== 'hardware:event' || !msg.payload) return;
               if (controllerId && msg.payload.controllerId && msg.payload.controllerId !== controllerId) return;
               if (msg.payload.type === 'monophone:pickup') applyPickupStateRef.current(true);
               else if (msg.payload.type === 'monophone:hangup') applyPickupStateRef.current(false);
             } catch (_e) { /* ignore */ }
           };
-          ws.onclose = function () {
+          ws.onclose = () => {
             if (!closed) setTimeout(connect, 2000);
           };
         } catch (_e) { /* ignore */ }
-      }
+      };
 
       connect();
-      return function () {
+      return () => {
         closed = true;
         ws?.close();
       };
@@ -159,7 +159,7 @@ export function useMonophone(options: UseMonophoneOptions): UseMonophoneResult {
     [controllerId, enabled]
   );
 
-  return { isPickedUp: isPickedUp, isConnected: mqtt.isConnected };
+  return { isPickedUp, isConnected: mqtt.isConnected };
 }
 
 interface UseButtonPanelOptions {
@@ -174,18 +174,18 @@ interface UseButtonPanelResult {
 }
 
 export function useButtonPanel(options: UseButtonPanelOptions): UseButtonPanelResult {
-  var controllerId = options.controllerId;
-  var enabled = options.enabled !== undefined ? options.enabled : true;
+  const { controllerId } = options;
+  const enabled = options.enabled ?? true;
 
-  var [lastButtonId, setLastButtonId] = useState<number | null>(null);
-  var [lastPressTime, setLastPressTime] = useState(0);
-  var mqtt = useMqtt({ controllerId: controllerId, enabled: enabled });
+  const [lastButtonId, setLastButtonId] = useState<number | null>(null);
+  const [lastPressTime, setLastPressTime] = useState(0);
+  const mqtt = useMqtt({ controllerId, enabled });
 
   useEffect(
-    function () {
+    () => {
       if (!mqtt.lastEvent) return;
 
-      var event = mqtt.lastEvent;
+      const event = mqtt.lastEvent;
 
       if (event.type === 'button:press' && event.buttonId !== undefined) {
         setLastButtonId(event.buttonId);
@@ -196,8 +196,8 @@ export function useButtonPanel(options: UseButtonPanelOptions): UseButtonPanelRe
   );
 
   return {
-    lastButtonId: lastButtonId,
-    lastPressTime: lastPressTime,
+    lastButtonId,
+    lastPressTime,
     isConnected: mqtt.isConnected,
   };
 }
@@ -216,24 +216,24 @@ interface UseProximityResult {
 }
 
 export function useProximity(options: UseProximityOptions): UseProximityResult {
-  var controllerId = options.controllerId;
-  var enabled = options.enabled !== undefined ? options.enabled : true;
-  var activationDistance = options.activationDistance || 100;
-  var deactivationDelay = options.deactivationDelay || 3000;
+  const { controllerId } = options;
+  const enabled = options.enabled ?? true;
+  const activationDistance = options.activationDistance || 100;
+  const deactivationDelay = options.deactivationDelay || 3000;
 
-  var [isPresent, setIsPresent] = useState(false);
-  var [distance, setDistance] = useState<number | null>(null);
-  var leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var mqtt = useMqtt({ controllerId: controllerId, enabled: enabled });
+  const [isPresent, setIsPresent] = useState(false);
+  const [distance, setDistance] = useState<number | null>(null);
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mqtt = useMqtt({ controllerId, enabled });
 
   useEffect(
-    function () {
+    () => {
       if (!mqtt.lastEvent) return;
 
-      var event = mqtt.lastEvent;
+      const event = mqtt.lastEvent;
 
       if (event.type === 'proximity:enter') {
-        var dist = event.distance !== undefined ? event.distance : 0;
+        const dist = event.distance ?? 0;
         setDistance(dist);
 
         if (dist <= activationDistance) {
@@ -250,7 +250,7 @@ export function useProximity(options: UseProximityOptions): UseProximityResult {
           clearTimeout(leaveTimerRef.current);
         }
 
-        leaveTimerRef.current = setTimeout(function () {
+        leaveTimerRef.current = setTimeout(() => {
           setIsPresent(false);
           leaveTimerRef.current = null;
         }, deactivationDelay);
@@ -260,8 +260,8 @@ export function useProximity(options: UseProximityOptions): UseProximityResult {
   );
 
   // Cleanup leave timer on unmount
-  useEffect(function () {
-    return function () {
+  useEffect(() => {
+    return () => {
       if (leaveTimerRef.current !== null) {
         clearTimeout(leaveTimerRef.current);
       }
@@ -269,8 +269,8 @@ export function useProximity(options: UseProximityOptions): UseProximityResult {
   }, []);
 
   return {
-    isPresent: isPresent,
-    distance: distance,
+    isPresent,
+    distance,
     isConnected: mqtt.isConnected,
   };
 }

@@ -4,7 +4,7 @@ import { categories } from '../../data/categories';
 import './CategoryCircles.css';
 
 /** Map each category to its pre-designed navigation circle SVG */
-var circleSvgByCategory: Record<string, string> = {
+const circleSvgByCategory: Record<string, string> = {
   origin: '/display/templates/custom08/elements/nav-circle-galleries-1-3.svg',
   businesses: '/display/templates/custom08/elements/nav-circle-galleries-4-7.svg',
   community: '/display/templates/custom08/elements/nav-circle-galleries-8-9.svg',
@@ -22,15 +22,15 @@ interface CategoryCirclesProps {
  */
 function scopeSvgText(svgText: string, suffix: string): string {
   // Scope gradient ID
-  var result = svgText
-    .replace(/id="gradient"/g, 'id="gradient-' + suffix + '"')
-    .replace(/url\(#gradient\)/g, 'url(#gradient-' + suffix + ')');
+  let result = svgText
+    .replace(/id="gradient"/g, `id="gradient-${suffix}"`)
+    .replace(/url\(#gradient\)/g, `url(#gradient-${suffix})`);
 
   // Scope all class names used in the SVGs
-  var classNames = ['circle-stroke', 'label', 'ls-02', 'ls-0', 'ls-n02', 'ls-01'];
-  for (var i = 0; i < classNames.length; i++) {
-    var cls = classNames[i];
-    var scoped = cls + '-' + suffix;
+  const classNames = ['circle-stroke', 'label', 'ls-02', 'ls-0', 'ls-n02', 'ls-01'];
+  for (let i = 0; i < classNames.length; i++) {
+    const cls = classNames[i];
+    const scoped = `${cls}-${suffix}`;
     // In style block: .className {
     result = result.replace(
       new RegExp('\\.' + cls.replace('-', '\\-') + '(\\s*[{,])', 'g'),
@@ -57,38 +57,38 @@ function CircleButton(props: {
   readonly visible: boolean;
   readonly onSelect: () => void;
 }) {
-  var containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(function loadSvg() {
-    var container = containerRef.current;
+  useEffect(() => {
+    const container = containerRef.current;
     if (!container || !props.svgSrc) return;
 
-    var controller = new AbortController();
+    const controller = new AbortController();
 
     fetch(props.svgSrc, { signal: controller.signal })
-      .then(function(res) { return res.text(); })
-      .then(function(svgText) {
+      .then((res) => res.text())
+      .then((svgText) => {
         if (controller.signal.aborted) return;
         if (!container) return;
 
         // Scope all classes and IDs to prevent cross-SVG leaks
-        var scopedText = scopeSvgText(svgText, props.categoryId);
+        const scopedText = scopeSvgText(svgText, props.categoryId);
 
-        var parser = new DOMParser();
-        var doc = parser.parseFromString(scopedText, 'image/svg+xml');
-        var svgEl = doc.documentElement;
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(scopedText, 'image/svg+xml');
+        const svgEl = doc.documentElement;
 
         // Add class for sizing
         svgEl.setAttribute('class', 'category-circles__circle-svg');
 
         // Find the circle element and make it spin
-        var circleEl = svgEl.querySelector('circle');
+        const circleEl = svgEl.querySelector('circle');
         if (circleEl) {
           circleEl.classList.add('category-circles__spinning-ring');
           // Set transform-origin to circle's own center
-          var cx = circleEl.getAttribute('cx') || '0';
-          var cy = circleEl.getAttribute('cy') || '0';
-          circleEl.style.transformOrigin = cx + 'px ' + cy + 'px';
+          const cx = circleEl.getAttribute('cx') || '0';
+          const cy = circleEl.getAttribute('cy') || '0';
+          circleEl.style.transformOrigin = `${cx}px ${cy}px`;
         }
 
         // Clear and append
@@ -97,11 +97,11 @@ function CircleButton(props: {
         }
         container.appendChild(svgEl);
       })
-      .catch(function(err) {
+      .catch((err) => {
         if (err instanceof Error && err.name === 'AbortError') return;
       });
 
-    return function cleanup() {
+    return () => {
       controller.abort();
     };
   }, [props.svgSrc, props.categoryId]);
@@ -110,7 +110,7 @@ function CircleButton(props: {
     <button
       className="category-circles__item touch-press"
       onPointerUp={props.onSelect}
-      aria-label={'Explore ' + props.label}
+      aria-label={`Explore ${props.label}`}
       tabIndex={props.visible ? 0 : -1}
     >
       <span className="category-circles__ring" ref={containerRef} />
@@ -121,8 +121,8 @@ function CircleButton(props: {
 export function CategoryCircles({ visible, onSelect }: CategoryCirclesProps) {
   return (
     <div className="category-circles" data-visible={visible ? 'true' : 'false'}>
-      {categories.map(function(cat) {
-        var svgSrc = circleSvgByCategory[cat.id];
+      {categories.map((cat) => {
+        const svgSrc = circleSvgByCategory[cat.id];
 
         return (
           <CircleButton
@@ -131,7 +131,7 @@ export function CategoryCircles({ visible, onSelect }: CategoryCirclesProps) {
             svgSrc={svgSrc}
             label={cat.label}
             visible={visible}
-            onSelect={function() { onSelect(cat.id); }}
+            onSelect={() => { onSelect(cat.id); }}
           />
         );
       })}

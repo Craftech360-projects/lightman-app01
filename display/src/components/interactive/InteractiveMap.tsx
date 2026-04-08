@@ -23,8 +23,8 @@ export function InteractiveMap({
   hotspots,
   onInteraction,
 }: InteractiveMapProps) {
-  var containerRef = React.useRef<HTMLDivElement>(null);
-  var [touchState, setTouchState] = React.useState<TouchState>({
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const [touchState, setTouchState] = React.useState<TouchState>({
     scale: 1,
     translateX: 0,
     translateY: 0,
@@ -34,27 +34,27 @@ export function InteractiveMap({
     startY: 0,
     lastTapTime: 0,
   });
-  var [selectedHotspot, setSelectedHotspot] = React.useState<MapHotspot | null>(
+  const [selectedHotspot, setSelectedHotspot] = React.useState<MapHotspot | null>(
     null
   );
 
-  var getDistance = React.useCallback(function (
+  const getDistance = React.useCallback((
     touches: React.TouchList
   ): number {
-    var dx = touches[0].clientX - touches[1].clientX;
-    var dy = touches[0].clientY - touches[1].clientY;
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
   },
   []);
 
-  var handleTouchStart = React.useCallback(
-    function (e: React.TouchEvent) {
+  const handleTouchStart = React.useCallback(
+    (e: React.TouchEvent) => {
       onInteraction();
 
       if (e.touches.length === 2) {
         // Pinch zoom start
-        var distance = getDistance(e.touches);
-        setTouchState(function (prev) {
+        const distance = getDistance(e.touches);
+        setTouchState((prev) {
           return {
             ...prev,
             startDistance: distance,
@@ -63,13 +63,13 @@ export function InteractiveMap({
         });
       } else if (e.touches.length === 1) {
         // Pan or tap start
-        var now = Date.now();
-        var timeSinceLastTap = now - touchState.lastTapTime;
+        const now = Date.now();
+        const timeSinceLastTap = now - touchState.lastTapTime;
 
         if (timeSinceLastTap < 300 && timeSinceLastTap > 0) {
           // Double tap detected
-          setTouchState(function (prev) {
-            var newScale = prev.scale === 1 ? 2 : 1;
+          setTouchState((prev) {
+            const newScale = prev.scale === 1 ? 2 : 1;
             return {
               ...prev,
               scale: newScale,
@@ -79,7 +79,7 @@ export function InteractiveMap({
             };
           });
         } else {
-          setTouchState(function (prev) {
+          setTouchState((prev) {
             return {
               ...prev,
               startX: e.touches[0].clientX - prev.translateX,
@@ -93,36 +93,36 @@ export function InteractiveMap({
     [onInteraction, getDistance, touchState.lastTapTime]
   );
 
-  var handleTouchMove = React.useCallback(
-    function (e: React.TouchEvent) {
+  const handleTouchMove = React.useCallback(
+    (e: React.TouchEvent) => {
       e.preventDefault();
       onInteraction();
 
       if (e.touches.length === 2) {
         // Pinch zoom
-        var distance = getDistance(e.touches);
-        var scale = (distance / touchState.startDistance) * touchState.startScale;
+        const distance = getDistance(e.touches);
+        const scale = (distance / touchState.startDistance) * touchState.startScale;
         scale = Math.max(1, Math.min(3, scale));
 
-        setTouchState(function (prev) {
+        setTouchState((prev) {
           return { ...prev, scale: scale };
         });
       } else if (e.touches.length === 1 && touchState.scale > 1) {
         // Pan
-        var newX = e.touches[0].clientX - touchState.startX;
-        var newY = e.touches[0].clientY - touchState.startY;
+        const newX = e.touches[0].clientX - touchState.startX;
+        const newY = e.touches[0].clientY - touchState.startY;
 
         // Constrain panning to prevent over-scroll
         if (containerRef.current) {
-          var bounds = containerRef.current.getBoundingClientRect();
-          var maxX = (bounds.width * (touchState.scale - 1)) / 2;
-          var maxY = (bounds.height * (touchState.scale - 1)) / 2;
+          const bounds = containerRef.current.getBoundingClientRect();
+          const maxX = (bounds.width * (touchState.scale - 1)) / 2;
+          const maxY = (bounds.height * (touchState.scale - 1)) / 2;
 
           newX = Math.max(-maxX, Math.min(maxX, newX));
           newY = Math.max(-maxY, Math.min(maxY, newY));
         }
 
-        setTouchState(function (prev) {
+        setTouchState((prev) {
           return { ...prev, translateX: newX, translateY: newY };
         });
       }
@@ -130,12 +130,12 @@ export function InteractiveMap({
     [onInteraction, getDistance, touchState]
   );
 
-  var handleTouchEnd = React.useCallback(
-    function (e: React.TouchEvent) {
+  const handleTouchEnd = React.useCallback(
+    (e: React.TouchEvent) => {
       onInteraction();
 
       if (e.touches.length === 0) {
-        setTouchState(function (prev) {
+        setTouchState((prev) {
           return {
             ...prev,
             startDistance: 0,
@@ -148,9 +148,9 @@ export function InteractiveMap({
     [onInteraction]
   );
 
-  var handleHotspotClick = React.useCallback(
-    function (hotspot: MapHotspot) {
-      return function () {
+  const handleHotspotClick = React.useCallback(
+    (hotspot: MapHotspot) => {
+      return () {
         onInteraction();
         setSelectedHotspot(hotspot);
       };
@@ -158,15 +158,15 @@ export function InteractiveMap({
     [onInteraction]
   );
 
-  var handleCloseDetail = React.useCallback(
-    function () {
+  const handleCloseDetail = React.useCallback(
+    () => {
       onInteraction();
       setSelectedHotspot(null);
     },
     [onInteraction]
   );
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -177,7 +177,7 @@ export function InteractiveMap({
     backgroundColor: '#000',
   };
 
-  var mapWrapperStyle: React.CSSProperties = {
+  const mapWrapperStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -194,7 +194,7 @@ export function InteractiveMap({
     transition: touchState.startDistance === 0 ? 'transform 0.3s ease-out' : 'none',
   };
 
-  var mapImageStyle: React.CSSProperties = {
+  const mapImageStyle: React.CSSProperties = {
     display: 'block',
     width: '100%',
     height: '100%',
@@ -202,7 +202,7 @@ export function InteractiveMap({
     pointerEvents: 'none',
   };
 
-  var detailPanelStyle: React.CSSProperties = {
+  const detailPanelStyle: React.CSSProperties = {
     position: 'absolute',
     bottom: selectedHotspot ? 0 : '-100%',
     left: 0,
@@ -217,7 +217,7 @@ export function InteractiveMap({
     transform: 'translateZ(0)',
   };
 
-  var closeButtonStyle: React.CSSProperties = {
+  const closeButtonStyle: React.CSSProperties = {
     position: 'absolute',
     top: '16px',
     right: '16px',
@@ -239,14 +239,14 @@ export function InteractiveMap({
     userSelect: 'none',
   };
 
-  var titleStyle: React.CSSProperties = {
+  const titleStyle: React.CSSProperties = {
     fontSize: '28px',
     fontWeight: 'bold',
     marginBottom: '16px',
     paddingRight: '50px',
   };
 
-  var descriptionStyle: React.CSSProperties = {
+  const descriptionStyle: React.CSSProperties = {
     fontSize: '18px',
     lineHeight: '1.6',
   };
@@ -262,9 +262,9 @@ export function InteractiveMap({
       <div style={mapWrapperStyle}>
         <img src={mapImageUrl} alt="Navigation Map" style={mapImageStyle} />
 
-        {hotspots.map(function (hotspot) {
-          var isYouAreHere = hotspot.id === 'you-are-here';
-          var hotspotStyle: React.CSSProperties = {
+        {hotspots.map((hotspot) => {
+          const isYouAreHere = hotspot.id === 'you-are-here';
+          const hotspotStyle: React.CSSProperties = {
             position: 'absolute',
             left: hotspot.x + '%',
             top: hotspot.y + '%',
@@ -288,7 +288,7 @@ export function InteractiveMap({
             pointerEvents: 'auto',
           };
 
-          var markerStyle: React.CSSProperties = {
+          const markerStyle: React.CSSProperties = {
             width: '20px',
             height: '20px',
             backgroundColor: '#ff0000',

@@ -17,22 +17,17 @@ interface UseCarouselInteractionReturn {
 }
 
 export function useCarouselInteraction(options?: UseCarouselInteractionOptions): UseCarouselInteractionReturn {
-  var carouselTimeout = (options && options.carouselTimeout) || 5000;
-  var inactivityTimeout = (options && options.inactivityTimeout) || 30000;
+  const carouselTimeout = options?.carouselTimeout || 5000;
+  const inactivityTimeout = options?.inactivityTimeout || 30000;
 
-  var visibleTuple = useState(false);
-  var isCarouselVisible = visibleTuple[0];
-  var setIsCarouselVisible = visibleTuple[1];
+  const [isCarouselVisible, setIsCarouselVisible] = useState(false);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
 
-  var autoPlayTuple = useState(true);
-  var isAutoPlaying = autoPlayTuple[0];
-  var setIsAutoPlaying = autoPlayTuple[1];
+  const carouselTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchActiveRef = useRef(false);
 
-  var carouselTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var touchActiveRef = useRef(false);
-
-  var clearTimers = useCallback(function () {
+  const clearTimers = useCallback(() => {
     if (carouselTimerRef.current) {
       clearTimeout(carouselTimerRef.current);
       carouselTimerRef.current = null;
@@ -43,21 +38,21 @@ export function useCarouselInteraction(options?: UseCarouselInteractionOptions):
     }
   }, []);
 
-  var startInactivityTimer = useCallback(function () {
+  const startInactivityTimer = useCallback(() => {
     if (inactivityTimerRef.current) {
       clearTimeout(inactivityTimerRef.current);
     }
-    inactivityTimerRef.current = setTimeout(function () {
+    inactivityTimerRef.current = setTimeout(() => {
       setIsAutoPlaying(true);
       inactivityTimerRef.current = null;
     }, inactivityTimeout);
   }, [inactivityTimeout]);
 
-  var startCarouselTimer = useCallback(function () {
+  const startCarouselTimer = useCallback(() => {
     if (carouselTimerRef.current) {
       clearTimeout(carouselTimerRef.current);
     }
-    carouselTimerRef.current = setTimeout(function () {
+    carouselTimerRef.current = setTimeout(() => {
       // Don't hide while user is still touching the carousel
       if (touchActiveRef.current) {
         // Retry after another full timeout period
@@ -71,24 +66,24 @@ export function useCarouselInteraction(options?: UseCarouselInteractionOptions):
     }, carouselTimeout);
   }, [carouselTimeout, startInactivityTimer]);
 
-  var showCarousel = useCallback(function () {
+  const showCarousel = useCallback(() => {
     clearTimers();
     setIsCarouselVisible(true);
     setIsAutoPlaying(false);
     startCarouselTimer();
   }, [clearTimers, startCarouselTimer]);
 
-  var resetCarouselTimer = useCallback(function () {
+  const resetCarouselTimer = useCallback(() => {
     startCarouselTimer();
   }, [startCarouselTimer]);
 
-  var hideCarousel = useCallback(function () {
+  const hideCarousel = useCallback(() => {
     clearTimers();
     setIsCarouselVisible(false);
     startInactivityTimer();
   }, [clearTimers, startInactivityTimer]);
 
-  var setTouchActive = useCallback(function (active: boolean) {
+  const setTouchActive = useCallback((active: boolean) => {
     touchActiveRef.current = active;
     if (!active) {
       // Finger lifted — restart the hide timer from now
@@ -97,11 +92,11 @@ export function useCarouselInteraction(options?: UseCarouselInteractionOptions):
   }, [startCarouselTimer]);
 
   return {
-    isCarouselVisible: isCarouselVisible,
-    isAutoPlaying: isAutoPlaying,
-    showCarousel: showCarousel,
-    resetCarouselTimer: resetCarouselTimer,
-    hideCarousel: hideCarousel,
-    setTouchActive: setTouchActive,
+    isCarouselVisible,
+    isAutoPlaying,
+    showCarousel,
+    resetCarouselTimer,
+    hideCarousel,
+    setTouchActive,
   };
 }

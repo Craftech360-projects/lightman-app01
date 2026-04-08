@@ -61,7 +61,7 @@ export const INSTALLATIONS: InstallationDef[] = [
 // --- Lookup helpers ---
 
 export function getInstallation(avCode: string): InstallationDef | undefined {
-  for (var i = 0; i < INSTALLATIONS.length; i++) {
+  for (let i = 0; i < INSTALLATIONS.length; i++) {
     if (INSTALLATIONS[i].avCode === avCode) {
       return INSTALLATIONS[i];
     }
@@ -70,8 +70,8 @@ export function getInstallation(avCode: string): InstallationDef | undefined {
 }
 
 export function getInstallationsByZone(zone: string): InstallationDef[] {
-  var result: InstallationDef[] = [];
-  for (var i = 0; i < INSTALLATIONS.length; i++) {
+  const result: InstallationDef[] = [];
+  for (let i = 0; i < INSTALLATIONS.length; i++) {
     if (INSTALLATIONS[i].zone === zone) {
       result.push(INSTALLATIONS[i]);
     }
@@ -80,8 +80,8 @@ export function getInstallationsByZone(zone: string): InstallationDef[] {
 }
 
 export function getInstallationsByMode(mode: 'single' | 'multi'): InstallationDef[] {
-  var result: InstallationDef[] = [];
-  for (var i = 0; i < INSTALLATIONS.length; i++) {
+  const result: InstallationDef[] = [];
+  for (let i = 0; i < INSTALLATIONS.length; i++) {
     if (INSTALLATIONS[i].mode === mode) {
       result.push(INSTALLATIONS[i]);
     }
@@ -90,8 +90,8 @@ export function getInstallationsByMode(mode: 'single' | 'multi'): InstallationDe
 }
 
 export function getInstallationsByStatus(status: 'confirmed' | 'unconfirmed' | 'query'): InstallationDef[] {
-  var result: InstallationDef[] = [];
-  for (var i = 0; i < INSTALLATIONS.length; i++) {
+  const result: InstallationDef[] = [];
+  for (let i = 0; i < INSTALLATIONS.length; i++) {
     if (INSTALLATIONS[i].status === status) {
       result.push(INSTALLATIONS[i]);
     }

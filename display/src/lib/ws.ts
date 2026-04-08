@@ -7,7 +7,7 @@ type EventCallback = (event: WSEvent) => void;
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
-var MAX_QUEUE_SIZE = 100;
+const MAX_QUEUE_SIZE = 100;
 
 class WebSocketManager {
   private ws: WebSocket | null = null;
@@ -44,12 +44,12 @@ class WebSocketManager {
       this.ws = null;
     }
 
-    var newState: ConnectionState = this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting';
+    const newState: ConnectionState = this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting';
     this.setState(newState);
 
-    var cfg = config();
-    var wsUrl = cfg.wsUrl + '?apiKey=' + encodeURIComponent(cfg.deviceApiKey);
-    var socket: WebSocket;
+    const cfg = config();
+    const wsUrl = `${cfg.wsUrl}?apiKey=${encodeURIComponent(cfg.deviceApiKey)}`;
+    let socket: WebSocket;
 
     try {
       socket = new WebSocket(wsUrl);
@@ -61,38 +61,36 @@ class WebSocketManager {
 
     this.ws = socket;
 
-    var self = this;
-
-    socket.onopen = function () {
+    socket.onopen = () => {
       console.info('[WS] Connected to', wsUrl);
-      self.setState('connected');
-      self.reconnectAttempts = 0;
-      self.register();
-      self.startHeartbeat();
-      self.flushQueue();
+      this.setState('connected');
+      this.reconnectAttempts = 0;
+      this.register();
+      this.startHeartbeat();
+      this.flushQueue();
     };
 
-    socket.onmessage = function (event: MessageEvent) {
+    socket.onmessage = (event: MessageEvent) => {
       try {
-        var data = JSON.parse(event.data) as WSEvent;
-        self.dispatch(data);
+        const data = JSON.parse(event.data) as WSEvent;
+        this.dispatch(data);
       } catch (err) {
         console.error('[WS] Failed to parse message:', err);
       }
     };
 
-    socket.onclose = function (event: CloseEvent) {
+    socket.onclose = (event: CloseEvent) => {
       console.info('[WS] Connection closed. Code:', event.code, 'Reason:', event.reason);
-      self.stopHeartbeat();
-      self.ws = null;
+      this.stopHeartbeat();
+      this.ws = null;
 
       // Only reconnect if we haven't explicitly disconnected
-      if (self.state !== 'disconnected') {
-        self.scheduleReconnect();
+      if (this.state !== 'disconnected') {
+        this.scheduleReconnect();
       }
     };
 
-    socket.onerror = function (event: Event) {
+    socket.onerror = (event: Event) => {
       console.error('[WS] WebSocket error:', event);
     };
   }
@@ -124,7 +122,7 @@ class WebSocketManager {
   }
 
   on(event: string, callback: EventCallback): void {
-    var set = this.listeners.get(event);
+    let set = this.listeners.get(event);
     if (!set) {
       set = new Set();
       this.listeners.set(event, set);
@@ -133,7 +131,7 @@ class WebSocketManager {
   }
 
   off(event: string, callback: EventCallback): void {
-    var set = this.listeners.get(event);
+    const set = this.listeners.get(event);
     if (set) {
       set.delete(callback);
       if (set.size === 0) {
@@ -151,8 +149,8 @@ class WebSocketManager {
   }
 
   send(event: string, payload: unknown): void {
-    var message = JSON.stringify({ type: event, payload: payload, timestamp: Date.now() });
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+    const message = JSON.stringify({ type: event, payload, timestamp: Date.now() });
+    if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(message);
     } else {
       this.messageQueue.push(message);
@@ -168,16 +166,16 @@ class WebSocketManager {
 
   private setState(state: ConnectionState): void {
     this.state = state;
-    this.stateListeners.forEach(function (cb) {
+    this.stateListeners.forEach((cb) => {
       cb(state);
     });
   }
 
   private dispatch(event: WSEvent): void {
     // Dispatch to listeners registered for this specific event type
-    var typeListeners = this.listeners.get(event.type);
+    const typeListeners = this.listeners.get(event.type);
     if (typeListeners) {
-      typeListeners.forEach(function (cb) {
+      typeListeners.forEach((cb) => {
         try {
           cb(event);
         } catch (err) {
@@ -187,9 +185,9 @@ class WebSocketManager {
     }
 
     // Dispatch to wildcard listeners (listening to all events)
-    var wildcardListeners = this.listeners.get('*');
+    const wildcardListeners = this.listeners.get('*');
     if (wildcardListeners) {
-      wildcardListeners.forEach(function (cb) {
+      wildcardListeners.forEach((cb) => {
         try {
           cb(event);
         } catch (err) {
@@ -200,35 +198,32 @@ class WebSocketManager {
   }
 
   private scheduleReconnect(): void {
-    var self = this;
-
     if (this.state === 'disconnected') {
       return;
     }
 
     this.setState('reconnecting');
 
-    var maxDelay = config().reconnectMaxDelay;
-    var delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), maxDelay);
+    const maxDelay = config().reconnectMaxDelay;
+    const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), maxDelay);
 
-    console.info('[WS] Reconnecting in', delay, 'ms (attempt', this.reconnectAttempts + 1, ')');
+    console.info(`[WS] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts + 1})`);
 
     this.reconnectAttempts = this.reconnectAttempts + 1;
 
-    this.reconnectTimer = setTimeout(function () {
-      self.reconnectTimer = null;
-      self.doConnect();
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.doConnect();
     }, delay);
   }
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
 
-    var self = this;
-    var interval = config().heartbeatInterval;
+    const interval = config().heartbeatInterval;
 
-    this.heartbeatTimer = setInterval(function () {
-      self.send('heartbeat', { status: 'connected' });
+    this.heartbeatTimer = setInterval(() => {
+      this.send('heartbeat', { status: 'connected' });
     }, interval);
   }
 
@@ -241,8 +236,8 @@ class WebSocketManager {
 
   private flushQueue(): void {
     while (this.messageQueue.length > 0) {
-      var message = this.messageQueue.shift();
-      if (message && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      const message = this.messageQueue.shift();
+      if (message && this.ws?.readyState === WebSocket.OPEN) {
         this.ws.send(message);
       }
     }

@@ -13,7 +13,7 @@ interface PanelData {
   readonly galleries: readonly GalleryLine[];
 }
 
-var panelData: Record<CategoryId, PanelData> = {
+const panelData: Record<CategoryId, PanelData> = {
   origin: {
     viewingTime: '20-25',
     galleries: [
@@ -48,11 +48,11 @@ interface CategoryInfoPanelProps {
 export function CategoryInfoPanel({ visible, categoryId }: CategoryInfoPanelProps) {
   if (!visible || !categoryId) return null;
 
-  var cardPos = categoryCardPositions[categoryId];
-  var data = panelData[categoryId];
+  const cardPos = categoryCardPositions[categoryId];
+  const data = panelData[categoryId];
   if (!data) return null;
 
-  var posStyle: Record<string, string> = { top: cardPos.top };
+  const posStyle: Record<string, string> = { top: cardPos.top };
   if (cardPos.right) {
     posStyle.right = cardPos.right;
   } else if (cardPos.left) {
@@ -61,7 +61,7 @@ export function CategoryInfoPanel({ visible, categoryId }: CategoryInfoPanelProp
 
   return (
     <div
-      className={'category-info-panel' + (cardPos.right ? ' category-info-panel--right' : '')}
+      className={`category-info-panel${cardPos.right ? ' category-info-panel--right' : ''}`}
       style={posStyle}
     >
       {/* Viewing Time */}
@@ -73,21 +73,19 @@ export function CategoryInfoPanel({ visible, categoryId }: CategoryInfoPanelProp
 
       {/* Gallery List */}
       <div className="cip__gallery-list">
-        {data.galleries.map(function(g) {
-          return (
-            <div key={g.num} className="cip__gallery-row">
-              <span className="cip__gallery-label">GALLERY</span>
-              <span className="cip__gallery-num"> {g.num}</span>
-              <span className="cip__gallery-colon">: </span>
-              <span
-                className="cip__gallery-name"
-                style={{ color: g.color }}
-              >
-                {g.name}
-              </span>
-            </div>
-          );
-        })}
+        {data.galleries.map((g) => (
+          <div key={g.num} className="cip__gallery-row">
+            <span className="cip__gallery-label">GALLERY</span>
+            <span className="cip__gallery-num"> {g.num}</span>
+            <span className="cip__gallery-colon">: </span>
+            <span
+              className="cip__gallery-name"
+              style={{ color: g.color }}
+            >
+              {g.name}
+            </span>
+          </div>
+        ))}
       </div>
 
       {/* Gallery Highlights */}

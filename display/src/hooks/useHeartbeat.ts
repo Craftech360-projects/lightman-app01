@@ -14,71 +14,56 @@ interface UseHeartbeatOptions {
 }
 
 export function useHeartbeat(options: UseHeartbeatOptions) {
-  var { deviceId, templateType, instanceId, enabled = true } = options;
-  var startTimeRef = useRef<number>(Date.now());
-  var statusRef = useRef<HeartbeatPayload['status']>('loading');
-  var currentContentRef = useRef<string | undefined>(undefined);
+  const { deviceId, templateType, instanceId, enabled = true } = options;
+  const startTimeRef = useRef(Date.now());
+  const statusRef = useRef<HeartbeatPayload['status']>('loading');
+  const currentContentRef = useRef<string | undefined>(undefined);
 
-  var setStatus = useCallback(function(status: HeartbeatPayload['status']) {
+  const setStatus = useCallback((status: HeartbeatPayload['status']) => {
     statusRef.current = status;
   }, []);
 
-  var setCurrentContent = useCallback(function(contentId: string | undefined) {
+  const setCurrentContent = useCallback((contentId: string | undefined) => {
     currentContentRef.current = contentId;
   }, []);
 
-  useEffect(function() {
+  useEffect(() => {
     if (!enabled) return;
 
-    function getMemoryUsage(): number | undefined {
-      // performance.memory is a Chrome-specific extension
-      var perf = performance as any;
-      if (perf && perf.memory) {
-        return perf.memory.usedJSHeapSize;
-      }
-      return undefined;
-    }
+    const getMemoryUsage = (): number | undefined => {
+      const perf = performance as any;
+      return perf?.memory?.usedJSHeapSize ?? undefined;
+    };
 
-    function buildPayload(): HeartbeatPayload {
-      return {
-        deviceId: deviceId,
-        status: statusRef.current,
-        currentContent: currentContentRef.current,
-        templateType: templateType,
-        uptime: Math.floor((Date.now() - startTimeRef.current) / 1000),
-        memoryUsage: getMemoryUsage(),
-        timestamp: Date.now(),
-      };
-    }
+    const buildPayload = (): HeartbeatPayload => ({
+      deviceId,
+      status: statusRef.current,
+      currentContent: currentContentRef.current,
+      templateType,
+      uptime: Math.floor((Date.now() - startTimeRef.current) / 1000),
+      memoryUsage: getMemoryUsage(),
+      timestamp: Date.now(),
+    });
 
-    function doHeartbeat() {
-      var payload = buildPayload();
+    const doHeartbeat = () => {
+      const payload = buildPayload();
 
-      // Try WebSocket first
-      var wsState = wsManager.getState();
-      if (wsState === 'connected') {
+      if (wsManager.getState() === 'connected') {
         wsManager.send('heartbeat', payload);
         return;
       }
 
-      // Fall back to REST API
-      sendHeartbeat(deviceId, payload).catch(function(err) {
-        // Silently fail - heartbeat is best-effort
+      sendHeartbeat(deviceId, payload).catch((err) => {
         if (import.meta.env.DEV) {
           console.warn('[Heartbeat] Failed to send:', err);
         }
       });
-    }
-
-    // Send first heartbeat immediately
-    doHeartbeat();
-
-    // Set up interval
-    var interval = setInterval(doHeartbeat, config().heartbeatInterval);
-
-    return function() {
-      clearInterval(interval);
     };
+
+    doHeartbeat();
+    const interval = setInterval(doHeartbeat, config().heartbeatInterval);
+
+    return () => clearInterval(interval);
   }, [deviceId, templateType, instanceId, enabled]);
 
   return { setStatus, setCurrentContent };

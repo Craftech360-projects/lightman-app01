@@ -7,23 +7,21 @@ interface ErrorScreenProps {
 }
 
 export function ErrorScreen(props: ErrorScreenProps) {
-  var message = props.message;
-  var retryIn = props.retryIn;
-  var onRetry = props.onRetry;
+  const message = props.message;
+  const retryIn = props.retryIn;
+  const onRetry = props.onRetry;
 
-  var countdownTuple = useState(retryIn || 0);
-  var countdown = countdownTuple[0];
-  var setCountdown = countdownTuple[1];
+  const [countdown, setCountdown] = useState(retryIn || 0);
 
-  var timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(function () {
+  useEffect(() => {
     if (!retryIn || retryIn <= 0) return;
 
     setCountdown(retryIn);
 
-    timerRef.current = setInterval(function () {
-      setCountdown(function (prev: number) {
+    timerRef.current = setInterval(() => {
+      setCountdown((prev: number) => {
         if (prev <= 1) {
           if (timerRef.current !== null) {
             clearInterval(timerRef.current);
@@ -38,7 +36,7 @@ export function ErrorScreen(props: ErrorScreenProps) {
       });
     }, 1000);
 
-    return function () {
+    return () => {
       if (timerRef.current !== null) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -48,7 +46,7 @@ export function ErrorScreen(props: ErrorScreenProps) {
 
   // ---- Styles ----
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
     left: 0,
@@ -65,7 +63,7 @@ export function ErrorScreen(props: ErrorScreenProps) {
     overflow: 'hidden',
   };
 
-  var logoStyle: React.CSSProperties = {
+  const logoStyle: React.CSSProperties = {
     fontSize: '14px',
     fontWeight: 600,
     letterSpacing: '6px',
@@ -74,7 +72,7 @@ export function ErrorScreen(props: ErrorScreenProps) {
     marginBottom: '48px',
   };
 
-  var iconContainerStyle: React.CSSProperties = {
+  const iconContainerStyle: React.CSSProperties = {
     width: '56px',
     height: '56px',
     borderRadius: '50%',
@@ -85,14 +83,14 @@ export function ErrorScreen(props: ErrorScreenProps) {
     marginBottom: '28px',
   };
 
-  var iconStyle: React.CSSProperties = {
+  const iconStyle: React.CSSProperties = {
     fontSize: '24px',
     color: '#cc4444',
     fontWeight: 300,
     lineHeight: 1,
   };
 
-  var messageStyle: React.CSSProperties = {
+  const messageStyle: React.CSSProperties = {
     fontSize: '14px',
     color: '#999',
     letterSpacing: '0.3px',
@@ -103,14 +101,14 @@ export function ErrorScreen(props: ErrorScreenProps) {
     padding: '0 24px',
   };
 
-  var countdownStyle: React.CSSProperties = {
+  const countdownStyle: React.CSSProperties = {
     fontSize: '12px',
     color: '#555',
     letterSpacing: '0.5px',
     marginBottom: '20px',
   };
 
-  var buttonStyle: React.CSSProperties = {
+  const buttonStyle: React.CSSProperties = {
     background: 'none',
     border: '1px solid #333',
     color: '#999',
@@ -123,14 +121,14 @@ export function ErrorScreen(props: ErrorScreenProps) {
     fontFamily: 'inherit',
   };
 
-  var keyframes = [
+  const keyframes = [
     '@keyframes lm-error-fade-in {',
     '  0% { opacity: 0; transform: translateY(8px); }',
     '  100% { opacity: 1; transform: translateY(0); }',
     '}',
   ].join('\n');
 
-  var contentStyle: React.CSSProperties = {
+  const contentStyle: React.CSSProperties = {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
@@ -148,20 +146,20 @@ export function ErrorScreen(props: ErrorScreenProps) {
         <div style={messageStyle}>{message}</div>
         {retryIn && retryIn > 0 && countdown > 0 ? (
           <div style={countdownStyle}>
-            {'Retrying in ' + countdown + 's'}
+            {`Retrying in ${countdown}s`}
           </div>
         ) : null}
         {onRetry ? (
           <button
             style={buttonStyle}
             onClick={onRetry}
-            onMouseOver={function (e) {
-              var target = e.currentTarget;
+            onMouseOver={(e) => {
+              const target = e.currentTarget;
               target.style.borderColor = '#666';
               target.style.color = '#ccc';
             }}
-            onMouseOut={function (e) {
-              var target = e.currentTarget;
+            onMouseOut={(e) => {
+              const target = e.currentTarget;
               target.style.borderColor = '#333';
               target.style.color = '#999';
             }}

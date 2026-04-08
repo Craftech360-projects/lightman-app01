@@ -12,29 +12,29 @@ interface CarouselStripProps {
 }
 
 function CarouselStrip(props: CarouselStripProps) {
-  var items = props.items;
-  var currentIndex = props.currentIndex;
-  var isVisible = props.isVisible;
-  var thumbSize = props.thumbSize || 80;
-  var onThumbnailTap = props.onThumbnailTap;
-  var onInteraction = props.onInteraction;
-  var onTouchActiveChange = props.onTouchActiveChange;
+  const items = props.items;
+  const currentIndex = props.currentIndex;
+  const isVisible = props.isVisible;
+  const thumbSize = props.thumbSize || 80;
+  const onThumbnailTap = props.onThumbnailTap;
+  const onInteraction = props.onInteraction;
+  const onTouchActiveChange = props.onTouchActiveChange;
 
-  var scrollRef = useRef<HTMLDivElement>(null);
-  var touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  var thumbnailRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const thumbnailRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   // Auto-scroll active thumbnail into view
-  useEffect(function () {
-    var el = thumbnailRefs.current[currentIndex];
+  useEffect(() => {
+    const el = thumbnailRefs.current[currentIndex];
     if (el && isVisible) {
       el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
   }, [currentIndex, isVisible]);
 
-  var progress = items.length > 0 ? ((currentIndex + 1) / items.length) * 100 : 0;
+  const progress = items.length > 0 ? ((currentIndex + 1) / items.length) * 100 : 0;
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     bottom: 0,
     left: 0,
@@ -47,20 +47,20 @@ function CarouselStrip(props: CarouselStripProps) {
     touchAction: 'pan-x',
   };
 
-  var progressBarContainerStyle: React.CSSProperties = {
+  const progressBarContainerStyle: React.CSSProperties = {
     height: 3,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
     width: '100%',
   };
 
-  var progressBarStyle: React.CSSProperties = {
+  const progressBarStyle: React.CSSProperties = {
     height: '100%',
     width: progress + '%',
     backgroundColor: '#fff',
     transition: 'width 300ms ease',
   };
 
-  var scrollContainerStyle: React.CSSProperties = {
+  const scrollContainerStyle: React.CSSProperties = {
     display: 'flex',
     overflowX: 'auto',
     overflowY: 'hidden',
@@ -73,7 +73,7 @@ function CarouselStrip(props: CarouselStripProps) {
   };
 
   function handleTouchStart(e: React.TouchEvent) {
-    var touch = e.touches[0];
+    const touch = e.touches[0];
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
     if (onTouchActiveChange) onTouchActiveChange(true);
     onInteraction();
@@ -88,17 +88,17 @@ function CarouselStrip(props: CarouselStripProps) {
     if (onTouchActiveChange) onTouchActiveChange(false);
 
     if (!touchStartRef.current) return;
-    var touch = e.changedTouches[0];
-    var dx = Math.abs(touch.clientX - touchStartRef.current.x);
-    var dy = Math.abs(touch.clientY - touchStartRef.current.y);
-    var distance = Math.sqrt(dx * dx + dy * dy);
+    const touch = e.changedTouches[0];
+    const dx = Math.abs(touch.clientX - touchStartRef.current.x);
+    const dy = Math.abs(touch.clientY - touchStartRef.current.y);
+    const distance = Math.sqrt(dx * dx + dy * dy);
 
     if (distance < 10) {
       // It was a tap — find which thumbnail was tapped
-      var target = e.target as HTMLElement;
-      var thumbEl = target.closest('[data-thumb-index]') as HTMLElement | null;
+      const target = e.target as HTMLElement;
+      const thumbEl = target.closest('[data-thumb-index]') as HTMLElement | null;
       if (thumbEl) {
-        var index = parseInt(thumbEl.getAttribute('data-thumb-index') || '0', 10);
+        const index = parseInt(thumbEl.getAttribute('data-thumb-index') || '0', 10);
         onThumbnailTap(index);
       }
     }
@@ -117,10 +117,10 @@ function CarouselStrip(props: CarouselStripProps) {
 
   function handleMouseDown(e: React.MouseEvent) {
     // Desktop fallback — treat click as tap
-    var target = e.target as HTMLElement;
-    var thumbEl = target.closest('[data-thumb-index]') as HTMLElement | null;
+    const target = e.target as HTMLElement;
+    const thumbEl = target.closest('[data-thumb-index]') as HTMLElement | null;
     if (thumbEl) {
-      var index = parseInt(thumbEl.getAttribute('data-thumb-index') || '0', 10);
+      const index = parseInt(thumbEl.getAttribute('data-thumb-index') || '0', 10);
       onThumbnailTap(index);
     }
     onInteraction();
@@ -141,10 +141,10 @@ function CarouselStrip(props: CarouselStripProps) {
         onScroll={handleScroll}
         onMouseDown={handleMouseDown}
       >
-        {items.map(function (item, i) {
-          var isActive = i === currentIndex;
+        {items.map((item, i) => {
+          const isActive = i === currentIndex;
 
-          var thumbStyle: React.CSSProperties = {
+          const thumbStyle: React.CSSProperties = {
             flexShrink: 0,
             width: thumbSize,
             height: thumbSize,
@@ -163,7 +163,7 @@ function CarouselStrip(props: CarouselStripProps) {
             <div
               key={item.id + '-' + i}
               data-thumb-index={i}
-              ref={function (el) { thumbnailRefs.current[i] = el; }}
+              ref={(el) { thumbnailRefs.current[i] = el; }}
               style={thumbStyle}
             >
               {item.type === 'video' ? (

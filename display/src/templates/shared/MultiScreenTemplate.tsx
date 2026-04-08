@@ -24,63 +24,63 @@ interface MultiScreenTemplateProps {
 
 export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
   useAppShell();
-  var cfg = props.config;
-  var exhibitId = cfg.exhibitId;
-  var screenIndex = cfg.screenIndex;
-  var totalScreens = cfg.totalScreens;
-  var contentType = cfg.contentType;
-  var videoUrl = cfg.videoUrl || '';
-  var imageUrl = cfg.imageUrl || '';
-  var playlistId = cfg.playlistId || '';
-  var fit = cfg.fit || 'cover';
-  var backgroundColor = cfg.backgroundColor || '#000';
+  const cfg = props.config;
+  const exhibitId = cfg.exhibitId;
+  const screenIndex = cfg.screenIndex;
+  const totalScreens = cfg.totalScreens;
+  const contentType = cfg.contentType;
+  const videoUrl = cfg.videoUrl || '';
+  const imageUrl = cfg.imageUrl || '';
+  const playlistId = cfg.playlistId || '';
+  const fit = cfg.fit || 'cover';
+  const backgroundColor = cfg.backgroundColor || '#000';
 
-  var sync = useExhibitSync({ exhibitId, screenIndex, totalScreens, enabled: true });
-  var isLeader = sync.isLeader;
-  var sendSync = sync.sendSync;
-  var lastSync = sync.lastSync;
+  const sync = useExhibitSync({ exhibitId, screenIndex, totalScreens, enabled: true });
+  const isLeader = sync.isLeader;
+  const sendSync = sync.sendSync;
+  const lastSync = sync.lastSync;
 
-  var debugTuple = useState(false);
-  var debugMode = debugTuple[0];
-  var setDebugMode = debugTuple[1];
+  const debugTuple = useState(false);
+  const debugMode = debugTuple[0];
+  const setDebugMode = debugTuple[1];
 
-  useEffect(function () {
-    var params = new URLSearchParams(window.location.search);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
     if (params.get('debug') === '1') setDebugMode(true);
   }, []);
 
-  var lastSyncTimeTuple = useState(0);
-  var lastSyncTime = lastSyncTimeTuple[0];
-  var setLastSyncTime = lastSyncTimeTuple[1];
+  const lastSyncTimeTuple = useState(0);
+  const lastSyncTime = lastSyncTimeTuple[0];
+  const setLastSyncTime = lastSyncTimeTuple[1];
 
-  var playlist = usePlaylist({
+  const playlist = usePlaylist({
     playlistId,
     defaultDuration: 5,
     shuffle: false,
     loop: true,
     enabled: contentType === 'slideshow',
   });
-  var currentIndex = playlist.currentIndex;
-  var currentItem = playlist.currentItem;
-  var goTo = playlist.goTo;
-  var onItemComplete = playlist.onItemComplete;
+  const currentIndex = playlist.currentIndex;
+  const currentItem = playlist.currentItem;
+  const goTo = playlist.goTo;
+  const onItemComplete = playlist.onItemComplete;
 
   useContentUpdates({
-    onPlaylistUpdated: function (updatedPlaylistId) {
+    onPlaylistUpdated: (updatedPlaylistId) => {
       if (contentType === 'slideshow' && updatedPlaylistId === playlistId) {
         playlist.refresh();
       }
     },
   });
 
-  var heartbeat = useHeartbeat({
+  const heartbeat = useHeartbeat({
     deviceId: cfg.deviceId,
     templateType: 'multi-screen',
     instanceId: props.instanceId,
   });
 
   // ---- Update heartbeat status ----
-  useEffect(function () {
+  useEffect(() => {
     heartbeat.setStatus('playing');
     heartbeat.setCurrentContent(
       contentType === 'video'
@@ -92,11 +92,11 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
   }, [contentType, videoUrl, imageUrl, playlistId, heartbeat]);
 
   // ---- Leader: periodic state sync ----
-  useEffect(function () {
+  useEffect(() => {
     if (!isLeader) return;
-    var interval = setInterval(function () {
+    const interval = setInterval(() => {
       if (contentType === 'video') {
-        var videoEl = document.querySelector('video');
+        const videoEl = document.querySelector('video');
         if (videoEl) {
           sendSync('state-update', {
             isPlaying: !videoEl.paused,
@@ -107,23 +107,23 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
         sendSync('state-update', { currentIndex });
       }
     }, 5000);
-    return function () { clearInterval(interval); };
+    return () { clearInterval(interval); };
   }, [isLeader, contentType, sendSync, currentIndex]);
 
   // ---- Leader: broadcast slide transitions ----
-  useEffect(function () {
+  useEffect(() => {
     if (!isLeader || contentType !== 'slideshow') return;
     sendSync('transition', { currentIndex });
   }, [isLeader, contentType, sendSync, currentIndex]);
 
   // ---- Follower: apply sync commands ----
-  useEffect(function () {
+  useEffect(() => {
     if (isLeader || !lastSync) return;
-    var action = lastSync.action;
-    var data = lastSync.data;
+    const action = lastSync.action;
+    const data = lastSync.data;
 
     if (contentType === 'video') {
-      var videoEl = document.querySelector('video');
+      const videoEl = document.querySelector('video');
       if (!videoEl) return;
 
       if (action === 'play') {
@@ -162,7 +162,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
 
   // ---- Styles ----
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
     left: 0,
@@ -172,7 +172,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
     overflow: 'hidden',
   };
 
-  var debugOverlayStyle: React.CSSProperties = {
+  const debugOverlayStyle: React.CSSProperties = {
     position: 'fixed',
     bottom: '20px',
     right: '20px',
@@ -186,9 +186,9 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
     pointerEvents: 'none',
   };
 
-  var syncStatus = 'Not synced';
+  const syncStatus = 'Not synced';
   if (lastSyncTime > 0) {
-    var elapsed = Math.floor((Date.now() - lastSyncTime) / 1000);
+    const elapsed = Math.floor((Date.now() - lastSyncTime) / 1000);
     syncStatus = 'Synced ' + elapsed + 's ago';
   }
 

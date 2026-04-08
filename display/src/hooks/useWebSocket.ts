@@ -20,48 +20,44 @@ interface UseWebSocketReturn {
 }
 
 export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
-  var enabled = options.enabled !== undefined ? options.enabled : true;
-  var deviceId = options.deviceId;
-  var instanceId = options.instanceId;
-  var templateType = options.templateType;
+  const enabled = options.enabled ?? true;
+  const { deviceId, instanceId, templateType } = options;
 
-  var connectionStateTuple = useState<ConnectionState>('disconnected');
-  var connectionState = connectionStateTuple[0];
-  var setConnectionState = connectionStateTuple[1];
+  const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
 
-  useEffect(function () {
+  useEffect(() => {
     if (!enabled) return;
 
     wsManager.connect(deviceId, instanceId, templateType);
 
-    var handleStateChange = function (state: ConnectionState) {
+    const handleStateChange = (state: ConnectionState) => {
       setConnectionState(state);
     };
     wsManager.onStateChange(handleStateChange);
 
-    return function () {
+    return () => {
       wsManager.offStateChange(handleStateChange);
       wsManager.disconnect();
     };
   }, [deviceId, instanceId, templateType, enabled]);
 
-  var send = useCallback(function (event: string, payload: unknown) {
+  const send = useCallback((event: string, payload: unknown) => {
     wsManager.send(event, payload);
   }, []);
 
-  var onEvent = useCallback(function (eventType: string, callback: (event: WSEvent) => void) {
+  const onEvent = useCallback((eventType: string, callback: (event: WSEvent) => void) => {
     wsManager.on(eventType, callback);
   }, []);
 
-  var offEvent = useCallback(function (eventType: string, callback: (event: WSEvent) => void) {
+  const offEvent = useCallback((eventType: string, callback: (event: WSEvent) => void) => {
     wsManager.off(eventType, callback);
   }, []);
 
   return {
-    connectionState: connectionState,
+    connectionState,
     isConnected: connectionState === 'connected',
-    send: send,
-    onEvent: onEvent,
-    offEvent: offEvent,
+    send,
+    onEvent,
+    offEvent,
   };
 }

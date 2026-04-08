@@ -3,7 +3,7 @@ import { categoriesById } from '../data/categories';
 import type { ViewScreen, CategoryId } from '../types';
 
 /* ─── Gallery center positions (% of SVG viewBox) ─── */
-var GALLERY_CENTERS: Record<string, { x: number; y: number }> = {
+const GALLERY_CENTERS: Record<string, { x: number; y: number }> = {
   'wipro-experience': { x: 40.0, y: 55.2 },
   'prologue':         { x: 29.3, y: 63.2 },
   'people-garden':    { x: 47.0, y: 52.0 },
@@ -16,12 +16,12 @@ var GALLERY_CENTERS: Record<string, { x: number; y: number }> = {
 };
 
 /* ─── Timing constants (ms) ─── */
-var IDLE_DELAY = 3000;
-var MOVE_DURATION = 800;
-var DWELL_DURATION = 300;
-var TAP_DOWN_DURATION = 1000;
-var TAP_RELEASE_DURATION = 300;
-var PAUSE_DURATION = 400;
+const IDLE_DELAY = 3000;
+const MOVE_DURATION = 800;
+const DWELL_DURATION = 300;
+const TAP_DOWN_DURATION = 1000;
+const TAP_RELEASE_DURATION = 300;
+const PAUSE_DURATION = 400;
 
 export interface HandHintState {
   active: boolean;
@@ -31,7 +31,7 @@ export interface HandHintState {
   flashGalleryId: string | null;
 }
 
-var INITIAL_STATE: HandHintState = {
+const INITIAL_STATE: HandHintState = {
   active: false,
   positionX: 0,
   positionY: 0,
@@ -44,44 +44,44 @@ export function useHandHint(params: {
   activeCategoryId: CategoryId | null;
   handHintEnabled: Record<string, boolean> | undefined;
 }): HandHintState {
-  var screen = params.screen;
-  var activeCategoryId = params.activeCategoryId;
-  var handHintEnabled = params.handHintEnabled;
+  const screen = params.screen;
+  const activeCategoryId = params.activeCategoryId;
+  const handHintEnabled = params.handHintEnabled;
 
-  var [state, setState] = useState<HandHintState>(INITIAL_STATE);
-  var timersRef = useRef<number[]>([]);
-  var dismissedRef = useRef(false);
+  const [state, setState] = useState<HandHintState>(INITIAL_STATE);
+  const timersRef = useRef<number[]>([]);
+  const dismissedRef = useRef(false);
 
-  var clearAllTimers = useCallback(function clearTimers() {
-    var timers = timersRef.current;
-    for (var i = 0; i < timers.length; i++) {
+  const clearAllTimers = useCallback(() => {
+    const timers = timersRef.current;
+    for (let i = 0; i < timers.length; i++) {
       window.clearTimeout(timers[i]);
     }
     timersRef.current = [];
   }, []);
 
-  var dismiss = useCallback(function dismissHint() {
+  const dismiss = useCallback(() => {
     clearAllTimers();
     dismissedRef.current = true;
     setState(INITIAL_STATE);
   }, [clearAllTimers]);
 
   // Determine if hand hint should be active for this category
-  var isEnabled = screen === 'category-view'
+  const isEnabled = screen === 'category-view'
     && activeCategoryId != null
     && (handHintEnabled == null || handHintEnabled[activeCategoryId] !== false);
 
   // Get target galleries for animation
-  var targetGalleries: string[] = [];
+  let targetGalleries: string[] = [];
   if (isEnabled && activeCategoryId) {
-    var cat = categoriesById[activeCategoryId];
+    const cat = categoriesById[activeCategoryId];
     if (cat) {
       targetGalleries = cat.galleryIds.slice(0, 2) as unknown as string[];
     }
   }
 
   // Main effect: idle timer -> animation loop
-  useEffect(function handHintEffect() {
+  useEffect(() => {
     // Reset dismissed flag on category change
     dismissedRef.current = false;
 
@@ -90,18 +90,18 @@ export function useHandHint(params: {
       return;
     }
 
-    var galleries = targetGalleries;
-    var pos0 = GALLERY_CENTERS[galleries[0]];
-    var pos1 = GALLERY_CENTERS[galleries[1]];
+    const galleries = targetGalleries;
+    const pos0 = GALLERY_CENTERS[galleries[0]];
+    const pos1 = GALLERY_CENTERS[galleries[1]];
     if (!pos0 || !pos1) return;
 
-    var cancelled = false;
+    let cancelled = false;
 
     function addTimer(fn: () => void, delay: number) {
       if (cancelled || dismissedRef.current) return;
-      var id = window.setTimeout(function() {
+      const id = window.setTimeout(() => {
         // Remove fired timer from array
-        var idx = timersRef.current.indexOf(id);
+        const idx = timersRef.current.indexOf(id);
         if (idx !== -1) timersRef.current.splice(idx, 1);
         if (cancelled || dismissedRef.current) return;
         fn();
@@ -109,21 +109,21 @@ export function useHandHint(params: {
       timersRef.current.push(id);
     }
 
-    var safePos0 = pos0;
-    var safePos1 = pos1;
+    const safePos0 = pos0;
+    const safePos1 = pos1;
 
     function animateCycle() {
       if (cancelled || dismissedRef.current) return;
 
-      var positions = [safePos0, safePos1];
-      var galleryIds = galleries;
-      var offset = 0;
+      const positions = [safePos0, safePos1];
+      const galleryIds = galleries;
+      let offset = 0;
 
-      for (var g = 0; g < 2; g++) {
+      for (let g = 0; g < 2; g++) {
         (function(idx, timeOffset) {
           // Move to gallery
-          addTimer(function() {
-            setState(function() {
+          addTimer(() => {
+            setState(() => {
               if (dismissedRef.current) return INITIAL_STATE;
               return {
                 active: true,
@@ -136,11 +136,11 @@ export function useHandHint(params: {
           }, timeOffset);
 
           // Dwell after move
-          var dwellTime = timeOffset + MOVE_DURATION + DWELL_DURATION;
+          const dwellTime = timeOffset + MOVE_DURATION + DWELL_DURATION;
 
           // Tap down
-          addTimer(function() {
-            setState(function() {
+          addTimer(() => {
+            setState(() => {
               if (dismissedRef.current) return INITIAL_STATE;
               return {
                 active: true,
@@ -153,8 +153,8 @@ export function useHandHint(params: {
           }, dwellTime);
 
           // Tap release
-          addTimer(function() {
-            setState(function() {
+          addTimer(() => {
+            setState(() => {
               if (dismissedRef.current) return INITIAL_STATE;
               return {
                 active: true,
@@ -172,13 +172,13 @@ export function useHandHint(params: {
       }
 
       // Loop: schedule next cycle
-      addTimer(function() {
+      addTimer(() => {
         animateCycle();
       }, offset);
     }
 
     // Start idle timer
-    var idleTimer = window.setTimeout(function() {
+    const idleTimer = window.setTimeout(() => {
       if (cancelled || dismissedRef.current) return;
       // Set initial position at first gallery (no transition on first appearance)
       setState({
@@ -189,13 +189,13 @@ export function useHandHint(params: {
         flashGalleryId: null,
       });
       // Start animation after a brief moment for fade-in
-      addTimer(function() {
+      addTimer(() => {
         animateCycle();
       }, 400);
     }, IDLE_DELAY);
     timersRef.current.push(idleTimer);
 
-    return function cleanup() {
+    return () => {
       cancelled = true;
       clearAllTimers();
       setState(INITIAL_STATE);
@@ -204,7 +204,7 @@ export function useHandHint(params: {
   }, [isEnabled, activeCategoryId]);
 
   // Dismiss on any pointer/touch interaction
-  useEffect(function pointerDismiss() {
+  useEffect(() => {
     if (!state.active) return;
 
     function handlePointer() {
@@ -214,7 +214,7 @@ export function useHandHint(params: {
     window.addEventListener('touchstart', handlePointer, true);
     window.addEventListener('mousedown', handlePointer, true);
     window.addEventListener('pointerdown', handlePointer, true);
-    return function() {
+    return () => {
       window.removeEventListener('touchstart', handlePointer, true);
       window.removeEventListener('mousedown', handlePointer, true);
       window.removeEventListener('pointerdown', handlePointer, true);

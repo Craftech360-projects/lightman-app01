@@ -5,9 +5,9 @@ interface LoadingScreenProps {
 }
 
 export function LoadingScreen(props: LoadingScreenProps) {
-  var message = props.message;
+  const message = props.message;
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
     left: 0,
@@ -24,7 +24,7 @@ export function LoadingScreen(props: LoadingScreenProps) {
     overflow: 'hidden',
   };
 
-  var logoStyle: React.CSSProperties = {
+  const logoStyle: React.CSSProperties = {
     fontSize: '14px',
     fontWeight: 600,
     letterSpacing: '6px',
@@ -33,14 +33,14 @@ export function LoadingScreen(props: LoadingScreenProps) {
     marginBottom: '48px',
   };
 
-  var spinnerContainerStyle: React.CSSProperties = {
+  const spinnerContainerStyle: React.CSSProperties = {
     position: 'relative',
     width: '48px',
     height: '48px',
     marginBottom: '32px',
   };
 
-  var messageStyle: React.CSSProperties = {
+  const messageStyle: React.CSSProperties = {
     fontSize: '13px',
     color: '#666',
     letterSpacing: '0.5px',
@@ -49,8 +49,8 @@ export function LoadingScreen(props: LoadingScreenProps) {
     lineHeight: '1.5',
   };
 
-  // CSS keyframes injected via style tag for Chromium 56 compat
-  var keyframes = [
+  // CSS keyframes injected via style tag
+  const keyframes = [
     '@keyframes lm-spin {',
     '  0% { transform: rotate(0deg); }',
     '  100% { transform: rotate(360deg); }',
@@ -61,7 +61,7 @@ export function LoadingScreen(props: LoadingScreenProps) {
     '}',
   ].join('\n');
 
-  var spinnerStyle: React.CSSProperties = {
+  const spinnerStyle: React.CSSProperties = {
     width: '48px',
     height: '48px',
     border: '2px solid #1a1a1a',
@@ -71,7 +71,7 @@ export function LoadingScreen(props: LoadingScreenProps) {
     boxSizing: 'border-box',
   };
 
-  var dotStyle: React.CSSProperties = {
+  const dotStyle: React.CSSProperties = {
     position: 'absolute',
     top: '50%',
     left: '50%',

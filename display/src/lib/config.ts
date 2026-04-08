@@ -10,15 +10,15 @@ export interface AppEnvironment {
 }
 
 // localStorage keys — per-slug so multiple devices work in the same browser
-var STORAGE_KEY_DEVICE_ID = 'lightman_device_id';
-var STORAGE_KEY_API_KEY = 'lightman_api_key';
+const STORAGE_KEY_DEVICE_ID = 'lightman_device_id';
+const STORAGE_KEY_API_KEY = 'lightman_api_key';
 
 function getCurrentSlug(): string {
   if (typeof window === 'undefined') return '';
-  var path = window.location.pathname;
-  var prefix = '/display/';
+  const path = window.location.pathname;
+  const prefix = '/display/';
   if (path.indexOf(prefix) === 0) {
-    var slug = path.substring(prefix.length);
+    let slug = path.substring(prefix.length);
     if (slug.charAt(slug.length - 1) === '/') {
       slug = slug.substring(0, slug.length - 1);
     }
@@ -28,9 +28,9 @@ function getCurrentSlug(): string {
 }
 
 function storageKey(base: string): string {
-  var slug = getCurrentSlug();
+  const slug = getCurrentSlug();
   if (slug) {
-    return base + '__' + slug;
+    return `${base}__${slug}`;
   }
   return base;
 }
@@ -43,13 +43,13 @@ function getOrigin(): string {
 }
 
 export function getConfig(): AppEnvironment {
-  var origin = getOrigin();
-  var wsOrigin = origin.replace(/^http/, 'ws');
+  const origin = getOrigin();
+  const wsOrigin = origin.replace(/^http/, 'ws');
 
   return {
-    apiUrl: origin + '/api',
-    wsUrl: wsOrigin + '/ws',
-    mqttUrl: wsOrigin.replace(/:\d+$/, '') + ':1884',
+    apiUrl: `${origin}/api`,
+    wsUrl: `${wsOrigin}/ws`,
+    mqttUrl: `${wsOrigin.replace(/:\d+$/, '')}:1884`,
     deviceId: getStoredDeviceId() || '',
     deviceApiKey: getStoredApiKey() || '',
     idleTimeout: 300000,
@@ -59,7 +59,7 @@ export function getConfig(): AppEnvironment {
 }
 
 // Singleton for client-side usage
-var _config: AppEnvironment | null = null;
+let _config: AppEnvironment | null = null;
 
 export function config(): AppEnvironment {
   if (!_config) {
@@ -94,8 +94,8 @@ export function getStoredApiKey(): string | null {
 }
 
 export function hasCredentials(): boolean {
-  var deviceId = getStoredDeviceId();
-  var apiKey = getStoredApiKey();
+  const deviceId = getStoredDeviceId();
+  const apiKey = getStoredApiKey();
   return Boolean(deviceId) && Boolean(apiKey);
 }
 

@@ -21,27 +21,27 @@ interface MediaLoopTemplateProps {
 // ==========================================
 
 function MediaLoopTemplate(props: MediaLoopTemplateProps) {
-  var appShell = useAppShell();
-  var videoConfig = props.config;
+  const appShell = useAppShell();
+  const videoConfig = props.config;
 
-  var hasIdle = videoConfig.idle && videoConfig.idle.url;
+  const hasIdle = videoConfig.idle && videoConfig.idle.url;
 
-  var idleTimeout = config().idleTimeout || 300000;
-  var idle = useIdleTimer({
+  const idleTimeout = config().idleTimeout || 300000;
+  const idle = useIdleTimer({
     enabled: Boolean(hasIdle),
     schedule: videoConfig.schedule,
     inactivityTimeout: idleTimeout,
     hasContent: Boolean(videoConfig.videoUrl),
   });
 
-  var { setStatus, setCurrentContent } = useHeartbeat({
+  const { setStatus, setCurrentContent } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: 'video-loop',
     instanceId: props.instanceId,
   });
 
   // Update heartbeat status based on idle state
-  useEffect(function () {
+  useEffect(() => {
     if (hasIdle && idle.isIdle) {
       setStatus('idle');
     } else {
@@ -51,7 +51,7 @@ function MediaLoopTemplate(props: MediaLoopTemplateProps) {
   }, [hasIdle, idle.isIdle, videoConfig.videoUrl, setStatus, setCurrentContent]);
 
   // Listen for WebSocket idle command via AppShell
-  useEffect(function () {
+  useEffect(() => {
     if (hasIdle && appShell.isIdle) {
       idle.deactivate('command');
     }
@@ -59,14 +59,14 @@ function MediaLoopTemplate(props: MediaLoopTemplateProps) {
   }, [appShell.isIdle]);
 
   // When AppShell says not idle (activate command), activate our timer too
-  useEffect(function () {
+  useEffect(() => {
     if (hasIdle && !appShell.isIdle && idle.isIdle && idle.idleReason === 'command') {
       idle.activate();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appShell.isIdle]);
 
-  var handleError = useCallback(function (error: Error) {
+  const handleError = useCallback((error: Error) => {
     setStatus('error');
     appShell.send('error', { type: 'playback', message: error.message });
   }, [setStatus, appShell]);

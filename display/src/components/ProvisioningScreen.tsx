@@ -24,36 +24,28 @@ interface PairingResult {
 // Constants
 // ==========================================
 
-var POLL_INTERVAL = 3000; // 3 seconds
-var API_BASE = window.location.origin + '/api';
+const POLL_INTERVAL = 3000; // 3 seconds
+const API_BASE = `${window.location.origin}/api`;
 
 // ==========================================
 // ProvisioningScreen Component
 // ==========================================
 
 function ProvisioningScreen(props: ProvisioningScreenProps) {
-  var slug = props.slug;
-  var onProvisioned = props.onProvisioned;
+  const slug = props.slug;
+  const onProvisioned = props.onProvisioned;
 
-  var stateTuple = useState<'checking' | 'pairing' | 'error'>('checking');
-  var state = stateTuple[0];
-  var setState = stateTuple[1];
+  const [state, setState] = useState<'checking' | 'pairing' | 'error'>('checking');
+  const [pairingCode, setPairingCode] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  var pairingCodeTuple = useState('');
-  var pairingCode = pairingCodeTuple[0];
-  var setPairingCode = pairingCodeTuple[1];
-
-  var errorMsgTuple = useState('');
-  var errorMsg = errorMsgTuple[0];
-  var setErrorMsg = errorMsgTuple[1];
-
-  var mountedRef = useRef(true);
-  var pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Cleanup
-  useEffect(function () {
+  useEffect(() => {
     mountedRef.current = true;
-    return function () {
+    return () => {
       mountedRef.current = false;
       if (pollTimerRef.current !== null) {
         clearTimeout(pollTimerRef.current);
@@ -63,36 +55,34 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
   }, []);
 
   // Try auto-provision by IP
-  var attemptProvision = useCallback(function () {
+  const attemptProvision = useCallback(() => {
     setState('checking');
 
-    fetch(API_BASE + '/devices/provision/' + encodeURIComponent(slug))
-      .then(function (res) {
-        return res.json();
-      })
-      .then(function (data: ProvisionResult | PairingResult) {
+    fetch(`${API_BASE}/devices/provision/${encodeURIComponent(slug)}`)
+      .then((res) => res.json())
+      .then((data: ProvisionResult | PairingResult) => {
         if (!mountedRef.current) return;
 
         // Check if provisioned (has deviceId + apiKey)
         if ('deviceId' in data && 'apiKey' in data) {
-          var result = data as ProvisionResult;
+          const result = data as ProvisionResult;
           initFromProvisioning(result.deviceId, result.apiKey);
           onProvisioned();
           return;
         }
 
         // Needs pairing
-        var pairingData = data as PairingResult;
+        const pairingData = data as PairingResult;
         if (pairingData.requiresPairing && pairingData.code) {
           setPairingCode(pairingData.code);
           setState('pairing');
           startPolling(pairingData.code);
         } else {
-          setErrorMsg('Device not found: ' + slug);
+          setErrorMsg(`Device not found: ${slug}`);
           setState('error');
         }
       })
-      .catch(function (err) {
+      .catch((err) => {
         if (!mountedRef.current) return;
         setErrorMsg(err instanceof Error ? err.message : String(err));
         setState('error');
@@ -101,19 +91,17 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
   }, [slug, onProvisioned]);
 
   // Poll for pairing completion
-  var startPolling = useCallback(function (code: string) {
-    function poll() {
+  const startPolling = useCallback((code: string) => {
+    const poll = () => {
       if (!mountedRef.current) return;
 
-      fetch(API_BASE + '/devices/provision/' + encodeURIComponent(slug) + '/status?code=' + encodeURIComponent(code))
-        .then(function (res) {
-          return res.json();
-        })
-        .then(function (data: ProvisionResult | { paired: false }) {
+      fetch(`${API_BASE}/devices/provision/${encodeURIComponent(slug)}/status?code=${encodeURIComponent(code)}`)
+        .then((res) => res.json())
+        .then((data: ProvisionResult | { paired: false }) => {
           if (!mountedRef.current) return;
 
           if ('deviceId' in data && 'apiKey' in data) {
-            var result = data as ProvisionResult;
+            const result = data as ProvisionResult;
             initFromProvisioning(result.deviceId, result.apiKey);
             onProvisioned();
             return;
@@ -122,25 +110,25 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
           // Not yet paired, poll again
           pollTimerRef.current = setTimeout(poll, POLL_INTERVAL);
         })
-        .catch(function () {
+        .catch(() => {
           if (!mountedRef.current) return;
           // Retry on error
           pollTimerRef.current = setTimeout(poll, POLL_INTERVAL);
         });
-    }
+    };
 
     pollTimerRef.current = setTimeout(poll, POLL_INTERVAL);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, onProvisioned]);
 
   // Start provisioning on mount
-  useEffect(function () {
+  useEffect(() => {
     attemptProvision();
   }, [attemptProvision]);
 
   // ---- Styles ----
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
     left: 0,
@@ -155,7 +143,7 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
     color: '#fff',
   };
 
-  var logoStyle: React.CSSProperties = {
+  const logoStyle: React.CSSProperties = {
     fontSize: '32px',
     fontWeight: 700,
     letterSpacing: '6px',
@@ -164,13 +152,13 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
     opacity: 0.9,
   };
 
-  var codeContainerStyle: React.CSSProperties = {
+  const codeContainerStyle: React.CSSProperties = {
     display: 'flex',
     gap: '12px',
     marginBottom: '32px',
   };
 
-  var codeDigitStyle: React.CSSProperties = {
+  const codeDigitStyle: React.CSSProperties = {
     width: '64px',
     height: '80px',
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
@@ -184,20 +172,20 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
     border: '1px solid rgba(255, 255, 255, 0.2)',
   };
 
-  var statusStyle: React.CSSProperties = {
+  const statusStyle: React.CSSProperties = {
     fontSize: '16px',
     opacity: 0.6,
     marginTop: '8px',
   };
 
-  var slugStyle: React.CSSProperties = {
+  const slugStyle: React.CSSProperties = {
     fontSize: '14px',
     opacity: 0.4,
     marginTop: '24px',
     fontFamily: 'monospace',
   };
 
-  var errorStyle: React.CSSProperties = {
+  const errorStyle: React.CSSProperties = {
     color: '#ef4444',
     fontSize: '16px',
     marginBottom: '24px',
@@ -205,7 +193,7 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
     maxWidth: '400px',
   };
 
-  var retryButtonStyle: React.CSSProperties = {
+  const retryButtonStyle: React.CSSProperties = {
     padding: '12px 32px',
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
     border: '1px solid rgba(255, 255, 255, 0.2)',
@@ -238,7 +226,7 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
   }
 
   // Pairing state
-  var codeDigits = pairingCode.split('').map(function (digit, i) {
+  const codeDigits = pairingCode.split('').map((digit, i) => {
     return React.createElement('div', { key: i, style: codeDigitStyle }, digit);
   });
 

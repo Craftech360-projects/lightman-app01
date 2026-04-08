@@ -55,8 +55,7 @@ function sanitizeMiniSvg(svgText: string): Element {
   // Remove dangerous elements
   const dangerous = svgEl.querySelectorAll('script, foreignObject');
   for (let d = 0; d < dangerous.length; d++) {
-    const parent = dangerous[d].parentNode;
-    if (parent) parent.removeChild(dangerous[d]);
+    dangerous[d].parentNode?.removeChild(dangerous[d]);
   }
 
   // Remove inline event handlers
@@ -73,8 +72,7 @@ function sanitizeMiniSvg(svgText: string): Element {
   // Remove all text elements (too small to read in minimap)
   const textEls = svgEl.querySelectorAll('text');
   for (let t = 0; t < textEls.length; t++) {
-    const parent = textEls[t].parentNode;
-    if (parent) parent.removeChild(textEls[t]);
+    textEls[t].parentNode?.removeChild(textEls[t]);
   }
 
   // Remove broken linked images
@@ -84,8 +82,7 @@ function sanitizeMiniSvg(svgText: string): Element {
       || images[im].getAttributeNS('http://www.w3.org/1999/xlink', 'href')
       || '';
     if (href && !href.startsWith('data:') && !href.startsWith('http')) {
-      const parent = images[im].parentNode;
-      if (parent) parent.removeChild(images[im]);
+      images[im].parentNode?.removeChild(images[im]);
     }
   }
 
@@ -100,15 +97,15 @@ export function MiniMap({
   const svgContainerRef = useRef<HTMLDivElement>(null);
 
   // Load SVG inline
-  useEffect(function loadSvg() {
+  useEffect(() => {
     const container = svgContainerRef.current;
     if (!container) return;
 
     const controller = new AbortController();
 
     fetch(mapSvgUrl, { signal: controller.signal })
-      .then(function (res) { return res.text(); })
-      .then(function (svgText) {
+      .then((res) => res.text())
+      .then((svgText) => {
         if (controller.signal.aborted) return;
 
         const svgEl = sanitizeMiniSvg(svgText);
@@ -122,30 +119,30 @@ export function MiniMap({
 
         // Tag gallery groups for visual state styling (non-interactive)
         for (let g = 0; g < galleries.length; g++) {
-          const groupEl = svgEl.querySelector('#' + galleries[g].svgGroupId) as HTMLElement | null;
+          const groupEl = svgEl.querySelector(`#${galleries[g].svgGroupId}`) as HTMLElement | null;
           if (groupEl) {
             groupEl.setAttribute('data-gallery-id', galleries[g].id);
           }
         }
       })
-      .catch(function (err) {
+      .catch((err) => {
         if (err instanceof Error && err.name === 'AbortError') return;
         console.error('MiniMap: Failed to load SVG:', err);
       });
 
-    return function cleanup() {
+    return () => {
       controller.abort();
     };
   }, []);
 
   // Apply visual states: keep active category galleries in color, gray out the rest
-  useEffect(function applyStates() {
+  useEffect(() => {
     const container = svgContainerRef.current;
     if (!container) return;
 
     for (let g = 0; g < galleries.length; g++) {
       const gallery = galleries[g];
-      const groupEl = container.querySelector('#' + gallery.svgGroupId) as HTMLElement | null;
+      const groupEl = container.querySelector(`#${gallery.svgGroupId}`) as HTMLElement | null;
       if (!groupEl) continue;
 
       // Reset
@@ -175,14 +172,14 @@ export function MiniMap({
     }
 
     // Gray out non-gallery structural groups when a category is selected
-    var nonGalleryIds = [
+    const nonGalleryIds = [
       'entry_room', 'Lifts', 'men_s_restroom', 'restroom',
       'staircase', 'recording_room', 'programing_area',
       'gallery_Proluge', 'entry',
       'Layer_1-2',
     ];
-    for (var ng = 0; ng < nonGalleryIds.length; ng++) {
-      var ngEl = container.querySelector('#' + nonGalleryIds[ng]) as HTMLElement | null;
+    for (let ng = 0; ng < nonGalleryIds.length; ng++) {
+      const ngEl = container.querySelector(`#${nonGalleryIds[ng]}`) as HTMLElement | null;
       if (!ngEl) continue;
       if (activeCategoryId) {
         ngEl.style.opacity = '0.5';
@@ -218,10 +215,10 @@ export function MiniMap({
         <div
           className="mini-map__viewport-rect"
           style={{
-            left: viewportRect.left + '%',
-            top: viewportRect.top + '%',
-            width: viewportRect.width + '%',
-            height: viewportRect.height + '%',
+            left: `${viewportRect.left}%`,
+            top: `${viewportRect.top}%`,
+            width: `${viewportRect.width}%`,
+            height: `${viewportRect.height}%`,
             ...(categoryColor
               ? ({ '--viewport-color': categoryColor } as React.CSSProperties)
               : {}),

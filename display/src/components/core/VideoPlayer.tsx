@@ -93,7 +93,7 @@ export function VideoPlayer({
       if (!video) return;
       applyAudioSettings(video);
 
-      var playResult;
+      let playResult;
       try {
         playResult = video.play();
       } catch (_e) {
@@ -102,23 +102,23 @@ export function VideoPlayer({
       }
 
       if (playResult && typeof playResult.then === 'function') {
-        playResult.then(function () {
+        playResult.then(() => {
           // Playing successfully
-        }).catch(function () {
+        }).catch(() => {
           // Autoplay was blocked - try muted
           if (!video.muted) {
             video.muted = true;
-            var retryResult;
+            let retryResult;
             try {
               retryResult = video.play();
             } catch (_e2) {
               return;
             }
             if (retryResult && typeof retryResult.then === 'function') {
-              retryResult.then(function () {
+              retryResult.then(() => {
                 // Re-apply requested audio state (for non-muted playback paths)
                 applyAudioSettings(video);
-              }).catch(function () {
+              }).catch(() => {
                 // Still blocked - nothing more we can do
               });
             }
@@ -137,10 +137,10 @@ export function VideoPlayer({
 
       clearRetryTimer();
 
-      var handleCanPlay: (() => void) | null = null;
-      var handleError: (() => void) | null = null;
+      let handleCanPlay: (() => void) | null = null;
+      let handleError: (() => void) | null = null;
 
-      var cleanup = function () {
+      const cleanup = () => {
         if (handleCanPlay) {
           video.removeEventListener('canplaythrough', handleCanPlay);
         }
@@ -149,7 +149,7 @@ export function VideoPlayer({
         }
       };
 
-      handleCanPlay = function () {
+      handleCanPlay = () => {
         cleanup();
         if (!mountedRef.current) return;
         retryCountRef.current = 0;
@@ -159,20 +159,20 @@ export function VideoPlayer({
         }
       };
 
-      handleError = function () {
+      handleError = () => {
         cleanup();
         if (!mountedRef.current) return;
 
         if (attempt < MAX_RETRIES) {
-          var delay = getBackoffDelay(attempt);
-          retryTimerRef.current = setTimeout(function () {
+          const delay = getBackoffDelay(attempt);
+          retryTimerRef.current = setTimeout(() => {
             if (!mountedRef.current) return;
             loadVideoWithRetry(video, videoSrc, attempt + 1);
           }, delay);
         } else {
           // All retries exhausted
           if (onError) {
-            onError(new Error('Video failed to load after ' + MAX_RETRIES + ' attempts: ' + videoSrc));
+            onError(new Error(`Video failed to load after ${MAX_RETRIES} attempts: ${videoSrc}`));
           }
         }
       };
@@ -195,17 +195,17 @@ export function VideoPlayer({
       isTransitioningRef.current = true;
       setIsTransitioning(true);
 
-      var standby = getStandbyVideoEl();
+      const standby = getStandbyVideoEl();
       if (!standby) {
         isTransitioningRef.current = false;
         setIsTransitioning(false);
         return;
       }
 
-      var handleStandbyReady: (() => void) | null = null;
-      var handleStandbyError: (() => void) | null = null;
+      let handleStandbyReady: (() => void) | null = null;
+      let handleStandbyError: (() => void) | null = null;
 
-      var cleanupStandby = function () {
+      const cleanupStandby = () => {
         if (handleStandbyReady) {
           standby!.removeEventListener('canplaythrough', handleStandbyReady);
         }
@@ -214,12 +214,12 @@ export function VideoPlayer({
         }
       };
 
-      var attemptLoadStandby = function (attemptNum: number) {
+      const attemptLoadStandby = (attemptNum: number) => {
         if (!mountedRef.current || !standby) return;
 
         cleanupStandby();
 
-        handleStandbyReady = function () {
+        handleStandbyReady = () => {
           cleanupStandby();
           if (!mountedRef.current || !standby) return;
 
@@ -227,7 +227,7 @@ export function VideoPlayer({
           safePlay(standby);
 
           // Perform the crossfade
-          var nextActive: 'a' | 'b' = activeVideo === 'a' ? 'b' : 'a';
+          const nextActive: 'a' | 'b' = activeVideo === 'a' ? 'b' : 'a';
 
           if (nextActive === 'a') {
             setOpacityA(1);
@@ -238,10 +238,10 @@ export function VideoPlayer({
           }
 
           // After transition completes, clean up old video
-          setTimeout(function () {
+          setTimeout(() => {
             if (!mountedRef.current) return;
 
-            var oldVideo = getActiveVideoEl();
+            const oldVideo = getActiveVideoEl();
             if (oldVideo) {
               oldVideo.pause();
               oldVideo.removeAttribute('src');
@@ -255,13 +255,13 @@ export function VideoPlayer({
           }, CROSSFADE_MS + 50);
         };
 
-        handleStandbyError = function () {
+        handleStandbyError = () => {
           cleanupStandby();
           if (!mountedRef.current) return;
 
           if (attemptNum < MAX_RETRIES) {
-            var delay = getBackoffDelay(attemptNum);
-            retryTimerRef.current = setTimeout(function () {
+            const delay = getBackoffDelay(attemptNum);
+            retryTimerRef.current = setTimeout(() => {
               if (!mountedRef.current) return;
               attemptLoadStandby(attemptNum + 1);
             }, delay);
@@ -269,7 +269,7 @@ export function VideoPlayer({
             isTransitioningRef.current = false;
             setIsTransitioning(false);
             if (onError) {
-              onError(new Error('Video crossfade failed after ' + MAX_RETRIES + ' attempts: ' + newSrc));
+              onError(new Error(`Video crossfade failed after ${MAX_RETRIES} attempts: ${newSrc}`));
             }
           }
         };
@@ -289,16 +289,16 @@ export function VideoPlayer({
 
   // ─── Initial mount: load the first video ─────────────────
 
-  useEffect(function () {
+  useEffect(() => {
     mountedRef.current = true;
 
-    var video = videoARef.current;
+    const video = videoARef.current;
     if (video && src) {
       loadVideoWithRetry(video, src, 0);
       activeSrcRef.current = src;
     }
 
-    return function () {
+    return () => {
       mountedRef.current = false;
     };
     // Only run on mount
@@ -307,7 +307,7 @@ export function VideoPlayer({
 
   // ─── Handle src changes (crossfade) ──────────────────────
 
-  useEffect(function () {
+  useEffect(() => {
     // Skip if it's the same src or we're already transitioning
     if (src === activeSrcRef.current) return;
     if (!src) return;
@@ -319,8 +319,8 @@ export function VideoPlayer({
   // ─── Muted / volume sync ─────────────────────────────────
 
   useEffect(
-    function () {
-      var active = getActiveVideoEl();
+    () => {
+      const active = getActiveVideoEl();
       if (active) {
         active.muted = muted;
         if (!muted) {
@@ -334,11 +334,11 @@ export function VideoPlayer({
   // ─── Loop / ended handling ───────────────────────────────
 
   useEffect(
-    function () {
-      var videoA = videoARef.current;
-      var videoB = videoBRef.current;
+    () => {
+      const videoA = videoARef.current;
+      const videoB = videoBRef.current;
 
-      var handleEndedA = function () {
+      const handleEndedA = () => {
         if (!mountedRef.current) return;
         if (loop) {
           if (videoA) {
@@ -346,13 +346,11 @@ export function VideoPlayer({
             safePlay(videoA);
           }
         } else {
-          if (onEnded) {
-            onEnded();
-          }
+          onEnded?.();
         }
       };
 
-      var handleEndedB = function () {
+      const handleEndedB = () => {
         if (!mountedRef.current) return;
         if (loop) {
           if (videoB) {
@@ -360,9 +358,7 @@ export function VideoPlayer({
             safePlay(videoB);
           }
         } else {
-          if (onEnded) {
-            onEnded();
-          }
+          onEnded?.();
         }
       };
 
@@ -373,7 +369,7 @@ export function VideoPlayer({
         videoB.addEventListener('ended', handleEndedB);
       }
 
-      return function () {
+      return () => {
         if (videoA) {
           videoA.removeEventListener('ended', handleEndedA);
         }
@@ -387,13 +383,13 @@ export function VideoPlayer({
 
   // ─── Clean unmount ───────────────────────────────────────
 
-  useEffect(function () {
-    return function () {
+  useEffect(() => {
+    return () => {
       mountedRef.current = false;
       clearRetryTimer();
 
-      var videoA = videoARef.current;
-      var videoB = videoBRef.current;
+      const videoA = videoARef.current;
+      const videoB = videoBRef.current;
 
       if (videoA) {
         videoA.pause();
@@ -411,7 +407,7 @@ export function VideoPlayer({
 
   // ─── Shared video element styles ─────────────────────────
 
-  var baseVideoStyle: React.CSSProperties = {
+  const baseVideoStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -420,26 +416,26 @@ export function VideoPlayer({
     objectFit: fit,
     display: 'block',
     transform: 'translateZ(0)',
-    transition: 'opacity ' + CROSSFADE_MS + 'ms ease-in-out',
+    transition: `opacity ${CROSSFADE_MS}ms ease-in-out`,
   };
 
-  var videoAStyle: React.CSSProperties = {
+  const videoAStyle: React.CSSProperties = {
     ...baseVideoStyle,
     opacity: opacityA,
     zIndex: activeVideo === 'a' ? 1 : 0,
   };
 
-  var videoBStyle: React.CSSProperties = {
+  const videoBStyle: React.CSSProperties = {
     ...baseVideoStyle,
     opacity: opacityB,
     zIndex: activeVideo === 'b' ? 1 : 0,
   };
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'relative',
     width: '100%',
     height: '100%',
-    backgroundColor: backgroundColor,
+    backgroundColor,
     overflow: 'hidden',
   };
 

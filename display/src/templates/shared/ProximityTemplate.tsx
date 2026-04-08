@@ -25,14 +25,14 @@ interface ProximityTemplateProps {
 // ==========================================
 
 export function ProximityTemplate(props: ProximityTemplateProps) {
-  var appShell = useAppShell();
-  var cfg = props.config;
+  const appShell = useAppShell();
+  const cfg = props.config;
 
-  var triggerMode = cfg.triggerMode || 'hardware';
-  var useHardware = triggerMode === 'hardware' || triggerMode === 'both';
-  var useTouch = triggerMode === 'touch' || triggerMode === 'both';
+  const triggerMode = cfg.triggerMode || 'hardware';
+  const useHardware = triggerMode === 'hardware' || triggerMode === 'both';
+  const useTouch = triggerMode === 'touch' || triggerMode === 'both';
 
-  var proximity = useProximity({
+  const proximity = useProximity({
     controllerId: cfg.controllerId,
     activationDistance: cfg.activationDistance,
     deactivationDelay: cfg.deactivationDelay,
@@ -40,12 +40,12 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
   });
 
   // Touch trigger state
-  var [touchTriggered, setTouchTriggered] = useState(false);
+  const [touchTriggered, setTouchTriggered] = useState(false);
 
   // Effective presence: real sensor OR touch
-  var isPresent = (useHardware && proximity.isPresent) || (useTouch && touchTriggered);
+  const isPresent = (useHardware && proximity.isPresent) || (useTouch && touchTriggered);
 
-  var playlist = usePlaylist({
+  const playlist = usePlaylist({
     playlistId: cfg.playlistId || '',
     defaultDuration: 5,
     shuffle: false,
@@ -53,7 +53,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
     enabled: cfg.contentType === 'slideshow',
   });
 
-  var { setStatus, setCurrentContent } = useHeartbeat({
+  const { setStatus, setCurrentContent } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: 'proximity',
     instanceId: props.instanceId,
@@ -61,7 +61,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
 
   // Listen for playlist updates via WebSocket
   useContentUpdates({
-    onPlaylistUpdated: function (playlistId) {
+    onPlaylistUpdated: (playlistId) => {
       if (cfg.contentType === 'slideshow' && playlistId === cfg.playlistId) {
         playlist.refresh();
       }
@@ -69,7 +69,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
   });
 
   // ---- Update heartbeat based on presence ----
-  useEffect(function () {
+  useEffect(() => {
     if (isPresent) {
       setStatus('playing');
       if (cfg.contentType === 'video' && cfg.videoUrl) {
@@ -97,32 +97,32 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
 
   // ---- Callbacks ----
 
-  var handleVideoEnded = useCallback(function () {
+  const handleVideoEnded = useCallback(() => {
     // If touch-triggered, reset on video end so user can tap again
     if (useTouch && !useHardware) {
       setTouchTriggered(false);
     }
   }, [useTouch, useHardware]);
 
-  var handleVideoError = useCallback(function (error: Error) {
+  const handleVideoError = useCallback((error: Error) => {
     setStatus('error');
     appShell.send('error', { type: 'playback', message: error.message });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setStatus]);
 
-  var handleItemComplete = useCallback(function () {
+  const handleItemComplete = useCallback(() => {
     playlist.onItemComplete();
   }, [playlist.onItemComplete]);
 
   // ---- Touch trigger handler ----
-  var handleScreenTap = useCallback(function () {
+  const handleScreenTap = useCallback(() => {
     if (!useTouch) return;
-    setTouchTriggered(function (prev) { return !prev; });
+    setTouchTriggered((prev) { return !prev; });
   }, [useTouch]);
 
   // ---- Styles ----
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'relative',
     width: '100%',
     height: '100%',
@@ -132,7 +132,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
     cursor: useTouch ? 'pointer' : 'default',
   };
 
-  var contentLayerStyle: React.CSSProperties = {
+  const contentLayerStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -147,7 +147,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
 
   // ---- Render active content based on contentType ----
 
-  var renderActiveContent = function () {
+  const renderActiveContent = () => {
     if (cfg.contentType === 'video' && cfg.videoUrl) {
       return (
         <VideoPlayer
@@ -174,7 +174,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
     }
 
     if (cfg.contentType === 'slideshow' && playlist.currentItem) {
-      var currentItem = playlist.currentItem;
+      const currentItem = playlist.currentItem;
       return (
         <TransitionLayer
           contentKey={currentItem.id + '-' + playlist.currentIndex}

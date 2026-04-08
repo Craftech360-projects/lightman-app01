@@ -20,27 +20,22 @@ interface IdleScreenProps {
 // ==========================================
 
 export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
-  var isVisibleTuple = useState(false);
-  var isVisible = isVisibleTuple[0];
-  var setIsVisible = isVisibleTuple[1];
+  const [isVisible, setIsVisible] = useState(false);
+  const [shouldRender, setShouldRender] = useState(false);
 
-  var shouldRenderTuple = useState(false);
-  var shouldRender = shouldRenderTuple[0];
-  var setShouldRender = shouldRenderTuple[1];
+  const rafIdRef = useRef<number | null>(null);
+  const transitionDuration = idle?.transitionDuration ?? 1000;
 
-  var rafIdRef = useRef<number | null>(null);
-  var transitionDuration = (idle && idle.transitionDuration) ? idle.transitionDuration : 1000;
-
-  useEffect(function () {
+  useEffect(() => {
     if (isIdle) {
       setShouldRender(true);
-      rafIdRef.current = requestAnimationFrame(function () {
-        rafIdRef.current = requestAnimationFrame(function () {
+      rafIdRef.current = requestAnimationFrame(() => {
+        rafIdRef.current = requestAnimationFrame(() => {
           rafIdRef.current = null;
           setIsVisible(true);
         });
       });
-      return function () {
+      return () => {
         if (rafIdRef.current !== null) {
           cancelAnimationFrame(rafIdRef.current);
           rafIdRef.current = null;
@@ -48,10 +43,10 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
       };
     } else {
       setIsVisible(false);
-      var timer = setTimeout(function () {
+      const timer = setTimeout(() => {
         setShouldRender(false);
       }, transitionDuration);
-      return function () {
+      return () => {
         clearTimeout(timer);
       };
     }
@@ -60,7 +55,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
   // Don't render if no idle config or not in render state
   if (!idle || !shouldRender) return null;
 
-  var overlayStyle: React.CSSProperties = {
+  const overlayStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -69,23 +64,23 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
     zIndex: 50,
     opacity: isVisible ? 1 : 0,
     pointerEvents: isVisible ? 'auto' : 'none',
-    transition: 'opacity ' + transitionDuration + 'ms ease-in-out',
+    transition: `opacity ${transitionDuration}ms ease-in-out`,
     transform: 'translateZ(0)',
   };
 
-  var imageStyle: React.CSSProperties = {
+  const imageStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
     width: '100%',
     height: '100%',
-    backgroundImage: 'url(' + idle.url + ')',
+    backgroundImage: `url(${idle.url})`,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat',
   };
 
-  var scrimStyle: React.CSSProperties = {
+  const scrimStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -95,7 +90,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
     zIndex: 1,
   };
 
-  var contentStyle: React.CSSProperties = {
+  const contentStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -108,7 +103,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
     zIndex: 2,
   };
 
-  var titleStyle: React.CSSProperties = {
+  const titleStyle: React.CSSProperties = {
     fontSize: '48px',
     fontWeight: 700,
     color: '#fff',
@@ -117,7 +112,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
     textShadow: '0 2px 20px rgba(0,0,0,0.5)',
   };
 
-  var subtitleStyle: React.CSSProperties = {
+  const subtitleStyle: React.CSSProperties = {
     fontSize: '20px',
     fontWeight: 400,
     color: 'rgba(255,255,255,0.8)',
@@ -125,9 +120,9 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
     textTransform: 'uppercase' as const,
   };
 
-  var pulseKeyframes = '@keyframes idle-pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }';
+  const pulseKeyframes = '@keyframes idle-pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }';
 
-  var hintStyle: React.CSSProperties = {
+  const hintStyle: React.CSSProperties = {
     position: 'absolute',
     bottom: '60px',
     left: 0,

@@ -28,19 +28,19 @@ interface TouchCarouselTemplateProps {
 // ==========================================
 
 function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
-  var appShell = useAppShell();
-  var slideshowConfig = props.config;
+  const appShell = useAppShell();
+  const slideshowConfig = props.config;
 
-  var hasIdle = slideshowConfig.idle && slideshowConfig.idle.url;
-  var isSlideshowMode = slideshowConfig.displayMode === 'slideshow';
-  var isDocumentViewer = slideshowConfig.displayMode === 'document-viewer';
+  const hasIdle = slideshowConfig.idle && slideshowConfig.idle.url;
+  const isSlideshowMode = slideshowConfig.displayMode === 'slideshow';
+  const isDocumentViewer = slideshowConfig.displayMode === 'document-viewer';
 
-  var carousel = useCarouselInteraction({
+  const carousel = useCarouselInteraction({
     carouselTimeout: (slideshowConfig.carouselTimeout || 5) * 1000,
     inactivityTimeout: (slideshowConfig.inactivityTimeout || 30) * 1000,
   });
 
-  var playlist = usePlaylist({
+  const playlist = usePlaylist({
     playlistId: slideshowConfig.playlistId,
     defaultDuration: slideshowConfig.defaultDuration || 8,
     shuffle: slideshowConfig.shuffle || false,
@@ -48,8 +48,8 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     autoAdvance: isDocumentViewer ? false : (isSlideshowMode ? true : carousel.isAutoPlaying),
   });
 
-  var idleTimeout = config().idleTimeout || 300000;
-  var idle = useIdleTimer({
+  const idleTimeout = config().idleTimeout || 300000;
+  const idle = useIdleTimer({
     enabled: Boolean(hasIdle),
     schedule: slideshowConfig.schedule,
     inactivityTimeout: idleTimeout,
@@ -57,7 +57,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     hasContentError: Boolean(playlist.error),
   });
 
-  var { setStatus, setCurrentContent } = useHeartbeat({
+  const { setStatus, setCurrentContent } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: 'slideshow',
     instanceId: props.instanceId,
@@ -65,7 +65,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   // Listen for content updates
   useContentUpdates({
-    onPlaylistUpdated: function (playlistId) {
+    onPlaylistUpdated: (playlistId) => {
       if (playlistId === slideshowConfig.playlistId) {
         playlist.refresh();
       }
@@ -73,7 +73,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   });
 
   // Update heartbeat based on playlist and idle state
-  useEffect(function () {
+  useEffect(() => {
     if (hasIdle && idle.isIdle) {
       setStatus('idle');
     } else if (playlist.currentItem) {
@@ -87,7 +87,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   }, [hasIdle, idle.isIdle, playlist.currentItem, playlist.isLoading, setStatus, setCurrentContent]);
 
   // Listen for WebSocket idle command via AppShell
-  useEffect(function () {
+  useEffect(() => {
     if (hasIdle && appShell.isIdle) {
       idle.deactivate('command');
     }
@@ -95,7 +95,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   }, [appShell.isIdle]);
 
   // When AppShell says not idle (activate command), activate our timer too
-  useEffect(function () {
+  useEffect(() => {
     if (hasIdle && !appShell.isIdle && idle.isIdle && idle.idleReason === 'command') {
       idle.activate();
     }
@@ -103,37 +103,37 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   }, [appShell.isIdle]);
 
   // Handle video ended — only advance if auto-playing
-  var handleVideoEnded = useCallback(function () {
+  const handleVideoEnded = useCallback(() => {
     if (isSlideshowMode || carousel.isAutoPlaying) {
       playlist.onItemComplete();
     }
   }, [carousel.isAutoPlaying, playlist.onItemComplete]);
 
-  var handleError = useCallback(function (error: Error) {
+  const handleError = useCallback((error: Error) => {
     setStatus('error');
     appShell.send('error', { type: 'playback', message: error.message });
   }, [setStatus, appShell]);
 
   // Touch/click on main content → show carousel
-  var handleContentTouch = useCallback(function () {
+  const handleContentTouch = useCallback(() => {
     carousel.showCarousel();
   }, [carousel.showCarousel]);
 
   // Thumbnail tap → jump to slide + reset carousel timer
-  var handleThumbnailTap = useCallback(function (index: number) {
+  const handleThumbnailTap = useCallback((index: number) => {
     playlist.goTo(index);
     carousel.resetCarouselTimer();
   }, [playlist.goTo, carousel.resetCarouselTimer]);
 
   // Document viewer activity handler (keeps idle timer alive)
-  var handleDocActivity = useCallback(function () {
+  const handleDocActivity = useCallback(() => {
     if (hasIdle) idle.activate();
   }, [hasIdle, idle]);
 
   if (playlist.isLoading) return null; // AppShell shows loading
 
-  var fit = slideshowConfig.fit || 'cover';
-  var bg = slideshowConfig.backgroundColor || '#000';
+  const fit = slideshowConfig.fit || 'cover';
+  const bg = slideshowConfig.backgroundColor || '#000';
 
   // Document Viewer mode: vertical pages with horizontal swipe between documents
   if (isDocumentViewer) {
@@ -156,7 +156,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   if (!playlist.currentItem) return null;
 
-  var currentItem = playlist.currentItem;
+  const currentItem = playlist.currentItem;
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>

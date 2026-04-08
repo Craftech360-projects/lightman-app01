@@ -43,12 +43,12 @@ type ViewState = 'homepage' | 'selecting' | 'reading';
 // ── Grouping logic ──
 
 function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
-  var groups: Record<number, PlaylistItem[]> = {};
-  var ungrouped: PlaylistItem[] = [];
+  const groups: Record<number, PlaylistItem[]> = {};
+  const ungrouped: PlaylistItem[] = [];
 
-  for (var i = 0; i < items.length; i++) {
-    var item = items[i];
-    var docIdx = item.metadata?.documentIndex as number | undefined;
+  for (const i = 0; i < items.length; i++) {
+    const item = items[i];
+    const docIdx = item.metadata?.documentIndex as number | undefined;
     if (docIdx !== undefined && docIdx !== null) {
       if (!groups[docIdx]) groups[docIdx] = [];
       groups[docIdx].push(item);
@@ -57,12 +57,12 @@ function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
     }
   }
 
-  var result: DocumentGroup[] = [];
-  var keys = Object.keys(groups).map(Number).sort(function (a, b) { return a - b; });
+  const result: DocumentGroup[] = [];
+  const keys = Object.keys(groups).map(Number).sort((a, b) => { return a - b; });
 
-  for (var k = 0; k < keys.length; k++) {
-    var pages = groups[keys[k]];
-    var first = pages[0];
+  for (const k = 0; k < keys.length; k++) {
+    const pages = groups[keys[k]];
+    const first = pages[0];
     result.push({
       documentIndex: keys[k],
       pages: pages,
@@ -77,8 +77,8 @@ function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
     });
   }
 
-  for (var u = 0; u < ungrouped.length; u++) {
-    var ug = ungrouped[u];
+  for (const u = 0; u < ungrouped.length; u++) {
+    const ug = ungrouped[u];
     result.push({
       documentIndex: result.length,
       pages: [ug],
@@ -97,15 +97,15 @@ function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
 }
 
 function splitCaption(caption: string): { firstLine: string; remaining: string } {
-  var normalized = (caption || '').replace(/\r\n/g, '\n').trim();
+  const normalized = (caption || '').replace(/\r\n/g, '\n').trim();
   if (!normalized) {
     return { firstLine: '', remaining: '' };
   }
 
-  var lines = normalized
+  const lines = normalized
     .split('\n')
-    .map(function (line) { return line.trim(); })
-    .filter(function (line) { return line.length > 0; });
+    .map((line) => { return line.trim(); })
+    .filter((line) => { return line.length > 0; });
 
   if (lines.length === 0) {
     return { firstLine: '', remaining: '' };
@@ -120,43 +120,43 @@ function splitCaption(caption: string): { firstLine: string; remaining: string }
 // ── Component ──
 
 function DocumentViewer(props: DocumentViewerProps) {
-  var items = props.items;
-  var backgroundColor = props.backgroundColor;
-  var onActivity = props.onActivity;
+  const items = props.items;
+  const backgroundColor = props.backgroundColor;
+  const onActivity = props.onActivity;
 
-  var documents = useMemo(function () { return groupIntoDocuments(items); }, [items]);
+  const documents = useMemo(() => { return groupIntoDocuments(items); }, [items]);
 
-  var [viewState, setViewState] = useState<ViewState>('homepage');
-  var [selectedDocIndex, setSelectedDocIndex] = useState(-1);
-  var [activeDocIndex, setActiveDocIndex] = useState(0);
-  var [pageIndex, setPageIndex] = useState(0);
-  var [viewportRect, setViewportRect] = useState({ top: 0, height: 100 });
-  var [overlayBox, setOverlayBox] = useState({ left: 0, top: 0, width: 0, height: 0, visible: false });
+  const [viewState, setViewState] = useState<ViewState>('homepage');
+  const [selectedDocIndex, setSelectedDocIndex] = useState(-1);
+  const [activeDocIndex, setActiveDocIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [viewportRect, setViewportRect] = useState({ top: 0, height: 100 });
+  const [overlayBox, setOverlayBox] = useState({ left: 0, top: 0, width: 0, height: 0, visible: false });
 
-  var scrollRef = useRef<HTMLDivElement>(null);
-  var pageRefs = useRef<(HTMLDivElement | null)[]>([]);
-  var selectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var overviewWrapRef = useRef<HTMLDivElement>(null);
-  var overviewImgRef = useRef<HTMLImageElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const selectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const overviewWrapRef = useRef<HTMLDivElement>(null);
+  const overviewImgRef = useRef<HTMLImageElement>(null);
 
-  var currentDoc = documents[activeDocIndex] || documents[0];
-  var totalPages = currentDoc ? currentDoc.pages.length : 0;
+  const currentDoc = documents[activeDocIndex] || documents[0];
+  const totalPages = currentDoc ? currentDoc.pages.length : 0;
 
   // Cleanup selection timer
-  useEffect(function () {
-    return function () {
+  useEffect(() => {
+    return () {
       if (selectTimerRef.current) clearTimeout(selectTimerRef.current);
     };
   }, []);
 
   // ── Homepage → Selection → Reading ──
 
-  var handleSelectDoc = useCallback(function (index: number) {
+  const handleSelectDoc = useCallback((index: number) => {
     setSelectedDocIndex(index);
     setViewState('selecting');
     onActivity();
 
-    selectTimerRef.current = setTimeout(function () {
+    selectTimerRef.current = setTimeout(() => {
       setActiveDocIndex(index);
       setPageIndex(0);
       setViewportRect({ top: 0, height: 100 });
@@ -165,7 +165,7 @@ function DocumentViewer(props: DocumentViewerProps) {
     }, 1200);
   }, [onActivity]);
 
-  var handleGoHome = useCallback(function () {
+  const handleGoHome = useCallback(() => {
     setViewState('homepage');
     setSelectedDocIndex(-1);
     setPageIndex(0);
@@ -175,28 +175,28 @@ function DocumentViewer(props: DocumentViewerProps) {
 
   // ── Overlay box calculation (red dashed rect on the right-side thumbnail) ──
 
-  var recalcOverlay = useCallback(function () {
-    var img = overviewImgRef.current;
-    var wrap = overviewWrapRef.current;
+  const recalcOverlay = useCallback(() => {
+    const img = overviewImgRef.current;
+    const wrap = overviewWrapRef.current;
     if (!img || !wrap) {
-      setOverlayBox(function (prev) { return prev.visible ? { left: 0, top: 0, width: 0, height: 0, visible: false } : prev; });
+      setOverlayBox((prev) { return prev.visible ? { left: 0, top: 0, width: 0, height: 0, visible: false } : prev; });
       return;
     }
 
-    var wrapRect = wrap.getBoundingClientRect();
-    var imgRect = img.getBoundingClientRect();
+    const wrapRect = wrap.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
 
     // If the image hasn't rendered yet
     if (imgRect.width === 0 || imgRect.height === 0) return;
 
-    var relLeft = imgRect.left - wrapRect.left;
-    var relTop = imgRect.top - wrapRect.top;
+    const relLeft = imgRect.left - wrapRect.left;
+    const relTop = imgRect.top - wrapRect.top;
 
-    var boxTop = relTop + (viewportRect.top / 100) * imgRect.height;
-    var boxHeight = Math.max((viewportRect.height / 100) * imgRect.height, 4);
+    const boxTop = relTop + (viewportRect.top / 100) * imgRect.height;
+    const boxHeight = Math.max((viewportRect.height / 100) * imgRect.height, 4);
 
     // Hide the box if it covers nearly the entire image (page fully visible)
-    var isFullyVisible = viewportRect.height >= 98;
+    const isFullyVisible = viewportRect.height >= 98;
 
     setOverlayBox({
       left: relLeft,
@@ -208,7 +208,7 @@ function DocumentViewer(props: DocumentViewerProps) {
   }, [viewportRect]);
 
   // Recalculate overlay when viewportRect or pageIndex changes
-  useEffect(function () {
+  useEffect(() => {
     if (viewState === 'reading') {
       recalcOverlay();
     }
@@ -216,20 +216,20 @@ function DocumentViewer(props: DocumentViewerProps) {
 
   // ── Scroll tracking (left panel) ──
 
-  var updateViewport = useCallback(function () {
+  const updateViewport = useCallback(() => {
     if (!scrollRef.current) return;
-    var container = scrollRef.current;
-    var containerRect = container.getBoundingClientRect();
-    var containerMidY = containerRect.top + containerRect.height / 2;
+    const container = scrollRef.current;
+    const containerRect = container.getBoundingClientRect();
+    const containerMidY = containerRect.top + containerRect.height / 2;
 
     // Find which page is most visible
-    var bestPage = 0;
-    var bestDist = Infinity;
-    for (var i = 0; i < pageRefs.current.length; i++) {
-      var el = pageRefs.current[i];
+    const bestPage = 0;
+    const bestDist = Infinity;
+    for (const i = 0; i < pageRefs.current.length; i++) {
+      const el = pageRefs.current[i];
       if (!el) continue;
-      var rect = el.getBoundingClientRect();
-      var dist = Math.abs(rect.top + rect.height / 2 - containerMidY);
+      const rect = el.getBoundingClientRect();
+      const dist = Math.abs(rect.top + rect.height / 2 - containerMidY);
       if (dist < bestDist) {
         bestDist = dist;
         bestPage = i;
@@ -239,12 +239,12 @@ function DocumentViewer(props: DocumentViewerProps) {
     setPageIndex(bestPage);
 
     // Calculate viewport rect relative to the current page
-    var pageEl = pageRefs.current[bestPage];
+    const pageEl = pageRefs.current[bestPage];
     if (pageEl) {
-      var pageRect = pageEl.getBoundingClientRect();
+      const pageRect = pageEl.getBoundingClientRect();
       if (pageRect.height > 0) {
-        var visTop = Math.max(0, containerRect.top - pageRect.top);
-        var visBot = Math.min(pageRect.height, containerRect.bottom - pageRect.top);
+        const visTop = Math.max(0, containerRect.top - pageRect.top);
+        const visBot = Math.min(pageRect.height, containerRect.bottom - pageRect.top);
         setViewportRect({
           top: (visTop / pageRect.height) * 100,
           height: ((visBot - visTop) / pageRect.height) * 100,
@@ -256,12 +256,12 @@ function DocumentViewer(props: DocumentViewerProps) {
   }, [onActivity]);
 
   // Initialize viewport when entering reading mode
-  useEffect(function () {
+  useEffect(() => {
     if (viewState === 'reading') {
       pageRefs.current = [];
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
-      var timer = setTimeout(updateViewport, 250);
-      return function () { clearTimeout(timer); };
+      const timer = setTimeout(updateViewport, 250);
+      return () { clearTimeout(timer); };
     }
   }, [viewState, activeDocIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -296,18 +296,18 @@ function DocumentViewer(props: DocumentViewerProps) {
           .doc-card:hover { box-shadow: 0 8px 32px rgba(0,0,0,0.12) !important; }\
         '}</style>
 
-        {documents.map(function (doc, i) {
-          var isSelected = viewState === 'selecting' && selectedDocIndex === i;
-          var firstPage = doc.pages[0];
-          var captionParts = splitCaption(doc.caption || '');
-          var hasSecondaryText = !!captionParts.remaining;
-          var firstLineWeight = hasSecondaryText && i !== 0 ? 600 : 400;
+        {documents.map((doc, i) => {
+          const isSelected = viewState === 'selecting' && selectedDocIndex === i;
+          const firstPage = doc.pages[0];
+          const captionParts = splitCaption(doc.caption || '');
+          const hasSecondaryText = !!captionParts.remaining;
+          const firstLineWeight = hasSecondaryText && i !== 0 ? 600 : 400;
 
           return (
             <div
               key={doc.documentIndex}
               className="doc-card"
-              onClick={function () { if (viewState === 'homepage') handleSelectDoc(i); }}
+              onClick={() { if (viewState === 'homepage') handleSelectDoc(i); }}
               style={{
                 flex: '1 1 0',
                 maxWidth: 820,
@@ -443,11 +443,11 @@ function DocumentViewer(props: DocumentViewerProps) {
             touchAction: 'pan-y',
           }}
         >
-          {currentDoc.pages.map(function (page, idx) {
+          {currentDoc.pages.map((page, idx) => {
             return (
               <div
                 key={page.id + '-' + idx}
-                ref={function (el) { pageRefs.current[idx] = el; }}
+                ref={(el) { pageRefs.current[idx] = el; }}
                 style={{ width: '100%' }}
               >
                 {page.type === 'video' ? (
@@ -561,10 +561,10 @@ function DocumentViewer(props: DocumentViewerProps) {
 
           {/* Document caption directly below overview image */}
           {currentDoc.caption && (
-            (function () {
-              var captionParts = splitCaption(currentDoc.caption);
-              var hasSecondaryText = !!captionParts.remaining;
-              var firstLineWeight = hasSecondaryText && activeDocIndex !== 0 ? 600 : 400;
+            (() {
+              const captionParts = splitCaption(currentDoc.caption);
+              const hasSecondaryText = !!captionParts.remaining;
+              const firstLineWeight = hasSecondaryText && activeDocIndex !== 0 ? 600 : 400;
               return (
                 <div style={{
                   marginTop: 10,

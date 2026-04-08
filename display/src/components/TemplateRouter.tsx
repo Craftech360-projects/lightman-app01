@@ -18,12 +18,12 @@ interface TemplateRouterProps {
 // ==========================================
 
 function TemplateRouter(props: TemplateRouterProps) {
-  var resolved = resolveTemplateType(props.templateType);
-  var Component = TEMPLATE_REGISTRY[resolved];
+  const resolved = resolveTemplateType(props.templateType);
+  const Component = TEMPLATE_REGISTRY[resolved];
 
   if (!Component) {
     return React.createElement(ErrorScreen, {
-      message: 'Unknown template type: ' + props.templateType,
+      message: `Unknown template type: ${props.templateType}`,
     });
   }
 

@@ -25,25 +25,23 @@ interface UseExhibitSyncReturn {
 }
 
 export function useExhibitSync(options: UseExhibitSyncOptions): UseExhibitSyncReturn {
-  var exhibitId = options.exhibitId;
-  var screenIndex = options.screenIndex;
-  var enabled = options.enabled;
+  const { exhibitId, screenIndex, enabled } = options;
 
-  var isLeader = screenIndex === 0;
+  const isLeader = screenIndex === 0;
 
-  var lastSyncRef = useRef<ExhibitSyncState | null>(null);
-  var syncHandlersRef = useRef<Set<(state: ExhibitSyncState) => void>>(new Set());
+  const lastSyncRef = useRef<ExhibitSyncState | null>(null);
+  const syncHandlersRef = useRef<Set<(state: ExhibitSyncState) => void>>(new Set());
 
   // Send sync event (leader only)
-  var sendSync = useCallback(
-    function (action: string, data: Record<string, unknown>) {
+  const sendSync = useCallback(
+    (action: string, data: Record<string, unknown>) => {
       if (!enabled || !isLeader) return;
 
-      var payload = {
-        exhibitId: exhibitId,
-        screenIndex: screenIndex,
-        action: action,
-        data: data,
+      const payload = {
+        exhibitId,
+        screenIndex,
+        action,
+        data,
         timestamp: Date.now(),
       };
 
@@ -54,11 +52,11 @@ export function useExhibitSync(options: UseExhibitSyncOptions): UseExhibitSyncRe
 
   // Handle incoming sync events (followers only)
   useEffect(
-    function () {
+    () => {
       if (!enabled || isLeader) return;
 
-      var handleSync = function (event: WSEvent) {
-        var payload = event.payload as {
+      const handleSync = (event: WSEvent) => {
+        const payload = event.payload as {
           exhibitId?: string;
           screenIndex?: number;
           action?: string;
@@ -69,7 +67,7 @@ export function useExhibitSync(options: UseExhibitSyncOptions): UseExhibitSyncRe
         // Filter for this exhibit only
         if (!payload || payload.exhibitId !== exhibitId) return;
 
-        var syncState: ExhibitSyncState = {
+        const syncState: ExhibitSyncState = {
           action: payload.action || '',
           data: payload.data || {},
           timestamp: payload.timestamp || Date.now(),
@@ -79,7 +77,7 @@ export function useExhibitSync(options: UseExhibitSyncOptions): UseExhibitSyncRe
         lastSyncRef.current = syncState;
 
         // Notify all registered handlers
-        syncHandlersRef.current.forEach(function (handler) {
+        syncHandlersRef.current.forEach((handler) => {
           try {
             handler(syncState);
           } catch (err) {
@@ -90,7 +88,7 @@ export function useExhibitSync(options: UseExhibitSyncOptions): UseExhibitSyncRe
 
       wsManager.on('exhibit:sync', handleSync);
 
-      return function () {
+      return () => {
         wsManager.off('exhibit:sync', handleSync);
       };
     },
@@ -98,9 +96,9 @@ export function useExhibitSync(options: UseExhibitSyncOptions): UseExhibitSyncRe
   );
 
   return {
-    isLeader: isLeader,
+    isLeader,
     lastSync: lastSyncRef.current,
-    sendSync: sendSync,
+    sendSync,
   };
 }
 
@@ -109,14 +107,14 @@ export function useExhibitSyncListener(
   callback: (state: ExhibitSyncState) => void,
   deps: unknown[]
 ): void {
-  var callbackRef = useRef(callback);
+  const callbackRef = useRef(callback);
   callbackRef.current = callback;
 
   useEffect(
-    function () {
+    () => {
       // This is a simplified listener registration
       // In practice, this would integrate with useExhibitSync's handler registry
-      return function () {
+      return () => {
         // Cleanup
       };
     },

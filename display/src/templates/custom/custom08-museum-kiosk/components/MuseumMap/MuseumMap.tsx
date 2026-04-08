@@ -118,16 +118,16 @@ function findElementByEditorId(container: Element, id: string): Element | null {
  * Check if an SVG element's fill references a pattern url(#...).
  */
 function getPatternFillId(element: Element): string | null {
-  var fillAttr = element.getAttribute('fill') || '';
+  const fillAttr = element.getAttribute('fill') || '';
   if (fillAttr.indexOf('url(') !== -1) {
-    var match = fillAttr.match(/url\(\s*#([^)]+)\s*\)/);
+    const match = fillAttr.match(/url\(\s*#([^)]+)\s*\)/);
     return match ? match[1] : null;
   }
   try {
-    var computed = window.getComputedStyle(element);
-    var computedFill = computed.getPropertyValue('fill') || '';
+    const computed = window.getComputedStyle(element);
+    const computedFill = computed.getPropertyValue('fill') || '';
     if (computedFill.indexOf('url(') !== -1) {
-      var match2 = computedFill.match(/#([^"')]+)/);
+      const match2 = computedFill.match(/#([^"')]+)/);
       return match2 ? match2[1] : null;
     }
   } catch (_e) {
@@ -138,9 +138,9 @@ function getPatternFillId(element: Element): string | null {
 
 /** Lighten a hex color by adding a fixed amount to each channel */
 function lightenColor(hex: string, amount: number): string {
-  var r = Math.min(255, parseInt(hex.slice(1, 3), 16) + amount);
-  var g = Math.min(255, parseInt(hex.slice(3, 5), 16) + amount);
-  var b = Math.min(255, parseInt(hex.slice(5, 7), 16) + amount);
+  const r = Math.min(255, parseInt(hex.slice(1, 3), 16) + amount);
+  const g = Math.min(255, parseInt(hex.slice(3, 5), 16) + amount);
+  const b = Math.min(255, parseInt(hex.slice(5, 7), 16) + amount);
   return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
 }
 
@@ -153,17 +153,17 @@ function applyTintedPatternFill(
   targetColor: string,
   stateKey: string,
 ): boolean {
-  var patternId = getPatternFillId(element);
+  const patternId = getPatternFillId(element);
   if (!patternId) return false;
 
-  var originalPattern = svgContainer.querySelector('#' + patternId);
+  const originalPattern = svgContainer.querySelector('#' + patternId);
   if (!originalPattern) return false;
 
-  var cloneId = patternId + '__tint_' + stateKey.replace(/[^a-zA-Z0-9_-]/g, '_');
-  var existingClone = svgContainer.querySelector('#' + cloneId);
+  const cloneId = patternId + '__tint_' + stateKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const existingClone = svgContainer.querySelector('#' + cloneId);
 
   if (!existingClone) {
-    var clone = originalPattern.cloneNode(true) as Element;
+    const clone = originalPattern.cloneNode(true) as Element;
     clone.setAttribute('id', cloneId);
     if (originalPattern.parentNode) {
       originalPattern.parentNode.insertBefore(clone, originalPattern.nextSibling);
@@ -171,13 +171,13 @@ function applyTintedPatternFill(
     existingClone = clone;
   }
 
-  var lighterShade = lightenColor(targetColor, 40);
-  var cloneRects = existingClone.querySelectorAll('rect');
-  for (var cr = 0; cr < cloneRects.length; cr++) {
+  const lighterShade = lightenColor(targetColor, 40);
+  const cloneRects = existingClone.querySelectorAll('rect');
+  for (const cr = 0; cr < cloneRects.length; cr++) {
     (cloneRects[cr] as unknown as HTMLElement).style.fill = targetColor;
   }
-  var clonePaths = existingClone.querySelectorAll('path');
-  for (var cp = 0; cp < clonePaths.length; cp++) {
+  const clonePaths = existingClone.querySelectorAll('path');
+  for (const cp = 0; cp < clonePaths.length; cp++) {
     (clonePaths[cp] as unknown as HTMLElement).style.fill = lighterShade;
   }
 
@@ -195,14 +195,14 @@ function applyColorStateToGallery(
   galleryId: string,
   stateName: string,
 ) {
-  var gallery = galleriesById[galleryId];
+  const gallery = galleriesById[galleryId];
   if (!gallery) return;
 
-  var el = svgContainer.querySelector('#' + gallery.svgGroupId) as HTMLElement | null;
+  const el = svgContainer.querySelector('#' + gallery.svgGroupId) as HTMLElement | null;
   if (!el) return;
 
-  var colorConfig = editorConfig.colorStates[galleryId as keyof typeof editorConfig.colorStates];
-  var stateConfig = colorConfig ? colorConfig[stateName as keyof typeof colorConfig] : null;
+  const colorConfig = editorConfig.colorStates[galleryId as keyof typeof editorConfig.colorStates];
+  const stateConfig = colorConfig ? colorConfig[stateName as keyof typeof colorConfig] : null;
   if (!stateConfig) return;
 
   // Visibility
@@ -210,7 +210,7 @@ function applyColorStateToGallery(
     el.style.visibility = 'hidden';
     el.style.pointerEvents = 'none';
     el.style.filter = 'none';
-    var textGroupEl = gallery.textGroupId ? svgContainer.querySelector('#' + gallery.textGroupId) as HTMLElement | null : null;
+    const textGroupEl = gallery.textGroupId ? svgContainer.querySelector('#' + gallery.textGroupId) as HTMLElement | null : null;
     if (textGroupEl) {
       textGroupEl.style.visibility = 'visible';
     }
@@ -223,8 +223,8 @@ function applyColorStateToGallery(
 
   // Child group visibility + opacity
   if (stateConfig.visibility === 'visible') {
-    var childGroups = el.querySelectorAll('g');
-    for (var cg = 0; cg < childGroups.length; cg++) {
+    const childGroups = el.querySelectorAll('g');
+    for (const cg = 0; cg < childGroups.length; cg++) {
       (childGroups[cg] as unknown as HTMLElement).style.visibility = '';
       if (stateConfig.fillOverride || stateConfig.elementFills) {
         (childGroups[cg] as unknown as HTMLElement).style.opacity = '1';
@@ -236,15 +236,15 @@ function applyColorStateToGallery(
 
   // Fill override
   if (stateConfig.fillOverride) {
-    var fills = el.querySelectorAll('path, polygon, rect, line, polyline, circle');
+    const fills = el.querySelectorAll('path, polygon, rect, line, polyline, circle');
     if (stateConfig.fillOverride === 'transparent') {
-      for (var ft = 0; ft < fills.length; ft++) {
+      for (const ft = 0; ft < fills.length; ft++) {
         (fills[ft] as HTMLElement).style.display = 'none';
         (fills[ft] as HTMLElement).style.fill = '';
         (fills[ft] as HTMLElement).style.opacity = '';
       }
     } else {
-      for (var ff = 0; ff < fills.length; ff++) {
+      for (const ff = 0; ff < fills.length; ff++) {
         if (getPatternFillId(fills[ff])) continue;
         (fills[ff] as HTMLElement).style.display = '';
         (fills[ff] as HTMLElement).style.fill = stateConfig.fillOverride;
@@ -252,8 +252,8 @@ function applyColorStateToGallery(
       }
     }
   } else {
-    var clears = el.querySelectorAll('path, polygon, rect, line, polyline, circle');
-    for (var c = 0; c < clears.length; c++) {
+    const clears = el.querySelectorAll('path, polygon, rect, line, polyline, circle');
+    for (const c = 0; c < clears.length; c++) {
       (clears[c] as HTMLElement).style.fill = '';
       (clears[c] as HTMLElement).style.display = '';
       (clears[c] as HTMLElement).style.opacity = '';
@@ -262,9 +262,9 @@ function applyColorStateToGallery(
 
   // Per-element fills
   if (stateConfig.elementFills) {
-    var efKeys = Object.keys(stateConfig.elementFills);
-    for (var ef = 0; ef < efKeys.length; ef++) {
-      var efEl = findElementByEditorId(el, efKeys[ef]);
+    const efKeys = Object.keys(stateConfig.elementFills);
+    for (const ef = 0; ef < efKeys.length; ef++) {
+      const efEl = findElementByEditorId(el, efKeys[ef]);
       if (!efEl) efEl = findElementByEditorId(svgContainer, efKeys[ef]);
       if (efEl) {
         if (stateConfig.elementFills[efKeys[ef]] === 'transparent') {
@@ -272,7 +272,7 @@ function applyColorStateToGallery(
           (efEl as HTMLElement).style.fill = '';
           (efEl as HTMLElement).style.opacity = '';
         } else {
-          var tinted = applyTintedPatternFill(
+          const tinted = applyTintedPatternFill(
             svgContainer, efEl, stateConfig.elementFills[efKeys[ef]],
             galleryId + '_' + stateName
           );
@@ -287,13 +287,13 @@ function applyColorStateToGallery(
   }
 
   // Text state
-  var textGroup = gallery.textGroupId ? svgContainer.querySelector('#' + gallery.textGroupId) as HTMLElement | null : null;
+  const textGroup = gallery.textGroupId ? svgContainer.querySelector('#' + gallery.textGroupId) as HTMLElement | null : null;
   if (textGroup && stateConfig.textVisibility) {
     textGroup.style.visibility = stateConfig.textVisibility === 'hidden' ? 'hidden' : 'visible';
   }
   if (textGroup && stateConfig.textFill) {
-    var textEls = textGroup.querySelectorAll('text, tspan');
-    for (var te = 0; te < textEls.length; te++) {
+    const textEls = textGroup.querySelectorAll('text, tspan');
+    for (const te = 0; te < textEls.length; te++) {
       (textEls[te] as HTMLElement).style.fill = stateConfig.textFill;
     }
   }
@@ -307,24 +307,24 @@ function applySharedElementFills(
   catGalleryIds: string[],
   activeGalleryId: string | null,
 ) {
-  for (var gi = 0; gi < catGalleryIds.length; gi++) {
-    var galId = catGalleryIds[gi];
-    var colorCfg = editorConfig.colorStates[galId as keyof typeof editorConfig.colorStates];
+  for (const gi = 0; gi < catGalleryIds.length; gi++) {
+    const galId = catGalleryIds[gi];
+    const colorCfg = editorConfig.colorStates[galId as keyof typeof editorConfig.colorStates];
     if (!colorCfg) continue;
-    var stName = activeGalleryId == null
+    const stName = activeGalleryId == null
       ? 'category_active'
       : (galId === activeGalleryId ? 'gallery_active' : 'gallery_inactive');
-    var stCfg = colorCfg[stName as keyof typeof colorCfg];
+    const stCfg = colorCfg[stName as keyof typeof colorCfg];
     if (stCfg && stCfg.elementFills) {
-      var keys = Object.keys(stCfg.elementFills);
-      for (var k = 0; k < keys.length; k++) {
-        var el = findElementByEditorId(svgContainer, keys[k]);
+      const keys = Object.keys(stCfg.elementFills);
+      for (const k = 0; k < keys.length; k++) {
+        const el = findElementByEditorId(svgContainer, keys[k]);
         if (!el) continue;
         if (stCfg.elementFills[keys[k]] === 'transparent') {
           (el as HTMLElement).style.display = 'none';
           (el as HTMLElement).style.visibility = 'hidden';
         } else {
-          var tinted = applyTintedPatternFill(
+          const tinted = applyTintedPatternFill(
             svgContainer, el, stCfg.elementFills[keys[k]],
             galId + '_' + stName
           );
@@ -437,18 +437,18 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
         }
 
         // Hide route paths layer
-        var routeLayer = sanitizedSvg.querySelector('#Layer_21');
+        const routeLayer = sanitizedSvg.querySelector('#Layer_21');
         if (routeLayer) {
           (routeLayer as HTMLElement).style.display = 'none';
-          var st27Path = routeLayer.querySelector('.st27');
+          const st27Path = routeLayer.querySelector('.st27');
           if (st27Path) {
             (st27Path as HTMLElement).style.display = 'none';
           }
-          var firstSibling = routeLayer.nextElementSibling;
+          const firstSibling = routeLayer.nextElementSibling;
           if (firstSibling && firstSibling.tagName.toLowerCase() === 'g' && !firstSibling.id) {
             firstSibling.setAttribute('data-route-extra', 'true');
             (firstSibling as HTMLElement).style.display = 'none';
-            var secondSibling = firstSibling.nextElementSibling;
+            const secondSibling = firstSibling.nextElementSibling;
             if (secondSibling && secondSibling.tagName.toLowerCase() === 'g' && !secondSibling.id) {
               (secondSibling as HTMLElement).style.display = 'none';
             }
@@ -487,15 +487,15 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
 
   // Toggle route paths layer visibility
   useEffect(function toggleRoutePaths() {
-    var container = svgContainerRef.current;
+    const container = svgContainerRef.current;
     if (!container) return;
-    var showDisplay = showPaths ? 'block' : 'none';
-    var routeLayer = container.querySelector('#Layer_21') as HTMLElement | null;
+    const showDisplay = showPaths ? 'block' : 'none';
+    const routeLayer = container.querySelector('#Layer_21') as HTMLElement | null;
     if (routeLayer) {
       routeLayer.style.display = showDisplay;
     }
-    var extraLayers = container.querySelectorAll('[data-route-extra]');
-    for (var ei = 0; ei < extraLayers.length; ei++) {
+    const extraLayers = container.querySelectorAll('[data-route-extra]');
+    for (const ei = 0; ei < extraLayers.length; ei++) {
       (extraLayers[ei] as HTMLElement).style.display = showDisplay;
     }
   }, [showPaths]);
@@ -503,15 +503,15 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
   // Compute POI layer rectangle to match SVG xMidYMid slice rendering
   useEffect(function computePoiRect() {
     if (!svgViewBox) return;
-    var vbW = svgViewBox.w;
-    var vbH = svgViewBox.h;
+    const vbW = svgViewBox.w;
+    const vbH = svgViewBox.h;
 
     function updateRect() {
-      var cW = window.innerWidth;
-      var cH = window.innerHeight;
-      var scale = Math.max(cW / vbW, cH / vbH);
-      var w = vbW * scale;
-      var h = vbH * scale;
+      const cW = window.innerWidth;
+      const cH = window.innerHeight;
+      const scale = Math.max(cW / vbW, cH / vbH);
+      const w = vbW * scale;
+      const h = vbH * scale;
       setPoiLayerRect({
         w: w,
         h: h,
@@ -621,7 +621,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
                   (efEl as HTMLElement).style.fill = '';
                   (efEl as HTMLElement).style.opacity = '';
                 } else {
-                  var tinted = applyTintedPatternFill(
+                  const tinted = applyTintedPatternFill(
                     svgContainer, efEl, stateConfig.elementFills[efKeys[ef]],
                     gallery.id + '_' + stateName
                   );
@@ -655,17 +655,17 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
 
       // Re-apply elementFills LAST for active galleries
       if (viewState.screen === 'category-view' && viewState.activeCategoryId && !showPaths) {
-        var activeCat = categoriesById[viewState.activeCategoryId];
+        const activeCat = categoriesById[viewState.activeCategoryId];
         if (activeCat) {
-          var catGalleryIds = activeCat.galleryIds.map(function(id) { return id as string; });
+          const catGalleryIds = activeCat.galleryIds.map((id) => { return id as string; });
           applySharedElementFills(svgContainer, catGalleryIds, null);
         }
       }
 
       if (viewState.screen === 'gallery-view' && viewState.activeGalleryId && viewState.activeCategoryId && !showPaths) {
-        var galActiveCat = categoriesById[viewState.activeCategoryId];
+        const galActiveCat = categoriesById[viewState.activeCategoryId];
         if (galActiveCat) {
-          var galCatIds = galActiveCat.galleryIds.map(function(id) { return id as string; });
+          const galCatIds = galActiveCat.galleryIds.map((id) => { return id as string; });
           applySharedElementFills(svgContainer, galCatIds, viewState.activeGalleryId);
         }
       }
@@ -768,17 +768,17 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
   }, [viewState.screen, viewState.activeCategoryId, viewState.activeGalleryId, showPaths]);
 
   // Hand hint: flash gallery to gallery_active color during simulated tap
-  var flashCatRef = useRef<{ catGalleryIds: string[] } | null>(null);
+  const flashCatRef = useRef<{ catGalleryIds: string[] } | null>(null);
   useEffect(function handleGalleryFlash() {
-    var flashId = handHint.flashGalleryId;
+    const flashId = handHint.flashGalleryId;
 
     if (!flashId) {
-      var prev = flashCatRef.current;
+      const prev = flashCatRef.current;
       if (prev) {
         flashCatRef.current = null;
-        var sc = svgContainerRef.current;
+        const sc = svgContainerRef.current;
         if (sc) {
-          for (var ri = 0; ri < prev.catGalleryIds.length; ri++) {
+          for (const ri = 0; ri < prev.catGalleryIds.length; ri++) {
             applyColorStateToGallery(sc, prev.catGalleryIds[ri], 'category_active');
           }
           applySharedElementFills(sc, prev.catGalleryIds, null);
@@ -787,19 +787,19 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
       return;
     }
 
-    var svgContainer = svgContainerRef.current;
+    const svgContainer = svgContainerRef.current;
     if (!svgContainer) return;
 
-    var flashGallery = galleriesById[flashId];
+    const flashGallery = galleriesById[flashId];
     if (!flashGallery) return;
-    var cat = categoriesById[flashGallery.categoryId];
+    const cat = categoriesById[flashGallery.categoryId];
     if (!cat) return;
 
-    var catGalleryIds = cat.galleryIds.map(function(id) { return id as string; });
+    const catGalleryIds = cat.galleryIds.map((id) => { return id as string; });
     flashCatRef.current = { catGalleryIds: catGalleryIds };
 
-    for (var si = 0; si < catGalleryIds.length; si++) {
-      var sibState = catGalleryIds[si] === flashId ? 'gallery_active' : 'gallery_inactive';
+    for (const si = 0; si < catGalleryIds.length; si++) {
+      const sibState = catGalleryIds[si] === flashId ? 'gallery_active' : 'gallery_inactive';
       applyColorStateToGallery(svgContainer, catGalleryIds[si], sibState);
     }
 
@@ -810,13 +810,13 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
   function handleGalleryDown(e: React.PointerEvent) {
     if (viewState.screen !== 'category-view' || !onSelectGallery) return;
 
-    var target = e.target as Element;
-    var current: Element | null = target;
-    var container = svgContainerRef.current;
+    const target = e.target as Element;
+    const current: Element | null = target;
+    const container = svgContainerRef.current;
 
     while (current && current !== container) {
       if (current.id) {
-        var matchedGallery = galleries.find(function(g) { return g.svgGroupId === current!.id; });
+        const matchedGallery = galleries.find((g) => { return g.svgGroupId === current!.id; });
         if (matchedGallery) {
           if (matchedGallery.categoryId === viewState.activeCategoryId) {
             onSelectGallery(matchedGallery.id);
@@ -871,7 +871,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
             }}
           >
             {poisForCurrentView.map((poi) => {
-              var isGalleryView = viewState.screen === 'gallery-view'
+              const isGalleryView = viewState.screen === 'gallery-view'
                 || (handHint.flashGalleryId != null && poi.galleryId === handHint.flashGalleryId);
               return (
                 <div
@@ -891,7 +891,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
                         src={poi.imageUrl}
                         alt={poi.title}
                         draggable={false}
-                        onError={function(e) { (e.target as HTMLImageElement).style.display = 'none'; }}
+                        onError={(e) { (e.target as HTMLImageElement).style.display = 'none'; }}
                       />
                     </div>
                   )}
@@ -932,10 +932,10 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
               src="/display/templates/custom08/elements/map-pin-marker.svg"
               alt="You are here"
               draggable={false}
-              onPointerDown={function() { setShowPaths(true); }}
-              onPointerUp={function() { setShowPaths(false); }}
-              onPointerLeave={function() { setShowPaths(false); }}
-              onPointerCancel={function() { setShowPaths(false); }}
+              onPointerDown={() { setShowPaths(true); }}
+              onPointerUp={() { setShowPaths(false); }}
+              onPointerLeave={() { setShowPaths(false); }}
+              onPointerCancel={() { setShowPaths(false); }}
               style={{
                 position: 'absolute',
                 left: youAreHerePosition.x + '%',

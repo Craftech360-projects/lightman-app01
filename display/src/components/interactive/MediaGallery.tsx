@@ -18,13 +18,13 @@ interface MediaGalleryProps {
 // ==========================================
 
 export function MediaGallery(props: MediaGalleryProps) {
-  var items = props.items;
-  var categories = props.categories;
-  var selectedCategory = props.selectedCategory;
-  var onItemSelect = props.onItemSelect;
-  var onCategoryChange = props.onCategoryChange;
+  const items = props.items;
+  const categories = props.categories;
+  const selectedCategory = props.selectedCategory;
+  const onItemSelect = props.onItemSelect;
+  const onCategoryChange = props.onCategoryChange;
 
-  var scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   // ─── Detect media type from item ──────────────────────────────
 
@@ -32,7 +32,7 @@ export function MediaGallery(props: MediaGalleryProps) {
     if (item.type === 'video') return 'video';
     if (item.type === 'image') {
       // Check if it's actually a PDF by URL or metadata
-      var url = item.url.toLowerCase();
+      const url = item.url.toLowerCase();
       if (url.endsWith('.pdf')) return 'pdf';
       if (item.metadata && item.metadata.type === 'pdf') return 'pdf';
       return 'image';
@@ -42,10 +42,10 @@ export function MediaGallery(props: MediaGalleryProps) {
 
   // ─── Category filter bar ──────────────────────────────────────
 
-  var renderCategoryFilter = useCallback(function () {
+  const renderCategoryFilter = useCallback(() => {
     if (!categories || categories.length === 0) return null;
 
-    var filterBarStyle: React.CSSProperties = {
+    const filterBarStyle: React.CSSProperties = {
       position: 'absolute',
       top: 0,
       left: 0,
@@ -61,17 +61,17 @@ export function MediaGallery(props: MediaGalleryProps) {
       borderBottom: '1px solid #333',
     };
 
-    var buttons = [
+    const buttons = [
       React.createElement(
         'button',
         {
           key: 'all',
           style: getCategoryButtonStyle(selectedCategory === null),
-          onTouchStart: function (e: any) {
+          onTouchStart: (e: any) => {
             e.preventDefault();
             onCategoryChange(null);
           },
-          onClick: function () {
+          onClick: () => {
             onCategoryChange(null);
           },
         },
@@ -79,18 +79,18 @@ export function MediaGallery(props: MediaGalleryProps) {
       )
     ];
 
-    categories.forEach(function (cat) {
+    categories.forEach((cat) => {
       buttons.push(
         React.createElement(
           'button',
           {
             key: cat,
             style: getCategoryButtonStyle(selectedCategory === cat),
-            onTouchStart: function (e: any) {
+            onTouchStart: (e: any) => {
               e.preventDefault();
               onCategoryChange(cat);
             },
-            onClick: function () {
+            onClick: () => {
               onCategoryChange(cat);
             },
           },
@@ -124,9 +124,9 @@ export function MediaGallery(props: MediaGalleryProps) {
 
   // ─── Grid items ───────────────────────────────────────────────
 
-  var renderGridItems = useCallback(function () {
+  const renderGridItems = useCallback(() => {
     if (items.length === 0) {
-      var emptyStyle: React.CSSProperties = {
+      const emptyStyle: React.CSSProperties = {
         width: '100%',
         height: '100%',
         display: 'flex',
@@ -144,19 +144,19 @@ export function MediaGallery(props: MediaGalleryProps) {
       );
     }
 
-    return items.map(function (item) {
-      var mediaType = getMediaType(item);
+    return items.map((item) => {
+      const mediaType = getMediaType(item);
 
       return React.createElement(
         'div',
         {
           key: item.id,
           style: getGridItemStyle(),
-          onTouchStart: function (e: any) {
+          onTouchStart: (e: any) => {
             e.preventDefault();
             onItemSelect(item.id);
           },
-          onClick: function () {
+          onClick: () => {
             onItemSelect(item.id);
           },
         },
@@ -202,7 +202,7 @@ export function MediaGallery(props: MediaGalleryProps) {
   }
 
   function getOverlayIconStyle(iconType: 'play' | 'pdf'): React.CSSProperties {
-    var baseStyle: React.CSSProperties = {
+    const baseStyle: React.CSSProperties = {
       position: 'absolute',
       top: '50%',
       left: '50%',
@@ -241,17 +241,17 @@ export function MediaGallery(props: MediaGalleryProps) {
 
   // ─── Main render ──────────────────────────────────────────────
 
-  var hasCategories = categories && categories.length > 0;
-  var topOffset = hasCategories ? '80px' : '0';
+  const hasCategories = categories && categories.length > 0;
+  const topOffset = hasCategories ? '80px' : '0';
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'relative',
     width: '100%',
     height: '100%',
     backgroundColor: '#000',
   };
 
-  var gridContainerStyle: React.CSSProperties = {
+  const gridContainerStyle: React.CSSProperties = {
     position: 'absolute',
     top: topOffset,
     left: 0,
@@ -263,7 +263,7 @@ export function MediaGallery(props: MediaGalleryProps) {
     padding: '32px',
   };
 
-  var gridStyle: React.CSSProperties = {
+  const gridStyle: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
     gap: '24px',

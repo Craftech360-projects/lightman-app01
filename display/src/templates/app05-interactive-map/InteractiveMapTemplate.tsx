@@ -22,9 +22,9 @@ interface InteractiveMapTemplateProps {
 
 function InteractiveMapTemplate(props: InteractiveMapTemplateProps) {
   useAppShell();
-  var navConfig = props.config;
+  const navConfig = props.config;
 
-  var idle = useIdleTimer({
+  const idle = useIdleTimer({
     enabled: true,
     inactivityTimeout: navConfig.inactivityTimeout,
   });
@@ -35,8 +35,8 @@ function InteractiveMapTemplate(props: InteractiveMapTemplateProps) {
     instanceId: props.instanceId,
   });
 
-  var handleInteraction = useCallback(
-    function () {
+  const handleInteraction = useCallback(
+    () => {
       idle.resetInactivityTimer();
     },
     [idle.resetInactivityTimer]

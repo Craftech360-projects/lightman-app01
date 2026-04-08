@@ -6,7 +6,7 @@
  * Falls back gracefully if Cache API is not available.
  */
 
-var CACHE_NAME = 'lightman-media-v1';
+const CACHE_NAME = 'lightman-media-v1';
 
 function isCacheApiAvailable(): boolean {
   return typeof caches !== 'undefined';
@@ -19,8 +19,8 @@ export async function cacheMedia(url: string): Promise<void> {
   if (!isCacheApiAvailable()) return;
 
   try {
-    var c = await caches.open(CACHE_NAME);
-    var existing = await c.match(url);
+    const c = await caches.open(CACHE_NAME);
+    const existing = await c.match(url);
     if (!existing) {
       await c.add(url);
     }
@@ -40,8 +40,8 @@ export async function getCachedMedia(url: string): Promise<Response | undefined>
   if (!isCacheApiAvailable()) return undefined;
 
   try {
-    var c = await caches.open(CACHE_NAME);
-    var response = await c.match(url);
+    const c = await caches.open(CACHE_NAME);
+    const response = await c.match(url);
     return response || undefined;
   } catch (err) {
     return undefined;
@@ -55,7 +55,7 @@ export async function removeCachedMedia(url: string): Promise<void> {
   if (!isCacheApiAvailable()) return;
 
   try {
-    var c = await caches.open(CACHE_NAME);
+    const c = await caches.open(CACHE_NAME);
     await c.delete(url);
   } catch (err) {
     // Silently fail
@@ -68,11 +68,9 @@ export async function removeCachedMedia(url: string): Promise<void> {
 export async function cacheMediaBatch(urls: string[]): Promise<void> {
   if (!isCacheApiAvailable()) return;
 
-  var promises = urls.map(function(url) {
-    return cacheMedia(url);
-  });
+  const promises = urls.map((url) => cacheMedia(url));
 
-  await Promise.all(promises).catch(function() {
+  await Promise.all(promises).catch(() => {
     // Silently fail batch caching
   });
 }
@@ -97,8 +95,8 @@ export async function getMediaCacheSize(): Promise<number> {
   if (!isCacheApiAvailable()) return 0;
 
   try {
-    var c = await caches.open(CACHE_NAME);
-    var keys = await c.keys();
+    const c = await caches.open(CACHE_NAME);
+    const keys = await c.keys();
     return keys.length;
   } catch (err) {
     return 0;

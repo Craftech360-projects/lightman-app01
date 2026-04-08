@@ -22,25 +22,23 @@ export function TransitionLayer({
   onTransitionComplete,
 }: TransitionLayerProps) {
   // Track two layers: front (visible) and back (incoming)
-  var [layers, setLayers] = useState<{
+  const [layers, setLayers] = useState<{
     front: { key: string; content: React.ReactNode };
     back: { key: string; content: React.ReactNode } | null;
   }>({
     front: { key: contentKey, content: children },
     back: null,
   });
-  var [isTransitioning, setIsTransitioning] = useState(false);
-  var transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var rafIdRef = useRef<number | null>(null);
-  var prevKeyRef = useRef(contentKey);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const prevKeyRef = useRef(contentKey);
 
   // When contentKey changes, start transition
-  useEffect(function () {
+  useEffect(() => {
     if (contentKey === prevKeyRef.current) {
       // Just update the front content without transition
-      setLayers(function (prev) {
-        return { ...prev, front: { key: contentKey, content: children } };
-      });
+      setLayers((prev) => ({ ...prev, front: { key: contentKey, content: children } }));
       return;
     }
 
@@ -49,21 +47,19 @@ export function TransitionLayer({
     if (transition === 'none') {
       // Instant switch
       setLayers({ front: { key: contentKey, content: children }, back: null });
-      if (onTransitionComplete) onTransitionComplete();
+      onTransitionComplete?.();
       return;
     }
 
     // Start transition: put new content in back layer
-    setLayers(function (prev) {
-      return {
-        front: prev.front,
-        back: { key: contentKey, content: children },
-      };
-    });
+    setLayers((prev) => ({
+      front: prev.front,
+      back: { key: contentKey, content: children },
+    }));
 
     // Trigger animation on next frame
-    rafIdRef.current = requestAnimationFrame(function () {
-      rafIdRef.current = requestAnimationFrame(function () {
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = requestAnimationFrame(() => {
         rafIdRef.current = null;
         setIsTransitioning(true);
       });
@@ -73,13 +69,13 @@ export function TransitionLayer({
     if (transitionTimerRef.current) {
       clearTimeout(transitionTimerRef.current);
     }
-    transitionTimerRef.current = setTimeout(function () {
+    transitionTimerRef.current = setTimeout(() => {
       setIsTransitioning(false);
       setLayers({ front: { key: contentKey, content: children }, back: null });
-      if (onTransitionComplete) onTransitionComplete();
+      onTransitionComplete?.();
     }, transitionDuration);
 
-    return function () {
+    return () => {
       if (transitionTimerRef.current) {
         clearTimeout(transitionTimerRef.current);
         transitionTimerRef.current = null;
@@ -95,7 +91,7 @@ export function TransitionLayer({
 
   // Build styles based on transition type
   function getFrontStyle(): React.CSSProperties {
-    var base: React.CSSProperties = {
+    const base: React.CSSProperties = {
       position: 'absolute',
       top: 0,
       left: 0,
@@ -106,24 +102,24 @@ export function TransitionLayer({
 
     if (!isTransitioning || !layers.back) return base;
 
-    var dur = transitionDuration + 'ms';
+    const dur = `${transitionDuration}ms`;
 
     switch (transition) {
       case 'fade':
-        return { ...base, opacity: 0, transition: 'opacity ' + dur + ' ease-in-out' };
+        return { ...base, opacity: 0, transition: `opacity ${dur} ease-in-out` };
       case 'slide-left':
-        return { ...base, transform: 'translateX(-100%) translateZ(0)', transition: 'transform ' + dur + ' ease-in-out' };
+        return { ...base, transform: 'translateX(-100%) translateZ(0)', transition: `transform ${dur} ease-in-out` };
       case 'slide-right':
-        return { ...base, transform: 'translateX(100%) translateZ(0)', transition: 'transform ' + dur + ' ease-in-out' };
+        return { ...base, transform: 'translateX(100%) translateZ(0)', transition: `transform ${dur} ease-in-out` };
       case 'dissolve':
-        return { ...base, opacity: 0, transition: 'opacity ' + dur + ' steps(8)' };
+        return { ...base, opacity: 0, transition: `opacity ${dur} steps(8)` };
       default:
         return base;
     }
   }
 
   function getBackStyle(): React.CSSProperties {
-    var base: React.CSSProperties = {
+    const base: React.CSSProperties = {
       position: 'absolute',
       top: 0,
       left: 0,
@@ -146,17 +142,17 @@ export function TransitionLayer({
       }
     }
 
-    var dur = transitionDuration + 'ms';
+    const dur = `${transitionDuration}ms`;
 
     switch (transition) {
       case 'fade':
-        return { ...base, opacity: 1, transition: 'opacity ' + dur + ' ease-in-out' };
+        return { ...base, opacity: 1, transition: `opacity ${dur} ease-in-out` };
       case 'slide-left':
-        return { ...base, transform: 'translateX(0) translateZ(0)', transition: 'transform ' + dur + ' ease-in-out' };
+        return { ...base, transform: 'translateX(0) translateZ(0)', transition: `transform ${dur} ease-in-out` };
       case 'slide-right':
-        return { ...base, transform: 'translateX(0) translateZ(0)', transition: 'transform ' + dur + ' ease-in-out' };
+        return { ...base, transform: 'translateX(0) translateZ(0)', transition: `transform ${dur} ease-in-out` };
       case 'dissolve':
-        return { ...base, opacity: 1, transition: 'opacity ' + dur + ' steps(8)' };
+        return { ...base, opacity: 1, transition: `opacity ${dur} steps(8)` };
       default:
         return base;
     }

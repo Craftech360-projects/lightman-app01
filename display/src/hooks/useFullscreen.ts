@@ -20,7 +20,7 @@ export function useFullscreen(options: UseFullscreenOptions = {}) {
 
   const requestFullscreen = useCallback(() => {
     const el = document.documentElement;
-    // Try standard, then webkit prefix (Chromium 56)
+    // Try standard, then webkit prefix for older browsers
     if (el.requestFullscreen) {
       el.requestFullscreen().catch(() => {});
     } else if ((el as any).webkitRequestFullscreen) {

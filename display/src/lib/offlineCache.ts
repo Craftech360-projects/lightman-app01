@@ -3,11 +3,11 @@
 // IndexedDB-based with in-memory fallback
 // ==========================================
 
-var DB_NAME = 'lightman-cache';
-var STORE_NAME = 'entries';
-var DB_VERSION = 1;
-var DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-var PREFIX = '[OfflineCache]';
+const DB_NAME = 'lightman-cache';
+const STORE_NAME = 'entries';
+const DB_VERSION = 1;
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PREFIX = '[OfflineCache]';
 
 // ==========================================
 // Types
@@ -24,10 +24,10 @@ interface CacheEntry {
 // In-memory fallback
 // ==========================================
 
-var memoryStore: { [key: string]: CacheEntry } = {};
+const memoryStore: { [key: string]: CacheEntry } = {};
 
 function memoryGet(key: string): CacheEntry | null {
-  var entry = memoryStore[key];
+  const entry = memoryStore[key];
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {
     delete memoryStore[key];
@@ -37,10 +37,10 @@ function memoryGet(key: string): CacheEntry | null {
 }
 
 function memorySet(key: string, data: unknown, ttlMs: number): void {
-  var now = Date.now();
+  const now = Date.now();
   memoryStore[key] = {
-    key: key,
-    data: data,
+    key,
+    data,
     cachedAt: now,
     expiresAt: now + ttlMs,
   };
@@ -51,14 +51,14 @@ function memoryRemove(key: string): void {
 }
 
 function memoryClear(): void {
-  var keys = Object.keys(memoryStore);
-  for (var i = 0; i < keys.length; i++) {
+  const keys = Object.keys(memoryStore);
+  for (let i = 0; i < keys.length; i++) {
     delete memoryStore[keys[i]];
   }
 }
 
 function memoryHas(key: string): boolean {
-  var entry = memoryStore[key];
+  const entry = memoryStore[key];
   if (!entry) return false;
   if (Date.now() > entry.expiresAt) {
     delete memoryStore[key];
@@ -71,8 +71,8 @@ function memoryHas(key: string): boolean {
 // IndexedDB helpers
 // ==========================================
 
-var _dbInstance: IDBDatabase | null = null;
-var _dbFailed = false;
+let _dbInstance: IDBDatabase | null = null;
+let _dbFailed = false;
 
 function isIDBAvailable(): boolean {
   try {
@@ -91,29 +91,29 @@ function openDB(): Promise<IDBDatabase> {
     return Promise.reject(new Error('IndexedDB previously failed to open'));
   }
 
-  return new Promise(function (resolve, reject) {
+  return new Promise((resolve, reject) => {
     try {
-      var request = indexedDB.open(DB_NAME, DB_VERSION);
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-      request.onupgradeneeded = function () {
-        var db = request.result;
+      request.onupgradeneeded = () => {
+        const db = request.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME, { keyPath: 'key' });
         }
       };
 
-      request.onsuccess = function () {
+      request.onsuccess = () => {
         _dbInstance = request.result;
 
         // Handle unexpected close
-        _dbInstance.onclose = function () {
+        _dbInstance.onclose = () => {
           _dbInstance = null;
         };
 
         resolve(_dbInstance);
       };
 
-      request.onerror = function () {
+      request.onerror = () => {
         _dbFailed = true;
         console.warn(PREFIX, 'Failed to open IndexedDB, falling back to memory');
         reject(request.error);
@@ -127,15 +127,15 @@ function openDB(): Promise<IDBDatabase> {
 }
 
 function idbGet(key: string): Promise<CacheEntry | null> {
-  return openDB().then(function (db) {
-    return new Promise(function (resolve, reject) {
+  return openDB().then((db) => {
+    return new Promise((resolve, reject) => {
       try {
-        var tx = db.transaction(STORE_NAME, 'readonly');
-        var store = tx.objectStore(STORE_NAME);
-        var request = store.get(key);
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.get(key);
 
-        request.onsuccess = function () {
-          var entry = request.result as CacheEntry | undefined;
+        request.onsuccess = () => {
+          const entry = request.result as CacheEntry | undefined;
           if (!entry) {
             resolve(null);
             return;
@@ -143,14 +143,14 @@ function idbGet(key: string): Promise<CacheEntry | null> {
           // Check expiration
           if (Date.now() > entry.expiresAt) {
             // Expired — remove in background, return null
-            idbRemove(key).catch(function () { /* ignore cleanup errors */ });
+            idbRemove(key).catch(() => { /* ignore cleanup errors */ });
             resolve(null);
             return;
           }
           resolve(entry);
         };
 
-        request.onerror = function () {
+        request.onerror = () => {
           reject(request.error);
         };
       } catch (e) {
@@ -161,26 +161,26 @@ function idbGet(key: string): Promise<CacheEntry | null> {
 }
 
 function idbSet(key: string, data: unknown, ttlMs: number): Promise<void> {
-  return openDB().then(function (db) {
-    return new Promise(function (resolve, reject) {
+  return openDB().then((db) => {
+    return new Promise((resolve, reject) => {
       try {
-        var now = Date.now();
-        var entry: CacheEntry = {
-          key: key,
-          data: data,
+        const now = Date.now();
+        const entry: CacheEntry = {
+          key,
+          data,
           cachedAt: now,
           expiresAt: now + ttlMs,
         };
 
-        var tx = db.transaction(STORE_NAME, 'readwrite');
-        var store = tx.objectStore(STORE_NAME);
-        var request = store.put(entry);
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.put(entry);
 
-        request.onsuccess = function () {
+        request.onsuccess = () => {
           resolve();
         };
 
-        request.onerror = function () {
+        request.onerror = () => {
           reject(request.error);
         };
       } catch (e) {
@@ -191,18 +191,18 @@ function idbSet(key: string, data: unknown, ttlMs: number): Promise<void> {
 }
 
 function idbRemove(key: string): Promise<void> {
-  return openDB().then(function (db) {
-    return new Promise(function (resolve, reject) {
+  return openDB().then((db) => {
+    return new Promise((resolve, reject) => {
       try {
-        var tx = db.transaction(STORE_NAME, 'readwrite');
-        var store = tx.objectStore(STORE_NAME);
-        var request = store.delete(key);
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.delete(key);
 
-        request.onsuccess = function () {
+        request.onsuccess = () => {
           resolve();
         };
 
-        request.onerror = function () {
+        request.onerror = () => {
           reject(request.error);
         };
       } catch (e) {
@@ -213,18 +213,18 @@ function idbRemove(key: string): Promise<void> {
 }
 
 function idbClear(): Promise<void> {
-  return openDB().then(function (db) {
-    return new Promise(function (resolve, reject) {
+  return openDB().then((db) => {
+    return new Promise((resolve, reject) => {
       try {
-        var tx = db.transaction(STORE_NAME, 'readwrite');
-        var store = tx.objectStore(STORE_NAME);
-        var request = store.clear();
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.clear();
 
-        request.onsuccess = function () {
+        request.onsuccess = () => {
           resolve();
         };
 
-        request.onerror = function () {
+        request.onerror = () => {
           reject(request.error);
         };
       } catch (e) {
@@ -235,36 +235,32 @@ function idbClear(): Promise<void> {
 }
 
 function idbHas(key: string): Promise<boolean> {
-  return idbGet(key).then(function (entry) {
-    return entry !== null;
-  });
+  return idbGet(key).then((entry) => entry !== null);
 }
 
 // ==========================================
 // Public API — wraps IDB with memory fallback
 // ==========================================
 
-var offlineCache = {
-  get: function (key: string): Promise<unknown | null> {
+const offlineCache = {
+  get: (key: string): Promise<unknown | null> => {
     if (!isIDBAvailable() || _dbFailed) {
-      var entry = memoryGet(key);
+      const entry = memoryGet(key);
       return Promise.resolve(entry ? entry.data : null);
     }
 
     return idbGet(key).then(
-      function (entry) {
-        return entry ? entry.data : null;
-      },
-      function (_err) {
-        console.warn(PREFIX, 'IDB get failed for key "' + key + '", using memory fallback');
-        var fallback = memoryGet(key);
+      (entry) => entry ? entry.data : null,
+      (_err) => {
+        console.warn(PREFIX, `IDB get failed for key "${key}", using memory fallback`);
+        const fallback = memoryGet(key);
         return fallback ? fallback.data : null;
       }
     );
   },
 
-  set: function (key: string, data: unknown, ttlMs?: number): Promise<void> {
-    var ttl = ttlMs !== undefined ? ttlMs : DEFAULT_TTL_MS;
+  set: (key: string, data: unknown, ttlMs?: number): Promise<void> => {
+    const ttl = ttlMs !== undefined ? ttlMs : DEFAULT_TTL_MS;
 
     // Always write to memory as backup
     memorySet(key, data, ttl);
@@ -274,14 +270,14 @@ var offlineCache = {
     }
 
     return idbSet(key, data, ttl).then(
-      function () { /* success */ },
-      function (_err) {
-        console.warn(PREFIX, 'IDB set failed for key "' + key + '", stored in memory only');
+      () => { /* success */ },
+      (_err) => {
+        console.warn(PREFIX, `IDB set failed for key "${key}", stored in memory only`);
       }
     );
   },
 
-  remove: function (key: string): Promise<void> {
+  remove: (key: string): Promise<void> => {
     memoryRemove(key);
 
     if (!isIDBAvailable() || _dbFailed) {
@@ -289,14 +285,14 @@ var offlineCache = {
     }
 
     return idbRemove(key).then(
-      function () { /* success */ },
-      function (_err) {
-        console.warn(PREFIX, 'IDB remove failed for key "' + key + '"');
+      () => { /* success */ },
+      (_err) => {
+        console.warn(PREFIX, `IDB remove failed for key "${key}"`);
       }
     );
   },
 
-  clear: function (): Promise<void> {
+  clear: (): Promise<void> => {
     memoryClear();
 
     if (!isIDBAvailable() || _dbFailed) {
@@ -304,24 +300,22 @@ var offlineCache = {
     }
 
     return idbClear().then(
-      function () { /* success */ },
-      function (_err) {
+      () => { /* success */ },
+      (_err) => {
         console.warn(PREFIX, 'IDB clear failed');
       }
     );
   },
 
-  has: function (key: string): Promise<boolean> {
+  has: (key: string): Promise<boolean> => {
     if (!isIDBAvailable() || _dbFailed) {
       return Promise.resolve(memoryHas(key));
     }
 
     return idbHas(key).then(
-      function (exists) {
-        return exists;
-      },
-      function (_err) {
-        console.warn(PREFIX, 'IDB has failed for key "' + key + '", using memory fallback');
+      (exists) => exists,
+      (_err) => {
+        console.warn(PREFIX, `IDB has failed for key "${key}", using memory fallback`);
         return memoryHas(key);
       }
     );

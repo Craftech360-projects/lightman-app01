@@ -38,20 +38,20 @@ export function TouchScroller({
   resetToFirstFrame,
   isIdle,
 }: TouchScrollerProps) {
-  var containerRef = useRef<HTMLDivElement>(null);
-  var contentRef = useRef<HTMLDivElement>(null);
-  var scrollYRef = useRef(0);
-  var touchStartYRef = useRef(0);
-  var lastTouchYRef = useRef(0);
-  var touchPointsRef = useRef<TouchPoint[]>([]);
-  var momentumAnimationRef = useRef<number | null>(null);
-  var autoScrollAnimationRef = useRef<number | null>(null);
-  var velocityRef = useRef(0);
-  var lastInteractionRef = useRef(Date.now());
-  var maxScrollYRef = useRef(0);
-  var isDraggingRef = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const scrollYRef = useRef(0);
+  const touchStartYRef = useRef(0);
+  const lastTouchYRef = useRef(0);
+  const touchPointsRef = useRef<TouchPoint[]>([]);
+  const momentumAnimationRef = useRef<number | null>(null);
+  const autoScrollAnimationRef = useRef<number | null>(null);
+  const velocityRef = useRef(0);
+  const lastInteractionRef = useRef(Date.now());
+  const maxScrollYRef = useRef(0);
+  const isDraggingRef = useRef(false);
 
-  var cancelMomentum = useCallback(function () {
+  const cancelMomentum = useCallback(() => {
     if (momentumAnimationRef.current !== null) {
       cancelAnimationFrame(momentumAnimationRef.current);
       momentumAnimationRef.current = null;
@@ -59,33 +59,33 @@ export function TouchScroller({
     velocityRef.current = 0;
   }, []);
 
-  var cancelAutoScroll = useCallback(function () {
+  const cancelAutoScroll = useCallback(() => {
     if (autoScrollAnimationRef.current !== null) {
       cancelAnimationFrame(autoScrollAnimationRef.current);
       autoScrollAnimationRef.current = null;
     }
   }, []);
 
-  var updateScroll = useCallback(function (newScrollY: number) {
-    var maxScroll = maxScrollYRef.current;
-    var clampedScrollY = Math.max(0, Math.min(newScrollY, maxScroll));
+  const updateScroll = useCallback((newScrollY: number) => {
+    const maxScroll = maxScrollYRef.current;
+    const clampedScrollY = Math.max(0, Math.min(newScrollY, maxScroll));
     scrollYRef.current = clampedScrollY;
 
     if (contentRef.current) {
-      var transform = 'translateY(' + -clampedScrollY + 'px) translateZ(0)';
+      const transform = 'translateY(' + -clampedScrollY + 'px) translateZ(0)';
       contentRef.current.style.transform = transform;
     }
   }, []);
 
-  var startMomentum = useCallback(
-    function (initialVelocity: number) {
+  const startMomentum = useCallback(
+    (initialVelocity: number) => {
       cancelMomentum();
 
-      var friction = 0.95;
-      var minVelocity = 0.5;
-      var velocity = initialVelocity;
+      const friction = 0.95;
+      const minVelocity = 0.5;
+      const velocity = initialVelocity;
 
-      var animate = function () {
+      const animate = () => {
         velocity *= friction;
 
         if (Math.abs(velocity) < minVelocity) {
@@ -93,7 +93,7 @@ export function TouchScroller({
           return;
         }
 
-        var newScrollY = scrollYRef.current + velocity;
+        const newScrollY = scrollYRef.current + velocity;
         updateScroll(newScrollY);
 
         momentumAnimationRef.current = requestAnimationFrame(animate);
@@ -104,16 +104,16 @@ export function TouchScroller({
     [cancelMomentum, updateScroll]
   );
 
-  var calculateMaxScroll = useCallback(function () {
+  const calculateMaxScroll = useCallback(() => {
     if (containerRef.current && contentRef.current) {
-      var containerHeight = containerRef.current.clientHeight;
-      var contentHeight = contentRef.current.scrollHeight;
+      const containerHeight = containerRef.current.clientHeight;
+      const contentHeight = contentRef.current.scrollHeight;
       maxScrollYRef.current = Math.max(0, contentHeight - containerHeight);
     }
   }, []);
 
-  var handleTouchStart = useCallback(
-    function (e: React.TouchEvent) {
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent) => {
       if (e.touches.length !== 1) return;
 
       cancelMomentum();
@@ -123,7 +123,7 @@ export function TouchScroller({
         onInteraction();
       }
 
-      var touch = e.touches[0];
+      const touch = e.touches[0];
       touchStartYRef.current = touch.clientY;
       lastTouchYRef.current = touch.clientY;
       touchPointsRef.current = [{ y: touch.clientY, time: Date.now() }];
@@ -131,45 +131,45 @@ export function TouchScroller({
     [cancelMomentum, onInteraction]
   );
 
-  var handleTouchMove = useCallback(
-    function (e: React.TouchEvent) {
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent) => {
       if (e.touches.length !== 1) return;
 
       e.preventDefault();
 
-      var touch = e.touches[0];
-      var currentY = touch.clientY;
-      var deltaY = lastTouchYRef.current - currentY;
+      const touch = e.touches[0];
+      const currentY = touch.clientY;
+      const deltaY = lastTouchYRef.current - currentY;
       lastTouchYRef.current = currentY;
 
-      var newScrollY = scrollYRef.current + deltaY;
+      const newScrollY = scrollYRef.current + deltaY;
       updateScroll(newScrollY);
 
-      var now = Date.now();
+      const now = Date.now();
       touchPointsRef.current.push({ y: currentY, time: now });
 
-      touchPointsRef.current = touchPointsRef.current.filter(function (point) {
+      touchPointsRef.current = touchPointsRef.current.filter((point) => {
         return now - point.time < 100;
       });
     },
     [updateScroll]
   );
 
-  var handleTouchEnd = useCallback(
-    function () {
-      var points = touchPointsRef.current;
+  const handleTouchEnd = useCallback(
+    () => {
+      const points = touchPointsRef.current;
       if (points.length < 2) {
         touchPointsRef.current = [];
         return;
       }
 
-      var firstPoint = points[0];
-      var lastPoint = points[points.length - 1];
-      var timeDiff = lastPoint.time - firstPoint.time;
+      const firstPoint = points[0];
+      const lastPoint = points[points.length - 1];
+      const timeDiff = lastPoint.time - firstPoint.time;
 
       if (timeDiff > 0) {
-        var distance = lastPoint.y - firstPoint.y;
-        var velocity = -(distance / timeDiff) * 16;
+        const distance = lastPoint.y - firstPoint.y;
+        const velocity = -(distance / timeDiff) * 16;
         startMomentum(velocity);
       }
 
@@ -179,8 +179,8 @@ export function TouchScroller({
   );
 
   // ---- Mouse drag handlers ----
-  var handleMouseDown = useCallback(
-    function (e: React.MouseEvent) {
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent) => {
       isDraggingRef.current = true;
       cancelMomentum();
       lastInteractionRef.current = Date.now();
@@ -197,40 +197,40 @@ export function TouchScroller({
     [cancelMomentum, onInteraction]
   );
 
-  var handleMouseMove = useCallback(
-    function (e: MouseEvent) {
+  const handleMouseMove = useCallback(
+    (e: MouseEvent) => {
       if (!isDraggingRef.current) return;
 
-      var currentY = e.clientY;
-      var deltaY = lastTouchYRef.current - currentY;
+      const currentY = e.clientY;
+      const deltaY = lastTouchYRef.current - currentY;
       lastTouchYRef.current = currentY;
 
-      var newScrollY = scrollYRef.current + deltaY;
+      const newScrollY = scrollYRef.current + deltaY;
       updateScroll(newScrollY);
 
-      var now = Date.now();
+      const now = Date.now();
       touchPointsRef.current.push({ y: currentY, time: now });
-      touchPointsRef.current = touchPointsRef.current.filter(function (point) {
+      touchPointsRef.current = touchPointsRef.current.filter((point) => {
         return now - point.time < 100;
       });
     },
     [updateScroll]
   );
 
-  var handleMouseUp = useCallback(
-    function () {
+  const handleMouseUp = useCallback(
+    () => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
 
-      var points = touchPointsRef.current;
+      const points = touchPointsRef.current;
       if (points.length >= 2) {
-        var firstPoint = points[0];
-        var lastPoint = points[points.length - 1];
-        var timeDiff = lastPoint.time - firstPoint.time;
+        const firstPoint = points[0];
+        const lastPoint = points[points.length - 1];
+        const timeDiff = lastPoint.time - firstPoint.time;
 
         if (timeDiff > 0) {
-          var distance = lastPoint.y - firstPoint.y;
-          var velocity = -(distance / timeDiff) * 16;
+          const distance = lastPoint.y - firstPoint.y;
+          const velocity = -(distance / timeDiff) * 16;
           startMomentum(velocity);
         }
       }
@@ -241,19 +241,19 @@ export function TouchScroller({
   );
 
   // Attach mousemove/mouseup on window so dragging works even outside the container
-  useEffect(function () {
+  useEffect(() => {
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
 
-    return function () {
+    return () {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
   }, [handleMouseMove, handleMouseUp]);
 
   // ---- Mouse wheel handler ----
-  var handleWheel = useCallback(
-    function (e: WheelEvent) {
+  const handleWheel = useCallback(
+    (e: WheelEvent) => {
       e.preventDefault();
       cancelMomentum();
       lastInteractionRef.current = Date.now();
@@ -262,37 +262,37 @@ export function TouchScroller({
         onInteraction();
       }
 
-      var newScrollY = scrollYRef.current + e.deltaY;
+      const newScrollY = scrollYRef.current + e.deltaY;
       updateScroll(newScrollY);
     },
     [cancelMomentum, updateScroll, onInteraction]
   );
 
   // Attach wheel with { passive: false } so we can preventDefault
-  useEffect(function () {
-    var container = containerRef.current;
+  useEffect(() => {
+    const container = containerRef.current;
     if (!container) return;
 
     container.addEventListener('wheel', handleWheel, { passive: false });
 
-    return function () {
+    return () {
       container?.removeEventListener('wheel', handleWheel);
     };
   }, [handleWheel]);
 
-  var startAutoScroll = useCallback(
-    function () {
+  const startAutoScroll = useCallback(
+    () => {
       if (!autoScroll) return;
 
       cancelAutoScroll();
 
-      var speedPerFrame = autoScrollSpeed / 60;
+      const speedPerFrame = autoScrollSpeed / 60;
 
-      var animate = function () {
-        var timeSinceInteraction = Date.now() - lastInteractionRef.current;
+      const animate = () => {
+        const timeSinceInteraction = Date.now() - lastInteractionRef.current;
 
         if (timeSinceInteraction >= inactivityTimeout) {
-          var newScrollY = scrollYRef.current + speedPerFrame;
+          const newScrollY = scrollYRef.current + speedPerFrame;
 
           if (newScrollY >= maxScrollYRef.current) {
             newScrollY = 0;
@@ -310,17 +310,17 @@ export function TouchScroller({
   );
 
   useEffect(
-    function () {
+    () => {
       calculateMaxScroll();
 
-      var resizeHandler = function () {
+      const resizeHandler = () => {
         calculateMaxScroll();
         updateScroll(scrollYRef.current);
       };
 
       window.addEventListener('resize', resizeHandler);
 
-      return function () {
+      return () {
         window.removeEventListener('resize', resizeHandler);
       };
     },
@@ -328,10 +328,10 @@ export function TouchScroller({
   );
 
   useEffect(
-    function () {
+    () => {
       startAutoScroll();
 
-      return function () {
+      return () {
         cancelMomentum();
         cancelAutoScroll();
       };
@@ -341,25 +341,25 @@ export function TouchScroller({
 
   // Reset to first frame (scroll to top) when idle and option is enabled
   useEffect(
-    function () {
+    () => {
       if (!resetToFirstFrame || !isIdle) return;
 
       cancelMomentum();
       cancelAutoScroll();
 
       // Smooth scroll back to top
-      var startY = scrollYRef.current;
+      const startY = scrollYRef.current;
       if (startY === 0) return;
 
-      var duration = 800; // ms
-      var startTime = Date.now();
+      const duration = 800; // ms
+      const startTime = Date.now();
 
-      var animateReset = function () {
-        var elapsed = Date.now() - startTime;
-        var progress = Math.min(elapsed / duration, 1);
+      const animateReset = () => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
         // ease-out cubic
-        var eased = 1 - Math.pow(1 - progress, 3);
-        var newY = startY * (1 - eased);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const newY = startY * (1 - eased);
         updateScroll(newY);
 
         if (progress < 1) {
@@ -372,42 +372,42 @@ export function TouchScroller({
     [isIdle, resetToFirstFrame, cancelMomentum, cancelAutoScroll, updateScroll]
   );
 
-  var getScrollProgress = useCallback(function () {
-    var maxScroll = maxScrollYRef.current;
+  const getScrollProgress = useCallback(() => {
+    const maxScroll = maxScrollYRef.current;
     if (maxScroll === 0) return 0;
     return scrollYRef.current / maxScroll;
   }, []);
 
   useEffect(
-    function () {
-      var updateProgress = function () {
+    () => {
+      const updateProgress = () => {
         if (containerRef.current) {
-          var progress = getScrollProgress();
-          var progressBar = containerRef.current.querySelector(
+          const progress = getScrollProgress();
+          const progressBar = containerRef.current.querySelector(
             '[data-progress-bar]'
           ) as HTMLDivElement;
           if (progressBar) {
-            var containerHeight = containerRef.current.clientHeight;
-            var barHeight = containerHeight * 0.3;
-            var maxTop = containerHeight - barHeight - 20;
-            var top = 10 + progress * maxTop;
+            const containerHeight = containerRef.current.clientHeight;
+            const barHeight = containerHeight * 0.3;
+            const maxTop = containerHeight - barHeight - 20;
+            const top = 10 + progress * maxTop;
             progressBar.style.top = top + 'px';
           }
         }
         requestAnimationFrame(updateProgress);
       };
 
-      var animId = requestAnimationFrame(updateProgress);
+      const animId = requestAnimationFrame(updateProgress);
 
-      return function () {
+      return () {
         cancelAnimationFrame(animId);
       };
     },
     [getScrollProgress]
   );
 
-  var renderSection = function (section: ScrollSection) {
-    var baseStyle: CSSProperties = section.style || {};
+  const renderSection = (section: ScrollSection) => {
+    const baseStyle: CSSProperties = section.style || {};
 
     switch (section.type) {
       case 'heading':
@@ -461,7 +461,7 @@ export function TouchScroller({
               alt={section.caption || ''}
               style={{
                 width: '100%',
-                height: fit ? 'var(--app-height, 100vh)' : 'auto',
+                height: fit ? 'const(--app-height, 100vh)' : 'auto',
                 display: 'block',
                 objectFit: fit || undefined,
               }}
@@ -489,7 +489,7 @@ export function TouchScroller({
             style={{
               backgroundColor: bgColor,
               width: '100%',
-              height: 'var(--app-height, 100vh)',
+              height: 'const(--app-height, 100vh)',
               position: 'relative',
               ...baseStyle,
             }}
@@ -525,9 +525,9 @@ export function TouchScroller({
     }
   };
 
-  var bgColor = backgroundColor || '#000';
+  const bgColor = backgroundColor || '#000';
 
-  var containerStyle: CSSProperties = {
+  const containerStyle: CSSProperties = {
     width: '100%',
     height: '100%',
     position: 'relative',
@@ -537,13 +537,13 @@ export function TouchScroller({
     cursor: 'grab',
   };
 
-  var contentStyle: CSSProperties = {
+  const contentStyle: CSSProperties = {
     width: '100%',
     transform: 'translateY(0) translateZ(0)',
     transformOrigin: 'top left',
   };
 
-  var progressBarStyle: CSSProperties = {
+  const progressBarStyle: CSSProperties = {
     position: 'absolute',
     right: '10px',
     top: '10px',

@@ -45,10 +45,10 @@ interface ErrorBoundaryState {
 // Context
 // ==========================================
 
-var AppShellContext = createContext<AppShellContextValue | null>(null);
+const AppShellContext = createContext<AppShellContextValue | null>(null);
 
 function useAppShell(): AppShellContextValue {
-  var ctx = useContext(AppShellContext);
+  const ctx = useContext(AppShellContext);
   if (!ctx) {
     throw new Error('useAppShell must be used within AppShell');
   }
@@ -59,10 +59,10 @@ function useAppShell(): AppShellContextValue {
 // Error Boundary (Class Component)
 // ==========================================
 
-var MAX_ERROR_RETRIES = 3;
-var ERROR_RETRY_DELAY = 10; // seconds
-var RAPID_ERROR_THRESHOLD = 3;
-var RAPID_ERROR_WINDOW_MS = 60000;
+const MAX_ERROR_RETRIES = 3;
+const ERROR_RETRY_DELAY = 10; // seconds
+const RAPID_ERROR_THRESHOLD = 3;
+const RAPID_ERROR_WINDOW_MS = 60000;
 
 class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   private retryTimer: ReturnType<typeof setTimeout> | null;
@@ -85,20 +85,18 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
-      error: error,
+      error,
     };
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     console.error('[ErrorBoundary] Caught error:', error, errorInfo);
 
-    if (this.props.onError) {
-      this.props.onError(error);
-    }
+    this.props.onError?.(error);
 
-    var now = Date.now();
-    var timeSinceLastError = now - this.state.lastErrorTime;
-    var newErrorCount = this.state.errorCount;
+    const now = Date.now();
+    const timeSinceLastError = now - this.state.lastErrorTime;
+    let newErrorCount = this.state.errorCount;
 
     if (timeSinceLastError < RAPID_ERROR_WINDOW_MS) {
       newErrorCount = newErrorCount + 1;
@@ -106,13 +104,12 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
       newErrorCount = 1;
     }
 
-    var self = this;
     this.setState({
       errorCount: newErrorCount,
       lastErrorTime: now,
-    }, function () {
+    }, () => {
       if (newErrorCount >= RAPID_ERROR_THRESHOLD) {
-        console.warn('[ErrorBoundary] Rapid errors detected (' + newErrorCount + ' in ' + RAPID_ERROR_WINDOW_MS + 'ms), reloading page');
+        console.warn(`[ErrorBoundary] Rapid errors detected (${newErrorCount} in ${RAPID_ERROR_WINDOW_MS}ms), reloading page`);
         try {
           window.location.reload();
         } catch (_e) {
@@ -121,8 +118,8 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
         return;
       }
 
-      if (self.state.retryCount < MAX_ERROR_RETRIES) {
-        self.scheduleRetry();
+      if (this.state.retryCount < MAX_ERROR_RETRIES) {
+        this.scheduleRetry();
       }
     });
   }
@@ -148,14 +145,13 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 
     this.setState({ countdown: ERROR_RETRY_DELAY });
 
-    var self = this;
-    this.countdownTimer = setInterval(function () {
-      self.setState(function (prev: ErrorBoundaryState) {
-        var next = prev.countdown - 1;
+    this.countdownTimer = setInterval(() => {
+      this.setState((prev: ErrorBoundaryState) => {
+        const next = prev.countdown - 1;
         if (next <= 0) {
-          if (self.countdownTimer !== null) {
-            clearInterval(self.countdownTimer);
-            self.countdownTimer = null;
+          if (this.countdownTimer !== null) {
+            clearInterval(this.countdownTimer);
+            this.countdownTimer = null;
           }
           return { countdown: 0 };
         }
@@ -163,52 +159,48 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
       });
     }, 1000);
 
-    this.retryTimer = setTimeout(function () {
-      self.retryTimer = null;
-      if (self.countdownTimer !== null) {
-        clearInterval(self.countdownTimer);
-        self.countdownTimer = null;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.countdownTimer !== null) {
+        clearInterval(this.countdownTimer);
+        this.countdownTimer = null;
       }
-      self.handleRetry();
+      this.handleRetry();
     }, ERROR_RETRY_DELAY * 1000);
   };
 
   handleRetry = (): void => {
-    this.setState(function (prev: ErrorBoundaryState) {
-      return {
-        hasError: false,
-        error: null,
-        retryCount: prev.retryCount + 1,
-        countdown: 0,
-      };
-    });
+    this.setState((prev: ErrorBoundaryState) => ({
+      hasError: false,
+      error: null,
+      retryCount: prev.retryCount + 1,
+      countdown: 0,
+    }));
   };
 
   render(): React.ReactNode {
     if (this.state.hasError) {
-      var errorMessage = this.state.error
-        ? this.state.error.message
-        : 'An unexpected error occurred';
+      const errorMessage = this.state.error?.message ?? 'An unexpected error occurred';
 
-      var isPermanent = this.state.retryCount >= MAX_ERROR_RETRIES;
-      var deviceId = '';
+      const isPermanent = this.state.retryCount >= MAX_ERROR_RETRIES;
+      let deviceId = '';
       try {
         deviceId = config().deviceId;
       } catch (_e) {
         deviceId = 'unknown';
       }
 
-      var detailParts: string[] = [];
+      const detailParts: string[] = [];
       detailParts.push(errorMessage);
       if (deviceId) {
-        detailParts.push('Device: ' + deviceId);
+        detailParts.push(`Device: ${deviceId}`);
       }
-      detailParts.push('Retry ' + (this.state.retryCount + 1) + '/' + MAX_ERROR_RETRIES);
-      var detailMessage = detailParts.join('\n');
+      detailParts.push(`Retry ${this.state.retryCount + 1}/${MAX_ERROR_RETRIES}`);
+      const detailMessage = detailParts.join('\n');
 
       if (isPermanent) {
         return React.createElement(ErrorScreen, {
-          message: 'A persistent error has occurred. Please contact support.\n\n' + errorMessage + '\n\nDevice: ' + deviceId,
+          message: `A persistent error has occurred. Please contact support.\n\n${errorMessage}\n\nDevice: ${deviceId}`,
           onRetry: this.handleRetry,
         });
       }
@@ -228,55 +220,35 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 // AppShellInner (Functional Component)
 // ==========================================
 
-var CONFIG_FETCH_MAX_RETRIES = 3;
-var CONFIG_FETCH_RETRY_DELAY = 5000;
+const CONFIG_FETCH_MAX_RETRIES = 3;
+const CONFIG_FETCH_RETRY_DELAY = 5000;
 
 function AppShellInner(props: AppShellProps) {
-  var children = props.children;
-  var cfg = config();
+  const children = props.children;
+  const cfg = config();
 
   // ---- State ----
-  var appConfigTuple = useState<AnyAppConfig | null>(null);
-  var appConfig = appConfigTuple[0];
-  var setAppConfig = appConfigTuple[1];
+  const [appConfig, setAppConfig] = useState<AnyAppConfig | null>(null);
+  const [templateType, setTemplateType] = useState('');
+  const [instanceId, setInstanceId] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isIdle, setIsIdle] = useState(false);
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
 
-  var templateTypeTuple = useState('');
-  var templateType = templateTypeTuple[0];
-  var setTemplateType = templateTypeTuple[1];
-
-  var instanceIdTuple = useState('');
-  var instanceId = instanceIdTuple[0];
-  var setInstanceId = instanceIdTuple[1];
-
-  var isLoadingTuple = useState(true);
-  var isLoading = isLoadingTuple[0];
-  var setIsLoading = isLoadingTuple[1];
-
-  var loadErrorTuple = useState<string | null>(null);
-  var loadError = loadErrorTuple[0];
-  var setLoadError = loadErrorTuple[1];
-
-  var isIdleTuple = useState(false);
-  var isIdle = isIdleTuple[0];
-  var setIsIdle = isIdleTuple[1];
-
-  var orientationTuple = useState<'landscape' | 'portrait'>('landscape');
-  var orientation = orientationTuple[0];
-  var setOrientation = orientationTuple[1];
-
-  var mountedRef = useRef(true);
-  var fetchRetryCountRef = useRef(0);
-  var fetchRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const fetchRetryCountRef = useRef(0);
+  const fetchRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ---- Hooks ----
   useFullscreen({ enabled: true });
 
-  var log = useLogger({
+  const log = useLogger({
     deviceId: cfg.deviceId,
     templateType: templateType || 'unknown',
   });
 
-  var ws = useWebSocket({
+  const ws = useWebSocket({
     deviceId: cfg.deviceId,
     instanceId: instanceId || 'pending',
     templateType: templateType || 'unknown',
@@ -287,7 +259,7 @@ function AppShellInner(props: AppShellProps) {
 
   // ---- Config Fetch ----
 
-  var fetchConfig = useCallback(function () {
+  const fetchConfig = useCallback(() => {
     if (!cfg.deviceId) {
       setLoadError('No device credentials found');
       setIsLoading(false);
@@ -298,10 +270,10 @@ function AppShellInner(props: AppShellProps) {
     setLoadError(null);
 
     getDeviceConfig(cfg.deviceId).then(
-      function (deviceConfig) {
+      (deviceConfig) => {
         if (!mountedRef.current) return;
 
-        var assignedApp = deviceConfig.assignedApp;
+        const assignedApp = deviceConfig.assignedApp;
         if (!assignedApp) {
           setLoadError('No app assigned to this device');
           setIsLoading(false);
@@ -310,12 +282,12 @@ function AppShellInner(props: AppShellProps) {
         }
 
         // Override screenIndex from URL query param if present (multi-screen kiosk)
-        var finalConfig = assignedApp.config;
+        let finalConfig = assignedApp.config;
         try {
-          var urlParams = new URLSearchParams(window.location.search);
-          var screenIndexParam = urlParams.get('screenIndex');
+          const urlParams = new URLSearchParams(window.location.search);
+          const screenIndexParam = urlParams.get('screenIndex');
           if (screenIndexParam !== null) {
-            var parsedScreenIndex = parseInt(screenIndexParam, 10);
+            const parsedScreenIndex = parseInt(screenIndexParam, 10);
             if (!Number.isNaN(parsedScreenIndex) && parsedScreenIndex >= 0) {
               finalConfig = Object.assign({}, finalConfig, { screenIndex: parsedScreenIndex });
             }
@@ -342,10 +314,10 @@ function AppShellInner(props: AppShellProps) {
           templateType: assignedApp.templateType,
         });
       },
-      function (error) {
+      (error) => {
         if (!mountedRef.current) return;
 
-        var errorMsg = error instanceof Error ? error.message : String(error);
+        const errorMsg = error instanceof Error ? error.message : String(error);
         log.error('Failed to fetch config', { error: errorMsg });
 
         if (fetchRetryCountRef.current < CONFIG_FETCH_MAX_RETRIES) {
@@ -355,14 +327,14 @@ function AppShellInner(props: AppShellProps) {
             maxRetries: CONFIG_FETCH_MAX_RETRIES,
           });
 
-          fetchRetryTimerRef.current = setTimeout(function () {
+          fetchRetryTimerRef.current = setTimeout(() => {
             fetchRetryTimerRef.current = null;
             if (mountedRef.current) {
               fetchConfig();
             }
           }, CONFIG_FETCH_RETRY_DELAY);
         } else {
-          setLoadError('Failed to load configuration: ' + errorMsg);
+          setLoadError(`Failed to load configuration: ${errorMsg}`);
           setIsLoading(false);
         }
       }
@@ -372,11 +344,11 @@ function AppShellInner(props: AppShellProps) {
 
   // ---- Mount: fetch config ----
 
-  useEffect(function () {
+  useEffect(() => {
     mountedRef.current = true;
     fetchConfig();
 
-    return function () {
+    return () => {
       mountedRef.current = false;
       if (fetchRetryTimerRef.current !== null) {
         clearTimeout(fetchRetryTimerRef.current);
@@ -388,20 +360,20 @@ function AppShellInner(props: AppShellProps) {
 
   // ---- WebSocket Command Handlers ----
 
-  useEffect(function () {
-    function handleReload() {
+  useEffect(() => {
+    const handleReload = () => {
       log.info('Received reload command');
       window.location.reload();
-    }
+    };
 
-    function handleNavigate() {
+    const handleNavigate = () => {
       // In SPA mode, navigate = re-fetch config (no URL changes)
       log.info('Received navigate command, re-fetching config');
       fetchRetryCountRef.current = 0;
       fetchConfig();
-    }
+    };
 
-    function handleRestart() {
+    const handleRestart = () => {
       log.info('Received restart command');
       fetchRetryCountRef.current = 0;
       setAppConfig(null);
@@ -411,26 +383,26 @@ function AppShellInner(props: AppShellProps) {
       setLoadError(null);
       setIsIdle(false);
       fetchConfig();
-    }
+    };
 
-    function handleIdle() {
+    const handleIdle = () => {
       log.info('Received idle command');
       setIsIdle(true);
-    }
+    };
 
-    function handleActivate() {
+    const handleActivate = () => {
       log.info('Received activate command');
       setIsIdle(false);
-    }
+    };
 
-    function handleConfigUpdated(event: WSEvent) {
-      var payload = event.payload as WSConfigUpdated;
-      if (payload && payload.config) {
-        var rawConfig = payload.config as unknown as Record<string, unknown>;
-        var nextTemplateType = typeof rawConfig.templateType === 'string'
+    const handleConfigUpdated = (event: WSEvent) => {
+      const payload = event.payload as WSConfigUpdated;
+      if (payload?.config) {
+        const rawConfig = payload.config as unknown as Record<string, unknown>;
+        const nextTemplateType = typeof rawConfig.templateType === 'string'
           ? rawConfig.templateType
           : '';
-        var nextInstanceId = typeof rawConfig.instanceId === 'string'
+        const nextInstanceId = typeof rawConfig.instanceId === 'string'
           ? rawConfig.instanceId
           : '';
 
@@ -447,7 +419,7 @@ function AppShellInner(props: AppShellProps) {
           setInstanceId(nextInstanceId);
         }
       }
-    }
+    };
 
     ws.onEvent('command:reload', handleReload);
     ws.onEvent('command:navigate', handleNavigate);
@@ -456,7 +428,7 @@ function AppShellInner(props: AppShellProps) {
     ws.onEvent('command:activate', handleActivate);
     ws.onEvent('config:updated', handleConfigUpdated);
 
-    return function () {
+    return () => {
       ws.offEvent('command:reload', handleReload);
       ws.offEvent('command:navigate', handleNavigate);
       ws.offEvent('command:restart', handleRestart);
@@ -481,7 +453,7 @@ function AppShellInner(props: AppShellProps) {
     return React.createElement(ErrorScreen, {
       message: loadError,
       retryIn: 10,
-      onRetry: function () {
+      onRetry: () => {
         fetchRetryCountRef.current = 0;
         fetchConfig();
       },
@@ -496,22 +468,22 @@ function AppShellInner(props: AppShellProps) {
     });
   }
 
-  var contextValue: AppShellContextValue = {
-    instanceId: instanceId,
-    templateType: templateType,
+  const contextValue: AppShellContextValue = {
+    instanceId,
+    templateType,
     config: appConfig,
-    isIdle: isIdle,
+    isIdle,
     connectionState: ws.connectionState,
     send: ws.send,
   };
 
-  var isPortrait = orientation === 'portrait';
+  const isPortrait = orientation === 'portrait';
 
   // For portrait: the physical screen is landscape (e.g. 1024x768) but monitor is rotated.
   // We rotate the container -90deg and swap dimensions so content renders portrait.
   // We set CSS vars --app-width/--app-height so child components use the correct dimensions
   // instead of 100vw/100vh which still refer to the unrotated viewport.
-  var shellStyle: React.CSSProperties = isPortrait
+  const shellStyle: React.CSSProperties = isPortrait
     ? ({
         position: 'fixed',
         top: 0,

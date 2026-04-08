@@ -31,19 +31,19 @@ interface ZoomState {
 // ==========================================
 
 export function MediaViewer(props: MediaViewerProps) {
-  var items = props.items;
-  var selectedItemId = props.selectedItemId;
-  var onClose = props.onClose;
+  const items = props.items;
+  const selectedItemId = props.selectedItemId;
+  const onClose = props.onClose;
 
-  var [isVisible, setIsVisible] = useState(false);
-  var [currentIndex, setCurrentIndex] = useState(0);
-  var [zoomState, setZoomState] = useState<ZoomState>({
+  const [isVisible, setIsVisible] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [zoomState, setZoomState] = useState<ZoomState>({
     scale: 1,
     translateX: 0,
     translateY: 0,
   });
 
-  var touchStateRef = useRef<TouchState>({
+  const touchStateRef = useRef<TouchState>({
     startX: 0,
     startY: 0,
     currentX: 0,
@@ -51,32 +51,32 @@ export function MediaViewer(props: MediaViewerProps) {
     isDragging: false,
   });
 
-  var pinchStartDistanceRef = useRef<number>(0);
-  var containerRef = useRef<HTMLDivElement>(null);
+  const pinchStartDistanceRef = useRef<number>(0);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // ─── Find current item ────────────────────────────────────────
 
-  useEffect(function () {
-    var idx = items.findIndex(function (item) {
+  useEffect(() => {
+    const idx = items.findIndex((item) => {
       return item.id === selectedItemId;
     });
     if (idx >= 0) {
       setCurrentIndex(idx);
     }
     // Fade in on mount
-    requestAnimationFrame(function () {
+    requestAnimationFrame(() => {
       setIsVisible(true);
     });
   }, [items, selectedItemId]);
 
-  var currentItem = items[currentIndex];
+  const currentItem = items[currentIndex];
 
   // ─── Detect media type ────────────────────────────────────────
 
   function getMediaType(item: PlaylistItem): 'image' | 'video' | 'pdf' {
     if (item.type === 'video') return 'video';
     if (item.type === 'image') {
-      var url = item.url.toLowerCase();
+      const url = item.url.toLowerCase();
       if (url.endsWith('.pdf')) return 'pdf';
       if (item.metadata && item.metadata.type === 'pdf') return 'pdf';
       return 'image';
@@ -86,14 +86,14 @@ export function MediaViewer(props: MediaViewerProps) {
 
   // ─── Navigation ───────────────────────────────────────────────
 
-  var goNext = useCallback(function () {
+  const goNext = useCallback(() => {
     if (currentIndex < items.length - 1) {
       setCurrentIndex(currentIndex + 1);
       setZoomState({ scale: 1, translateX: 0, translateY: 0 });
     }
   }, [currentIndex, items.length]);
 
-  var goPrevious = useCallback(function () {
+  const goPrevious = useCallback(() => {
     if (currentIndex > 0) {
       setCurrentIndex(currentIndex - 1);
       setZoomState({ scale: 1, translateX: 0, translateY: 0 });
@@ -102,8 +102,8 @@ export function MediaViewer(props: MediaViewerProps) {
 
   // ─── Touch handling ───────────────────────────────────────────
 
-  var handleTouchStart = useCallback(function (e: any) {
-    var touches = e.touches;
+  const handleTouchStart = useCallback((e: any) => {
+    const touches = e.touches;
     if (touches.length === 1) {
       // Single touch - start drag
       touchStateRef.current = {
@@ -115,27 +115,27 @@ export function MediaViewer(props: MediaViewerProps) {
       };
     } else if (touches.length === 2) {
       // Two fingers - start pinch
-      var dx = touches[1].clientX - touches[0].clientX;
-      var dy = touches[1].clientY - touches[0].clientY;
-      var distance = Math.sqrt(dx * dx + dy * dy);
+      const dx = touches[1].clientX - touches[0].clientX;
+      const dy = touches[1].clientY - touches[0].clientY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
       pinchStartDistanceRef.current = distance;
     }
   }, []);
 
-  var handleTouchMove = useCallback(function (e: any) {
-    var touches = e.touches;
+  const handleTouchMove = useCallback((e: any) => {
+    const touches = e.touches;
     if (touches.length === 1 && touchStateRef.current.isDragging) {
       touchStateRef.current.currentX = touches[0].clientX;
       touchStateRef.current.currentY = touches[0].clientY;
     } else if (touches.length === 2) {
       e.preventDefault();
-      var dx = touches[1].clientX - touches[0].clientX;
-      var dy = touches[1].clientY - touches[0].clientY;
-      var distance = Math.sqrt(dx * dx + dy * dy);
-      var delta = distance - pinchStartDistanceRef.current;
-      var scaleDelta = delta / 200;
-      var newScale = Math.max(1, Math.min(4, zoomState.scale + scaleDelta));
-      setZoomState(function (prev) {
+      const dx = touches[1].clientX - touches[0].clientX;
+      const dy = touches[1].clientY - touches[0].clientY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const delta = distance - pinchStartDistanceRef.current;
+      const scaleDelta = delta / 200;
+      const newScale = Math.max(1, Math.min(4, zoomState.scale + scaleDelta));
+      setZoomState((prev) {
         return {
           ...prev,
           scale: newScale,
@@ -145,11 +145,11 @@ export function MediaViewer(props: MediaViewerProps) {
     }
   }, [zoomState.scale]);
 
-  var handleTouchEnd = useCallback(function (e: any) {
-    var state = touchStateRef.current;
+  const handleTouchEnd = useCallback((e: any) => {
+    const state = touchStateRef.current;
     if (state.isDragging && e.touches.length === 0) {
-      var deltaX = state.currentX - state.startX;
-      var deltaY = state.currentY - state.startY;
+      const deltaX = state.currentX - state.startX;
+      const deltaY = state.currentY - state.startY;
 
       // Horizontal swipe detection (threshold 50px)
       if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY) * 2) {
@@ -166,21 +166,21 @@ export function MediaViewer(props: MediaViewerProps) {
 
   // ─── Close handler ────────────────────────────────────────────
 
-  var handleClose = useCallback(function (e: any) {
+  const handleClose = useCallback((e: any) => {
     e.stopPropagation();
     setIsVisible(false);
-    setTimeout(function () {
+    setTimeout(() => {
       onClose();
     }, 300);
   }, [onClose]);
 
   // ─── Render media content ─────────────────────────────────────
 
-  var renderMediaContent = useCallback(function () {
+  const renderMediaContent = useCallback(() => {
     if (!currentItem) return null;
 
-    var mediaType = getMediaType(currentItem);
-    var contentStyle: React.CSSProperties = {
+    const mediaType = getMediaType(currentItem);
+    const contentStyle: React.CSSProperties = {
       width: '100%',
       height: '100%',
       display: 'flex',
@@ -205,7 +205,7 @@ export function MediaViewer(props: MediaViewerProps) {
     }
 
     if (mediaType === 'image') {
-      var imageWrapperStyle: React.CSSProperties = {
+      const imageWrapperStyle: React.CSSProperties = {
         width: '100%',
         height: '100%',
         display: 'flex',
@@ -215,7 +215,7 @@ export function MediaViewer(props: MediaViewerProps) {
         position: 'relative',
       };
 
-      var imageStyle: React.CSSProperties = {
+      const imageStyle: React.CSSProperties = {
         maxWidth: '100%',
         maxHeight: '100%',
         objectFit: 'contain',
@@ -239,7 +239,7 @@ export function MediaViewer(props: MediaViewerProps) {
 
     if (mediaType === 'pdf') {
       // Simple PDF viewer - show message for now
-      var pdfStyle: React.CSSProperties = {
+      const pdfStyle: React.CSSProperties = {
         width: '100%',
         height: '100%',
         display: 'flex',
@@ -251,7 +251,7 @@ export function MediaViewer(props: MediaViewerProps) {
         fontFamily: 'system-ui, -apple-system, sans-serif',
       };
 
-      var pdfLinkStyle: React.CSSProperties = {
+      const pdfLinkStyle: React.CSSProperties = {
         color: '#fff',
         textDecoration: 'underline',
         fontSize: '16px',
@@ -280,8 +280,8 @@ export function MediaViewer(props: MediaViewerProps) {
 
   // ─── Render close button ──────────────────────────────────────
 
-  var renderCloseButton = useCallback(function () {
-    var buttonStyle: React.CSSProperties = {
+  const renderCloseButton = useCallback(() => {
+    const buttonStyle: React.CSSProperties = {
       position: 'absolute',
       top: '32px',
       right: '32px',
@@ -317,7 +317,7 @@ export function MediaViewer(props: MediaViewerProps) {
 
   // ─── Main render ──────────────────────────────────────────────
 
-  var overlayStyle: React.CSSProperties = {
+  const overlayStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
     left: 0,
@@ -330,7 +330,7 @@ export function MediaViewer(props: MediaViewerProps) {
     transform: 'translateZ(0)',
   };
 
-  var contentContainerStyle: React.CSSProperties = {
+  const contentContainerStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,

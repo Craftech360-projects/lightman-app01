@@ -11,8 +11,8 @@ import type { MonophoneAudioConfig, ButtonItem } from '@/lib/types';
 // Constants
 // ==========================================
 
-var MAX_BUTTONS = 8;
-var COLUMN_THRESHOLD = 4;
+const MAX_BUTTONS = 8;
+const COLUMN_THRESHOLD = 4;
 
 // ==========================================
 // Types
@@ -28,53 +28,53 @@ interface MonophoneAudioTemplateProps {
 // ==========================================
 
 function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
-  var appShell = useAppShell();
-  var cfg = props.config;
-  var mode = cfg.mode || 'single';
-  var delayMs = (cfg.delay || 1) * 1000;
-  var shouldLoop = cfg.loop !== undefined ? cfg.loop : false;
-  var silenceGapMs = (cfg.silenceGap !== undefined ? cfg.silenceGap : 3) * 1000;
+  const appShell = useAppShell();
+  const cfg = props.config;
+  const mode = cfg.mode || 'single';
+  const delayMs = (cfg.delay || 1) * 1000;
+  const shouldLoop = cfg.loop !== undefined ? cfg.loop : false;
+  const silenceGapMs = (cfg.silenceGap !== undefined ? cfg.silenceGap : 3) * 1000;
 
   // Hardware hooks — both modes use monophone; multi also uses buttons
-  var monophone = useMonophone({ controllerId: cfg.controllerId, enabled: true });
-  var buttons = useButtonPanel({ controllerId: cfg.controllerId, enabled: mode === 'multi' });
+  const monophone = useMonophone({ controllerId: cfg.controllerId, enabled: true });
+  const buttons = useButtonPanel({ controllerId: cfg.controllerId, enabled: mode === 'multi' });
 
   // Test simulator state (for testing without hardware)
-  var [simPickedUp, setSimPickedUp] = useState(false);
-  var [showSimulator, setShowSimulator] = useState(false);
+  const [simPickedUp, setSimPickedUp] = useState(false);
+  const [showSimulator, setShowSimulator] = useState(false);
 
   // Effective pickup: real hardware OR simulator
-  var isPickedUp = monophone.isPickedUp || simPickedUp;
+  const isPickedUp = monophone.isPickedUp || simPickedUp;
 
-  var { setStatus, setCurrentContent } = useHeartbeat({
+  const { setStatus, setCurrentContent } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: mode === 'single' ? 'monophone-audio' : 'button-audio',
     instanceId: props.instanceId,
   });
 
   // ---- State ----
-  var [activeButton, setActiveButton] = useState<ButtonItem | null>(null);
-  var [isPlaying, setIsPlaying] = useState(false);
+  const [activeButton, setActiveButton] = useState<ButtonItem | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   // ---- Refs ----
-  var audioRef = useRef<HTMLAudioElement>(null);
-  var fadeFrameRef = useRef<number>(0);
-  var isPlayingRef = useRef(false);
-  var mountedRef = useRef(true);
-  var delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  var welcomePlayedRef = useRef(false);
-  var isPickedUpRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const fadeFrameRef = useRef<number>(0);
+  const isPlayingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const welcomePlayedRef = useRef(false);
+  const isPickedUpRef = useRef(false);
 
   // Keep ref in sync
-  useEffect(function () {
+  useEffect(() => {
     isPickedUpRef.current = isPickedUp;
   }, [isPickedUp]);
 
   // ---- Cleanup on unmount ----
-  useEffect(function () {
+  useEffect(() => {
     mountedRef.current = true;
-    return function () {
+    return () {
       mountedRef.current = false;
       if (fadeFrameRef.current) {
         cancelAnimationFrame(fadeFrameRef.current);
@@ -88,7 +88,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
         clearTimeout(silenceTimerRef.current);
         silenceTimerRef.current = null;
       }
-      var audio = audioRef.current;
+      const audio = audioRef.current;
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
@@ -97,7 +97,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, []);
 
   // ---- Cancel all timers helper ----
-  var cancelAllTimers = useCallback(function () {
+  const cancelAllTimers = useCallback(() => {
     if (fadeFrameRef.current) {
       cancelAnimationFrame(fadeFrameRef.current);
       fadeFrameRef.current = 0;
@@ -113,13 +113,13 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, []);
 
   // ---- Fade out audio using requestAnimationFrame ----
-  var fadeOutAudio = useCallback(function () {
-    var audio = audioRef.current;
+  const fadeOutAudio = useCallback(() => {
+    const audio = audioRef.current;
     if (!audio) return;
 
-    var fadeOutDuration = cfg.fadeOutDuration || 1000;
-    var startVolume = audio.volume;
-    var startTime = -1;
+    const fadeOutDuration = cfg.fadeOutDuration || 1000;
+    const startVolume = audio.volume;
+    const startTime = -1;
 
     if (fadeFrameRef.current) {
       cancelAnimationFrame(fadeFrameRef.current);
@@ -133,8 +133,8 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
         startTime = timestamp;
       }
 
-      var elapsed = timestamp - startTime;
-      var progress = elapsed / fadeOutDuration;
+      const elapsed = timestamp - startTime;
+      const progress = elapsed / fadeOutDuration;
 
       if (progress >= 1) {
         if (audio) {
@@ -151,7 +151,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
         return;
       }
 
-      var newVolume = startVolume * (1 - progress);
+      const newVolume = startVolume * (1 - progress);
       if (audio) {
         audio.volume = Math.max(0, newVolume);
       }
@@ -163,9 +163,9 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [cfg.fadeOutDuration]);
 
   // ---- Stop everything immediately (for hangup) ----
-  var stopAll = useCallback(function () {
+  const stopAll = useCallback(() => {
     cancelAllTimers();
-    var audio = audioRef.current;
+    const audio = audioRef.current;
     if (audio) {
       audio.pause();
       audio.currentTime = 0;
@@ -178,8 +178,8 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [cancelAllTimers]);
 
   // ---- Play audio (with optional delay) ----
-  var playAudio = useCallback(function (src?: string, useDelay?: boolean) {
-    var audio = audioRef.current;
+  const playAudio = useCallback((src?: string, useDelay?: boolean) => {
+    const audio = audioRef.current;
     if (!audio) return;
 
     // Cancel any ongoing fade, delay, or silence gap
@@ -194,14 +194,14 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     }
     audio.volume = 1;
 
-    var actualDelay = useDelay !== false ? delayMs : 0;
+    const actualDelay = useDelay !== false ? delayMs : 0;
 
-    var attemptPlay = function () {
+    const attemptPlay = () => {
       if (!mountedRef.current || !audio) return;
       // Check handset is still up before playing
       if (!isPickedUpRef.current && mode !== 'single') return;
 
-      var playResult;
+      const playResult;
       try {
         playResult = audio.play();
       } catch (_e) {
@@ -209,21 +209,21 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
       }
 
       if (playResult && typeof playResult.then === 'function') {
-        playResult.then(function () {
+        playResult.then(() => {
           if (!mountedRef.current) return;
           isPlayingRef.current = true;
           setIsPlaying(true);
-        }).catch(function (err) {
+        }).catch((err) => {
           console.error('[MonophoneAudio] Audio play failed:', err);
           // Retry once on autoplay policy rejection — user may not have interacted yet
           if (err.name === 'NotAllowedError') {
-            var retryOnInteraction = function () {
+            const retryOnInteraction = () => {
               if (!mountedRef.current || !audio) return;
-              audio.play().then(function () {
+              audio.play().then(() => {
                 if (!mountedRef.current) return;
                 isPlayingRef.current = true;
                 setIsPlaying(true);
-              }).catch(function () { /* give up */ });
+              }).catch(() => { /* give up */ });
               document.removeEventListener('pointerdown', retryOnInteraction);
               document.removeEventListener('keydown', retryOnInteraction);
             };
@@ -238,7 +238,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     };
 
     if (actualDelay > 0) {
-      delayTimerRef.current = setTimeout(function () {
+      delayTimerRef.current = setTimeout(() => {
         delayTimerRef.current = null;
         attemptPlay();
       }, actualDelay);
@@ -248,7 +248,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [delayMs, cancelAllTimers, mode]);
 
   // ---- Handle audio ended ----
-  var handleAudioEnded = useCallback(function () {
+  const handleAudioEnded = useCallback(() => {
     if (!mountedRef.current) return;
     isPlayingRef.current = false;
     setIsPlaying(false);
@@ -265,7 +265,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
       if (!isPickedUpRef.current) return; // handset already down, don't replay
 
-      silenceTimerRef.current = setTimeout(function () {
+      silenceTimerRef.current = setTimeout(() => {
         silenceTimerRef.current = null;
         if (!mountedRef.current || !isPickedUpRef.current) return;
 
@@ -278,13 +278,13 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [mode, shouldLoop, playAudio, cfg.welcomeMessage, silenceGapMs]);
 
   // ---- Handle audio error ----
-  var handleAudioError = useCallback(function () {
+  const handleAudioError = useCallback(() => {
     if (!mountedRef.current) return;
     isPlayingRef.current = false;
     setIsPlaying(false);
     setStatus('error');
 
-    var currentSrc = audioRef.current ? audioRef.current.src : 'unknown';
+    const currentSrc = audioRef.current ? audioRef.current.src : 'unknown';
     appShell.send('error', { type: 'playback', message: 'Audio failed to load: ' + currentSrc });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setStatus]);
@@ -293,7 +293,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   // SINGLE MODE — monophone pickup/hangup
   // ==========================================
 
-  useEffect(function () {
+  useEffect(() => {
     if (mode !== 'single') return;
 
     if (isPickedUp) {
@@ -311,7 +311,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   // ==========================================
 
   // Monophone pickup → play welcome; hangup → stop everything
-  useEffect(function () {
+  useEffect(() => {
     if (mode !== 'multi') return;
 
     if (isPickedUp) {
@@ -328,15 +328,15 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [mode, isPickedUp]);
 
   // Handle button activation (shared by hardware + touch)
-  var handleButtonActivate = useCallback(function (btn: ButtonItem) {
+  const handleButtonActivate = useCallback((btn: ButtonItem) => {
     // Only allow button press when handset is up (or in sim mode)
     if (!isPickedUpRef.current) return;
     setActiveButton(btn);
     playAudio(btn.audioUrl, false); // no delay for button switch
   }, [playAudio]);
 
-  var handleStop = useCallback(function () {
-    var audio = audioRef.current;
+  const handleStop = useCallback(() => {
+    const audio = audioRef.current;
     if (audio) {
       audio.pause();
       audio.currentTime = 0;
@@ -347,7 +347,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
     // After manual stop, replay welcome if handset still up
     if (isPickedUpRef.current && cfg.welcomeMessage) {
-      silenceTimerRef.current = setTimeout(function () {
+      silenceTimerRef.current = setTimeout(() => {
         silenceTimerRef.current = null;
         if (!mountedRef.current || !isPickedUpRef.current) return;
         playAudio(cfg.welcomeMessage, false);
@@ -356,13 +356,13 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [cfg.welcomeMessage, silenceGapMs, playAudio]);
 
   // Hardware button press events (from ESP32 via MQTT)
-  useEffect(function () {
+  useEffect(() => {
     if (mode !== 'multi') return;
     if (buttons.lastButtonId === null) return;
 
-    var visibleButtons = (cfg.buttons || []).slice(0, MAX_BUTTONS);
-    var match: ButtonItem | undefined;
-    for (var i = 0; i < visibleButtons.length; i++) {
+    const visibleButtons = (cfg.buttons || []).slice(0, MAX_BUTTONS);
+    const match: ButtonItem | undefined;
+    for (const i = 0; i < visibleButtons.length; i++) {
       if (visibleButtons[i].buttonId === buttons.lastButtonId) {
         match = visibleButtons[i];
         break;
@@ -376,7 +376,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [mode, buttons.lastButtonId, buttons.lastPressTime]);
 
   // ---- Update heartbeat status ----
-  useEffect(function () {
+  useEffect(() => {
     if (mode === 'single') {
       if (isPickedUp) {
         setStatus('playing');
@@ -400,11 +400,11 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   }, [mode, isPickedUp, activeButton, isPlaying, cfg.audioUrl, setStatus, setCurrentContent]);
 
   // ---- Idle state ----
-  var isIdle = !isPickedUp;
+  const isIdle = !isPickedUp;
 
   // ---- Styles ----
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'relative',
     width: '100%',
     height: '100%',
@@ -454,10 +454,10 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
       <TestSimulator
         mode={mode}
         show={showSimulator}
-        onToggle={function () { setShowSimulator(!showSimulator); }}
+        onToggle={() { setShowSimulator(!showSimulator); }}
         isPickedUp={simPickedUp}
-        onPickup={function () { setSimPickedUp(true); }}
-        onHangup={function () { setSimPickedUp(false); }}
+        onPickup={() { setSimPickedUp(true); }}
+        onHangup={() { setSimPickedUp(false); }}
         buttons={(cfg.buttons || []).slice(0, MAX_BUTTONS)}
         onButtonPress={handleButtonActivate}
       />
@@ -474,10 +474,10 @@ function SingleModeView(props: {
   isPickedUp: boolean;
   isPlaying: boolean;
 }) {
-  var cfg = props.cfg;
-  var isPickedUp = props.isPickedUp;
+  const cfg = props.cfg;
+  const isPickedUp = props.isPickedUp;
 
-  var backgroundImageStyle: React.CSSProperties = {
+  const backgroundImageStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -490,7 +490,7 @@ function SingleModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var nowPlayingOverlayStyle: React.CSSProperties = {
+  const nowPlayingOverlayStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -507,7 +507,7 @@ function SingleModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var iconContainerStyle: React.CSSProperties = {
+  const iconContainerStyle: React.CSSProperties = {
     width: '120px',
     height: '120px',
     borderRadius: '50%',
@@ -519,7 +519,7 @@ function SingleModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var nowPlayingTextStyle: React.CSSProperties = {
+  const nowPlayingTextStyle: React.CSSProperties = {
     color: '#ffffff',
     fontSize: '18px',
     fontWeight: '500',
@@ -567,16 +567,16 @@ function MultiModeView(props: {
   onStop: () => void;
   isPickedUp: boolean;
 }) {
-  var cfg = props.cfg;
-  var activeButton = props.activeButton;
-  var isPlaying = props.isPlaying;
-  var onButtonTap = props.onButtonTap;
-  var onStop = props.onStop;
+  const cfg = props.cfg;
+  const activeButton = props.activeButton;
+  const isPlaying = props.isPlaying;
+  const onButtonTap = props.onButtonTap;
+  const onStop = props.onStop;
 
-  var visibleButtons = (cfg.buttons || []).slice(0, MAX_BUTTONS);
-  var useDoubleColumn = visibleButtons.length >= COLUMN_THRESHOLD;
+  const visibleButtons = (cfg.buttons || []).slice(0, MAX_BUTTONS);
+  const useDoubleColumn = visibleButtons.length >= COLUMN_THRESHOLD;
 
-  var selectionViewStyle: React.CSSProperties = {
+  const selectionViewStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -595,7 +595,7 @@ function MultiModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var titleStyle: React.CSSProperties = {
+  const titleStyle: React.CSSProperties = {
     color: '#ffffff',
     fontSize: '28px',
     fontWeight: '600',
@@ -606,7 +606,7 @@ function MultiModeView(props: {
     textAlign: 'center',
   };
 
-  var gridStyle: React.CSSProperties = {
+  const gridStyle: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns: useDoubleColumn ? '1fr 1fr' : '1fr',
     gap: '20px',
@@ -615,7 +615,7 @@ function MultiModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var activeViewStyle: React.CSSProperties = {
+  const activeViewStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -632,7 +632,7 @@ function MultiModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var activeMediaStyle: React.CSSProperties = {
+  const activeMediaStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -641,7 +641,7 @@ function MultiModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var activeImageStyle: React.CSSProperties = {
+  const activeImageStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -653,7 +653,7 @@ function MultiModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var nowPlayingOverlayStyle: React.CSSProperties = {
+  const nowPlayingOverlayStyle: React.CSSProperties = {
     position: 'absolute',
     bottom: 0,
     left: 0,
@@ -668,7 +668,7 @@ function MultiModeView(props: {
     transform: 'translateZ(0)',
   };
 
-  var nowPlayingLabelStyle: React.CSSProperties = {
+  const nowPlayingLabelStyle: React.CSSProperties = {
     color: '#ffffff',
     fontSize: '14px',
     fontWeight: '500',
@@ -678,7 +678,7 @@ function MultiModeView(props: {
     marginBottom: '8px',
   };
 
-  var nowPlayingTitleStyle: React.CSSProperties = {
+  const nowPlayingTitleStyle: React.CSSProperties = {
     color: '#ffffff',
     fontSize: '24px',
     fontWeight: '600',
@@ -692,13 +692,13 @@ function MultiModeView(props: {
       <div style={selectionViewStyle}>
         <div style={titleStyle}>Select a Track</div>
         <div style={gridStyle}>
-          {visibleButtons.map(function (btn) {
+          {visibleButtons.map((btn) => {
             return (
               <ButtonCard
                 key={btn.buttonId}
                 button={btn}
                 isActive={activeButton !== null && activeButton.buttonId === btn.buttonId}
-                onTap={function () { onButtonTap(btn); }}
+                onTap={() { onButtonTap(btn); }}
               />
             );
           })}
@@ -736,7 +736,7 @@ function MultiModeView(props: {
             <WaveformBars isPlaying={isPlaying} />
             <div
               onClick={onStop}
-              onTouchEnd={function (e) { e.preventDefault(); onStop(); }}
+              onTouchEnd={(e) { e.preventDefault(); onStop(); }}
               style={{
                 marginTop: '24px',
                 padding: '10px 28px',
@@ -772,11 +772,11 @@ interface ButtonCardProps {
 }
 
 function ButtonCard(props: ButtonCardProps) {
-  var button = props.button;
-  var isActive = props.isActive;
-  var onTap = props.onTap;
+  const button = props.button;
+  const isActive = props.isActive;
+  const onTap = props.onTap;
 
-  var cardStyle: React.CSSProperties = {
+  const cardStyle: React.CSSProperties = {
     position: 'relative',
     display: 'flex',
     flexDirection: 'column',
@@ -796,7 +796,7 @@ function ButtonCard(props: ButtonCardProps) {
     minHeight: '100px',
   };
 
-  var buttonNumberStyle: React.CSSProperties = {
+  const buttonNumberStyle: React.CSSProperties = {
     width: '48px',
     height: '48px',
     borderRadius: '50%',
@@ -810,14 +810,14 @@ function ButtonCard(props: ButtonCardProps) {
     transform: 'translateZ(0)',
   };
 
-  var numberTextStyle: React.CSSProperties = {
+  const numberTextStyle: React.CSSProperties = {
     color: '#ffffff',
     fontSize: '20px',
     fontWeight: '700',
     opacity: isActive ? 1 : 0.7,
   };
 
-  var labelStyle: React.CSSProperties = {
+  const labelStyle: React.CSSProperties = {
     color: '#ffffff',
     fontSize: '16px',
     fontWeight: '500',
@@ -827,7 +827,7 @@ function ButtonCard(props: ButtonCardProps) {
     transition: 'opacity 300ms ease-in-out',
   };
 
-  var thumbnailOverlayStyle: React.CSSProperties = {
+  const thumbnailOverlayStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -845,7 +845,7 @@ function ButtonCard(props: ButtonCardProps) {
     <div
       style={cardStyle}
       onClick={onTap}
-      onTouchEnd={function (e) { e.preventDefault(); onTap(); }}
+      onTouchEnd={(e) { e.preventDefault(); onTap(); }}
     >
       {button.imageUrl && (
         <div
@@ -868,9 +868,9 @@ function ButtonCard(props: ButtonCardProps) {
 // ==========================================
 
 function AudioVisualization(props: { isPlaying: boolean }) {
-  var isPlaying = props.isPlaying;
+  const isPlaying = props.isPlaying;
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -883,7 +883,7 @@ function AudioVisualization(props: { isPlaying: boolean }) {
     transform: 'translateZ(0)',
   };
 
-  var circleStyle: React.CSSProperties = {
+  const circleStyle: React.CSSProperties = {
     width: isPlaying ? '200px' : '120px',
     height: isPlaying ? '200px' : '120px',
     borderRadius: '50%',
@@ -896,7 +896,7 @@ function AudioVisualization(props: { isPlaying: boolean }) {
     transform: 'translateZ(0)',
   };
 
-  var innerCircleStyle: React.CSSProperties = {
+  const innerCircleStyle: React.CSSProperties = {
     width: isPlaying ? '120px' : '80px',
     height: isPlaying ? '120px' : '80px',
     borderRadius: '50%',
@@ -925,9 +925,9 @@ function AudioVisualization(props: { isPlaying: boolean }) {
 // ==========================================
 
 function SpeakerIcon(props?: { size?: number }) {
-  var size = (props && props.size) || 56;
+  const size = (props && props.size) || 56;
 
-  var svgStyle: React.CSSProperties = {
+  const svgStyle: React.CSSProperties = {
     width: size + 'px',
     height: size + 'px',
     fill: '#ffffff',
@@ -947,9 +947,9 @@ function SpeakerIcon(props?: { size?: number }) {
 // ==========================================
 
 function WaveformBars(props: { isPlaying: boolean }) {
-  var isPlaying = props.isPlaying;
+  const isPlaying = props.isPlaying;
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -957,12 +957,12 @@ function WaveformBars(props: { isPlaying: boolean }) {
     height: '40px',
   };
 
-  var barHeights = [12, 20, 32, 20, 12];
-  var barDelays = [0, 150, 300, 450, 600];
+  const barHeights = [12, 20, 32, 20, 12];
+  const barDelays = [0, 150, 300, 450, 600];
 
-  var bars = [];
-  for (var i = 0; i < barHeights.length; i++) {
-    var barStyle: React.CSSProperties = {
+  const bars = [];
+  for (const i = 0; i < barHeights.length; i++) {
+    const barStyle: React.CSSProperties = {
       width: '4px',
       height: isPlaying ? barHeights[i] + 'px' : '4px',
       backgroundColor: '#ffffff',
@@ -995,20 +995,20 @@ interface TestSimulatorProps {
 }
 
 function TestSimulator(props: TestSimulatorProps) {
-  var show = props.show;
-  var onToggle = props.onToggle;
-  var isPickedUp = props.isPickedUp;
-  var onPickup = props.onPickup;
-  var onHangup = props.onHangup;
-  var mode = props.mode;
-  var buttons = props.buttons;
-  var onButtonPress = props.onButtonPress;
+  const show = props.show;
+  const onToggle = props.onToggle;
+  const isPickedUp = props.isPickedUp;
+  const onPickup = props.onPickup;
+  const onHangup = props.onHangup;
+  const mode = props.mode;
+  const buttons = props.buttons;
+  const onButtonPress = props.onButtonPress;
 
-  var clickCountRef = useRef(0);
-  var clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickCountRef = useRef(0);
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Triple-click handler for the toggle hotspot
-  var handleHotspotClick = useCallback(function () {
+  const handleHotspotClick = useCallback(() => {
     clickCountRef.current = clickCountRef.current + 1;
 
     if (clickTimerRef.current !== null) {
@@ -1019,7 +1019,7 @@ function TestSimulator(props: TestSimulatorProps) {
       clickCountRef.current = 0;
       onToggle();
     } else {
-      clickTimerRef.current = setTimeout(function () {
+      clickTimerRef.current = setTimeout(() => {
         clickCountRef.current = 0;
         clickTimerRef.current = null;
       }, 600);
@@ -1027,7 +1027,7 @@ function TestSimulator(props: TestSimulatorProps) {
   }, [onToggle]);
 
   // Hotspot — always rendered (invisible 60×60 top-right corner)
-  var hotspotStyle: React.CSSProperties = {
+  const hotspotStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     right: 0,
@@ -1043,7 +1043,7 @@ function TestSimulator(props: TestSimulatorProps) {
   }
 
   // Panel styles
-  var panelStyle: React.CSSProperties = {
+  const panelStyle: React.CSSProperties = {
     position: 'absolute',
     top: '10px',
     right: '10px',
@@ -1059,7 +1059,7 @@ function TestSimulator(props: TestSimulatorProps) {
     fontSize: '13px',
   };
 
-  var headerStyle: React.CSSProperties = {
+  const headerStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1068,7 +1068,7 @@ function TestSimulator(props: TestSimulatorProps) {
     borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
   };
 
-  var btnBase: React.CSSProperties = {
+  const btnBase: React.CSSProperties = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1083,14 +1083,14 @@ function TestSimulator(props: TestSimulatorProps) {
     WebkitTapHighlightColor: 'transparent',
   };
 
-  var pickupBtnStyle: React.CSSProperties = {
+  const pickupBtnStyle: React.CSSProperties = {
     ...btnBase,
     backgroundColor: isPickedUp ? '#dc2626' : '#16a34a',
     color: '#fff',
     width: '100%',
   };
 
-  var simBtnStyle: React.CSSProperties = {
+  const simBtnStyle: React.CSSProperties = {
     ...btnBase,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
     color: '#fff',
@@ -1100,7 +1100,7 @@ function TestSimulator(props: TestSimulatorProps) {
     flex: '1',
   };
 
-  var statusDotStyle: React.CSSProperties = {
+  const statusDotStyle: React.CSSProperties = {
     width: '8px',
     height: '8px',
     borderRadius: '50%',
@@ -1149,7 +1149,7 @@ function TestSimulator(props: TestSimulatorProps) {
         {/* Pickup / Hangup */}
         <div
           style={pickupBtnStyle}
-          onClick={function () {
+          onClick={() {
             if (isPickedUp) {
               onHangup();
             } else {
@@ -1167,12 +1167,12 @@ function TestSimulator(props: TestSimulatorProps) {
               Buttons
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {buttons.map(function (btn) {
+              {buttons.map((btn) => {
                 return (
                   <div
                     key={btn.buttonId}
                     style={simBtnStyle}
-                    onClick={function () { onButtonPress(btn); }}
+                    onClick={() { onButtonPress(btn); }}
                   >
                     {btn.buttonId}: {btn.label || '—'}
                   </div>

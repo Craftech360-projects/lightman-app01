@@ -26,48 +26,48 @@ interface MonophoneVideoTemplateProps {
 // ==========================================
 
 function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
-  var appShell = useAppShell();
-  var cfg = props.config;
+  const appShell = useAppShell();
+  const cfg = props.config;
 
-  var triggerMode = cfg.triggerMode || 'hardware';
-  var useHardware = triggerMode === 'hardware' || triggerMode === 'both';
-  var useTouch = triggerMode === 'touch' || triggerMode === 'both';
+  const triggerMode = cfg.triggerMode || 'hardware';
+  const useHardware = triggerMode === 'hardware' || triggerMode === 'both';
+  const useTouch = triggerMode === 'touch' || triggerMode === 'both';
 
-  var idleType = cfg.idleType || 'image';
-  var hasIdleImage = idleType === 'image' && !!cfg.idleImageUrl;
-  var hasIdleVideo = idleType === 'video' && !!cfg.idleVideoUrl;
+  const idleType = cfg.idleType || 'image';
+  const hasIdleImage = idleType === 'image' && !!cfg.idleImageUrl;
+  const hasIdleVideo = idleType === 'video' && !!cfg.idleVideoUrl;
 
-  var monophone = useMonophone({ controllerId: cfg.controllerId, enabled: useHardware });
+  const monophone = useMonophone({ controllerId: cfg.controllerId, enabled: useHardware });
 
   // Test simulator state (for testing without hardware)
-  var [simTriggered, setSimTriggered] = useState(false);
-  var [showSimulator, setShowSimulator] = useState(false);
+  const [simTriggered, setSimTriggered] = useState(false);
+  const [showSimulator, setShowSimulator] = useState(false);
 
   // Touch trigger state
-  var [touchTriggered, setTouchTriggered] = useState(false);
+  const [touchTriggered, setTouchTriggered] = useState(false);
   // Reset delay (cooldown) state — prevents immediate re-trigger
-  var [inCooldown, setInCooldown] = useState(false);
-  var cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [inCooldown, setInCooldown] = useState(false);
+  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Effective trigger: real hardware OR touch OR simulator (but NOT during cooldown)
-  var isTriggered = !inCooldown && ((useHardware && monophone.isPickedUp) || (useTouch && touchTriggered) || simTriggered);
+  const isTriggered = !inCooldown && ((useHardware && monophone.isPickedUp) || (useTouch && touchTriggered) || simTriggered);
 
-  var { setStatus, setCurrentContent } = useHeartbeat({
+  const { setStatus, setCurrentContent } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: 'video-sync',
     instanceId: props.instanceId,
   });
 
   // ---- Refs ----
-  var mainVideoRef = useRef<HTMLVideoElement>(null);
-  var idleVideoRef = useRef<HTMLVideoElement>(null);
-  var isPlayingRef = useRef(false);
-  var mountedRef = useRef(true);
+  const mainVideoRef = useRef<HTMLVideoElement>(null);
+  const idleVideoRef = useRef<HTMLVideoElement>(null);
+  const isPlayingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   // ---- Cleanup on unmount ----
-  useEffect(function () {
+  useEffect(() => {
     mountedRef.current = true;
-    return function () {
+    return () {
       mountedRef.current = false;
       if (mainVideoRef.current) {
         mainVideoRef.current.pause();
@@ -81,13 +81,13 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   }, []);
 
   // ---- Start main video playback ----
-  var startVideo = useCallback(function () {
-    var video = mainVideoRef.current;
+  const startVideo = useCallback(() => {
+    const video = mainVideoRef.current;
     if (!video) return;
 
     video.currentTime = 0;
 
-    var playResult;
+    const playResult;
     try {
       playResult = video.play();
     } catch (_e) {
@@ -95,11 +95,11 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
     }
 
     if (playResult && typeof playResult.then === 'function') {
-      playResult.then(function () {
+      playResult.then(() => {
         if (mountedRef.current) {
           isPlayingRef.current = true;
         }
-      }).catch(function (err) {
+      }).catch((err) => {
         console.error('[VideoSync] Video play failed:', err);
       });
     } else {
@@ -108,8 +108,8 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   }, []);
 
   // ---- Pause main video ----
-  var pauseVideo = useCallback(function () {
-    var video = mainVideoRef.current;
+  const pauseVideo = useCallback(() => {
+    const video = mainVideoRef.current;
     if (!video) return;
 
     video.pause();
@@ -117,7 +117,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   }, []);
 
   // ---- React to trigger state ----
-  useEffect(function () {
+  useEffect(() => {
     if (isTriggered) {
       // Pause idle video if playing
       if (idleVideoRef.current) {
@@ -130,13 +130,13 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
       }
       // Resume idle video if applicable
       if (idleVideoRef.current && hasIdleVideo) {
-        idleVideoRef.current.play().catch(function () {});
+        idleVideoRef.current.play().catch(() => {});
       }
     }
   }, [isTriggered, startVideo, pauseVideo, hasIdleVideo]);
 
   // ---- Update heartbeat status ----
-  useEffect(function () {
+  useEffect(() => {
     if (isTriggered) {
       setStatus('playing');
       setCurrentContent(cfg.videoUrl);
@@ -147,7 +147,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   }, [isTriggered, cfg.videoUrl, setStatus, setCurrentContent]);
 
   // ---- Handle main video error ----
-  var handleVideoError = useCallback(function () {
+  const handleVideoError = useCallback(() => {
     setStatus('error');
     appShell.send('error', {
       type: 'playback',
@@ -157,7 +157,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   }, [cfg.videoUrl, setStatus]);
 
   // ---- Handle main video ended — return to idle ----
-  var handleVideoEnded = useCallback(function () {
+  const handleVideoEnded = useCallback(() => {
     isPlayingRef.current = false;
     // Reset touch trigger so user can tap again
     if (useTouch) {
@@ -166,10 +166,10 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
     // Reset simulator trigger
     setSimTriggered(false);
     // Apply reset delay (cooldown) if configured
-    var resetDelaySec = cfg.resetDelay || 0;
+    const resetDelaySec = cfg.resetDelay || 0;
     if (resetDelaySec > 0) {
       setInCooldown(true);
-      cooldownTimerRef.current = setTimeout(function () {
+      cooldownTimerRef.current = setTimeout(() => {
         cooldownTimerRef.current = null;
         if (mountedRef.current) {
           setInCooldown(false);
@@ -179,7 +179,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   }, [useTouch, cfg.resetDelay]);
 
   // ---- Touch trigger handler ----
-  var handleScreenTap = useCallback(function () {
+  const handleScreenTap = useCallback(() => {
     if (!useTouch) return;
     if (touchTriggered) {
       // Tap while playing → stop and go back to idle
@@ -192,7 +192,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
 
   // ---- Styles ----
 
-  var containerStyle: React.CSSProperties = {
+  const containerStyle: React.CSSProperties = {
     position: 'relative',
     width: '100%',
     height: '100%',
@@ -201,7 +201,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
     cursor: useTouch ? 'pointer' : 'default',
   };
 
-  var layerBase: React.CSSProperties = {
+  const layerBase: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     left: 0,
@@ -211,16 +211,16 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
     transform: 'translateZ(0)',
   };
 
-  var transitionMs = cfg.transitionDuration || 600;
+  const transitionMs = cfg.transitionDuration || 600;
 
-  var idleLayerStyle: React.CSSProperties = {
+  const idleLayerStyle: React.CSSProperties = {
     ...layerBase,
     opacity: isTriggered ? 0 : 1,
     transition: 'opacity ' + transitionMs + 'ms ease-in-out',
     zIndex: 2,
   };
 
-  var mainVideoStyle: React.CSSProperties = {
+  const mainVideoStyle: React.CSSProperties = {
     ...layerBase,
     opacity: isTriggered ? 1 : 0,
     transition: 'opacity ' + transitionMs + 'ms ease-in-out',
@@ -318,10 +318,10 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
       {/* Test Simulator — toggle with triple-click on top-right corner */}
       <VideoTestSimulator
         show={showSimulator}
-        onToggle={function () { setShowSimulator(!showSimulator); }}
+        onToggle={() { setShowSimulator(!showSimulator); }}
         isTriggered={simTriggered}
-        onTrigger={function () { setSimTriggered(true); }}
-        onStop={function () { setSimTriggered(false); }}
+        onTrigger={() { setSimTriggered(true); }}
+        onStop={() { setSimTriggered(false); }}
       />
     </div>
   );
@@ -339,16 +339,16 @@ function VideoTestSimulator(props: {
   onTrigger: () => void;
   onStop: () => void;
 }) {
-  var show = props.show;
-  var onToggle = props.onToggle;
-  var isTriggered = props.isTriggered;
-  var onTrigger = props.onTrigger;
-  var onStop = props.onStop;
+  const show = props.show;
+  const onToggle = props.onToggle;
+  const isTriggered = props.isTriggered;
+  const onTrigger = props.onTrigger;
+  const onStop = props.onStop;
 
-  var clickCountRef = useRef(0);
-  var clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickCountRef = useRef(0);
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  var handleHotspotClick = useCallback(function () {
+  const handleHotspotClick = useCallback(() => {
     clickCountRef.current = clickCountRef.current + 1;
 
     if (clickTimerRef.current !== null) {
@@ -359,14 +359,14 @@ function VideoTestSimulator(props: {
       clickCountRef.current = 0;
       onToggle();
     } else {
-      clickTimerRef.current = setTimeout(function () {
+      clickTimerRef.current = setTimeout(() => {
         clickCountRef.current = 0;
         clickTimerRef.current = null;
       }, 600);
     }
   }, [onToggle]);
 
-  var hotspotStyle: React.CSSProperties = {
+  const hotspotStyle: React.CSSProperties = {
     position: 'absolute',
     top: 0,
     right: 0,
@@ -381,7 +381,7 @@ function VideoTestSimulator(props: {
     return <div style={hotspotStyle} onClick={handleHotspotClick} />;
   }
 
-  var panelStyle: React.CSSProperties = {
+  const panelStyle: React.CSSProperties = {
     position: 'absolute',
     top: '10px',
     right: '10px',
@@ -396,7 +396,7 @@ function VideoTestSimulator(props: {
     fontSize: '13px',
   };
 
-  var headerStyle: React.CSSProperties = {
+  const headerStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -405,7 +405,7 @@ function VideoTestSimulator(props: {
     borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
   };
 
-  var btnStyle: React.CSSProperties = {
+  const btnStyle: React.CSSProperties = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -422,7 +422,7 @@ function VideoTestSimulator(props: {
     width: '100%',
   };
 
-  var statusDotStyle: React.CSSProperties = {
+  const statusDotStyle: React.CSSProperties = {
     width: '8px',
     height: '8px',
     borderRadius: '50%',
@@ -469,7 +469,7 @@ function VideoTestSimulator(props: {
 
         <div
           style={btnStyle}
-          onClick={function () {
+          onClick={() {
             if (isTriggered) {
               onStop();
             } else {

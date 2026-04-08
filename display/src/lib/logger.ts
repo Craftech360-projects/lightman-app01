@@ -46,31 +46,31 @@ class Logger {
   }
 
   private log(level: LogLevel, message: string, context?: Record<string, unknown>): void {
-    var entry: LogEntry = {
+    const entry: LogEntry = {
       level,
       message,
       context: {
         ...context,
-        deviceId: this.options ? this.options.deviceId : 'unknown',
-        templateType: this.options ? this.options.templateType : undefined,
-        instanceId: this.options ? this.options.instanceId : undefined,
+        deviceId: this.options?.deviceId ?? 'unknown',
+        templateType: this.options?.templateType,
+        instanceId: this.options?.instanceId,
       },
       timestamp: Date.now(),
     };
 
     // Console output (always in dev, errors always)
     if (import.meta.env.DEV || level === 'error') {
-      var consoleFn = level === 'error' ? console.error
+      const consoleFn = level === 'error' ? console.error
         : level === 'warn' ? console.warn
         : level === 'debug' ? console.debug
         : console.log;
-      consoleFn('[LIGHTMAN ' + level.toUpperCase() + ']', message, context || '');
+      consoleFn(`[LIGHTMAN ${level.toUpperCase()}]`, message, context || '');
     }
 
     this.buffer.push(entry);
 
     // Force flush if buffer is full
-    var maxSize = (this.options && this.options.maxBufferSize) || 50;
+    const maxSize = this.options?.maxBufferSize ?? 50;
     if (this.buffer.length >= maxSize) {
       this.flush();
     }
@@ -80,19 +80,19 @@ class Logger {
     if (this.isFlushing || this.buffer.length === 0 || !this.options) return;
 
     this.isFlushing = true;
-    var entries = this.buffer.splice(0, this.buffer.length);
+    const entries = this.buffer.splice(0, this.buffer.length);
 
     try {
-      var cfg = config();
-      var response = await fetch(
-        cfg.apiUrl + '/devices/' + this.options.deviceId + '/logs',
+      const cfg = config();
+      const response = await fetch(
+        `${cfg.apiUrl}/devices/${this.options.deviceId}/logs`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + cfg.deviceApiKey,
+            'Authorization': `Bearer ${cfg.deviceApiKey}`,
           },
-          body: JSON.stringify({ entries: entries }),
+          body: JSON.stringify({ entries }),
         }
       );
 
@@ -113,7 +113,7 @@ class Logger {
   }
 
   private startFlushTimer(): void {
-    var interval = (this.options && this.options.flushInterval) || 10000;
+    const interval = this.options?.flushInterval ?? 10000;
     this.flushTimer = setInterval(() => {
       this.flush();
     }, interval);
@@ -127,7 +127,7 @@ class Logger {
   }
 
   private onWindowError = (event: ErrorEvent): void => {
-    this.error('Unhandled error: ' + event.message, {
+    this.error(`Unhandled error: ${event.message}`, {
       filename: event.filename,
       lineno: event.lineno,
       colno: event.colno,
@@ -135,12 +135,12 @@ class Logger {
   };
 
   private onUnhandledRejection = (event: PromiseRejectionEvent): void => {
-    var reason = event.reason;
-    var message = 'Unhandled promise rejection';
+    const reason = event.reason;
+    let message = 'Unhandled promise rejection';
     if (reason instanceof Error) {
-      message = message + ': ' + reason.message;
+      message = `${message}: ${reason.message}`;
     } else if (typeof reason === 'string') {
-      message = message + ': ' + reason;
+      message = `${message}: ${reason}`;
     }
     this.error(message);
   };
