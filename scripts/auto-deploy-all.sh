@@ -41,48 +41,45 @@ git pull --ff-only origin main 2>/dev/null || {
 
 CHANGES=0
 
-# ── Server ──
+# ── Server / Admin / Display (all baked into Docker image) ──
 SERVER_HASH=$(get_hash "server/")
-if [ -n "$SERVER_HASH" ] && [ "$SERVER_HASH" != "$(get_last server)" ]; then
-  log "Server changed — rebuilding..."
-  cd "$LIGHTMAN_DIR/server"
-  npm install --silent 2>/dev/null
-  npm run build 2>/dev/null || true
-  # Restart server (PM2 or systemd)
-  if command -v pm2 &>/dev/null && pm2 list 2>/dev/null | grep -q lightman-server; then
-    pm2 restart lightman-server
-    log "Server restarted via PM2"
-  elif systemctl is-active --quiet lightman-server 2>/dev/null; then
-    sudo systemctl restart lightman-server
-    log "Server restarted via systemd"
-  else
-    log "WARNING: Server rebuilt but no PM2/systemd found — restart manually"
-  fi
-  save_hash server "$SERVER_HASH"
-  CHANGES=$((CHANGES + 1))
-fi
-
-# ── Admin UI ──
 ADMIN_HASH=$(get_hash "admin/")
+DISPLAY_HASH=$(get_hash "display/")
+DOCKER_HASH=$(get_hash "Dockerfile")
+
+NEED_DOCKER_REBUILD=0
+if [ -n "$SERVER_HASH" ] && [ "$SERVER_HASH" != "$(get_last server)" ]; then
+  log "Server changed"; NEED_DOCKER_REBUILD=1
+fi
 if [ -n "$ADMIN_HASH" ] && [ "$ADMIN_HASH" != "$(get_last admin)" ]; then
-  log "Admin UI changed — rebuilding..."
-  cd "$LIGHTMAN_DIR/admin"
-  npm install --silent 2>/dev/null
-  npm run build 2>/dev/null
-  log "Admin UI rebuilt (served by Express from admin/dist/)"
-  save_hash admin "$ADMIN_HASH"
-  CHANGES=$((CHANGES + 1))
+  log "Admin UI changed"; NEED_DOCKER_REBUILD=1
+fi
+if [ -n "$DISPLAY_HASH" ] && [ "$DISPLAY_HASH" != "$(get_last display)" ]; then
+  log "Display app changed"; NEED_DOCKER_REBUILD=1
+fi
+if [ -n "$DOCKER_HASH" ] && [ "$DOCKER_HASH" != "$(get_last dockerfile)" ]; then
+  log "Dockerfile changed"; NEED_DOCKER_REBUILD=1
 fi
 
-# ── Display ──
-DISPLAY_HASH=$(get_hash "display/")
-if [ -n "$DISPLAY_HASH" ] && [ "$DISPLAY_HASH" != "$(get_last display)" ]; then
-  log "Display app changed — rebuilding..."
-  cd "$LIGHTMAN_DIR/display"
-  npm install --silent 2>/dev/null
-  npx vite build 2>/dev/null
-  log "Display app rebuilt"
-  save_hash display "$DISPLAY_HASH"
+if [ "$NEED_DOCKER_REBUILD" -eq 1 ]; then
+  log "Rebuilding Docker image and restarting..."
+  cd "$LIGHTMAN_DIR"
+
+  # Use docker compose if docker-compose.yml exists, else fall back to manual docker commands
+  if [ -f docker-compose.yml ]; then
+    docker compose --env-file .env.production up -d --build lightman-app 2>&1 | tail -5
+    log "Docker container rebuilt and restarted via docker compose"
+  else
+    docker build -t lightman-app . 2>&1 | tail -3
+    docker stop lightman-app 2>/dev/null || true
+    docker rm lightman-app 2>/dev/null || true
+    log "WARNING: No docker-compose.yml — image rebuilt but container must be started manually"
+  fi
+
+  [ -n "$SERVER_HASH" ] && save_hash server "$SERVER_HASH"
+  [ -n "$ADMIN_HASH" ] && save_hash admin "$ADMIN_HASH"
+  [ -n "$DISPLAY_HASH" ] && save_hash display "$DISPLAY_HASH"
+  [ -n "$DOCKER_HASH" ] && save_hash dockerfile "$DOCKER_HASH"
   CHANGES=$((CHANGES + 1))
 fi
 
@@ -99,7 +96,7 @@ if [ -n "$AGENT_HASH" ] && [ "$AGENT_HASH" != "$(get_last agent)" ]; then
   DEPLOY_VERSION="${AGENT_VERSION}+${GIT_SHORT}"
 
   TARBALL="/tmp/lightman-agent-${DEPLOY_VERSION}.tar.gz"
-  tar -czf "$TARBALL" dist/ node_modules/ scripts/ package.json agent.config.json 2>/dev/null || true
+  tar -czf "$TARBALL" dist/ node_modules/ scripts/ package.json 2>/dev/null || true
 
   # Get admin token
   TOKEN=$(curl -sf "$LIGHTMAN_URL/api/auth/login" \

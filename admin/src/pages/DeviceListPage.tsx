@@ -28,9 +28,9 @@ import {
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-600', label: 'Online' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-600', label: 'Active' },
   error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-600', label: 'Error' },
-  offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
+  offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Down' },
 };
 
 function StatusDot({ status }: { status: Device['status'] }) {
@@ -441,7 +441,7 @@ export function DeviceListPage() {
                   />
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider w-[100px]">
-                  Status
+                  Display
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider">
                   Name
@@ -452,8 +452,8 @@ export function DeviceListPage() {
                 <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider">
                   Type
                 </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden md:table-cell w-[100px]">
-                  Agent
+                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden md:table-cell w-[120px]">
+                  System
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden lg:table-cell">
                   Zone
@@ -502,14 +502,14 @@ export function DeviceListPage() {
                   </td>
                   <td className="px-4 py-3.5 hidden md:table-cell">
                     {device.agent_connected ? (
-                      <span className="inline-flex items-center gap-1.5 text-sm text-emerald-600">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium bg-emerald-50 text-emerald-600">
                         <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                        {device.agent_version ? `v${device.agent_version}` : 'Yes'}
+                        Online
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-sm text-surface-400">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium bg-surface-100 text-surface-500">
                         <span className="h-2 w-2 rounded-full bg-surface-300" />
-                        --
+                        Offline
                       </span>
                     )}
                   </td>

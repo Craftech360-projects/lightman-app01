@@ -122,11 +122,28 @@ export class KioskManager {
     this.logger.info('Restarting kiosk');
 
     if (this.shellMode) {
-      // Just kill Chrome — shell relaunches it with same URL from sidecar
+      // Kill Chrome — shell BAT's infinite loop should relaunch it
       this.killAllChrome();
-      // Give shell time to relaunch
-      await new Promise((r) => setTimeout(r, 5_000));
-      return this.getStatus();
+      // Give shell time to relaunch (check every second, up to 10s)
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 1_000));
+        if (this.isChromeRunning()) {
+          this.logger.info('Shell mode: Chrome relaunched successfully');
+          return this.getStatus();
+        }
+      }
+      // Shell failed to relaunch Chrome — trigger reboot to recover
+      this.logger.warn('Shell mode: Chrome did not relaunch after 10s — triggering system reboot');
+      try {
+        if (process.platform === 'win32') {
+          execSync('shutdown /r /t 5 /c "Lightman: kiosk restart recovery"', { stdio: 'ignore', timeout: 5_000 });
+        } else {
+          execSync('sudo reboot', { stdio: 'ignore', timeout: 5_000 });
+        }
+      } catch (err) {
+        this.logger.error('Failed to trigger reboot:', err instanceof Error ? err.message : String(err));
+      }
+      return { ...this.getStatus(), running: false };
     }
 
     this.restarting = true;

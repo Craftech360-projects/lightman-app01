@@ -43,9 +43,9 @@ interface ScheduleBasic {
 
 // Status configuration
 const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Online' },
+  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-500/5', text: 'text-emerald-500', label: 'Display Active' },
   error: { dot: 'bg-red-400', bg: 'bg-red-500/5', text: 'text-red-500', label: 'Error' },
-  offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Offline' },
+  offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Display Down' },
 };
 
 function StatusBadge({ status }: { status: Device['status'] }) {
@@ -839,14 +839,14 @@ export function DeviceDetailPage() {
           {/* Connection & Timing card */}
           <div className="bryzos-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-surface-500 uppercase">Connection</span>
+              <span className="text-sm font-medium text-surface-500 uppercase">Display</span>
               <span className="text-base text-surface-600 flex items-center gap-1.5">
                 {device.status === 'online' ? (
                   <Wifi className="h-4 w-4 text-emerald-500" />
                 ) : (
                   <WifiOff className="h-4 w-4 text-surface-400" />
                 )}
-                {device.status === 'online' ? 'Connected' : 'Disconnected'}
+                {device.status === 'online' ? 'Active' : 'Down'}
               </span>
             </div>
             <div className="flex items-center justify-between">

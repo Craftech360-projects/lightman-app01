@@ -32,3 +32,9 @@ docs/.vitepress/cache/
 wipro-agent-final/
 agent/node_modules/
 agent/dist/
+
+# server installers (large binaries, staged manually)
+server/installers/*.msi
+
+# production secrets (template .env.production is committed)
+.env.production.local
