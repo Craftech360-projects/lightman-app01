@@ -1,11 +1,15 @@
 version: "3.8"
 
 services:
+  # Database is managed separately (existing container with its own volume).
+  # This definition is here for reference / fresh installs only.
+  # To start it: docker compose --profile full up -d
   lightman-db:
     image: postgres:16-alpine
     container_name: lightman-db
     restart: unless-stopped
     network_mode: host
+    profiles: ["full"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
@@ -23,9 +27,6 @@ services:
     container_name: lightman-app
     restart: unless-stopped
     network_mode: host
-    depends_on:
-      lightman-db:
-        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: ${PORT:-3401}
