@@ -84,72 +84,99 @@ export default function SectorTimeline({
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animTlRef = useRef<gsap.core.Timeline | null>(null);
   const fadeTop = dandelionSize / 2;
-  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 100%)`;
+  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 90%, transparent 100%)`;
 
-  // Before paint: kill old animation, reset scroll, hide stems + entries
+  // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
-    animTlRef.current?.kill();
-    animTlRef.current = null;
-
-    // Reset scroll to top
-    if (contentRef.current) {
-      contentRef.current.scrollTop = 0;
-    }
-
-    // Hide stems
     const validLines = lineRefs.current.filter(Boolean);
-    if (validLines.length > 0) {
-      gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
-    }
-
-    // Hide entries below the screen
     const validEntries = entryRefs.current.filter(Boolean);
-    if (validEntries.length > 0) {
-      gsap.set(validEntries, { opacity: 0, y: 1200 });
+    if (validLines.length > 0) gsap.set(validLines, { scaleY: 0, transformOrigin: 'top center' });
+    if (validEntries.length > 0) gsap.set(validEntries, { opacity: 0, y: 0 });
+
+    // Reset scroll and disable overflow clipping during animation
+    const container = contentRef.current;
+    if (container) {
+      container.scrollTop = 0;
+      container.style.overflowY = 'auto';
+      container.style.overflowX = 'hidden';
+      container.style.maskImage = 'none';
+      container.style.webkitMaskImage = 'none';
     }
   }, [sector.id]);
 
-  // After paint: animate stem grows → entries ride up
+  // Animate: dandelion centers → stem grows → entries slide up one by one from the bottom
   useEffect(() => {
+    animTlRef.current?.revert();
+
+    // Wait for dandelion to finish centering (0.8s) before stem starts
     const startDelay = ANIMATION.sectorTransition.dandelionMove.duration;
-    const validLines = lineRefs.current.filter(Boolean);
-    const validEntries = entryRefs.current.filter(Boolean);
 
-    const tl = gsap.timeline({ delay: startDelay });
-    animTlRef.current = tl;
+    const frameId = requestAnimationFrame(() => {
+      const validLines = lineRefs.current.filter(Boolean);
+      const validEntries = entryRefs.current.filter(Boolean);
+      const container = contentRef.current;
 
-    // 1. Stem grows from dandelion center to bottom
-    if (validLines.length > 0) {
-      tl.to(validLines, {
-        scaleY: 1,
-        duration: 0.6,
-        ease: 'power1.out',
-      });
-    }
+      const tl = gsap.timeline({ delay: startDelay });
+      animTlRef.current = tl;
 
-    // 2. After stem reaches bottom, entries slide up along the stem
-    if (validEntries.length > 0) {
-      tl.to(validEntries, {
-        opacity: 1,
-        y: 0,
-        duration: 0.8,
-        stagger: 0.12,
-        ease: 'power2.out',
-      }, '>');
-    }
+      // 1. Stem grows from dandelion center to bottom
+      if (validLines.length > 0) {
+        tl.to(validLines, {
+          scaleY: 1,
+          duration: 0.6,
+          ease: 'power1.out',
+        });
+      }
+
+      // 2. After stem finishes, entries appear one by one from the bottom of the screen
+      //    Each entry starts far below and slides up to its natural position
+      if (validEntries.length > 0) {
+        // Set all entries below the visible area
+        gsap.set(validEntries, { opacity: 0, y: 1200 });
+
+        // Enable scrolling as soon as entries start appearing (not after all finish)
+        tl.call(() => {
+          if (container) {
+            container.style.overflow = '';
+            container.style.overflowY = 'auto';
+            container.style.overflowX = 'hidden';
+            container.style.maskImage = maskGradient;
+            container.style.webkitMaskImage = maskGradient;
+          }
+        }, [], '>');
+
+        tl.to(validEntries, {
+          opacity: 1,
+          y: 0,
+          duration: 0.6,
+          stagger: 0.1,
+          ease: 'power2.out',
+        }, '<');
+      }
+    });
 
     return () => {
-      tl.kill();
+      cancelAnimationFrame(frameId);
+      animTlRef.current?.revert();
     };
   }, [sector.id]);
 
-  // Scroll to initialDecade milestone on sector change
-  useEffect(() => {
-    if (!initialDecade || !contentRef.current) return;
+  // Scroll to initialDecade milestone ONLY when sector changes (not on every decade update)
+  const initialDecadeRef = useRef(initialDecade);
+  initialDecadeRef.current = initialDecade;
+  const prevSectorRef = useRef(sector.id);
 
+  useEffect(() => {
+    if (prevSectorRef.current === sector.id) return;
+    prevSectorRef.current = sector.id;
+
+    const decade = initialDecadeRef.current;
+    if (!decade || !contentRef.current) return;
+
+    // Defer to next frame so DOM has rendered
     requestAnimationFrame(() => {
       if (!contentRef.current) return;
-      const idx = filteredMilestones.findIndex(m => m.decade === initialDecade);
+      const idx = filteredMilestones.findIndex(m => m.decade === decade);
       if (idx <= 0) return;
       const entryEls = contentRef.current.querySelectorAll('[data-milestone]');
       const target = entryEls[idx] as HTMLElement | undefined;
@@ -184,6 +211,64 @@ export default function SectorTimeline({
     return () => el.removeEventListener('scroll', handleScroll);
   }, [onDecadeChange, sector.id]);
 
+  // Rubber-band overscroll effect at top and bottom
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+
+    let touchStartY = 0;
+    let isOverscrolling = false;
+    let currentTranslate = 0;
+
+    const isAtTop = () => el.scrollTop <= 0;
+    const isAtBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartY = e.touches[0].clientY;
+      isOverscrolling = false;
+      currentTranslate = 0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const dy = e.touches[0].clientY - touchStartY;
+      const pullingDown = dy > 0 && isAtTop();
+      const pullingUp = dy < 0 && isAtBottom();
+
+      if (pullingDown || pullingUp) {
+        isOverscrolling = true;
+        // Dampen the pull — feels like resistance
+        currentTranslate = dy * 0.3;
+        el.style.transform = `translateY(${currentTranslate}px)`;
+        el.style.transition = 'none';
+      } else if (isOverscrolling) {
+        // Was overscrolling but now scrolling normally — snap back
+        isOverscrolling = false;
+        currentTranslate = 0;
+        el.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+        el.style.transform = 'translateY(0)';
+      }
+    };
+
+    const onTouchEnd = () => {
+      if (isOverscrolling) {
+        isOverscrolling = false;
+        currentTranslate = 0;
+        el.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+        el.style.transform = 'translateY(0)';
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [sector.id]);
+
   return (
     <div ref={wrapperRef} style={{ position: 'absolute', inset: 0 }}>
       {/* Vertical stem */}
@@ -200,13 +285,11 @@ export default function SectorTimeline({
             marginLeft: -1.5,
             background: `linear-gradient(180deg, ${stem.color} 0%, ${stem.color}66 80%, transparent 100%)`,
             zIndex: 2,
-            transform: 'scaleY(0)',
-            transformOrigin: 'top center',
           }}
         />
       ))}
 
-      {/* All milestones — scrollable */}
+      {/* All milestones — always present, free scroll */}
       <div
         ref={contentRef}
         style={{
@@ -221,7 +304,6 @@ export default function SectorTimeline({
           zIndex: 20,
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
-          WebkitOverflowScrolling: 'touch',
           touchAction: 'pan-y',
           maskImage: maskGradient,
           WebkitMaskImage: maskGradient,
@@ -246,7 +328,7 @@ export default function SectorTimeline({
           );
         })}
 
-        <div style={{ height: 200, flexShrink: 0 }} />
+        <div style={{ height: 60, flexShrink: 0 }} />
       </div>
     </div>
   );

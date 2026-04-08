@@ -98,6 +98,8 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
           overflow: 'hidden',
           transform,
           transformOrigin: 'top left',
+          willChange: 'transform',
+          backfaceVisibility: 'hidden',
         }}
       >
         {children}

@@ -378,7 +378,7 @@ const DandelionSimplified = forwardRef<SVGSVGElement, DandelionSimplifiedProps>(
         width={size}
         height={size}
         className={className}
-        style={{ overflow: 'visible' }}
+        style={{ overflow: 'visible', transform: 'translateZ(0)' }}
       >
         <g>
           {PATHS.map((d, i) => (

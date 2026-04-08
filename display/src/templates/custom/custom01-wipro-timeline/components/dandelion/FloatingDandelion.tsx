@@ -17,7 +17,7 @@ import { useRef, forwardRef, useImperativeHandle, useEffect } from 'react';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import DandelionSimplified from './DandelionSimplified';
-import { MODES } from './dandelionModes';
+// import { MODES } from './dandelionModes'; // strand animation disabled for perf
 import { ANIMATION, randomInRange } from '../../constants/animation';
 import type { DandelionHandle } from '../../types';
 
@@ -121,7 +121,7 @@ function pickWanderTarget(
 
 const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
   function FloatingDandelion(
-    { color, glowColor, size, x, y, delay = 0, label, labelScale = 1, getOtherPositions, onClick, dimmed, showLabel = true, animationMode, animationParams, scaleMin: propScaleMin, scaleMax: propScaleMax },
+    { color, glowColor, size, x, y, delay = 0, label, labelScale = 1, getOtherPositions, onClick, dimmed, showLabel = true, animationMode: _animationMode, animationParams: _animationParams, scaleMin: propScaleMin, scaleMax: propScaleMax },
     ref,
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -130,7 +130,7 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
     const rotationTweenRef = useRef<gsap.core.Tween | null>(null);
     const dimTweenRef = useRef<gsap.core.Tween | null>(null);
     const wanderActiveRef = useRef(false);
-    const breathingTweensRef = useRef<gsap.core.Tween[]>([]);
+    // const breathingTweensRef = useRef<gsap.core.Tween[]>([]);
 
     const createTweens = (isRestart = false) => {
       const el = containerRef.current;
@@ -237,31 +237,24 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
       createTweens(false);
     }, { scope: containerRef });
 
-    // ── Strand animation: configurable mode (breathing, waveRipple, shimmer) ──
-    useEffect(() => {
-      const container = containerRef.current;
-      if (!container) return;
-
-      const paths = Array.from(container.querySelectorAll('svg g path'));
-      if (!paths.length) return;
-
-      const modeId = animationMode || 'breathing';
-      const modeDef = MODES.find((m) => m.id === modeId) || MODES[0];
-
-      // Build values from props or mode defaults
-      const values: Record<string, number> = {};
-      for (const p of modeDef.params) {
-        values[p.key] = animationParams?.[p.key] ?? p.default;
-      }
-
-      const cleanup = modeDef.apply(paths, values);
-      breathingTweensRef.current = []; // managed by mode cleanup
-
-      return () => {
-        cleanup();
-        breathingTweensRef.current = [];
-      };
-    }, [animationMode, animationParams]);
+    // ── Strand animation disabled for performance on Intel iGPU ──
+    // 359 paths × 7 dandelions = 2500+ individual GSAP tweens overwhelms Intel UHD
+    // TODO: re-enable with canvas-based rendering approach
+    // useEffect(() => {
+    //   const container = containerRef.current;
+    //   if (!container) return;
+    //   const paths = Array.from(container.querySelectorAll('svg g path'));
+    //   if (!paths.length) return;
+    //   const modeId = animationMode || 'breathing';
+    //   const modeDef = MODES.find((m) => m.id === modeId) || MODES[0];
+    //   const values: Record<string, number> = {};
+    //   for (const p of modeDef.params) {
+    //     values[p.key] = animationParams?.[p.key] ?? p.default;
+    //   }
+    //   const cleanup = modeDef.apply(paths, values);
+    //   breathingTweensRef.current = [];
+    //   return () => { cleanup(); breathingTweensRef.current = []; };
+    // }, [animationMode, animationParams]);
 
     useImperativeHandle(ref, () => ({
       getContainer: () => containerRef.current,
@@ -309,7 +302,7 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
           width: size,
           height: size,
           opacity: 0.85,
-          filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`,
+          // filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`, // disabled for perf
           willChange: 'transform, opacity',
           pointerEvents: 'none',
         }}

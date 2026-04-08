@@ -1,11 +1,20 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import gsap from 'gsap';
-import FloatingDandelion from '../dandelion/FloatingDandelion';
+import FloatingDandelionSVG from '../dandelion/FloatingDandelion';
+import FloatingDandelionCanvas from '../dandelion/FloatingDandelionCanvas';
+
+// Toggle: use canvas-based rendering for performance on Intel GPUs
+const USE_CANVAS = true;
+const FloatingDandelion = USE_CANVAS ? FloatingDandelionCanvas : FloatingDandelionSVG;
 import AmbientTitle from './AmbientTitle';
 import { useTimelineData } from '../../context/TimelineDataContext';
 import { ANIMATION, CENTERED_DANDELION_SIZE } from '../../constants/animation';
 import { Sector } from '../../types';
 import type { AppState, DandelionHandle, SectorConfig } from '../../types';
+
+export interface AmbientSceneHandle {
+  getSelectedContainer: () => HTMLDivElement | null;
+}
 
 // ── Decorative (ambient-only) dandelion generation ──
 
@@ -69,28 +78,19 @@ const CLUSTER_EASE = 'power2.inOut';
 
 // ── Component ──
 
-interface DandelionAnimConfig {
-  mode: string;
-  params: Record<string, number>;
-  scaleMin: number;
-  scaleMax: number;
-}
-
 interface AmbientSceneProps {
   appState: AppState;
   selectedSector?: SectorConfig | null;
   selectedIndex?: number | null;
   onSelectSector?: (sector: SectorConfig, index: number) => void;
-  dandelionAnim?: DandelionAnimConfig;
 }
 
-export default function AmbientScene({
+const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function AmbientScene({
   appState,
   selectedSector = null,
   selectedIndex = null,
   onSelectSector,
-  dandelionAnim,
-}: AmbientSceneProps) {
+}, ref) {
   const { data } = useTimelineData();
   const dataRef = useRef(data);
   useEffect(() => { dataRef.current = data; }, [data]);
@@ -206,7 +206,17 @@ export default function AmbientScene({
     dandelionRefs.current.forEach((h) => h?.killTweens());
 
     const tl = gsap.timeline({
-      onComplete: () => { transitioningRef.current = false; },
+      onComplete: () => {
+        transitioningRef.current = false;
+        // Enable clicks on non-selected dandelions after animation
+        if (selectedIndex !== null) {
+          dataRef.current.dandelions.forEach((_, i) => {
+            if (i === selectedIndex) return;
+            const el = dandelionRefs.current[i]?.getContainer();
+            if (el) el.style.pointerEvents = 'auto';
+          });
+        }
+      },
     });
     transitionTlRef.current = tl;
 
@@ -246,7 +256,6 @@ export default function AmbientScene({
         const sp = SPREAD_POSITIONS[i];
         if (!el || !p || !sp) return;
 
-        el.style.pointerEvents = 'none';
         tl.to(el, {
           left: sp.cx - p.size / 2,
           top: sp.cy - p.size / 2,
@@ -310,6 +319,13 @@ export default function AmbientScene({
       gsap.to(decorativeWrapRef.current, { opacity: 0.6, duration: 0.6, ease: 'power2.out' });
     }
   }, [selectedSector]);
+
+  useImperativeHandle(ref, () => ({
+    getSelectedContainer: () => {
+      if (selectedIndex === null) return null;
+      return dandelionRefs.current[selectedIndex]?.getContainer() ?? null;
+    },
+  }));
 
   const handleClick = useCallback(
     (sector: SectorConfig, index: number) => {
@@ -394,10 +410,6 @@ export default function AmbientScene({
               y={d.placement.y}
               delay={d.placement.delay}
               label={d.sector.label}
-              animationMode={dandelionAnim?.mode}
-              animationParams={dandelionAnim?.params}
-              scaleMin={dandelionAnim?.scaleMin}
-              scaleMax={dandelionAnim?.scaleMax}
               labelScale={
                 d.sector.id === Sector.General ? 0.5
                 : d.sector.id === Sector.Sustainability ? 0.5
@@ -407,12 +419,15 @@ export default function AmbientScene({
                 : 1
               }
               getOtherPositions={makeGetOtherPositions(i)}
-              onClick={() => handleClick(sectorConfig, i)}
+              onClick={i === selectedIndex ? undefined : () => handleClick(sectorConfig, i)}
               showLabel={isActive || isSector}
+              clickable={selectedIndex !== null && i !== selectedIndex}
             />
           );
         })}
       </div>
     </>
   );
-}
+});
+
+export default AmbientScene;

@@ -154,7 +154,7 @@ function TimelineApp({ inactivityTimeoutSec, dandelionAnim }: TimelineAppProps) 
         selectedSector={selectedSector}
         selectedIndex={selectedIndex}
         onSelectSector={handleSelectSector}
-        dandelionAnim={dandelionAnim}
+
       />
       {appState === 'sector' && selectedSector && (
         <SectorDetailView

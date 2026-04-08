@@ -648,7 +648,7 @@ export default function WheelScene({ onSelect, onResetToIdle }: WheelSceneProps)
         height="100%"
         role="navigation"
         aria-label="Sector and decade wheel navigation"
-        style={{ display: 'block', touchAction: 'none', overflow: 'visible' }}
+        style={{ display: 'block', touchAction: 'none', overflow: 'visible', willChange: 'contents' }}
       >
         {/* Outer decade ring */}
         <OuterWheel
