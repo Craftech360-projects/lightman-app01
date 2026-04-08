@@ -1,13 +1,12 @@
 // NOTE: Content file serving is intentionally unauthenticated.
 // Display devices fetch content files without JWT authentication.
-// Screenshot serving requires JWT auth (admin-only).
+// Screenshot serving is unauthenticated (URLs contain unguessable UUIDs + timestamps).
 
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { NotFoundError } from '../lib/errors.js';
 import { getStorage } from '../services/storageBackend.js';
-import { authUser } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -108,11 +107,10 @@ router.get(
 
 /**
  * GET /storage/screenshots/:deviceId/:filename
- * Serve screenshot files (JWT auth required)
+ * Serve screenshot files (unauthenticated — URLs are unguessable)
  */
 router.get(
   '/screenshots/:deviceId/:filename',
-  authUser,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const deviceId = String(req.params.deviceId);
