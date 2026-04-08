@@ -155,7 +155,16 @@ const checkUpdateSchema = z.object({
  */
 router.get(
   '/check-update',
-  authDevice,
+  // Accept either JWT (admin/setup) or device API key
+  (req, res, next) => {
+    authUser(req, res, (err) => {
+      if (err) {
+        authDevice(req, res, next);
+      } else {
+        next();
+      }
+    });
+  },
   validateQuery(checkUpdateSchema),
   async (req, res, next) => {
     try {

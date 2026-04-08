@@ -1,24 +1,42 @@
-# LIGHTMAN Agent - One-Line Installer & Updater
-# Usage: powershell -ep bypass -c "irm 'http://192.168.10.100:8888/setup.ps1' | iex"
+# LIGHTMAN Agent - One-Shot Windows Kiosk Setup
+# Usage: powershell -ep bypass -c "irm 'http://SERVER:3401/setup.ps1?slug=SLUG' | iex"
+#
+# The server injects $Server and $Slug automatically via query parameters.
+# Safe to re-run (idempotent). Auto-reboots after setup.
 
 $ErrorActionPreference = 'Stop'
 $Server = 'http://192.168.10.100:3401'
-$InstallDir = 'C:\Program Files\Lightman\Agent'
-$LogDir = 'C:\ProgramData\Lightman\logs'
-$NssmDir = 'C:\ProgramData\Lightman\nssm'
-$NssmExe = "$NssmDir\nssm.exe"
-$ServiceName = 'LightmanAgent'
-$TempFile = "$env:TEMP\lightman-update.tar.gz"
+$Slug = ''
 
+# --- Constants ---
+$InstallDir   = 'C:\Program Files\Lightman\Agent'
+$DataDir      = 'C:\ProgramData\Lightman'
+$LogDir       = "$DataDir\logs"
+$NssmDir      = "$DataDir\nssm"
+$NssmExe      = "$NssmDir\nssm.exe"
+$ServiceName  = 'LightmanAgent'
+$GuardianTask = 'LIGHTMAN Guardian'
+$TempFile     = "$env:TEMP\lightman-update.tar.gz"
+$Password     = 'Light123'
+
+# ================================================================
+#  PHASE 0: PRE-FLIGHT CHECKS
+# ================================================================
+Write-Host ''
+Write-Host '================================================================' -ForegroundColor Cyan
+Write-Host '  LIGHTMAN One-Shot Kiosk Setup' -ForegroundColor Cyan
+Write-Host '================================================================' -ForegroundColor Cyan
+Write-Host ''
+
+# 0a. Administrator check
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) { Write-Host 'ERROR: Run as Administrator!' -ForegroundColor Red; exit 1 }
+if (-not $isAdmin) {
+    Write-Host 'FATAL: Must run as Administrator!' -ForegroundColor Red
+    Write-Host '  Right-click PowerShell -> Run as Administrator, then run the one-liner again.' -ForegroundColor Yellow
+    exit 1
+}
 
-Write-Host ''
-Write-Host '============================================' -ForegroundColor Cyan
-Write-Host '  LIGHTMAN Agent Setup' -ForegroundColor Cyan
-Write-Host '============================================' -ForegroundColor Cyan
-Write-Host ''
-
+# 0b. Detect fresh install vs update
 $isUpdate = Test-Path "$InstallDir\dist\index.js"
 $idFile = Join-Path $InstallDir '.lightman-identity.json'
 
@@ -26,70 +44,218 @@ if ($isUpdate) {
     Write-Host 'MODE: Update (existing agent found)' -ForegroundColor Green
     try {
         $cfg = Get-Content (Join-Path $InstallDir 'agent.config.json') -Raw | ConvertFrom-Json
+        if (-not $Slug) { $Slug = $cfg.deviceSlug }
         Write-Host "  Slug: $($cfg.deviceSlug)"
     } catch {}
 } else {
     Write-Host 'MODE: Fresh Install' -ForegroundColor Yellow
 }
+
+# 0c. Slug required for fresh install
+if (-not $isUpdate -and -not $Slug) {
+    Write-Host '' -ForegroundColor Red
+    Write-Host 'FATAL: Device slug is required for fresh install!' -ForegroundColor Red
+    Write-Host '' -ForegroundColor Yellow
+    Write-Host '  Usage:' -ForegroundColor Yellow
+    Write-Host "    powershell -ep bypass -c ""irm '$Server/setup.ps1?slug=YOUR-SLUG' | iex""" -ForegroundColor White
+    Write-Host '' -ForegroundColor Yellow
+    Write-Host '  Example:' -ForegroundColor Yellow
+    Write-Host "    powershell -ep bypass -c ""irm '$Server/setup.ps1?slug=a-av01' | iex""" -ForegroundColor White
+    Write-Host ''
+    exit 1
+}
+
+Write-Host ''
+Write-Host '[0/9] Pre-flight checks...' -ForegroundColor Yellow
+
+# 0d. Network connectivity
+Write-Host '  Checking network...' -NoNewline
+$serverHost = ([Uri]$Server).Host
+$serverPort = ([Uri]$Server).Port
+if (-not $serverPort) { $serverPort = 80 }
+try {
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    $tcp.Connect($serverHost, $serverPort)
+    $tcp.Close()
+    Write-Host ' OK' -ForegroundColor Green
+} catch {
+    Write-Host ' FAILED' -ForegroundColor Red
+    Write-Host ''
+    Write-Host "  Cannot reach server at $Server" -ForegroundColor Red
+    Write-Host '  Current network config:' -ForegroundColor Yellow
+    Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.InterfaceAlias -notlike '*Loopback*' } |
+        Format-Table InterfaceAlias, IPAddress, PrefixLength -AutoSize
+    Write-Host '  Fix: Ensure this machine is on the same LAN as the server.' -ForegroundColor Yellow
+    Write-Host "  Server: $serverHost`:$serverPort" -ForegroundColor Yellow
+    exit 1
+}
+
+# 0e. Server API health
+Write-Host '  Checking server API...' -NoNewline
+try {
+    Invoke-RestMethod "$Server/api/health" -TimeoutSec 5 | Out-Null
+    Write-Host ' OK' -ForegroundColor Green
+} catch {
+    Write-Host ' FAILED' -ForegroundColor Red
+    Write-Host "  Server at $Server is not responding to API calls." -ForegroundColor Red
+    Write-Host '  Is the Docker container running?' -ForegroundColor Yellow
+    exit 1
+}
+
+# 0f. Admin login
+Write-Host '  Logging in...' -NoNewline
+try {
+    $login = Invoke-RestMethod "$Server/api/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"admin@lightman.local","password":"admin123"}' -TimeoutSec 10
+    $jwt = $login.data.token
+    $authHeaders = @{ 'Authorization' = "Bearer $jwt" }
+    Write-Host ' OK' -ForegroundColor Green
+} catch {
+    Write-Host ' FAILED' -ForegroundColor Red
+    Write-Host '  Admin login failed. Check server credentials.' -ForegroundColor Red
+    exit 1
+}
+
+# 0g. Agent tarball available
+Write-Host '  Checking agent tarball...' -NoNewline
+$currentVer = '0.0.0'
+$dlHeaders = $authHeaders.Clone()
+if ($isUpdate -and (Test-Path $idFile)) {
+    try {
+        $id = Get-Content $idFile -Raw | ConvertFrom-Json
+        $dlHeaders['Authorization'] = "Bearer $($id.apiKey)"
+        $currentVer = (Get-Content (Join-Path $InstallDir 'package.json') -Raw | ConvertFrom-Json).version
+    } catch {}
+}
+try {
+    $check = Invoke-RestMethod "$Server/api/agent/check-update?current_version=$currentVer&platform=windows" -Headers $dlHeaders -TimeoutSec 10
+    if (-not $check.data.update_available -and $isUpdate) {
+        Write-Host " Already on latest (v$currentVer)" -ForegroundColor Green
+        Write-Host ''
+        Write-Host 'No update needed. Exiting.' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host " v$($check.data.version) available" -ForegroundColor Green
+} catch {
+    Write-Host ' FAILED' -ForegroundColor Red
+    Write-Host '  No agent tarball uploaded for Windows. Upload one first:' -ForegroundColor Red
+    Write-Host '    POST /api/agent/upload with platform=windows' -ForegroundColor Yellow
+    exit 1
+}
+
+# 0h. Check prerequisites availability
+$needsNode = $false
+$needsChrome = $false
+try { $nv = (node -v) -replace 'v',''; if ([int]($nv.Split('.')[0]) -lt 20) { $needsNode = $true } } catch { $needsNode = $true }
+$chromePath = $null
+foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')) {
+    if (Test-Path $p) { $chromePath = $p; break }
+}
+if (-not $chromePath) { $needsChrome = $true }
+
+if ($needsNode -and -not $isUpdate) {
+    Write-Host '  Checking node.msi on server...' -NoNewline
+    try {
+        $r = Invoke-WebRequest "$Server/installers/node.msi" -Method Head -UseBasicParsing -TimeoutSec 5
+        Write-Host ' OK' -ForegroundColor Green
+    } catch {
+        Write-Host ' MISSING' -ForegroundColor Red
+        Write-Host ''
+        Write-Host '  Node.js is not installed and node.msi is not staged on the server.' -ForegroundColor Red
+        Write-Host '  Download on a machine with internet:' -ForegroundColor Yellow
+        Write-Host '    https://nodejs.org/dist/v20.18.0/node-v20.18.0-x64.msi' -ForegroundColor White
+        Write-Host '  Then copy to server:' -ForegroundColor Yellow
+        Write-Host '    scp node.msi wipro@100.124.40.69:/home/wipro/lightman-app01/server/installers/' -ForegroundColor White
+        exit 1
+    }
+}
+if ($needsChrome -and -not $isUpdate) {
+    Write-Host '  Checking chrome.msi on server...' -NoNewline
+    try {
+        $r = Invoke-WebRequest "$Server/installers/chrome.msi" -Method Head -UseBasicParsing -TimeoutSec 5
+        Write-Host ' OK' -ForegroundColor Green
+    } catch {
+        Write-Host ' MISSING' -ForegroundColor Red
+        Write-Host ''
+        Write-Host '  Chrome is not installed and chrome.msi is not staged on the server.' -ForegroundColor Red
+        Write-Host '  Download on a machine with internet:' -ForegroundColor Yellow
+        Write-Host '    https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi' -ForegroundColor White
+        Write-Host '  Then copy to server:' -ForegroundColor Yellow
+        Write-Host '    scp chrome.msi wipro@100.124.40.69:/home/wipro/lightman-app01/server/installers/' -ForegroundColor White
+        exit 1
+    }
+}
+
+Write-Host ''
+Write-Host '  All pre-flight checks passed!' -ForegroundColor Green
 Write-Host ''
 
-# --- Node.js ---
-Write-Host '[1] Checking Node.js...' -ForegroundColor Yellow
-try {
-    $nv = (node -v) -replace 'v',''
-    if ([int]($nv.Split('.')[0]) -lt 20) { throw 'old' }
-    Write-Host "  Node.js v$nv"
-} catch {
+# ================================================================
+#  PHASE 1: INSTALL PREREQUISITES
+# ================================================================
+Write-Host '[1/9] Installing prerequisites...' -ForegroundColor Yellow
+
+if ($needsNode) {
     Write-Host '  Installing Node.js v20...' -ForegroundColor Yellow
     $msi = "$env:TEMP\node-setup.msi"
-    Invoke-WebRequest -Uri 'https://nodejs.org/dist/v20.18.0/node-v20.18.0-x64.msi' -OutFile $msi -UseBasicParsing
+    Invoke-WebRequest -Uri "$Server/installers/node.msi" -OutFile $msi -UseBasicParsing
     Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow
     Remove-Item $msi -Force -ErrorAction SilentlyContinue
     $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Write-Host '  FATAL: Node.js install failed!' -ForegroundColor Red; exit 1 }
-    Write-Host '  Node.js installed' -ForegroundColor Green
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Write-Host '  FATAL: Node.js install failed!' -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  Node.js $(node -v) installed" -ForegroundColor Green
+} else {
+    try { Write-Host "  Node.js $(node -v) already installed" -ForegroundColor Green } catch { Write-Host '  Node.js check skipped (update mode)' -ForegroundColor DarkGray }
 }
 
-# --- Download latest agent ---
-Write-Host '[2] Downloading latest agent...' -ForegroundColor Yellow
-$headers = @{}
-$currentVer = '0.0.0'
-if (Test-Path $idFile) {
-    $id = Get-Content $idFile -Raw | ConvertFrom-Json
-    $headers['Authorization'] = "Bearer $($id.apiKey)"
-    try { $currentVer = (Get-Content (Join-Path $InstallDir 'package.json') -Raw | ConvertFrom-Json).version } catch {}
-}
-if (-not $headers['Authorization']) {
-    $login = Invoke-RestMethod "$Server/api/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"admin@lightman.local","password":"admin123"}'
-    $headers['Authorization'] = "Bearer $($login.data.token)"
+if ($needsChrome) {
+    Write-Host '  Installing Chrome...' -ForegroundColor Yellow
+    $msi = "$env:TEMP\chrome-setup.msi"
+    Invoke-WebRequest -Uri "$Server/installers/chrome.msi" -OutFile $msi -UseBasicParsing
+    Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow
+    Remove-Item $msi -Force -ErrorAction SilentlyContinue
+    $chromePath = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+    if (-not (Test-Path $chromePath)) {
+        Write-Host '  FATAL: Chrome install failed!' -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  Chrome installed" -ForegroundColor Green
+} else {
+    if ($chromePath) { Write-Host "  Chrome already installed" -ForegroundColor Green }
 }
 
-$check = Invoke-RestMethod "$Server/api/agent/check-update?current_version=$currentVer&platform=windows" -Headers $headers
-if (-not $check.data.update_available -and $isUpdate) {
-    Write-Host "  Already on latest version (v$currentVer)" -ForegroundColor Green
-    Write-Host 'Press any key to close...'; $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
-    exit 0
-}
+# ================================================================
+#  PHASE 2: DOWNLOAD + EXTRACT AGENT
+# ================================================================
+Write-Host ''
+Write-Host '[2/9] Downloading agent...' -ForegroundColor Yellow
 
 $ver = $check.data.version
 $dlUrl = "$Server$($check.data.download_url)"
+if (-not $ver -or -not $check.data.download_url) {
+    Write-Host '  FATAL: Server returned invalid update data.' -ForegroundColor Red
+    exit 1
+}
 Write-Host "  Version: $ver"
-Invoke-WebRequest -Uri $dlUrl -OutFile $TempFile -Headers $headers
+Invoke-WebRequest -Uri $dlUrl -OutFile $TempFile -Headers $dlHeaders -UseBasicParsing
 Write-Host '  Downloaded' -ForegroundColor Green
 
-# --- Stop service ---
-Write-Host '[3] Stopping agent...' -ForegroundColor Yellow
+# Stop existing service
 $ErrorActionPreference = 'Continue'
 Stop-Service $ServiceName -ErrorAction SilentlyContinue
 if (Test-Path $NssmExe) { & $NssmExe stop $ServiceName 2>$null }
 Start-Sleep 2
 $ErrorActionPreference = 'Stop'
 
-# --- Dirs and backup ---
-Write-Host '[4] Preparing directories...' -ForegroundColor Yellow
-foreach ($d in @($InstallDir, $LogDir, $NssmDir)) {
+# Prepare directories
+foreach ($d in @($InstallDir, $LogDir, $NssmDir, "$DataDir\chrome-kiosk")) {
     New-Item -ItemType Directory -Force -Path $d -ErrorAction SilentlyContinue | Out-Null
 }
+
+# Backup on update
 if ($isUpdate) {
     $backup = "$InstallDir-backup"
     if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
@@ -97,65 +263,83 @@ if ($isUpdate) {
     Write-Host '  Backup created'
 }
 
-# --- Extract ---
-Write-Host '[5] Installing agent files...' -ForegroundColor Yellow
+# Extract
+Write-Host '  Extracting...' -ForegroundColor Yellow
 tar -xzf $TempFile -C $InstallDir
 Remove-Item $TempFile -Force -ErrorAction SilentlyContinue
-Write-Host '  Extracted' -ForegroundColor Green
 
-# Copy updated shell bat to install root (where Windows shell replacement points)
+# Copy NSSM from bundled tarball
+$bundledNssm = Join-Path $InstallDir 'nssm\nssm.exe'
+if (Test-Path $bundledNssm) {
+    Copy-Item $bundledNssm $NssmExe -Force
+    Write-Host '  NSSM copied' -ForegroundColor Green
+}
+
+# Copy shell bat
 $shellSrc = Join-Path $InstallDir 'scripts\lightman-shell.bat'
-if (Test-Path $shellSrc) {
-    Copy-Item $shellSrc (Join-Path $InstallDir 'lightman-shell.bat') -Force
-    Write-Host '  Updated shell bat' -ForegroundColor Green
-}
+$shellDst = Join-Path $InstallDir 'lightman-shell.bat'
+if (Test-Path $shellSrc) { Copy-Item $shellSrc $shellDst -Force }
 
-# Ensure shellMode is true in config (so agent doesn't fight bat file over Chrome)
-$cfgPath = Join-Path $InstallDir 'agent.config.json'
-if (Test-Path $cfgPath) {
-    try {
-        $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
-        $needsWrite = $false
-        if ($cfg.kiosk -and $cfg.kiosk.PSObject.Properties['shellMode'] -and $cfg.kiosk.shellMode -eq $true) {
-            # already set
-        } elseif ($cfg.kiosk) {
-            $cfg.kiosk | Add-Member -NotePropertyName shellMode -NotePropertyValue $true -Force
-            $needsWrite = $true
-        }
-        if ($needsWrite) {
-            $json = $cfg | ConvertTo-Json -Depth 5
-            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-            [System.IO.File]::WriteAllText($cfgPath, $json, $utf8NoBom)
-            Write-Host '  shellMode set to true' -ForegroundColor Green
-        }
-    } catch {
-        Write-Host "  WARNING: Could not update shellMode: $_" -ForegroundColor Yellow
-    }
-}
+Write-Host '  Agent extracted' -ForegroundColor Green
 
-# --- Fresh install only ---
+# ================================================================
+#  PHASE 3: REGISTER DEVICE + WRITE CONFIG
+# ================================================================
+Write-Host ''
+Write-Host '[3/9] Configuring device...' -ForegroundColor Yellow
+
 if (-not $isUpdate) {
-    $Slug = Read-Host 'Enter device slug (e.g. a-av03)'
-    if (-not $Slug) { Write-Host 'FATAL: Slug is required!' -ForegroundColor Red; exit 1 }
+    # --- Register device on server ---
+    $mac = (Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 1).MacAddress
+    if (-not $mac) { $mac = 'AA:BB:CC:DD:EE:FF' }
 
-    # Chrome
-    Write-Host '[6] Ensuring Chrome...' -ForegroundColor Yellow
-    $chromePath = $null
-    foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')) {
-        if (Test-Path $p) { $chromePath = $p; break }
+    $sites = Invoke-RestMethod "$Server/api/sites" -Headers $authHeaders -TimeoutSec 10
+    $siteId = $sites.data[0].id
+
+    $deviceBody = @{
+        site_id = $siteId
+        slug = $Slug
+        display_name = $Slug
+        mac_address = $mac
+        type = 'display'
+    } | ConvertTo-Json
+
+    $deviceId = $null
+    $apiKey = $null
+
+    try {
+        $device = Invoke-RestMethod "$Server/api/devices" -Method Post -Headers $authHeaders -ContentType 'application/json' -Body $deviceBody -TimeoutSec 10
+        $deviceId = $device.data.id
+        $apiKey = $device.data.config.apiKey
+        Write-Host "  Device registered: $deviceId" -ForegroundColor Green
+    } catch {
+        Write-Host '  Device may already exist, trying provision...' -ForegroundColor Yellow
+        try {
+            $prov = Invoke-RestMethod "$Server/api/devices/provision/$Slug" -Headers $authHeaders -TimeoutSec 10
+            $deviceId = $prov.deviceId
+            $apiKey = $prov.apiKey
+            Write-Host "  Provisioned: $deviceId" -ForegroundColor Green
+        } catch {
+            Write-Host '  WARNING: Auto-registration failed. Agent will use pairing flow on startup.' -ForegroundColor Yellow
+        }
     }
+
+    # --- Write identity file ---
+    if ($deviceId -and $apiKey) {
+        $identityJson = "{`"deviceId`":`"$deviceId`",`"apiKey`":`"$apiKey`"}"
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText((Join-Path $InstallDir '.lightman-identity.json'), $identityJson, $utf8)
+        Write-Host '  Identity written' -ForegroundColor Green
+    }
+
+    # --- Find Chrome path ---
     if (-not $chromePath) {
-        Write-Host '  Installing Chrome...' -ForegroundColor Yellow
-        $msi = "$env:TEMP\chrome.msi"
-        Invoke-WebRequest -Uri 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi' -OutFile $msi -UseBasicParsing
-        Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow
-        Remove-Item $msi -Force -ErrorAction SilentlyContinue
-        $chromePath = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+        foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')) {
+            if (Test-Path $p) { $chromePath = $p; break }
+        }
     }
-    Write-Host "  Chrome: $chromePath"
 
-    # Config
-    Write-Host '[7] Generating config...' -ForegroundColor Yellow
+    # --- Write config ---
     $configJson = @"
 {
   "serverUrl": "$Server",
@@ -168,7 +352,7 @@ if (-not $isUpdate) {
   "kiosk": {
     "browserPath": "$($chromePath -replace '\\','\\')",
     "defaultUrl": "http://localhost:3403/display/$Slug",
-    "extraArgs": ["--start-fullscreen","--disable-translate","--disable-extensions","--autoplay-policy=no-user-gesture-required","--remote-debugging-address=127.0.0.1","--remote-debugging-port=9222","--user-data-dir=C:\\ProgramData\\Lightman\\chrome-kiosk"],
+    "extraArgs": ["--kiosk","--disable-translate","--disable-extensions","--disable-pinch","--overscroll-history-navigation=disabled","--disable-pull-to-refresh-effect","--autoplay-policy=no-user-gesture-required","--remote-debugging-address=127.0.0.1","--remote-debugging-port=9222","--enable-gpu-rasterization","--enable-zero-copy","--ignore-gpu-blocklist","--enable-features=TouchpadAndWheelScrollLatching,OverlayScrollbar","--user-data-dir=C:\\ProgramData\\Lightman\\chrome-kiosk"],
     "pollIntervalMs": 10000,
     "maxCrashesInWindow": 10,
     "crashWindowMs": 300000,
@@ -182,125 +366,470 @@ if (-not $isUpdate) {
   }
 }
 "@
-    [IO.File]::WriteAllText((Join-Path $InstallDir 'agent.config.json'), $configJson, [Text.UTF8Encoding]::new($false))
-
-    # NSSM
-    Write-Host '[8] Setting up NSSM...' -ForegroundColor Yellow
-    if (-not (Test-Path $NssmExe)) {
-        $bundled = Join-Path $InstallDir 'nssm\nssm.exe'
-        if (Test-Path $bundled) {
-            Copy-Item $bundled $NssmExe -Force
-        } else {
-            $z = "$env:TEMP\nssm.zip"
-            Invoke-WebRequest -Uri 'https://nssm.cc/release/nssm-2.24.zip' -OutFile $z -UseBasicParsing
-            Expand-Archive $z "$env:TEMP\nssm-x" -Force
-            $f = Get-ChildItem "$env:TEMP\nssm-x" -Recurse -Filter 'nssm.exe' | Where-Object { $_.DirectoryName -like '*win64*' } | Select-Object -First 1
-            if ($f) { Copy-Item $f.FullName $NssmExe -Force }
-            Remove-Item $z,"$env:TEMP\nssm-x" -Recurse -Force -ErrorAction SilentlyContinue
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $InstallDir 'agent.config.json'), $configJson, $utf8)
+    Write-Host '  Config written' -ForegroundColor Green
+} else {
+    # Update mode: ensure shellMode is true
+    $cfgPath = Join-Path $InstallDir 'agent.config.json'
+    if (Test-Path $cfgPath) {
+        try {
+            $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+            if ($cfg.kiosk) {
+                $cfg.kiosk | Add-Member -NotePropertyName shellMode -NotePropertyValue $true -Force
+                $json = $cfg | ConvertTo-Json -Depth 5
+                $utf8 = New-Object System.Text.UTF8Encoding($false)
+                [System.IO.File]::WriteAllText($cfgPath, $json, $utf8)
+            }
+        } catch {
+            Write-Host "  WARNING: Could not update config: $_" -ForegroundColor Yellow
         }
     }
-    if (-not (Test-Path $NssmExe)) { Write-Host 'FATAL: NSSM not available!' -ForegroundColor Red; exit 1 }
+    Write-Host '  Config preserved (shellMode ensured)' -ForegroundColor Green
+}
 
-    # Service
-    Write-Host '[9] Installing Windows Service...' -ForegroundColor Yellow
+# ================================================================
+#  PHASE 4: INSTALL NSSM SERVICE
+# ================================================================
+Write-Host ''
+Write-Host '[4/9] Installing Windows service...' -ForegroundColor Yellow
+
+if (-not (Test-Path $NssmExe)) {
+    Write-Host '  FATAL: NSSM not found! Agent tarball may be corrupt.' -ForegroundColor Red
+    exit 1
+}
+
+# Clean up existing service
+$ErrorActionPreference = 'Continue'
+& $NssmExe stop $ServiceName 2>$null
+& $NssmExe remove $ServiceName confirm 2>$null
+sc.exe delete $ServiceName 2>$null
+Start-Sleep 2
+$ErrorActionPreference = 'Stop'
+
+# Install service
+$nodePath = (Get-Command node).Source
+& $NssmExe install $ServiceName $nodePath 'dist\index.js'
+& $NssmExe set $ServiceName AppDirectory $InstallDir
+& $NssmExe set $ServiceName DisplayName 'LIGHTMAN Agent'
+& $NssmExe set $ServiceName Description 'LIGHTMAN kiosk display agent'
+& $NssmExe set $ServiceName Start SERVICE_AUTO_START
+& $NssmExe set $ServiceName AppStdout "$LogDir\service-stdout.log"
+& $NssmExe set $ServiceName AppStderr "$LogDir\service-stderr.log"
+& $NssmExe set $ServiceName AppStdoutCreationDisposition 4
+& $NssmExe set $ServiceName AppStderrCreationDisposition 4
+& $NssmExe set $ServiceName AppRotateFiles 1
+& $NssmExe set $ServiceName AppRotateBytes 5242880
+& $NssmExe set $ServiceName AppRestartDelay 10000
+& $NssmExe set $ServiceName AppExit Default Restart
+
+$ErrorActionPreference = 'Continue'
+sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 2>$null
+$ErrorActionPreference = 'Stop'
+
+# Verify service created
+$svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
+if (-not $svc) {
+    Write-Host '  FATAL: Service creation failed!' -ForegroundColor Red
+    exit 1
+}
+Write-Host '  Service installed' -ForegroundColor Green
+
+# ================================================================
+#  PHASE 5: SET HOSTNAME
+# ================================================================
+Write-Host ''
+Write-Host '[5/9] Setting hostname...' -ForegroundColor Yellow
+
+$targetHostname = "LM-$($Slug.ToUpper())"
+# Windows hostnames max 15 chars
+if ($targetHostname.Length -gt 15) { $targetHostname = $targetHostname.Substring(0, 15) }
+
+if ($env:COMPUTERNAME -ne $targetHostname) {
     $ErrorActionPreference = 'Continue'
-    & $NssmExe stop $ServiceName 2>$null
-    & $NssmExe remove $ServiceName confirm 2>$null
-    sc.exe delete $ServiceName 2>$null
-    Start-Sleep 2
+    Rename-Computer -NewName $targetHostname -Force 2>$null
     $ErrorActionPreference = 'Stop'
+    Write-Host "  Hostname: $env:COMPUTERNAME -> $targetHostname (after reboot)" -ForegroundColor Green
+} else {
+    Write-Host "  Hostname: $targetHostname (already set)" -ForegroundColor Green
+}
 
-    $nodePath = (Get-Command node).Source
-    & $NssmExe install $ServiceName $nodePath 'dist\index.js'
-    & $NssmExe set $ServiceName AppDirectory $InstallDir
-    & $NssmExe set $ServiceName DisplayName 'LIGHTMAN Agent'
-    & $NssmExe set $ServiceName Description 'LIGHTMAN kiosk agent'
-    & $NssmExe set $ServiceName Start SERVICE_AUTO_START
-    & $NssmExe set $ServiceName AppStdout "$LogDir\service-stdout.log"
-    & $NssmExe set $ServiceName AppStderr "$LogDir\service-stderr.log"
-    & $NssmExe set $ServiceName AppStdoutCreationDisposition 4
-    & $NssmExe set $ServiceName AppStderrCreationDisposition 4
-    & $NssmExe set $ServiceName AppRotateFiles 1
-    & $NssmExe set $ServiceName AppRotateBytes 5242880
-    & $NssmExe set $ServiceName AppRestartDelay 10000
-    & $NssmExe set $ServiceName AppExit Default Restart
-    sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 2>$null
+# ================================================================
+#  PHASE 6: KIOSK HARDENING (fresh install only)
+# ================================================================
+Write-Host ''
+Write-Host '[6/9] Kiosk hardening...' -ForegroundColor Yellow
 
-    # Kiosk hardening
-    Write-Host '[10] Configuring kiosk mode...' -ForegroundColor Yellow
-    powercfg /change monitor-timeout-ac 0 2>&1 | Out-Null
-    powercfg /change standby-timeout-ac 0 2>&1 | Out-Null
-    powercfg /change hibernate-timeout-ac 0 2>&1 | Out-Null
+if ($isUpdate) {
+    Write-Host '  Skipped (update mode)' -ForegroundColor DarkGray
+} else {
+    $ErrorActionPreference = 'Continue'
+
+    # --- 6a. Auto-login ---
+    Write-Host '  Auto-login...' -NoNewline
+    $Username = $env:USERNAME
+    $RegPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+
+    # Detect Microsoft Account -> create local kiosk user
+    $targetUser = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
+    $isMsAccount = $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount'
+    if ($isMsAccount) {
+        $KioskUser = 'kiosk'
+        $existing = Get-LocalUser -Name $KioskUser -ErrorAction SilentlyContinue
+        if (-not $existing) {
+            net user $KioskUser $Password /add 2>$null
+            net localgroup Administrators $KioskUser /add 2>$null
+        } else {
+            net user $KioskUser $Password 2>$null
+        }
+        # Hide original MS account from login screen
+        $HidePath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
+        if (-not (Test-Path $HidePath)) { New-Item -Path $HidePath -Force | Out-Null }
+        Set-ItemProperty -Path $HidePath -Name $Username -Value 0
+        $Username = $KioskUser
+    } else {
+        net user $Username $Password 2>$null | Out-Null
+    }
+
+    # Disable passwordless sign-in requirement
+    $PwdLess = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
+    if (Test-Path $PwdLess) { Set-ItemProperty -Path $PwdLess -Name 'DevicePasswordLessBuildVersion' -Value 0 }
+    $Passport = 'HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork'
+    if (-not (Test-Path $Passport)) { New-Item -Path $Passport -Force | Out-Null }
+    Set-ItemProperty -Path $Passport -Name 'Enabled' -Value 0
+
+    # Set auto-login registry
+    Set-ItemProperty -Path $RegPath -Name 'AutoAdminLogon' -Value '1'
+    Set-ItemProperty -Path $RegPath -Name 'DefaultUserName' -Value $Username
+    Set-ItemProperty -Path $RegPath -Name 'DefaultPassword' -Value $Password
+    Set-ItemProperty -Path $RegPath -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
+    Set-ItemProperty -Path $RegPath -Name 'DisableCAD' -Value 1
+    Set-ItemProperty -Path $RegPath -Name 'AutoRestartShell' -Value 1
+    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'DisableAutomaticRestartSignOn' -Value 0
+    $OOBE = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+    if (-not (Test-Path $OOBE)) { New-Item -Path $OOBE -Force | Out-Null }
+    Set-ItemProperty -Path $OOBE -Name 'DisablePrivacyExperience' -Value 1
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6b. Lock screen removal ---
+    Write-Host '  Lock screen...' -NoNewline
     $LP = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization'
     if (-not (Test-Path $LP)) { New-Item -Path $LP -Force | Out-Null }
     Set-ItemProperty -Path $LP -Name 'NoLockScreen' -Value 1
+
+    $SD = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\SessionData'
+    if (Test-Path $SD) { Set-ItemProperty -Path $SD -Name 'AllowLockScreen' -Value 0 -ErrorAction SilentlyContinue }
+
+    $CC = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
+    if (-not (Test-Path $CC)) { New-Item -Path $CC -Force | Out-Null }
+    Set-ItemProperty -Path $CC -Name 'DisableWindowsConsumerFeatures' -Value 1
+    Set-ItemProperty -Path $CC -Name 'DisableCloudOptimizedContent' -Value 1
+    $CCU = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
+    if (-not (Test-Path $CCU)) { New-Item -Path $CCU -Force | Out-Null }
+    Set-ItemProperty -Path $CCU -Name 'DisableWindowsSpotlightFeatures' -Value 1
+    Set-ItemProperty -Path $CCU -Name 'DisableTailoredExperiencesWithDiagnosticData' -Value 1
+
+    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'EnableFirstLogonAnimation' -Value 0
+    $SP = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+    Set-ItemProperty -Path $SP -Name 'DisableLockWorkstation' -Value 1
+    Set-ItemProperty -Path $SP -Name 'HideFastUserSwitching' -Value 1
+
+    $DL = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    if (-not (Test-Path $DL)) { New-Item -Path $DL -Force | Out-Null }
+    Set-ItemProperty -Path $DL -Name 'EnableGoodbye' -Value 0
+
+    # Console lock policy
+    $PS = 'HKLM:\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51'
+    if (-not (Test-Path $PS)) { New-Item -Path $PS -Force | Out-Null }
+    Set-ItemProperty -Path $PS -Name 'ACSettingIndex' -Value 0
+    Set-ItemProperty -Path $PS -Name 'DCSettingIndex' -Value 0
+    powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
+    powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
+    powercfg /SETACTIVE SCHEME_CURRENT 2>&1 | Out-Null
+
+    # Screensaver off
+    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaverIsSecure' -Value '0'
+    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaveActive' -Value '0'
+    Set-ItemProperty -Path $SP -Name 'InactivityTimeoutSecs' -Value 0 -ErrorAction SilentlyContinue
+    try { Disable-ScheduledTask -TaskName '\Microsoft\Windows\Shell\CreateObjectTask' -ErrorAction SilentlyContinue | Out-Null } catch { }
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6c. Sleep / hibernate off ---
+    Write-Host '  Sleep/hibernate...' -NoNewline
+    powercfg /change monitor-timeout-ac 0 2>&1 | Out-Null
+    powercfg /change standby-timeout-ac 0 2>&1 | Out-Null
+    powercfg /change hibernate-timeout-ac 0 2>&1 | Out-Null
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6d. Display extend mode ---
+    Write-Host '  Display extend...' -NoNewline
+    if (Test-Path "$env:SystemRoot\System32\DisplaySwitch.exe") {
+        & "$env:SystemRoot\System32\DisplaySwitch.exe" /extend 2>&1 | Out-Null
+        Start-Sleep 2
+    }
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6e. Windows Update suppression ---
+    Write-Host '  Windows Update...' -NoNewline
     $WU = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
     if (-not (Test-Path $WU)) { New-Item -Path $WU -Force | Out-Null }
     Set-ItemProperty -Path $WU -Name 'NoAutoRebootWithLoggedOnUsers' -Value 1
     Set-ItemProperty -Path $WU -Name 'AUOptions' -Value 2
+    $WUM = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    if (-not (Test-Path $WUM)) { New-Item -Path $WUM -Force | Out-Null }
+    Set-ItemProperty -Path $WUM -Name 'SetAutoRestartNotificationDisable' -Value 1
+    Set-ItemProperty -Path $WUM -Name 'SetActiveHours' -Value 1
+    Set-ItemProperty -Path $WUM -Name 'ActiveHoursStart' -Value 0
+    Set-ItemProperty -Path $WUM -Name 'ActiveHoursEnd' -Value 23
+    foreach ($task in @('\Microsoft\Windows\UpdateOrchestrator\Reboot','\Microsoft\Windows\UpdateOrchestrator\Schedule Retry Scan','\Microsoft\Windows\WindowsUpdate\Scheduled Start')) {
+        try { Disable-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null } catch { }
+    }
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6f. Notifications off ---
+    Write-Host '  Notifications...' -NoNewline
+    $NP = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+    if (-not (Test-Path $NP)) { New-Item -Path $NP -Force | Out-Null }
+    Set-ItemProperty -Path $NP -Name 'DisableNotificationCenter' -Value 1
+    $TP = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\PushNotifications'
+    if (-not (Test-Path $TP)) { New-Item -Path $TP -Force | Out-Null }
+    Set-ItemProperty -Path $TP -Name 'ToastEnabled' -Value 0
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6g. Error reporting off ---
+    Write-Host '  Error reporting...' -NoNewline
     $WER = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
     if (-not (Test-Path $WER)) { New-Item -Path $WER -Force | Out-Null }
     Set-ItemProperty -Path $WER -Name 'DontShowUI' -Value 1
     Set-ItemProperty -Path $WER -Name 'Disabled' -Value 1
-    Write-Host '  Kiosk hardening applied' -ForegroundColor Green
+    Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Windows' -Name 'ErrorMode' -Value 2 -ErrorAction SilentlyContinue
+    Write-Host ' done' -ForegroundColor Green
 
-    # Set kiosk password (used for auto-login and SSH)
-    $KioskPass = Read-Host 'Enter kiosk password (for auto-login & SSH)'
-    if (-not $KioskPass) { $KioskPass = 'Light123' }
-    net user $env:USERNAME $KioskPass 2>$null | Out-Null
+    # --- 6h. Cortana / Search off ---
+    Write-Host '  Cortana/Search...' -NoNewline
+    $SR = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
+    if (-not (Test-Path $SR)) { New-Item -Path $SR -Force | Out-Null }
+    Set-ItemProperty -Path $SR -Name 'AllowCortana' -Value 0
+    Write-Host ' done' -ForegroundColor Green
 
-    # Shell replacement: use lightman-shell.bat instead of explorer.exe
-    Write-Host '[11] Setting shell replacement...' -ForegroundColor Yellow
+    # --- 6i. DPI 100% ---
+    Write-Host '  DPI 100%...' -NoNewline
+    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name 'AppliedDPI' -Value 96
+    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'LogPixels' -Value 96 -Type DWord -Force -ErrorAction SilentlyContinue
+    Write-Host ' done' -ForegroundColor Green
+
+    # --- 6j. Shell replacement ---
+    Write-Host '  Shell replacement...' -NoNewline
     $shellBat = Join-Path $InstallDir 'lightman-shell.bat'
-    $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-    Set-ItemProperty -Path $winlogon -Name 'Shell' -Value "`"$shellBat`""
-    Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '1'
-    Set-ItemProperty -Path $winlogon -Name 'DefaultUserName' -Value $env:USERNAME
-    Set-ItemProperty -Path $winlogon -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
-    Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value $KioskPass
-    Write-Host '  Shell replacement enabled (reboot to activate)' -ForegroundColor Green
+    if (Test-Path $shellBat) {
+        $HKCUShell = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        if (-not (Test-Path $HKCUShell)) { New-Item -Path $HKCUShell -Force | Out-Null }
+        Set-ItemProperty -Path $HKCUShell -Name 'Shell' -Value "`"$shellBat`""
 
-    # Install OpenSSH for remote management (from server, no internet needed)
-    Write-Host '[12] Installing OpenSSH...' -ForegroundColor Yellow
-    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
-    if (-not $sshd) {
-        $z = "$env:TEMP\openssh.zip"
-        Invoke-WebRequest -Uri "$Server/openssh.zip" -OutFile $z -UseBasicParsing
-        Expand-Archive $z 'C:\OpenSSH' -Force
-        & 'C:\OpenSSH\OpenSSH-Win64\install-sshd.ps1'
-        Remove-Item $z -Force -ErrorAction SilentlyContinue
+        $HKLMShell = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        $origShell = (Get-ItemProperty -Path $HKLMShell -Name 'Shell' -ErrorAction SilentlyContinue).Shell
+        if ($origShell -and $origShell -notlike '*lightman*') {
+            Set-ItemProperty -Path $HKLMShell -Name 'Shell_Original' -Value $origShell
+        }
+        Set-ItemProperty -Path $HKLMShell -Name 'Shell' -Value "`"$shellBat`""
+        Write-Host ' done' -ForegroundColor Green
+    } else {
+        Write-Host ' skipped (shell bat not found)' -ForegroundColor Yellow
     }
+
+    # --- 6k. Guardian scheduled task ---
+    Write-Host '  Guardian task...' -NoNewline
+    $gSrc = Join-Path $InstallDir 'scripts\guardian.ps1'
+    $gDst = Join-Path $InstallDir 'guardian.ps1'
+    if (Test-Path $gSrc) { Copy-Item $gSrc $gDst -Force }
+
+    if (Test-Path $gDst) {
+        $gt = Get-ScheduledTask -TaskName $GuardianTask -ErrorAction SilentlyContinue
+        if ($gt) { Unregister-ScheduledTask -TaskName $GuardianTask -Confirm:$false }
+
+        $gA = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-ExecutionPolicy Bypass -WindowStyle Hidden -File `"$gDst`"" -WorkingDirectory $InstallDir
+        $gT = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 365)
+        $gS = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+        $gP = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+        Register-ScheduledTask -TaskName $GuardianTask -Action $gA -Trigger $gT -Settings $gS -Principal $gP -Description 'LIGHTMAN health check every 5 min' -Force | Out-Null
+        Write-Host ' done' -ForegroundColor Green
+    } else {
+        Write-Host ' skipped (guardian.ps1 not found)' -ForegroundColor Yellow
+    }
+
+    # --- 6l. Firewall ---
+    Write-Host '  Firewall...' -NoNewline
+    if (-not (Get-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -Direction Outbound -Action Allow -Protocol TCP -RemotePort 3001 -Description 'LIGHTMAN Agent' | Out-Null
+    }
+    Write-Host ' done' -ForegroundColor Green
+
+    $ErrorActionPreference = 'Stop'
+    Write-Host '  All hardening applied' -ForegroundColor Green
+}
+
+# ================================================================
+#  PHASE 7: OPENSSH
+# ================================================================
+Write-Host ''
+Write-Host '[7/9] Installing SSH...' -ForegroundColor Yellow
+
+$ErrorActionPreference = 'Continue'
+$sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+
+if (-not $sshInstalled) {
+    # Tier 1: Windows capability
+    $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' -ErrorAction SilentlyContinue
+    if ($cap -and $cap.State -ne 'Installed') {
+        Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' -ErrorAction SilentlyContinue | Out-Null
+    }
+    $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+}
+
+if (-not $sshInstalled) {
+    # Tier 2: DISM
+    dism /online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart 2>$null
+    $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+}
+
+if (-not $sshInstalled) {
+    # Tier 3: MSI from server
+    Write-Host '  Downloading OpenSSH from server...' -ForegroundColor Yellow
+    $sshMsi = "$env:TEMP\openssh-setup.msi"
+    try {
+        Invoke-WebRequest "$Server/installers/openssh.msi" -OutFile $sshMsi -UseBasicParsing -ErrorAction Stop
+        Start-Process msiexec.exe -ArgumentList "/i `"$sshMsi`" /qn /norestart" -Wait -NoNewWindow
+        Remove-Item $sshMsi -Force -ErrorAction SilentlyContinue
+    } catch {
+        Write-Host '  WARNING: Could not install SSH. Remote access will not be available.' -ForegroundColor Yellow
+    }
+    $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+}
+
+if ($sshInstalled) {
     Start-Service sshd -ErrorAction SilentlyContinue
     Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
     netsh advfirewall firewall add rule name='OpenSSH' dir=in action=allow protocol=TCP localport=22 2>$null | Out-Null
-    Write-Host '  OpenSSH ready' -ForegroundColor Green
-}
-
-# --- Start service ---
-Write-Host '[13] Starting agent...' -ForegroundColor Yellow
-Start-Service $ServiceName -ErrorAction SilentlyContinue
-Start-Sleep 3
-$svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
-
-Write-Host ''
-Write-Host '============================================' -ForegroundColor Green
-if ($isUpdate) {
-    Write-Host "  UPDATED to $ver" -ForegroundColor Green
+    Write-Host '  SSH enabled' -ForegroundColor Green
 } else {
-    Write-Host "  INSTALLED $ver" -ForegroundColor Green
-    Write-Host "  Slug: $Slug" -ForegroundColor Green
+    Write-Host '  SSH not available (non-critical)' -ForegroundColor Yellow
 }
-Write-Host "  Service: $($svc.Status)" -ForegroundColor $(if ($svc.Status -eq 'Running'){'Green'}else{'Yellow'})
-Write-Host '============================================' -ForegroundColor Green
+$ErrorActionPreference = 'Stop'
+
+# ================================================================
+#  PHASE 8: START SERVICE + VERIFICATION
+# ================================================================
 Write-Host ''
+Write-Host '[8/9] Starting agent and verifying...' -ForegroundColor Yellow
+
+Start-Service $ServiceName -ErrorAction SilentlyContinue
+
+# Wait for port 3403
+Write-Host '  Waiting for agent to start...' -NoNewline
+$portReady = $false
+for ($i = 0; $i -lt 30; $i++) {
+    $tcp = $null
+    try {
+        $tcp = New-Object System.Net.Sockets.TcpClient
+        $tcp.Connect('127.0.0.1', 3403)
+        $tcp.Close()
+        $portReady = $true
+        break
+    } catch {
+        Start-Sleep 1
+    } finally {
+        if ($tcp) { $tcp.Dispose() }
+    }
+}
+if ($portReady) { Write-Host ' ready' -ForegroundColor Green }
+else { Write-Host ' timeout (may still be starting)' -ForegroundColor Yellow }
+
+# --- Verification ---
+Write-Host ''
+Write-Host '  ============================================' -ForegroundColor Cyan
+Write-Host '  VERIFICATION' -ForegroundColor Cyan
+Write-Host '  ============================================' -ForegroundColor Cyan
+
+$allOk = $true
+
+# Service
+$svc = Get-Service $ServiceName -ErrorAction SilentlyContinue
+$svcOk = $svc -and $svc.Status -eq 'Running'
+Write-Host "  Service      : $(if($svcOk){'RUNNING'}else{'NOT RUNNING'})" -ForegroundColor $(if($svcOk){'Green'}else{'Red'})
+if (-not $svcOk) { $allOk = $false }
+
+# Port 3403
+Write-Host "  Port 3403    : $(if($portReady){'LISTENING'}else{'NOT READY'})" -ForegroundColor $(if($portReady){'Green'}else{'Yellow'})
+if (-not $portReady) { $allOk = $false }
+
+# HTTP check
+$httpOk = $false
+try { Invoke-WebRequest 'http://127.0.0.1:3403/' -UseBasicParsing -TimeoutSec 5 | Out-Null; $httpOk = $true } catch {}
+Write-Host "  HTTP 200     : $(if($httpOk){'YES'}else{'NO'})" -ForegroundColor $(if($httpOk){'Green'}else{'Yellow'})
+
+# Server connection
+$serverOk = $false
+try { Invoke-RestMethod "$Server/api/health" -TimeoutSec 5 | Out-Null; $serverOk = $true } catch {}
+Write-Host "  Server       : $(if($serverOk){'CONNECTED'}else{'UNREACHABLE'})" -ForegroundColor $(if($serverOk){'Green'}else{'Red'})
+
+# Identity
+$idOk = $false
+$idPath = Join-Path $InstallDir '.lightman-identity.json'
+if (Test-Path $idPath) {
+    try { $id = Get-Content $idPath -Raw | ConvertFrom-Json; if ($id.deviceId) { $idOk = $true } } catch {}
+}
+Write-Host "  Identity     : $(if($idOk){'VALID'}else{'PENDING (will pair on connect)'})" -ForegroundColor $(if($idOk){'Green'}else{'Yellow'})
+
+# Chrome
+$chromeOk = $false
+foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')) {
+    if (Test-Path $p) { $chromeOk = $true; break }
+}
+Write-Host "  Chrome       : $(if($chromeOk){'FOUND'}else{'MISSING'})" -ForegroundColor $(if($chromeOk){'Green'}else{'Red'})
+
+# SSH
+$sshOk = $false
+$sshSvc = Get-Service sshd -ErrorAction SilentlyContinue
+if ($sshSvc -and $sshSvc.Status -eq 'Running') { $sshOk = $true }
+Write-Host "  SSH          : $(if($sshOk){'RUNNING'}else{'NOT AVAILABLE'})" -ForegroundColor $(if($sshOk){'Green'}else{'Yellow'})
+
+# Config slug
+$slugOk = $false
+$cfgPath = Join-Path $InstallDir 'agent.config.json'
+if (Test-Path $cfgPath) {
+    try { $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json; if ($cfg.deviceSlug -eq $Slug) { $slugOk = $true } } catch {}
+}
+Write-Host "  Config slug  : $(if($slugOk){$Slug}else{'MISMATCH'})" -ForegroundColor $(if($slugOk){'Green'}else{'Red'})
+
+# Hostname
+Write-Host "  Hostname     : $targetHostname" -ForegroundColor $(if($env:COMPUTERNAME -eq $targetHostname){'Green'}else{'Yellow'})
+
+Write-Host '  ============================================' -ForegroundColor Cyan
+Write-Host ''
+
+# Summary
+if ($isUpdate) {
+    Write-Host "  UPDATED to v$ver" -ForegroundColor Green
+} else {
+    Write-Host "  INSTALLED v$ver" -ForegroundColor Green
+    Write-Host "  Slug: $Slug" -ForegroundColor Green
+    Write-Host "  SSH : $Username / $Password" -ForegroundColor Green
+}
+
+Write-Host ''
+Write-Host '  BIOS (manual, one-time):' -ForegroundColor Red
+Write-Host '    After Power Loss = Power On' -ForegroundColor Red
+Write-Host '    Wake-on-LAN = Enabled' -ForegroundColor Red
+Write-Host ''
+
+# ================================================================
+#  PHASE 9: AUTO-REBOOT
+# ================================================================
 if (-not $isUpdate) {
-    Write-Host '  Check agent logs for pairing code:' -ForegroundColor Yellow
-    Write-Host "  Get-Content '$LogDir\service-stdout.log' -Tail 20" -ForegroundColor DarkGray
-    Write-Host ''
-    Write-Host '  BIOS (manual):' -ForegroundColor Red
-    Write-Host '    After Power Loss = Power On' -ForegroundColor Red
-    Write-Host '    Wake-on-LAN = Enabled' -ForegroundColor Red
+    Write-Host '[9/9] Rebooting in 15 seconds... (Ctrl+C to cancel)' -ForegroundColor Yellow
+    Start-Sleep 15
+    Restart-Computer -Force
+} else {
+    Write-Host '[9/9] Update complete. Service restarted.' -ForegroundColor Green
     Write-Host ''
 }
-Write-Host 'Press any key to close...'
-$null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')

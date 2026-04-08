@@ -100,15 +100,39 @@ export function createApp(): express.Application {
   // --- Agent update management routes ---
   app.use('/api/agent', agentUpdatesRoutes);
 
+  // --- Serve pre-staged installers (Node.js, Chrome MSIs) for air-gapped setup ---
+  // openssh.msi is served from storage/ (registered before static to take priority)
+  app.get('/installers/openssh.msi', (_req: express.Request, res: express.Response) => {
+    const opensshPath = path.resolve(__dirname, '../storage/openssh.msi');
+    res.sendFile(opensshPath, (err) => {
+      if (err) res.status(404).send('openssh.msi not found');
+    });
+  });
+  app.use('/installers', express.static(path.resolve(__dirname, '../../server/installers'), {
+    dotfiles: 'deny',
+    index: false,
+  }));
+
   // --- Agent setup script: one-liner install & update for Windows devices ---
   app.get('/setup.ps1', (req: express.Request, res: express.Response) => {
     const host = req.headers.host || req.hostname;
     const protocol = req.protocol;
     const serverUrl = `${protocol}://${host}`;
+    const slug = req.query.slug as string | undefined;
+
+    // Validate slug to prevent PowerShell injection (only alphanumeric + hyphens)
+    if (slug && !/^[a-zA-Z0-9-]+$/.test(slug)) {
+      res.status(400).send('# Invalid slug format. Use only letters, numbers, and hyphens.');
+      return;
+    }
+
     const scriptPath = path.resolve(__dirname, '../../agent/scripts/setup-windows.ps1');
     try {
       let script = readFileSync(scriptPath, 'utf-8');
-      script = script.replace(/\$Server\s*=\s*'[^']*'/, `$Server = '${serverUrl}'`);
+      script = script.replace(/\$Server\s*=\s*'[^']*'/, () => `$Server = '${serverUrl}'`);
+      if (slug) {
+        script = script.replace(/\$Slug\s*=\s*''/, () => `$Slug = '${slug}'`);
+      }
       res.set('Content-Type', 'text/plain; charset=utf-8');
       res.send(script);
     } catch {
@@ -122,31 +146,28 @@ export function createApp(): express.Application {
     const protocol = req.protocol;
     const serverUrl = `${protocol}://${host}`;
     res.set('Content-Type', 'text/plain; charset=utf-8');
-    res.send(`$ErrorActionPreference = 'Stop'
-$Server = '${serverUrl}'
-$Pass = Read-Host 'Enter password for SSH login'
-if (-not $Pass) { $Pass = 'Light123' }
-net user $env:USERNAME $Pass 2>$null | Out-Null
-Write-Host 'Installing OpenSSH...' -ForegroundColor Yellow
-# Check if already installed
+    res.send(`Write-Host 'Installing OpenSSH...' -ForegroundColor Yellow
 $sshd = Get-Service sshd -ErrorAction SilentlyContinue
 if ($sshd) {
-    Write-Host '  OpenSSH already installed' -ForegroundColor Green
+    Write-Host '  Already installed' -ForegroundColor Green
 } else {
-    $z = "$env:TEMP\\openssh.zip"
-    Invoke-WebRequest -Uri "$Server/openssh.zip" -OutFile $z -UseBasicParsing
-    Expand-Archive $z 'C:\\OpenSSH' -Force
-    & 'C:\\OpenSSH\\OpenSSH-Win64\\install-sshd.ps1'
-    Remove-Item $z -Force -ErrorAction SilentlyContinue
-    Write-Host '  OpenSSH installed' -ForegroundColor Green
+    dism /online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart 2>$null
+    if (-not $?) {
+        Write-Host '  dism failed, trying PowerShell...' -ForegroundColor Yellow
+        Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 -ErrorAction SilentlyContinue
+    }
 }
 Start-Service sshd -ErrorAction SilentlyContinue
 Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
-netsh advfirewall firewall add rule name='OpenSSH' dir=in action=allow protocol=TCP localport=22 2>$null | Out-Null
+netsh advfirewall firewall add rule name=OpenSSH dir=in action=allow protocol=TCP localport=22 2>$null | Out-Null
 Write-Host ''
-Write-Host 'SSH READY' -ForegroundColor Green
-Write-Host "  User: $env:USERNAME" -ForegroundColor Cyan
-Write-Host "  Pass: $Pass" -ForegroundColor Cyan
+$s = Get-Service sshd -ErrorAction SilentlyContinue
+if ($s -and $s.Status -eq 'Running') {
+    Write-Host 'SSH READY' -ForegroundColor Green
+    Write-Host "  User: $env:USERNAME" -ForegroundColor Cyan
+} else {
+    Write-Host 'SSH FAILED - service not running' -ForegroundColor Red
+}
 `);
   });
 
