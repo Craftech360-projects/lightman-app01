@@ -99,7 +99,7 @@ if [ -n "$AGENT_HASH" ] && [ "$AGENT_HASH" != "$(get_last agent)" ]; then
   DEPLOY_VERSION="${AGENT_VERSION}+${GIT_SHORT}"
 
   TARBALL="/tmp/lightman-agent-${DEPLOY_VERSION}.tar.gz"
-  tar -czf "$TARBALL" dist/ node_modules/ package.json agent.config.json 2>/dev/null || true
+  tar -czf "$TARBALL" dist/ node_modules/ scripts/ package.json agent.config.json 2>/dev/null || true
 
   # Get admin token
   TOKEN=$(curl -sf "$LIGHTMAN_URL/api/auth/login" \
