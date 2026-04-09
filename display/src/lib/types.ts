@@ -40,6 +40,7 @@ export interface SlideshowConfig extends AppConfig {
   displayMode?: 'carousel' | 'slideshow' | 'document-viewer'; // default 'carousel'
   carouselTimeout?: number;     // seconds before carousel strip auto-hides (default 5)
   inactivityTimeout?: number;   // seconds before resuming auto-play (default 30)
+  documentHomeTimeoutSec?: number; // seconds before document viewer returns to home (default 30)
   carouselHeight?: number;      // px height of carousel strip thumbnails (default 100)
   showCaptions?: boolean;       // show captions/titles for media items (default false)
   captionPosition?: 'bottom' | 'top' | 'overlay'; // where captions appear (default 'bottom')
@@ -305,6 +306,9 @@ export interface ReceptionProgramConfig extends AppConfig {
   textColor: string;                        // default '#ffffff'
   logoUrl?: string;
   footerText?: string;
+  hideHeader?: boolean;
+  hideCenterLine?: boolean;
+  disableOpacity?: boolean;
   showClock: boolean;
   showDate: boolean;
   dateFormat: string;                       // 'short' | 'long'

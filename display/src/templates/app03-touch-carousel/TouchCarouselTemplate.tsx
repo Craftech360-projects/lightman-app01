@@ -8,11 +8,10 @@ import { usePlaylist } from '@/hooks/usePlaylist';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
-import { useCarouselInteraction } from '@/hooks/useCarouselInteraction';
 import { CarouselStrip } from './CarouselStrip';
 import { DocumentViewer } from './DocumentViewer';
 import { config } from '@/lib/config';
-import type { SlideshowConfig } from '@/lib/types';
+import type { SlideshowConfig, PlaylistItem } from '@/lib/types';
 
 // ==========================================
 // Types
@@ -21,6 +20,32 @@ import type { SlideshowConfig } from '@/lib/types';
 interface TouchCarouselTemplateProps {
   config: SlideshowConfig;
   instanceId: string;
+}
+
+function captionFromItem(item: PlaylistItem, index: number): string {
+  const metadata = (item.metadata || {}) as Record<string, unknown>;
+  const candidates = [
+    metadata.caption,
+    metadata.title,
+    metadata.name,
+    metadata.contentName,
+    metadata.documentCaption,
+  ];
+
+  for (let i = 0; i < candidates.length; i++) {
+    const value = candidates[i];
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+
+  const rawName = item.url.split('?')[0].split('/').pop() || '';
+  const withoutExt = rawName.replace(/\.[^.]+$/, '').trim();
+  if (withoutExt.length > 0) {
+    return decodeURIComponent(withoutExt).replace(/[_-]+/g, ' ');
+  }
+
+  return item.type === 'video' ? `Video ${index + 1}` : `Image ${index + 1}`;
 }
 
 // ==========================================
@@ -34,18 +59,16 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const hasIdle = slideshowConfig.idle && slideshowConfig.idle.url;
   const isSlideshowMode = slideshowConfig.displayMode === 'slideshow';
   const isDocumentViewer = slideshowConfig.displayMode === 'document-viewer';
-
-  const carousel = useCarouselInteraction({
-    carouselTimeout: (slideshowConfig.carouselTimeout || 5) * 1000,
-    inactivityTimeout: (slideshowConfig.inactivityTimeout || 30) * 1000,
-  });
+  const isCarouselMode = !isSlideshowMode && !isDocumentViewer;
+  const thumbSize = slideshowConfig.carouselHeight || 80;
+  const carouselRailWidth = thumbSize + 56;
 
   const playlist = usePlaylist({
     playlistId: slideshowConfig.playlistId,
     defaultDuration: slideshowConfig.defaultDuration || 8,
     shuffle: slideshowConfig.shuffle || false,
     loop: slideshowConfig.loop !== undefined ? slideshowConfig.loop : true,
-    autoAdvance: isDocumentViewer ? false : (isSlideshowMode ? true : carousel.isAutoPlaying),
+    autoAdvance: !isDocumentViewer,
   });
 
   const idleTimeout = config().idleTimeout || 300000;
@@ -102,28 +125,32 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appShell.isIdle]);
 
-  // Handle video ended — only advance if auto-playing
+  // Handle video ended
   const handleVideoEnded = useCallback(() => {
-    if (isSlideshowMode || carousel.isAutoPlaying) {
-      playlist.onItemComplete();
-    }
-  }, [carousel.isAutoPlaying, playlist.onItemComplete]);
+    playlist.onItemComplete();
+  }, [playlist.onItemComplete]);
 
   const handleError = useCallback((error: Error) => {
     setStatus('error');
     appShell.send('error', { type: 'playback', message: error.message });
   }, [setStatus, appShell]);
 
-  // Touch/click on main content → show carousel
-  const handleContentTouch = useCallback(() => {
-    carousel.showCarousel();
-  }, [carousel.showCarousel]);
-
-  // Thumbnail tap → jump to slide + reset carousel timer
+  // Thumbnail tap → jump to slide
   const handleThumbnailTap = useCallback((index: number) => {
     playlist.goTo(index);
-    carousel.resetCarouselTimer();
-  }, [playlist.goTo, carousel.resetCarouselTimer]);
+  }, [playlist.goTo]);
+
+  const handlePrev = useCallback(function () {
+    playlist.previous();
+  }, [playlist.previous]);
+
+  const handleNext = useCallback(function () {
+    playlist.next();
+  }, [playlist.next]);
+
+  const handleCarouselInteraction = useCallback(() => {
+    if (hasIdle) idle.activate();
+  }, [hasIdle, idle]);
 
   // Document viewer activity handler (keeps idle timer alive)
   const handleDocActivity = useCallback(() => {
@@ -134,6 +161,11 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   const fit = slideshowConfig.fit || 'cover';
   const bg = slideshowConfig.backgroundColor || '#000';
+  const rawDocumentHomeTimeout = Number(slideshowConfig.documentHomeTimeoutSec ?? 30);
+  const documentHomeTimeoutSec = Math.max(
+    5,
+    Number.isFinite(rawDocumentHomeTimeout) ? rawDocumentHomeTimeout : 30
+  );
 
   // Document Viewer mode: vertical pages with horizontal swipe between documents
   if (isDocumentViewer) {
@@ -146,6 +178,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
           backgroundColor={bg}
           fit={fit}
           onActivity={handleDocActivity}
+          homeTimeoutSec={documentHomeTimeoutSec}
         />
         {hasIdle && slideshowConfig.idle && (
           <IdleScreen isIdle={idle.isIdle} idle={slideshowConfig.idle} />
@@ -157,13 +190,15 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   if (!playlist.currentItem) return null;
 
   const currentItem = playlist.currentItem;
+  const currentCaption = captionFromItem(currentItem, playlist.currentIndex);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div
-        style={{ width: '100%', height: '100%' }}
-        onTouchStart={isSlideshowMode ? undefined : handleContentTouch}
-        onMouseDown={isSlideshowMode ? undefined : handleContentTouch}
+        style={{
+          width: isCarouselMode ? `calc(100% - ${carouselRailWidth}px)` : '100%',
+          height: '100%',
+        }}
       >
         <TransitionLayer
           contentKey={currentItem.id + '-' + playlist.currentIndex}
@@ -189,6 +224,28 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
             />
           )}
         </TransitionLayer>
+        {isCarouselMode && currentCaption && (
+          <div
+            style={{
+              position: 'absolute',
+              left: 16,
+              right: 16,
+              bottom: 16,
+              zIndex: 90,
+              pointerEvents: 'none',
+              padding: '10px 12px',
+              borderRadius: 8,
+              backgroundColor: 'rgba(0, 0, 0, 0.62)',
+              color: '#fff',
+              fontSize: 17,
+              fontWeight: 500,
+              lineHeight: 1.3,
+              textShadow: '0 1px 2px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            {currentCaption}
+          </div>
+        )}
       </div>
       {hasIdle && slideshowConfig.idle && (
         <IdleScreen
@@ -200,12 +257,69 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
         <CarouselStrip
           items={playlist.items}
           currentIndex={playlist.currentIndex}
-          isVisible={carousel.isCarouselVisible}
-          thumbSize={slideshowConfig.carouselHeight || 80}
+          isVisible={true}
+          thumbSize={thumbSize}
           onThumbnailTap={handleThumbnailTap}
-          onInteraction={carousel.resetCarouselTimer}
-          onTouchActiveChange={carousel.setTouchActive}
+          onInteraction={handleCarouselInteraction}
         />
+      )}
+      {!isSlideshowMode && (
+        <>
+          <button
+            type="button"
+            onClick={handlePrev}
+            style={{
+              position: 'fixed',
+              left: 16,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              zIndex: 120,
+              width: 56,
+              height: 56,
+              border: 'none',
+              borderRadius: 28,
+              backgroundColor: 'rgba(128, 128, 128, 0.7)',
+              color: '#fff',
+              fontSize: 34,
+              lineHeight: 1,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
+            }}
+            aria-label="Previous"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            onClick={handleNext}
+            style={{
+              position: 'fixed',
+              right: isCarouselMode ? carouselRailWidth + 16 : 16,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              zIndex: 120,
+              width: 56,
+              height: 56,
+              border: 'none',
+              borderRadius: 28,
+              backgroundColor: 'rgba(128, 128, 128, 0.7)',
+              color: '#fff',
+              fontSize: 34,
+              lineHeight: 1,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
+            }}
+            aria-label="Next"
+          >
+            ›
+          </button>
+        </>
       )}
     </div>
   );

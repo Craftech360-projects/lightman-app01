@@ -10,7 +10,7 @@ import type { PlaylistItem } from '@/lib/types';
  * 1. HOMEPAGE: Two document cards side by side on 1920×1080 screen.
  *    Each shows the first page as a thumbnail with a caption below.
  *
- * 2. SELECTION: Tapped document gets a blue background highlight for ~1.2s,
+ * 2. SELECTION: Tapped document gets a highlighted background for ~1.2s,
  *    then transitions to the reading view.
  *
  * 3. READING (Splitscreen):
@@ -30,6 +30,7 @@ interface DocumentViewerProps {
   backgroundColor: string;
   fit: 'cover' | 'contain';
   onActivity: () => void;
+  homeTimeoutSec?: number;
 }
 
 interface DocumentGroup {
@@ -43,6 +44,7 @@ type ViewState = 'homepage' | 'selecting' | 'reading';
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
+const VIEWPORT_EPSILON = 0.15;
 
 function clampZoom(value: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
@@ -55,6 +57,10 @@ function getTouchDistance(
   const dx = a.clientX - b.clientX;
   const dy = a.clientY - b.clientY;
   return Math.hypot(dx, dy);
+}
+
+function isClose(a: number, b: number, epsilon = VIEWPORT_EPSILON): boolean {
+  return Math.abs(a - b) <= epsilon;
 }
 
 // ── Grouping logic ──
@@ -140,6 +146,7 @@ function DocumentViewer(props: DocumentViewerProps) {
   const items = props.items;
   const backgroundColor = props.backgroundColor;
   const onActivity = props.onActivity;
+  const homeTimeoutMs = Math.max(5, Number(props.homeTimeoutSec || 30)) * 1000;
 
   const documents = useMemo(() => { return groupIntoDocuments(items); }, [items]);
 
@@ -158,10 +165,11 @@ function DocumentViewer(props: DocumentViewerProps) {
   const overviewWrapRef = useRef<HTMLDivElement>(null);
   const overviewImgRef = useRef<HTMLImageElement>(null);
   const pinchStartDistanceRef = useRef(0);
-  const pinchStartZoomRef = useRef(1);
-  const pinchStartScrollRef = useRef({ left: 0, top: 0 });
-  const pinchAnchorRef = useRef({ x: 0, y: 0 });
   const isPinchingRef = useRef(false);
+  const zoomFrameRef = useRef<number | null>(null);
+  const viewportFrameRef = useRef<number | null>(null);
+  const lastActivityAtRef = useRef(0);
+  const lastHomeInteractionAtRef = useRef(Date.now());
 
   const currentDoc = documents[activeDocIndex] || documents[0];
   const totalPages = currentDoc ? currentDoc.pages.length : 0;
@@ -174,6 +182,8 @@ function DocumentViewer(props: DocumentViewerProps) {
   useEffect(() => {
     return () => {
       if (selectTimerRef.current) clearTimeout(selectTimerRef.current);
+      if (zoomFrameRef.current !== null) cancelAnimationFrame(zoomFrameRef.current);
+      if (viewportFrameRef.current !== null) cancelAnimationFrame(viewportFrameRef.current);
     };
   }, []);
 
@@ -205,6 +215,25 @@ function DocumentViewer(props: DocumentViewerProps) {
     }
     onActivity();
   }, [onActivity]);
+
+  const signalActivity = useCallback(() => {
+    const now = Date.now();
+    lastHomeInteractionAtRef.current = now;
+    if (now - lastActivityAtRef.current < 120) return;
+    lastActivityAtRef.current = now;
+    onActivity();
+  }, [onActivity]);
+
+  useEffect(() => {
+    if (viewState !== 'reading') return;
+    lastHomeInteractionAtRef.current = Date.now();
+    const intervalId = setInterval(() => {
+      if (Date.now() - lastHomeInteractionAtRef.current >= homeTimeoutMs) {
+        handleGoHome();
+      }
+    }, 1000);
+    return () => { clearInterval(intervalId); };
+  }, [viewState, homeTimeoutMs, handleGoHome]);
 
   // ── Overlay box calculation (red dashed rect on the right-side thumbnail) ──
 
@@ -251,8 +280,11 @@ function DocumentViewer(props: DocumentViewerProps) {
   const updateViewport = useCallback(() => {
     if (!scrollRef.current) return;
     const container = scrollRef.current;
-    const containerRect = container.getBoundingClientRect();
-    const containerMidY = containerRect.top + containerRect.height / 2;
+    const containerTop = container.scrollTop;
+    const containerLeft = container.scrollLeft;
+    const containerBottom = containerTop + container.clientHeight;
+    const containerRight = containerLeft + container.clientWidth;
+    const containerMidY = containerTop + container.clientHeight / 2;
 
     // Find which page is most visible
     let bestPage = 0;
@@ -260,54 +292,71 @@ function DocumentViewer(props: DocumentViewerProps) {
     for (let i = 0; i < pageRefs.current.length; i++) {
       const el = pageRefs.current[i];
       if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      const dist = Math.abs(rect.top + rect.height / 2 - containerMidY);
+      const pageTop = el.offsetTop;
+      const pageHeight = el.offsetHeight;
+      const dist = Math.abs(pageTop + pageHeight / 2 - containerMidY);
       if (dist < bestDist) {
         bestDist = dist;
         bestPage = i;
       }
     }
 
-    setPageIndex(bestPage);
+    setPageIndex((prev) => { return prev === bestPage ? prev : bestPage; });
 
     // Calculate viewport rect relative to the current page
     const pageEl = pageRefs.current[bestPage];
     if (pageEl) {
-      const pageRect = pageEl.getBoundingClientRect();
-      if (pageRect.height > 0 && pageRect.width > 0) {
-        const visTop = Math.max(0, containerRect.top - pageRect.top);
-        const visBot = Math.min(pageRect.height, containerRect.bottom - pageRect.top);
-        const visLeft = Math.max(0, containerRect.left - pageRect.left);
-        const visRight = Math.min(pageRect.width, containerRect.right - pageRect.left);
+      const pageTop = pageEl.offsetTop;
+      const pageLeft = pageEl.offsetLeft;
+      const pageHeight = pageEl.offsetHeight;
+      const pageWidth = pageEl.offsetWidth;
+      if (pageHeight > 0 && pageWidth > 0) {
+        const visTop = Math.max(0, containerTop - pageTop);
+        const visBot = Math.min(pageHeight, containerBottom - pageTop);
+        const visLeft = Math.max(0, containerLeft - pageLeft);
+        const visRight = Math.min(pageWidth, containerRight - pageLeft);
         const visibleWidth = Math.max(0, visRight - visLeft);
         const visibleHeight = Math.max(0, visBot - visTop);
-        setViewportRect({
-          left: (visLeft / pageRect.width) * 100,
-          top: (visTop / pageRect.height) * 100,
-          width: (visibleWidth / pageRect.width) * 100,
-          height: (visibleHeight / pageRect.height) * 100,
+        const nextRect = {
+          left: (visLeft / pageWidth) * 100,
+          top: (visTop / pageHeight) * 100,
+          width: (visibleWidth / pageWidth) * 100,
+          height: (visibleHeight / pageHeight) * 100,
+        };
+        setViewportRect((prev) => {
+          if (
+            isClose(prev.left, nextRect.left)
+            && isClose(prev.top, nextRect.top)
+            && isClose(prev.width, nextRect.width)
+            && isClose(prev.height, nextRect.height)
+          ) {
+            return prev;
+          }
+          return nextRect;
         });
       }
     }
+  }, []);
 
-    onActivity();
-  }, [onActivity]);
+  const scheduleViewportUpdate = useCallback(() => {
+    if (viewportFrameRef.current !== null) return;
+    viewportFrameRef.current = requestAnimationFrame(() => {
+      viewportFrameRef.current = null;
+      updateViewport();
+    });
+  }, [updateViewport]);
 
   const applyZoomAtAnchor = useCallback(
-    (
-      nextZoomInput: number,
-      anchor: { x: number; y: number },
-      baseline?: { zoom: number; scrollLeft: number; scrollTop: number }
-    ) => {
+    (nextZoomInput: number, anchor: { x: number; y: number }) => {
       const container = scrollRef.current;
       if (!container) return;
 
-      const prevZoom = baseline?.zoom ?? zoomRef.current;
-      const prevScrollLeft = baseline?.scrollLeft ?? container.scrollLeft;
-      const prevScrollTop = baseline?.scrollTop ?? container.scrollTop;
+      const prevZoom = zoomRef.current;
+      const prevScrollLeft = container.scrollLeft;
+      const prevScrollTop = container.scrollTop;
       const nextZoom = clampZoom(nextZoomInput);
 
-      if (Math.abs(nextZoom - prevZoom) < 0.001) return;
+      if (Math.abs(nextZoom - prevZoom) < 0.004) return;
 
       const contentX = (prevScrollLeft + anchor.x) / prevZoom;
       const contentY = (prevScrollTop + anchor.y) / prevZoom;
@@ -319,10 +368,23 @@ function DocumentViewer(props: DocumentViewerProps) {
         if (!current) return;
         current.scrollLeft = contentX * nextZoom - anchor.x;
         current.scrollTop = contentY * nextZoom - anchor.y;
-        updateViewport();
+        scheduleViewportUpdate();
       });
     },
-    [updateViewport]
+    [scheduleViewportUpdate]
+  );
+
+  const queueZoomAtAnchor = useCallback(
+    (nextZoomInput: number, anchor: { x: number; y: number }) => {
+      if (zoomFrameRef.current !== null) {
+        cancelAnimationFrame(zoomFrameRef.current);
+      }
+      zoomFrameRef.current = requestAnimationFrame(() => {
+        zoomFrameRef.current = null;
+        applyZoomAtAnchor(nextZoomInput, anchor);
+      });
+    },
+    [applyZoomAtAnchor]
   );
 
   const handleWheel = useCallback(
@@ -333,70 +395,63 @@ function DocumentViewer(props: DocumentViewerProps) {
       if (!container) return;
       const rect = container.getBoundingClientRect();
       const factor = e.deltaY < 0 ? 1.08 : 0.92;
-      applyZoomAtAnchor(zoomRef.current * factor, {
+      queueZoomAtAnchor(zoomRef.current * factor, {
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
       });
-      onActivity();
+      signalActivity();
     },
-    [applyZoomAtAnchor, onActivity]
+    [queueZoomAtAnchor, signalActivity]
   );
 
   const handleTouchStart = useCallback(
     (e: ReactTouchEvent<HTMLDivElement>) => {
       if (e.touches.length !== 2) return;
-      const container = scrollRef.current;
-      if (!container) return;
 
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       pinchStartDistanceRef.current = getTouchDistance(t1, t2);
-      pinchStartZoomRef.current = zoomRef.current;
-      pinchStartScrollRef.current = {
-        left: container.scrollLeft,
-        top: container.scrollTop,
-      };
-
-      const rect = container.getBoundingClientRect();
-      pinchAnchorRef.current = {
-        x: (t1.clientX + t2.clientX) / 2 - rect.left,
-        y: (t1.clientY + t2.clientY) / 2 - rect.top,
-      };
-
       isPinchingRef.current = true;
-      onActivity();
+      signalActivity();
     },
-    [onActivity]
+    [signalActivity]
   );
 
   const handleTouchMove = useCallback(
     (e: ReactTouchEvent<HTMLDivElement>) => {
       if (e.touches.length !== 2 || !isPinchingRef.current) return;
       e.preventDefault();
+      const container = scrollRef.current;
+      if (!container) return;
 
-      const distance = getTouchDistance(e.touches[0], e.touches[1]);
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const distance = getTouchDistance(t1, t2);
       if (pinchStartDistanceRef.current <= 0) return;
 
+      const rect = container.getBoundingClientRect();
+      const anchor = {
+        x: (t1.clientX + t2.clientX) / 2 - rect.left,
+        y: (t1.clientY + t2.clientY) / 2 - rect.top,
+      };
       const ratio = distance / pinchStartDistanceRef.current;
-      applyZoomAtAnchor(
-        pinchStartZoomRef.current * ratio,
-        pinchAnchorRef.current,
-        {
-          zoom: pinchStartZoomRef.current,
-          scrollLeft: pinchStartScrollRef.current.left,
-          scrollTop: pinchStartScrollRef.current.top,
-        }
-      );
-      onActivity();
+      queueZoomAtAnchor(zoomRef.current * ratio, anchor);
+      pinchStartDistanceRef.current = distance;
+      signalActivity();
     },
-    [applyZoomAtAnchor, onActivity]
+    [queueZoomAtAnchor, signalActivity]
   );
 
   const handleTouchEnd = useCallback(() => {
     if (!isPinchingRef.current) return;
     isPinchingRef.current = false;
     pinchStartDistanceRef.current = 0;
-  }, []);
+    if (zoomFrameRef.current !== null) {
+      cancelAnimationFrame(zoomFrameRef.current);
+      zoomFrameRef.current = null;
+    }
+    scheduleViewportUpdate();
+  }, [scheduleViewportUpdate]);
 
   // Initialize viewport when entering reading mode
   useEffect(() => {
@@ -407,23 +462,28 @@ function DocumentViewer(props: DocumentViewerProps) {
         scrollRef.current.scrollTop = 0;
         scrollRef.current.scrollLeft = 0;
       }
-      const timer = setTimeout(updateViewport, 250);
+      const timer = setTimeout(scheduleViewportUpdate, 250);
       return () => { clearTimeout(timer); };
     }
-  }, [viewState, activeDocIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [viewState, activeDocIndex, scheduleViewportUpdate]);
 
   useEffect(() => {
     if (viewState !== 'reading') return;
-    const id = requestAnimationFrame(updateViewport);
+    const id = requestAnimationFrame(scheduleViewportUpdate);
     return () => { cancelAnimationFrame(id); };
-  }, [viewState, zoom, updateViewport]);
+  }, [viewState, zoom, scheduleViewportUpdate]);
 
   useEffect(() => {
     if (viewState !== 'reading') return;
-    const onResize = () => { updateViewport(); };
+    const onResize = () => { scheduleViewportUpdate(); };
     window.addEventListener('resize', onResize);
     return () => { window.removeEventListener('resize', onResize); };
-  }, [viewState, updateViewport]);
+  }, [viewState, scheduleViewportUpdate]);
+
+  const handleScroll = useCallback(() => {
+    scheduleViewportUpdate();
+    signalActivity();
+  }, [scheduleViewportUpdate, signalActivity]);
 
   // ── Empty state ──
 
@@ -452,10 +512,6 @@ function DocumentViewer(props: DocumentViewerProps) {
           gap: 48, padding: '48px 64px',
         }}
       >
-        <style>{'\
-          .doc-card:hover { box-shadow: 0 8px 32px rgba(0,0,0,0.12) !important; }\
-        '}</style>
-
         {documents.map((doc, i) => {
           const isSelected = viewState === 'selecting' && selectedDocIndex === i;
           const firstPage = doc.pages[0];
@@ -478,11 +534,12 @@ function DocumentViewer(props: DocumentViewerProps) {
                 justifyContent: 'center',
                 gap: 24,
                 cursor: viewState === 'homepage' ? 'pointer' : 'default',
-                backgroundColor: isSelected ? 'rgba(130, 160, 255, 0.18)' : 'transparent',
+                backgroundColor: isSelected ? '#c3b47d' : 'transparent',
                 borderRadius: 16,
+                border: '1px solid #e7e7e7',
                 padding: '28px 24px',
-                transition: 'background-color 0.35s ease, box-shadow 0.25s ease',
-                boxShadow: '0 2px 12px rgba(0,0,0,0.04)',
+                transition: 'background-color 0.35s ease',
+                boxShadow: 'none',
               }}
             >
               {/* Document thumbnail */}
@@ -594,7 +651,7 @@ function DocumentViewer(props: DocumentViewerProps) {
         <div
           ref={scrollRef}
           className="doc-scroll-panel"
-          onScroll={updateViewport}
+          onScroll={handleScroll}
           onWheel={handleWheel}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
@@ -605,9 +662,10 @@ function DocumentViewer(props: DocumentViewerProps) {
             height: '100%',
             overflow: 'auto',
             touchAction: 'pan-x pan-y',
+            overscrollBehavior: 'contain',
           }}
         >
-          <div style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
+          <div style={{ width: `${zoom * 100}%`, minWidth: '100%', willChange: 'width' }}>
             {currentDoc.pages.map((page, idx) => {
               return (
                 <div
@@ -634,7 +692,7 @@ function DocumentViewer(props: DocumentViewerProps) {
                       alt={'Page ' + (idx + 1)}
                       draggable={false}
                       loading={idx > 1 ? 'lazy' : 'eager'}
-                      onLoad={idx === 0 ? updateViewport : undefined}
+                      onLoad={idx === 0 ? scheduleViewportUpdate : undefined}
                       style={{
                         width: '100%', height: 'auto', display: 'block',
                       }}

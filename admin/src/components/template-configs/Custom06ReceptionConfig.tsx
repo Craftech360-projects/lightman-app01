@@ -458,6 +458,17 @@ export function Custom06ReceptionConfig({ config, onChange, siteId }: ConfigPane
           {!!(config.showDate) && (
             <SegmentedControl label="Date Format" value={(config.dateFormat as string) || 'long'} options={DATE_FORMAT_OPTIONS} onChange={(v) => set('dateFormat', v)} />
           )}
+          <div className="pt-2 border-t border-surface-100">
+            <div className="text-xs font-semibold uppercase tracking-wider text-surface-500 mb-2">Display Cleanup</div>
+            <p className="text-xs text-surface-400 mb-2">
+              Use these to show only full-screen background content on the welcome slide.
+            </p>
+            <div className="flex flex-wrap gap-6">
+              {checkboxField('hideHeader', 'Remove Header')}
+              {checkboxField('hideCenterLine', 'Remove Center Line')}
+              {checkboxField('disableOpacity', 'Remove Opacity Overlay')}
+            </div>
+          </div>
         </div>
       </ConfigSection>
 

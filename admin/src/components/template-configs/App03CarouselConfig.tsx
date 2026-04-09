@@ -536,6 +536,11 @@ export function App03CarouselConfig({ config, onChange, siteId }: ConfigPanelPro
               {numberField('inactivityTimeout', 'Resume Auto-Play (sec)', { min: 5, max: 120 })}
             </div>
           )}
+          {isDocViewer && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {numberField('documentHomeTimeoutSec', 'Return Home Timeout (sec)', { min: 5, max: 300 })}
+            </div>
+          )}
           {!isDocViewer && (
             <div className="flex gap-6">
               {checkboxField('shuffle', 'Shuffle order')}

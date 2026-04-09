@@ -11,6 +11,32 @@ interface CarouselStripProps {
   onTouchActiveChange?: (active: boolean) => void;
 }
 
+function captionFromItem(item: PlaylistItem, index: number): string {
+  const metadata = (item.metadata || {}) as Record<string, unknown>;
+  const candidates = [
+    metadata.caption,
+    metadata.title,
+    metadata.name,
+    metadata.contentName,
+    metadata.documentCaption,
+  ];
+
+  for (let i = 0; i < candidates.length; i++) {
+    const value = candidates[i];
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+
+  const rawName = item.url.split('?')[0].split('/').pop() || '';
+  const withoutExt = rawName.replace(/\.[^.]+$/, '').trim();
+  if (withoutExt.length > 0) {
+    return decodeURIComponent(withoutExt).replace(/[_-]+/g, ' ');
+  }
+
+  return item.type === 'video' ? `Video ${index + 1}` : `Image ${index + 1}`;
+}
+
 function CarouselStrip(props: CarouselStripProps) {
   const items = props.items;
   const currentIndex = props.currentIndex;
@@ -35,7 +61,7 @@ function CarouselStrip(props: CarouselStripProps) {
     function updateOverflowState() {
       const el = scrollRef.current;
       if (!el) return;
-      const overflow = el.scrollWidth > el.clientWidth + 1;
+      const overflow = el.scrollHeight > el.clientHeight + 1;
       setIsOverflowing(overflow);
     }
 
@@ -50,49 +76,56 @@ function CarouselStrip(props: CarouselStripProps) {
   useEffect(() => {
     const el = thumbnailRefs.current[currentIndex];
     if (el && isVisible) {
-      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     }
   }, [currentIndex, isVisible]);
 
   const progress = items.length > 0 ? ((currentIndex + 1) / items.length) * 100 : 0;
 
+  const railWidth = thumbSize + 56;
   const containerStyle: React.CSSProperties = {
     position: 'fixed',
-    bottom: 0,
-    left: 0,
+    top: 0,
     right: 0,
+    bottom: 0,
+    width: railWidth,
     zIndex: 100,
-    transform: isVisible ? 'translateY(0)' : 'translateY(100%)',
+    transform: isVisible ? 'translateX(0)' : 'translateX(100%)',
     transition: 'transform 300ms ease-in-out',
     willChange: 'transform',
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    touchAction: 'pan-x',
+    backgroundColor: 'rgba(0, 0, 0, 0.76)',
+    touchAction: 'pan-y',
+    display: 'flex',
+    flexDirection: 'row',
   };
 
   const progressBarContainerStyle: React.CSSProperties = {
-    height: 3,
+    width: 3,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    width: '100%',
+    height: '100%',
   };
 
   const progressBarStyle: React.CSSProperties = {
-    height: '100%',
-    width: progress + '%',
+    width: '100%',
+    height: progress + '%',
     backgroundColor: '#fff',
-    transition: 'width 300ms ease',
+    transition: 'height 300ms ease',
   };
 
   const scrollContainerStyle: React.CSSProperties = {
     display: 'flex',
-    overflowX: 'auto',
-    overflowY: 'hidden',
-    padding: '10px 8px',
-    gap: 8,
+    flexDirection: 'column',
+    overflowY: 'auto',
+    overflowX: 'hidden',
+    padding: '10px 10px 10px 8px',
+    gap: 10,
+    alignItems: 'center',
     justifyContent: isOverflowing ? 'flex-start' : 'center',
-    scrollSnapType: 'x mandatory',
+    scrollSnapType: 'y mandatory',
     WebkitOverflowScrolling: 'touch',
     msOverflowStyle: 'none',
     scrollbarWidth: 'none',
+    width: '100%',
   };
 
   function handleTouchStart(e: React.TouchEvent) {
@@ -166,6 +199,7 @@ function CarouselStrip(props: CarouselStripProps) {
       >
         {items.map((item, i) => {
           const isActive = i === currentIndex;
+          const caption = captionFromItem(item, i);
 
           const thumbStyle: React.CSSProperties = {
             flexShrink: 0,
@@ -182,49 +216,70 @@ function CarouselStrip(props: CarouselStripProps) {
             transform: 'translateZ(0)',
           };
 
+          const itemStyle: React.CSSProperties = {
+            width: thumbSize,
+            flexShrink: 0,
+          };
+
+          const captionStyle: React.CSSProperties = {
+            marginTop: 5,
+            fontSize: 11,
+            lineHeight: 1.2,
+            color: isActive ? '#fff' : 'rgba(255, 255, 255, 0.78)',
+            textAlign: 'center',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          };
+
           return (
             <div
               key={item.id + '-' + i}
               data-thumb-index={i}
               ref={(el) => { thumbnailRefs.current[i] = el; }}
-              style={thumbStyle}
+              style={itemStyle}
             >
-              {item.type === 'video' ? (
-                <div
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    backgroundColor: '#222',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <svg
-                    width="28"
-                    height="28"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    style={{ opacity: 0.8 }}
+              <div style={thumbStyle}>
+                {item.type === 'video' ? (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      backgroundColor: '#222',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                   >
-                    <path d="M8 5v14l11-7z" fill="#fff" />
-                  </svg>
-                </div>
-              ) : (
-                <img
-                  src={item.url}
-                  loading="lazy"
-                  draggable={false}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    display: 'block',
-                    pointerEvents: 'none',
-                  }}
-                  alt=""
-                />
-              )}
+                    <svg
+                      width="28"
+                      height="28"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      style={{ opacity: 0.8 }}
+                    >
+                      <path d="M8 5v14l11-7z" fill="#fff" />
+                    </svg>
+                  </div>
+                ) : (
+                  <img
+                    src={item.url}
+                    loading="lazy"
+                    draggable={false}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block',
+                      pointerEvents: 'none',
+                    }}
+                    alt=""
+                  />
+                )}
+              </div>
+              <div style={captionStyle} title={caption}>
+                {caption}
+              </div>
             </div>
           );
         })}
