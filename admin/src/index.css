@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('./assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 @theme {
   --color-primary-50: var(--theme-primary-50);
   --color-primary-100: var(--theme-primary-100);
@@ -30,8 +38,12 @@
   --color-danger: #ef4444;
   --color-info: #06b6d4;
 
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root {
+  --app-font-family: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,6 +156,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+*,
+*::before,
+*::after {
+  font-family: var(--app-font-family) !important;
+}
+
 /* Page background with subtle gradient orbs — warm cream style */
 .page-bg {
   background-color: var(--page-bg);
@@ -240,4 +258,3 @@ body {
 .dark ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
-

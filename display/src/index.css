@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('./assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --app-font-family: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
+}
+
 html, body, #root {
   width: 100%;
   height: 100%;
@@ -8,7 +20,7 @@ html, body, #root {
   overflow: hidden;
   background-color: #000;
   color: #fff;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--app-font-family) !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -26,5 +38,6 @@ body {
 }
 
 * {
+  font-family: var(--app-font-family) !important;
   scrollbar-width: none;
 }
