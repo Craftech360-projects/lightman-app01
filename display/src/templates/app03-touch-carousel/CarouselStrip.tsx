@@ -20,12 +20,10 @@ function CarouselStrip(props: CarouselStripProps) {
   const onInteraction = props.onInteraction;
   void props.onTouchActiveChange;
 
-  const progress = items.length > 0 ? ((currentIndex + 1) / items.length) * 100 : 0;
   const railInsetX = 22;
-  const thumbGap = 4;
-  const mediaInset = 4;
-  const visibleThumbWidth = Math.max(24, thumbSize - mediaInset);
-  const visibleThumbHeight = Math.max(22, thumbSize - mediaInset * 2 - 8);
+  const thumbGap = 2;
+  const visibleThumbWidth = Math.max(24, thumbSize - 2);
+  const visibleThumbHeight = Math.max(22, thumbSize - 4);
   const listHeight = useMemo(() => {
     if (items.length === 0) return 0;
     return items.length * thumbSize + (items.length - 1) * thumbGap;
@@ -62,18 +60,10 @@ function CarouselStrip(props: CarouselStripProps) {
   };
 
   const progressBarContainerStyle: React.CSSProperties = {
-    width: 3,
-    backgroundColor: '#d9d9d9',
+    width: 2,
+    backgroundColor: '#000',
     height: listHeight,
     borderRadius: 999,
-    overflow: 'hidden',
-  };
-
-  const progressBarStyle: React.CSSProperties = {
-    width: '100%',
-    height: progress + '%',
-    backgroundColor: '#000',
-    transition: 'height 300ms ease',
   };
 
   const scrollContainerStyle: React.CSSProperties = {
@@ -87,9 +77,7 @@ function CarouselStrip(props: CarouselStripProps) {
   return (
     <div style={containerStyle}>
       <div style={contentWrapStyle}>
-        <div style={progressBarContainerStyle}>
-          <div style={progressBarStyle} />
-        </div>
+        <div style={progressBarContainerStyle} />
         <div style={scrollContainerStyle}>
         {items.map((item, i) => {
           const isActive = i === currentIndex;
@@ -150,7 +138,7 @@ function CarouselStrip(props: CarouselStripProps) {
                       fill="none"
                       style={{ opacity: 0.8 }}
                     >
-                      <path d="M8 5v14l11-7z" fill="#fff" />
+                      <path d="M8 5v14l11-7z" fill="#000" />
                     </svg>
                   </div>
                 ) : (
