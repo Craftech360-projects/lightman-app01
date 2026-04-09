@@ -46,7 +46,7 @@ function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
   const groups: Record<number, PlaylistItem[]> = {};
   const ungrouped: PlaylistItem[] = [];
 
-  for (const i = 0; i < items.length; i++) {
+  for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const docIdx = item.metadata?.documentIndex as number | undefined;
     if (docIdx !== undefined && docIdx !== null) {
@@ -60,7 +60,7 @@ function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
   const result: DocumentGroup[] = [];
   const keys = Object.keys(groups).map(Number).sort((a, b) => { return a - b; });
 
-  for (const k = 0; k < keys.length; k++) {
+  for (let k = 0; k < keys.length; k++) {
     const pages = groups[keys[k]];
     const first = pages[0];
     result.push({
@@ -77,7 +77,7 @@ function groupIntoDocuments(items: PlaylistItem[]): DocumentGroup[] {
     });
   }
 
-  for (const u = 0; u < ungrouped.length; u++) {
+  for (let u = 0; u < ungrouped.length; u++) {
     const ug = ungrouped[u];
     result.push({
       documentIndex: result.length,
@@ -144,7 +144,7 @@ function DocumentViewer(props: DocumentViewerProps) {
 
   // Cleanup selection timer
   useEffect(() => {
-    return () {
+    return () => {
       if (selectTimerRef.current) clearTimeout(selectTimerRef.current);
     };
   }, []);
@@ -179,7 +179,7 @@ function DocumentViewer(props: DocumentViewerProps) {
     const img = overviewImgRef.current;
     const wrap = overviewWrapRef.current;
     if (!img || !wrap) {
-      setOverlayBox((prev) { return prev.visible ? { left: 0, top: 0, width: 0, height: 0, visible: false } : prev; });
+      setOverlayBox((prev) => { return prev.visible ? { left: 0, top: 0, width: 0, height: 0, visible: false } : prev; });
       return;
     }
 
@@ -223,9 +223,9 @@ function DocumentViewer(props: DocumentViewerProps) {
     const containerMidY = containerRect.top + containerRect.height / 2;
 
     // Find which page is most visible
-    const bestPage = 0;
-    const bestDist = Infinity;
-    for (const i = 0; i < pageRefs.current.length; i++) {
+    let bestPage = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < pageRefs.current.length; i++) {
       const el = pageRefs.current[i];
       if (!el) continue;
       const rect = el.getBoundingClientRect();
@@ -261,7 +261,7 @@ function DocumentViewer(props: DocumentViewerProps) {
       pageRefs.current = [];
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
       const timer = setTimeout(updateViewport, 250);
-      return () { clearTimeout(timer); };
+      return () => { clearTimeout(timer); };
     }
   }, [viewState, activeDocIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -307,7 +307,7 @@ function DocumentViewer(props: DocumentViewerProps) {
             <div
               key={doc.documentIndex}
               className="doc-card"
-              onClick={() { if (viewState === 'homepage') handleSelectDoc(i); }}
+              onClick={() => { if (viewState === 'homepage') handleSelectDoc(i); }}
               style={{
                 flex: '1 1 0',
                 maxWidth: 820,
@@ -447,7 +447,7 @@ function DocumentViewer(props: DocumentViewerProps) {
             return (
               <div
                 key={page.id + '-' + idx}
-                ref={(el) { pageRefs.current[idx] = el; }}
+                ref={(el) => { pageRefs.current[idx] = el; }}
                 style={{ width: '100%' }}
               >
                 {page.type === 'video' ? (
@@ -561,7 +561,7 @@ function DocumentViewer(props: DocumentViewerProps) {
 
           {/* Document caption directly below overview image */}
           {currentDoc.caption && (
-            (() {
+            (() => {
               const captionParts = splitCaption(currentDoc.caption);
               const hasSecondaryText = !!captionParts.remaining;
               const firstLineWeight = hasSecondaryText && activeDocIndex !== 0 ? 600 : 400;

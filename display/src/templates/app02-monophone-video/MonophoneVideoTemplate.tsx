@@ -67,7 +67,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
   // ---- Cleanup on unmount ----
   useEffect(() => {
     mountedRef.current = true;
-    return () {
+    return () => {
       mountedRef.current = false;
       if (mainVideoRef.current) {
         mainVideoRef.current.pause();
@@ -87,7 +87,7 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
 
     video.currentTime = 0;
 
-    const playResult;
+    let playResult;
     try {
       playResult = video.play();
     } catch (_e) {
@@ -318,10 +318,10 @@ function MonophoneVideoTemplate(props: MonophoneVideoTemplateProps) {
       {/* Test Simulator — toggle with triple-click on top-right corner */}
       <VideoTestSimulator
         show={showSimulator}
-        onToggle={() { setShowSimulator(!showSimulator); }}
+        onToggle={() => { setShowSimulator(!showSimulator); }}
         isTriggered={simTriggered}
-        onTrigger={() { setSimTriggered(true); }}
-        onStop={() { setSimTriggered(false); }}
+        onTrigger={() => { setSimTriggered(true); }}
+        onStop={() => { setSimTriggered(false); }}
       />
     </div>
   );
@@ -469,7 +469,7 @@ function VideoTestSimulator(props: {
 
         <div
           style={btnStyle}
-          onClick={() {
+          onClick={() => {
             if (isTriggered) {
               onStop();
             } else {

@@ -74,7 +74,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   // ---- Cleanup on unmount ----
   useEffect(() => {
     mountedRef.current = true;
-    return () {
+    return () => {
       mountedRef.current = false;
       if (fadeFrameRef.current) {
         cancelAnimationFrame(fadeFrameRef.current);
@@ -119,7 +119,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
     const fadeOutDuration = cfg.fadeOutDuration || 1000;
     const startVolume = audio.volume;
-    const startTime = -1;
+    let startTime = -1;
 
     if (fadeFrameRef.current) {
       cancelAnimationFrame(fadeFrameRef.current);
@@ -201,7 +201,7 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
       // Check handset is still up before playing
       if (!isPickedUpRef.current && mode !== 'single') return;
 
-      const playResult;
+      let playResult: Promise<void> | undefined;
       try {
         playResult = audio.play();
       } catch (_e) {
@@ -213,10 +213,10 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
           if (!mountedRef.current) return;
           isPlayingRef.current = true;
           setIsPlaying(true);
-        }).catch((err) => {
+        }).catch((err: unknown) => {
           console.error('[MonophoneAudio] Audio play failed:', err);
           // Retry once on autoplay policy rejection — user may not have interacted yet
-          if (err.name === 'NotAllowedError') {
+          if (err instanceof Error && err.name === 'NotAllowedError') {
             const retryOnInteraction = () => {
               if (!mountedRef.current || !audio) return;
               audio.play().then(() => {
@@ -361,8 +361,8 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     if (buttons.lastButtonId === null) return;
 
     const visibleButtons = (cfg.buttons || []).slice(0, MAX_BUTTONS);
-    const match: ButtonItem | undefined;
-    for (const i = 0; i < visibleButtons.length; i++) {
+    let match: ButtonItem | undefined;
+    for (let i = 0; i < visibleButtons.length; i++) {
       if (visibleButtons[i].buttonId === buttons.lastButtonId) {
         match = visibleButtons[i];
         break;
@@ -454,10 +454,10 @@ function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
       <TestSimulator
         mode={mode}
         show={showSimulator}
-        onToggle={() { setShowSimulator(!showSimulator); }}
+        onToggle={() => { setShowSimulator(!showSimulator); }}
         isPickedUp={simPickedUp}
-        onPickup={() { setSimPickedUp(true); }}
-        onHangup={() { setSimPickedUp(false); }}
+        onPickup={() => { setSimPickedUp(true); }}
+        onHangup={() => { setSimPickedUp(false); }}
         buttons={(cfg.buttons || []).slice(0, MAX_BUTTONS)}
         onButtonPress={handleButtonActivate}
       />
@@ -698,7 +698,7 @@ function MultiModeView(props: {
                 key={btn.buttonId}
                 button={btn}
                 isActive={activeButton !== null && activeButton.buttonId === btn.buttonId}
-                onTap={() { onButtonTap(btn); }}
+                onTap={() => { onButtonTap(btn); }}
               />
             );
           })}
@@ -734,10 +734,10 @@ function MultiModeView(props: {
             <div style={nowPlayingLabelStyle}>Now Playing</div>
             <div style={nowPlayingTitleStyle}>{activeButton.label}</div>
             <WaveformBars isPlaying={isPlaying} />
-            <div
-              onClick={onStop}
-              onTouchEnd={(e) { e.preventDefault(); onStop(); }}
-              style={{
+              <div
+                onClick={onStop}
+                onTouchEnd={(e) => { e.preventDefault(); onStop(); }}
+                style={{
                 marginTop: '24px',
                 padding: '10px 28px',
                 borderRadius: '24px',
@@ -845,7 +845,7 @@ function ButtonCard(props: ButtonCardProps) {
     <div
       style={cardStyle}
       onClick={onTap}
-      onTouchEnd={(e) { e.preventDefault(); onTap(); }}
+      onTouchEnd={(e) => { e.preventDefault(); onTap(); }}
     >
       {button.imageUrl && (
         <div
@@ -961,7 +961,7 @@ function WaveformBars(props: { isPlaying: boolean }) {
   const barDelays = [0, 150, 300, 450, 600];
 
   const bars = [];
-  for (const i = 0; i < barHeights.length; i++) {
+  for (let i = 0; i < barHeights.length; i++) {
     const barStyle: React.CSSProperties = {
       width: '4px',
       height: isPlaying ? barHeights[i] + 'px' : '4px',
@@ -1149,7 +1149,7 @@ function TestSimulator(props: TestSimulatorProps) {
         {/* Pickup / Hangup */}
         <div
           style={pickupBtnStyle}
-          onClick={() {
+          onClick={() => {
             if (isPickedUp) {
               onHangup();
             } else {
@@ -1172,7 +1172,7 @@ function TestSimulator(props: TestSimulatorProps) {
                   <div
                     key={btn.buttonId}
                     style={simBtnStyle}
-                    onClick={() { onButtonPress(btn); }}
+                    onClick={() => { onButtonPress(btn); }}
                   >
                     {btn.buttonId}: {btn.label || '—'}
                   </div>

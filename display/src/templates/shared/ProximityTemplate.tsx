@@ -117,7 +117,7 @@ export function ProximityTemplate(props: ProximityTemplateProps) {
   // ---- Touch trigger handler ----
   const handleScreenTap = useCallback(() => {
     if (!useTouch) return;
-    setTouchTriggered((prev) { return !prev; });
+    setTouchTriggered((prev) => { return !prev; });
   }, [useTouch]);
 
   // ---- Styles ----

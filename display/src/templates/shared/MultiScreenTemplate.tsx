@@ -107,7 +107,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
         sendSync('state-update', { currentIndex });
       }
     }, 5000);
-    return () { clearInterval(interval); };
+    return () => { clearInterval(interval); };
   }, [isLeader, contentType, sendSync, currentIndex]);
 
   // ---- Leader: broadcast slide transitions ----
@@ -186,7 +186,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
     pointerEvents: 'none',
   };
 
-  const syncStatus = 'Not synced';
+  let syncStatus = 'Not synced';
   if (lastSyncTime > 0) {
     const elapsed = Math.floor((Date.now() - lastSyncTime) / 1000);
     syncStatus = 'Synced ' + elapsed + 's ago';

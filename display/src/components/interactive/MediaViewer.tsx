@@ -135,7 +135,7 @@ export function MediaViewer(props: MediaViewerProps) {
       const delta = distance - pinchStartDistanceRef.current;
       const scaleDelta = delta / 200;
       const newScale = Math.max(1, Math.min(4, zoomState.scale + scaleDelta));
-      setZoomState((prev) {
+      setZoomState((prev) => {
         return {
           ...prev,
           scale: newScale,

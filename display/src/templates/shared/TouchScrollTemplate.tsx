@@ -77,7 +77,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
 
   // Legacy: fetch content from URL
   const loadUrlContent = useCallback(
-    async () {
+    async () => {
       if (usePlaylistMode || !scrollConfig.contentUrl) return;
       try {
         setUrlLoading(true);
@@ -111,7 +111,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   }, [loadUrlContent, usePlaylistMode]);
 
   // Convert playlist items to scroll sections
-  const playlistSections: ScrollSection[] = [];
+  let playlistSections: ScrollSection[] = [];
   if (usePlaylistMode) {
     playlistSections = playlist.items.map((item, i) => {
       return {

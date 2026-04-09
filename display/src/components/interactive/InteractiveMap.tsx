@@ -40,7 +40,7 @@ export function InteractiveMap({
 
   const getDistance = React.useCallback((
     touches: React.TouchList
-  ): number {
+  ): number => {
     const dx = touches[0].clientX - touches[1].clientX;
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
@@ -54,7 +54,7 @@ export function InteractiveMap({
       if (e.touches.length === 2) {
         // Pinch zoom start
         const distance = getDistance(e.touches);
-        setTouchState((prev) {
+        setTouchState((prev) => {
           return {
             ...prev,
             startDistance: distance,
@@ -68,7 +68,7 @@ export function InteractiveMap({
 
         if (timeSinceLastTap < 300 && timeSinceLastTap > 0) {
           // Double tap detected
-          setTouchState((prev) {
+          setTouchState((prev) => {
             const newScale = prev.scale === 1 ? 2 : 1;
             return {
               ...prev,
@@ -79,7 +79,7 @@ export function InteractiveMap({
             };
           });
         } else {
-          setTouchState((prev) {
+          setTouchState((prev) => {
             return {
               ...prev,
               startX: e.touches[0].clientX - prev.translateX,
@@ -101,16 +101,16 @@ export function InteractiveMap({
       if (e.touches.length === 2) {
         // Pinch zoom
         const distance = getDistance(e.touches);
-        const scale = (distance / touchState.startDistance) * touchState.startScale;
+        let scale = (distance / touchState.startDistance) * touchState.startScale;
         scale = Math.max(1, Math.min(3, scale));
 
-        setTouchState((prev) {
+        setTouchState((prev) => {
           return { ...prev, scale: scale };
         });
       } else if (e.touches.length === 1 && touchState.scale > 1) {
         // Pan
-        const newX = e.touches[0].clientX - touchState.startX;
-        const newY = e.touches[0].clientY - touchState.startY;
+        let newX = e.touches[0].clientX - touchState.startX;
+        let newY = e.touches[0].clientY - touchState.startY;
 
         // Constrain panning to prevent over-scroll
         if (containerRef.current) {
@@ -122,7 +122,7 @@ export function InteractiveMap({
           newY = Math.max(-maxY, Math.min(maxY, newY));
         }
 
-        setTouchState((prev) {
+        setTouchState((prev) => {
           return { ...prev, translateX: newX, translateY: newY };
         });
       }
@@ -135,7 +135,7 @@ export function InteractiveMap({
       onInteraction();
 
       if (e.touches.length === 0) {
-        setTouchState((prev) {
+        setTouchState((prev) => {
           return {
             ...prev,
             startDistance: 0,
@@ -150,7 +150,7 @@ export function InteractiveMap({
 
   const handleHotspotClick = React.useCallback(
     (hotspot: MapHotspot) => {
-      return () {
+      return () => {
         onInteraction();
         setSelectedHotspot(hotspot);
       };
