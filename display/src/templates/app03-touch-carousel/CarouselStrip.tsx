@@ -20,16 +20,18 @@ function CarouselStrip(props: CarouselStripProps) {
   const onInteraction = props.onInteraction;
   void props.onTouchActiveChange;
 
-  const railInsetX = 22;
+  const railInsetX = 18;
   const thumbGap = 2;
-  const visibleThumbWidth = Math.max(24, thumbSize - 2);
-  const visibleThumbHeight = Math.max(22, thumbSize - 4);
+  const thumbOuterWidth = thumbSize + 44;
+  const thumbOuterHeight = Math.max(40, thumbSize - 12);
+  const visibleThumbWidth = Math.max(24, thumbOuterWidth - 6);
+  const visibleThumbHeight = Math.max(22, thumbOuterHeight - 4);
   const listHeight = useMemo(() => {
     if (items.length === 0) return 0;
-    return items.length * thumbSize + (items.length - 1) * thumbGap;
-  }, [items.length, thumbSize]);
+    return items.length * thumbOuterHeight + (items.length - 1) * thumbGap;
+  }, [items.length, thumbOuterHeight]);
 
-  const railWidth = thumbSize + railInsetX * 2 + 28;
+  const railWidth = thumbOuterWidth + railInsetX * 2 + 30;
   const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
@@ -41,7 +43,6 @@ function CarouselStrip(props: CarouselStripProps) {
     transition: 'transform 300ms ease-in-out',
     willChange: 'transform',
     backgroundColor: '#fff',
-    borderLeft: '1px solid #d9d9d9',
     touchAction: 'none',
   };
 
@@ -60,10 +61,10 @@ function CarouselStrip(props: CarouselStripProps) {
   };
 
   const progressBarContainerStyle: React.CSSProperties = {
-    width: 2,
+    width: 4,
     backgroundColor: '#000',
     height: listHeight,
-    borderRadius: 999,
+    clipPath: 'polygon(50% 0%, 84% 10%, 84% 90%, 50% 100%, 16% 90%, 16% 10%)',
   };
 
   const scrollContainerStyle: React.CSSProperties = {
@@ -84,9 +85,9 @@ function CarouselStrip(props: CarouselStripProps) {
 
           const thumbStyle: React.CSSProperties = {
             flexShrink: 0,
-            width: thumbSize,
-            height: thumbSize,
-            borderRadius: 8,
+            width: thumbOuterWidth,
+            height: thumbOuterHeight,
+            borderRadius: 6,
             overflow: 'hidden',
             border: isActive ? '2px solid #000' : '1px solid #000',
             cursor: 'pointer',
@@ -149,7 +150,7 @@ function CarouselStrip(props: CarouselStripProps) {
                     style={{
                       width: '100%',
                       height: '100%',
-                      objectFit: 'contain',
+                      objectFit: 'cover',
                       display: 'block',
                       pointerEvents: 'none',
                     }}

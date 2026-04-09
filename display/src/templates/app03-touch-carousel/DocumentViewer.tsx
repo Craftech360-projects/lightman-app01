@@ -224,6 +224,44 @@ function DocumentViewer(props: DocumentViewerProps) {
     onActivity();
   }, [onActivity]);
 
+  const isInLeftReadingPanel = useCallback((target: EventTarget | null) => {
+    const panel = scrollRef.current;
+    return Boolean(panel && target instanceof Node && panel.contains(target));
+  }, []);
+
+  const handleRootWheelCapture = useCallback((e: ReactWheelEvent<HTMLDivElement>) => {
+    if (!e.ctrlKey) return;
+    if (viewState === 'reading') {
+      if (!isInLeftReadingPanel(e.target)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    e.preventDefault();
+  }, [viewState, isInLeftReadingPanel]);
+
+  const handleRootTouchStart = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) return;
+    if (viewState === 'reading') {
+      if (!isInLeftReadingPanel(e.target)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    e.preventDefault();
+  }, [viewState, isInLeftReadingPanel]);
+
+  const handleRootTouchMove = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) return;
+    if (viewState === 'reading') {
+      if (!isInLeftReadingPanel(e.target)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    e.preventDefault();
+  }, [viewState, isInLeftReadingPanel]);
+
   useEffect(() => {
     if (viewState !== 'reading') return;
     lastHomeInteractionAtRef.current = Date.now();
@@ -506,6 +544,9 @@ function DocumentViewer(props: DocumentViewerProps) {
   if (viewState === 'homepage' || viewState === 'selecting') {
     return (
       <div
+        onWheelCapture={handleRootWheelCapture}
+        onTouchStart={handleRootTouchStart}
+        onTouchMove={handleRootTouchMove}
         style={{
           width: '100%', height: '100%', backgroundColor: '#ffffff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -608,7 +649,11 @@ function DocumentViewer(props: DocumentViewerProps) {
     <div style={{
       width: '100%', height: '100%', backgroundColor: '#ffffff',
       display: 'flex', overflow: 'hidden',
-    }}>
+    }}
+    onWheelCapture={handleRootWheelCapture}
+    onTouchStart={handleRootTouchStart}
+    onTouchMove={handleRootTouchMove}
+    >
       {/* Hide scrollbar in WebKit browsers */}
       <style>{'\
         .doc-scroll-panel::-webkit-scrollbar { width: 8px; }\

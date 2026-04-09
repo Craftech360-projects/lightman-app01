@@ -61,7 +61,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const isDocumentViewer = slideshowConfig.displayMode === 'document-viewer';
   const isCarouselMode = !isSlideshowMode && !isDocumentViewer;
   const thumbSize = slideshowConfig.carouselHeight || 80;
-  const carouselRailWidth = thumbSize + 56;
+  const carouselRailWidth = thumbSize + 110;
 
   const playlist = usePlaylist({
     playlistId: slideshowConfig.playlistId,
@@ -125,6 +125,31 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appShell.isIdle]);
 
+  // Disable browser zoom gestures in carousel mode
+  useEffect(() => {
+    if (!isCarouselMode) return;
+
+    const options: AddEventListenerOptions = { passive: false };
+    const preventGesture = (event: Event) => {
+      event.preventDefault();
+    };
+    const preventCtrlWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault();
+    };
+
+    document.addEventListener('gesturestart', preventGesture, options);
+    document.addEventListener('gesturechange', preventGesture, options);
+    document.addEventListener('gestureend', preventGesture, options);
+    document.addEventListener('wheel', preventCtrlWheel, options);
+
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('gestureend', preventGesture);
+      document.removeEventListener('wheel', preventCtrlWheel);
+    };
+  }, [isCarouselMode]);
+
   // Handle video ended
   const handleVideoEnded = useCallback(() => {
     playlist.onItemComplete();
@@ -186,10 +211,11 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const currentCaption = captionFromItem(currentItem, playlist.currentIndex);
   const captionReservedHeight = isCarouselMode ? 84 : 0;
   const mainMediaInset = isCarouselMode ? 34 : 0;
+  const contentSideInset = mainMediaInset;
   const mediaFit = isCarouselMode ? 'contain' : fit;
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', backgroundColor: bg }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', backgroundColor: bg, touchAction: 'none' }}>
       <div
         style={{
           width: isCarouselMode ? `calc(100% - ${carouselRailWidth}px)` : '100%',
@@ -201,8 +227,8 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
           style={{
             position: 'absolute',
             top: mainMediaInset,
-            left: mainMediaInset,
-            right: mainMediaInset,
+            left: contentSideInset,
+            right: contentSideInset,
             bottom: captionReservedHeight + mainMediaInset,
           }}
         >
@@ -235,8 +261,8 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
           <div
             style={{
               position: 'absolute',
-              left: mainMediaInset,
-              right: mainMediaInset,
+              left: contentSideInset,
+              right: contentSideInset,
               bottom: mainMediaInset,
               height: captionReservedHeight,
               zIndex: 90,
