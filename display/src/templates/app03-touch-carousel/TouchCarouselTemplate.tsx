@@ -140,14 +140,6 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     playlist.goTo(index);
   }, [playlist.goTo]);
 
-  const handlePrev = useCallback(function () {
-    playlist.previous();
-  }, [playlist.previous]);
-
-  const handleNext = useCallback(function () {
-    playlist.next();
-  }, [playlist.next]);
-
   const handleCarouselInteraction = useCallback(() => {
     if (hasIdle) idle.activate();
   }, [hasIdle, idle]);
@@ -191,55 +183,66 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   const currentItem = playlist.currentItem;
   const currentCaption = captionFromItem(currentItem, playlist.currentIndex);
+  const captionReservedHeight = isCarouselMode ? 72 : 0;
+  const mediaFit = isCarouselMode ? 'contain' : fit;
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', backgroundColor: bg }}>
       <div
         style={{
           width: isCarouselMode ? `calc(100% - ${carouselRailWidth}px)` : '100%',
           height: '100%',
+          position: 'relative',
         }}
       >
-        <TransitionLayer
-          contentKey={currentItem.id + '-' + playlist.currentIndex}
-          transition={slideshowConfig.transition || 'fade'}
-          transitionDuration={slideshowConfig.transitionDuration || 800}
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: captionReservedHeight,
+          }}
         >
-          {currentItem.type === 'video' ? (
-            <VideoPlayer
-              src={currentItem.url}
-              muted={false}
-              fit={fit}
-              backgroundColor={bg}
-              loop={false}
-              autoPlay={true}
-              onEnded={handleVideoEnded}
-              onError={handleError}
-            />
-          ) : (
-            <ImageSlide
-              src={currentItem.url}
-              fit={fit}
-              backgroundColor={bg}
-            />
-          )}
-        </TransitionLayer>
+          <TransitionLayer
+            contentKey={currentItem.id + '-' + playlist.currentIndex}
+            transition={slideshowConfig.transition || 'fade'}
+            transitionDuration={slideshowConfig.transitionDuration || 800}
+          >
+            {currentItem.type === 'video' ? (
+              <VideoPlayer
+                src={currentItem.url}
+                muted={false}
+                fit={mediaFit}
+                backgroundColor={bg}
+                loop={false}
+                autoPlay={true}
+                onEnded={handleVideoEnded}
+                onError={handleError}
+              />
+            ) : (
+              <ImageSlide
+                src={currentItem.url}
+                fit={mediaFit}
+                backgroundColor={bg}
+              />
+            )}
+          </TransitionLayer>
+        </div>
         {isCarouselMode && currentCaption && (
           <div
             style={{
               position: 'absolute',
               left: 16,
               right: 16,
-              bottom: 16,
+              bottom: 18,
               zIndex: 90,
               pointerEvents: 'none',
-              padding: '10px 12px',
-              borderRadius: 8,
-              backgroundColor: 'rgba(0, 0, 0, 0.62)',
               color: '#fff',
-              fontSize: 17,
+              fontSize: 24,
               fontWeight: 500,
-              lineHeight: 1.3,
+              lineHeight: 1.25,
+              textAlign: 'center',
               textShadow: '0 1px 2px rgba(0, 0, 0, 0.45)',
             }}
           >
@@ -262,64 +265,6 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
           onThumbnailTap={handleThumbnailTap}
           onInteraction={handleCarouselInteraction}
         />
-      )}
-      {!isSlideshowMode && (
-        <>
-          <button
-            type="button"
-            onClick={handlePrev}
-            style={{
-              position: 'fixed',
-              left: 16,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              zIndex: 120,
-              width: 56,
-              height: 56,
-              border: 'none',
-              borderRadius: 28,
-              backgroundColor: 'rgba(128, 128, 128, 0.7)',
-              color: '#fff',
-              fontSize: 34,
-              lineHeight: 1,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
-            }}
-            aria-label="Previous"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            onClick={handleNext}
-            style={{
-              position: 'fixed',
-              right: isCarouselMode ? carouselRailWidth + 16 : 16,
-              top: '50%',
-              transform: 'translateY(-50%)',
-              zIndex: 120,
-              width: 56,
-              height: 56,
-              border: 'none',
-              borderRadius: 28,
-              backgroundColor: 'rgba(128, 128, 128, 0.7)',
-              color: '#fff',
-              fontSize: 34,
-              lineHeight: 1,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)',
-            }}
-            aria-label="Next"
-          >
-            ›
-          </button>
-        </>
       )}
     </div>
   );

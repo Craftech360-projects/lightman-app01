@@ -535,7 +535,7 @@ function DocumentViewer(props: DocumentViewerProps) {
                 gap: 24,
                 cursor: viewState === 'homepage' ? 'pointer' : 'default',
                 backgroundColor: isSelected ? '#c3b47d' : 'transparent',
-                borderRadius: 16,
+                borderRadius: 0,
                 border: '1px solid #e7e7e7',
                 padding: '28px 24px',
                 transition: 'background-color 0.35s ease',
