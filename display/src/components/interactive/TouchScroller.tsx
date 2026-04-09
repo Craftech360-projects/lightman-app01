@@ -461,9 +461,10 @@ export function TouchScroller({
               alt={section.caption || ''}
               style={{
                 width: '100%',
-                height: fit ? 'const(--app-height, 100vh)' : 'auto',
+                height: 'var(--app-height, 100vh)',
                 display: 'block',
-                objectFit: fit || undefined,
+                objectFit: mediaFit,
+                objectPosition: 'center center',
               }}
             />
             {section.caption && (
@@ -489,7 +490,7 @@ export function TouchScroller({
             style={{
               backgroundColor: bgColor,
               width: '100%',
-              height: 'const(--app-height, 100vh)',
+              height: 'var(--app-height, 100vh)',
               position: 'relative',
               ...baseStyle,
             }}
@@ -499,6 +500,8 @@ export function TouchScroller({
               loop={true}
               autoPlay={true}
               muted={false}
+              fit={mediaFit}
+              backgroundColor={bgColor}
             />
             {section.caption && (
               <div
@@ -526,6 +529,9 @@ export function TouchScroller({
   };
 
   const bgColor = backgroundColor || '#000';
+  const mediaFit: 'cover' | 'contain' = fit === 'cover' || fit === 'contain'
+    ? fit
+    : 'contain';
 
   const containerStyle: CSSProperties = {
     width: '100%',

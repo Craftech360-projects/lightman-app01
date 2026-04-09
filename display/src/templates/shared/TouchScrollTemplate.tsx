@@ -34,6 +34,9 @@ interface TouchScrollTemplateProps {
 function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   useAppShell();
   const scrollConfig = props.config;
+  const normalizedFit = scrollConfig.fit === 'cover' || scrollConfig.fit === 'contain'
+    ? scrollConfig.fit
+    : 'contain';
 
   // Determine content mode: playlist-based or legacy contentUrl
   const usePlaylistMode = Boolean(scrollConfig.playlistId);
@@ -187,7 +190,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
         inactivityTimeout={scrollConfig.inactivityTimeout || 30000}
         onInteraction={idle.resetInactivityTimer}
         backgroundColor={scrollConfig.backgroundColor}
-        fit={scrollConfig.fit}
+        fit={normalizedFit}
         resetToFirstFrame={scrollConfig.resetToFirstFrame}
         isIdle={idle.isIdle}
       />

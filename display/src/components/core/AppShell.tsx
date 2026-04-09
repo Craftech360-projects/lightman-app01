@@ -239,6 +239,10 @@ function AppShellInner(props: AppShellProps) {
   const mountedRef = useRef(true);
   const fetchRetryCountRef = useRef(0);
   const fetchRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [viewport, setViewport] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
 
   // ---- Hooks ----
   useFullscreen({ enabled: true });
@@ -357,6 +361,20 @@ function AppShellInner(props: AppShellProps) {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchConfig]);
+
+  useEffect(function () {
+    var handleResize = function () {
+      setViewport({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+
+    window.addEventListener('resize', handleResize);
+    return function () {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
 
   // ---- WebSocket Command Handlers ----
 
@@ -478,12 +496,13 @@ function AppShellInner(props: AppShellProps) {
   };
 
   const isPortrait = orientation === 'portrait';
+  const shouldEmulatePortrait = isPortrait && viewport.width >= viewport.height;
 
   // For portrait: the physical screen is landscape (e.g. 1024x768) but monitor is rotated.
   // We rotate the container -90deg and swap dimensions so content renders portrait.
   // We set CSS vars --app-width/--app-height so child components use the correct dimensions
   // instead of 100vw/100vh which still refer to the unrotated viewport.
-  const shellStyle: React.CSSProperties = isPortrait
+  const shellStyle: React.CSSProperties = shouldEmulatePortrait
     ? ({
         position: 'fixed',
         top: 0,
