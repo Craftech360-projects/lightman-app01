@@ -20,7 +20,7 @@ import {
   Video,
   Image,
   PlayCircle,
-  Map,
+  Map as MapIcon,
   FolderOpen,
   Radio,
   Layers,
@@ -93,7 +93,7 @@ const TEMPLATE_META: Record<string, {
   'app05-interactive-map': {
     label: 'APP 05',
     shortLabel: 'Interactive Map',
-    icon: Map,
+    icon: MapIcon,
     color: '#06b6d4',
     gradientFrom: 'from-cyan-500',
     gradientTo: 'to-blue-500',
@@ -251,6 +251,9 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
     textColor: '#ffffff',
     logoUrl: '',
     footerText: 'Wipro Heritage Museum',
+    hideHeader: true,
+    hideCenterLine: true,
+    disableOpacity: true,
     showClock: true,
     showDate: true,
     dateFormat: 'long',
@@ -303,9 +306,11 @@ export function AppEditorPage() {
               contentName: pi.content?.name || 'Unknown',
               contentType: pi.content?.type || 'image',
               thumbnailUrl: pi.url || undefined,
+              caption: (pi.config as Record<string, unknown>)?.caption as string | undefined,
               duration: pi.duration || (merged.defaultDuration as number) || 8,
               transition: pi.transition || (merged.transition as string) || 'fade',
               documentIndex: (pi.config as Record<string, unknown>)?.documentIndex as number | undefined,
+              documentLabel: (pi.config as Record<string, unknown>)?.documentLabel as string | undefined,
               documentCaption: (
                 (pi.config as Record<string, unknown>)?.documentCaption
                 || (pi.config as Record<string, unknown>)?.caption
@@ -314,6 +319,10 @@ export function AppEditorPage() {
                 (pi.config as Record<string, unknown>)?.documentSourceLabel
                 || (pi.config as Record<string, unknown>)?.sourceLabel
               ) as string | undefined,
+              documentHasTranslation: (pi.config as Record<string, unknown>)?.documentHasTranslation as boolean | undefined,
+              translationDocumentIndex: (pi.config as Record<string, unknown>)?.translationDocumentIndex as number | undefined,
+              isTranslationDocument: (pi.config as Record<string, unknown>)?.isTranslationDocument as boolean | undefined,
+              translationForDocumentIndex: (pi.config as Record<string, unknown>)?.translationForDocumentIndex as number | undefined,
             }));
 
           // Reconstruct _documents from playlist items for document-viewer mode
@@ -358,6 +367,84 @@ export function AppEditorPage() {
               pages: docGroups[dIdx].pages,
             }));
             setAppConfig({ ...merged, _timelineItems: items, _documents: docs });
+          } else if (app.template_type === 'touch-scroll') {
+            interface TouchScrollDocGroup {
+              index: number;
+              label?: string;
+              caption?: string;
+              isTranslation?: boolean;
+              hasTranslation?: boolean;
+              translationForIndex?: number;
+              translationDocumentIndex?: number;
+              pages: Array<{ contentId: string; contentName: string; contentType: string; thumbnailUrl?: string }>;
+            }
+
+            const groups = new Map<number, TouchScrollDocGroup>();
+            items.forEach((item: {
+              contentId: string;
+              contentName: string;
+              contentType: string;
+              thumbnailUrl?: string;
+              documentIndex?: number;
+              documentLabel?: string;
+              documentCaption?: string;
+              documentHasTranslation?: boolean;
+              translationDocumentIndex?: number;
+              isTranslationDocument?: boolean;
+              translationForDocumentIndex?: number;
+            }) => {
+              if (item.documentIndex === undefined || item.documentIndex === null) return;
+              const idx = Number(item.documentIndex);
+              const existing = groups.get(idx) || {
+                index: idx,
+                pages: [],
+              };
+
+              existing.pages.push({
+                contentId: item.contentId,
+                contentName: item.contentName,
+                contentType: item.contentType,
+                thumbnailUrl: item.thumbnailUrl,
+              });
+              if (!existing.label && item.documentLabel) existing.label = item.documentLabel;
+              if (!existing.caption && item.documentCaption) existing.caption = item.documentCaption;
+              if (item.isTranslationDocument !== undefined) existing.isTranslation = Boolean(item.isTranslationDocument);
+              if (item.documentHasTranslation !== undefined) existing.hasTranslation = Boolean(item.documentHasTranslation);
+              if (item.translationForDocumentIndex !== undefined) existing.translationForIndex = Number(item.translationForDocumentIndex);
+              if (item.translationDocumentIndex !== undefined) existing.translationDocumentIndex = Number(item.translationDocumentIndex);
+
+              groups.set(idx, existing);
+            });
+
+            const orderedGroups = Array.from(groups.values()).sort((a, b) => a.index - b.index);
+            const baseGroups = orderedGroups.filter((group) => !group.isTranslation);
+            if (baseGroups.length > 0) {
+              const docs = baseGroups.map((group, order) => {
+                let translationGroup = group.translationDocumentIndex !== undefined
+                  ? groups.get(group.translationDocumentIndex)
+                  : undefined;
+                if (!translationGroup) {
+                  translationGroup = orderedGroups.find((candidate) => {
+                    return candidate.isTranslation && candidate.translationForIndex === group.index;
+                  });
+                }
+                const hasTranslation = Boolean(translationGroup && translationGroup.pages.length > 0);
+                const baseLabel = group.label || `Document ${order + 1}`;
+                return {
+                  id: `touch-doc-${group.index}`,
+                  label: baseLabel,
+                  caption: group.caption || '',
+                  pages: group.pages,
+                  hasTranslation: hasTranslation || Boolean(group.hasTranslation),
+                  translationLabel: translationGroup?.label || `${baseLabel} Translation`,
+                  translationCaption: translationGroup?.caption || '',
+                  translationPages: translationGroup?.pages || [],
+                };
+              });
+              setAppConfig({ ...merged, _timelineItems: items, _documents: docs, contentMode: 'documents' });
+            } else {
+              setAppConfig({ ...merged, _timelineItems: items });
+            }
           } else {
             setAppConfig({ ...merged, _timelineItems: items });
           }
@@ -374,11 +461,17 @@ export function AppEditorPage() {
 
       interface TimelineItem {
         contentId: string;
+        caption?: string;
         duration: number;
         transition: string;
         documentIndex?: number;
+        documentLabel?: string;
         documentCaption?: string;
         documentSourceLabel?: string;
+        documentHasTranslation?: boolean;
+        translationDocumentIndex?: number;
+        isTranslationDocument?: boolean;
+        translationForDocumentIndex?: number;
       }
       const timelineItems = finalConfig._timelineItems as TimelineItem[] | undefined;
 
@@ -401,15 +494,29 @@ export function AppEditorPage() {
         for (let i = 0; i < timelineItems.length; i++) {
           const item = timelineItems[i];
           const itemPayload: Record<string, unknown> = { content_id: item.contentId, position: i, duration_sec: item.duration, transition: item.transition };
+          const normalizedCaption = typeof item.caption === 'string' ? item.caption.trim() : '';
           if (
+            normalizedCaption.length > 0
+            ||
             item.documentIndex !== undefined
+            || item.documentLabel !== undefined
             || item.documentCaption !== undefined
             || item.documentSourceLabel !== undefined
+            || item.documentHasTranslation !== undefined
+            || item.translationDocumentIndex !== undefined
+            || item.isTranslationDocument !== undefined
+            || item.translationForDocumentIndex !== undefined
           ) {
             itemPayload.config = {
+              ...(normalizedCaption.length > 0 ? { caption: normalizedCaption } : {}),
               ...(item.documentIndex !== undefined ? { documentIndex: item.documentIndex } : {}),
+              ...(item.documentLabel !== undefined ? { documentLabel: item.documentLabel } : {}),
               ...(item.documentCaption !== undefined ? { documentCaption: item.documentCaption } : {}),
               ...(item.documentSourceLabel !== undefined ? { documentSourceLabel: item.documentSourceLabel } : {}),
+              ...(item.documentHasTranslation !== undefined ? { documentHasTranslation: item.documentHasTranslation } : {}),
+              ...(item.translationDocumentIndex !== undefined ? { translationDocumentIndex: item.translationDocumentIndex } : {}),
+              ...(item.isTranslationDocument !== undefined ? { isTranslationDocument: item.isTranslationDocument } : {}),
+              ...(item.translationForDocumentIndex !== undefined ? { translationForDocumentIndex: item.translationForDocumentIndex } : {}),
             };
           }
           await api.post(`/playlists/${playlistId}/items`, itemPayload);

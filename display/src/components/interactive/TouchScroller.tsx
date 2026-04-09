@@ -20,6 +20,7 @@ interface TouchScrollerProps {
   fit?: 'cover' | 'contain';
   resetToFirstFrame?: boolean;
   isIdle?: boolean;
+  jumpToSectionId?: string | null;
 }
 
 interface TouchPoint {
@@ -63,6 +64,7 @@ export function TouchScroller({
   fit,
   resetToFirstFrame,
   isIdle,
+  jumpToSectionId,
 }: TouchScrollerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -81,6 +83,7 @@ export function TouchScroller({
   const panYRef = useRef(0);
   const pinchStartDistanceRef = useRef(0);
   const isPinchingRef = useRef(false);
+  const lastJumpSectionIdRef = useRef<string | null>(null);
 
   const cancelMomentum = useCallback(() => {
     if (momentumAnimationRef.current !== null) {
@@ -509,6 +512,10 @@ export function TouchScroller({
     [calculateMaxScroll, updateScroll, content]
   );
 
+  useEffect(() => {
+    lastJumpSectionIdRef.current = null;
+  }, [content]);
+
   useEffect(
     () => {
       startAutoScroll();
@@ -520,6 +527,24 @@ export function TouchScroller({
     },
     [startAutoScroll, cancelMomentum, cancelAutoScroll]
   );
+
+  useEffect(() => {
+    if (!jumpToSectionId || !contentRef.current) return;
+    if (lastJumpSectionIdRef.current === jumpToSectionId) return;
+
+    const target = contentRef.current.querySelector(
+      `[data-scroll-section-id="${jumpToSectionId.replace(/"/g, '\\"')}"]`
+    ) as HTMLElement | null;
+    if (!target) return;
+
+    cancelMomentum();
+    cancelAutoScroll();
+    lastInteractionRef.current = Date.now();
+    if (onInteraction) onInteraction();
+
+    updateScroll(target.offsetTop);
+    lastJumpSectionIdRef.current = jumpToSectionId;
+  }, [jumpToSectionId, updateScroll, cancelMomentum, cancelAutoScroll, onInteraction]);
 
   // Reset to first frame (scroll to top) when idle and option is enabled
   useEffect(
@@ -597,6 +622,7 @@ export function TouchScroller({
         return (
           <div
             key={section.id}
+            data-scroll-section-id={section.id}
             style={{
               backgroundColor: bgColor,
               color: '#fff',
@@ -616,6 +642,7 @@ export function TouchScroller({
         return (
           <div
             key={section.id}
+            data-scroll-section-id={section.id}
             style={{
               backgroundColor: bgColor,
               color: '#fff',
@@ -634,6 +661,7 @@ export function TouchScroller({
         return (
           <div
             key={section.id}
+            data-scroll-section-id={section.id}
             style={{
               backgroundColor: bgColor,
               ...baseStyle,
@@ -670,6 +698,7 @@ export function TouchScroller({
         return (
           <div
             key={section.id}
+            data-scroll-section-id={section.id}
             style={{
               backgroundColor: bgColor,
               width: '100%',
