@@ -152,7 +152,8 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   if (playlist.isLoading) return null; // AppShell shows loading
 
   const fit = slideshowConfig.fit || 'cover';
-  const bg = slideshowConfig.backgroundColor || '#000';
+  const configuredBg = slideshowConfig.backgroundColor || '#000';
+  const bg = isCarouselMode ? '#fff' : configuredBg;
   const rawDocumentHomeTimeout = Number(slideshowConfig.documentHomeTimeoutSec ?? 30);
   const documentHomeTimeoutSec = Math.max(
     5,
@@ -183,7 +184,8 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   const currentItem = playlist.currentItem;
   const currentCaption = captionFromItem(currentItem, playlist.currentIndex);
-  const captionReservedHeight = isCarouselMode ? 72 : 0;
+  const captionReservedHeight = isCarouselMode ? 84 : 0;
+  const mainMediaInset = isCarouselMode ? 34 : 0;
   const mediaFit = isCarouselMode ? 'contain' : fit;
 
   return (
@@ -198,10 +200,10 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
         <div
           style={{
             position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: captionReservedHeight,
+            top: mainMediaInset,
+            left: mainMediaInset,
+            right: mainMediaInset,
+            bottom: captionReservedHeight + mainMediaInset,
           }}
         >
           <TransitionLayer
@@ -233,17 +235,16 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
           <div
             style={{
               position: 'absolute',
-              left: 16,
-              right: 16,
-              bottom: 18,
+              left: mainMediaInset,
+              right: mainMediaInset,
+              bottom: 16,
               zIndex: 90,
               pointerEvents: 'none',
-              color: '#fff',
-              fontSize: 24,
+              color: '#000',
+              fontSize: 22,
               fontWeight: 500,
               lineHeight: 1.25,
-              textAlign: 'center',
-              textShadow: '0 1px 2px rgba(0, 0, 0, 0.45)',
+              textAlign: 'left',
             }}
           >
             {currentCaption}

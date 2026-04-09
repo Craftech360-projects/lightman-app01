@@ -21,16 +21,17 @@ function CarouselStrip(props: CarouselStripProps) {
   void props.onTouchActiveChange;
 
   const progress = items.length > 0 ? ((currentIndex + 1) / items.length) * 100 : 0;
-  const railInsetX = 16;
-  const thumbGap = 12;
-  const mediaInset = 10;
-  const visibleThumbSize = Math.max(24, thumbSize - mediaInset * 2);
+  const railInsetX = 22;
+  const thumbGap = 4;
+  const mediaInset = 4;
+  const visibleThumbWidth = Math.max(24, thumbSize - mediaInset);
+  const visibleThumbHeight = Math.max(22, thumbSize - mediaInset * 2 - 8);
   const listHeight = useMemo(() => {
     if (items.length === 0) return 0;
     return items.length * thumbSize + (items.length - 1) * thumbGap;
   }, [items.length, thumbSize]);
 
-  const railWidth = thumbSize + railInsetX * 2 + 18;
+  const railWidth = thumbSize + railInsetX * 2 + 28;
   const containerStyle: React.CSSProperties = {
     position: 'fixed',
     top: 0,
@@ -41,7 +42,8 @@ function CarouselStrip(props: CarouselStripProps) {
     transform: isVisible ? 'translateX(0)' : 'translateX(100%)',
     transition: 'transform 300ms ease-in-out',
     willChange: 'transform',
-    backgroundColor: 'rgba(0, 0, 0, 0.76)',
+    backgroundColor: '#fff',
+    borderLeft: '1px solid #d9d9d9',
     touchAction: 'none',
   };
 
@@ -56,12 +58,12 @@ function CarouselStrip(props: CarouselStripProps) {
     justifyContent: 'center',
     paddingLeft: railInsetX,
     paddingRight: railInsetX,
-    gap: 10,
+    gap: 18,
   };
 
   const progressBarContainerStyle: React.CSSProperties = {
     width: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: '#d9d9d9',
     height: listHeight,
     borderRadius: 999,
     overflow: 'hidden',
@@ -70,7 +72,7 @@ function CarouselStrip(props: CarouselStripProps) {
   const progressBarStyle: React.CSSProperties = {
     width: '100%',
     height: progress + '%',
-    backgroundColor: '#fff',
+    backgroundColor: '#000',
     transition: 'height 300ms ease',
   };
 
@@ -98,9 +100,9 @@ function CarouselStrip(props: CarouselStripProps) {
             height: thumbSize,
             borderRadius: 8,
             overflow: 'hidden',
-            border: isActive ? '2px solid #fff' : '2px solid transparent',
+            border: isActive ? '2px solid #000' : '1px solid #000',
             cursor: 'pointer',
-            opacity: isActive ? 1 : 0.6,
+            opacity: isActive ? 1 : 0.92,
             transition: 'border-color 200ms, opacity 200ms',
             position: 'relative',
             transform: 'translateZ(0)',
@@ -110,11 +112,11 @@ function CarouselStrip(props: CarouselStripProps) {
           };
 
           const mediaFrameStyle: React.CSSProperties = {
-            width: visibleThumbSize,
-            height: visibleThumbSize,
+            width: visibleThumbWidth,
+            height: visibleThumbHeight,
             borderRadius: 6,
             overflow: 'hidden',
-            backgroundColor: '#222',
+            backgroundColor: '#fff',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -135,7 +137,7 @@ function CarouselStrip(props: CarouselStripProps) {
                     style={{
                       width: '100%',
                       height: '100%',
-                      backgroundColor: '#222',
+                      backgroundColor: '#fff',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -159,7 +161,7 @@ function CarouselStrip(props: CarouselStripProps) {
                     style={{
                       width: '100%',
                       height: '100%',
-                      objectFit: 'cover',
+                      objectFit: 'contain',
                       display: 'block',
                       pointerEvents: 'none',
                     }}
