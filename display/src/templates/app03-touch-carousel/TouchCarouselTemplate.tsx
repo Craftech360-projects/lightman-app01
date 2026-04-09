@@ -209,7 +209,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   const currentItem = playlist.currentItem;
   const currentCaption = captionFromItem(currentItem, playlist.currentIndex);
-  const captionReservedHeight = isCarouselMode ? 84 : 0;
+  const captionMinHeight = isCarouselMode ? 84 : 0;
   const mainMediaInset = isCarouselMode ? 34 : 0;
   const contentSideInset = mainMediaInset;
   const mediaFit = isCarouselMode ? 'contain' : fit;
@@ -229,56 +229,66 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
             top: mainMediaInset,
             left: contentSideInset,
             right: contentSideInset,
-            bottom: captionReservedHeight + mainMediaInset,
+            bottom: mainMediaInset,
+            display: 'flex',
+            flexDirection: 'column',
           }}
         >
-          <TransitionLayer
-            contentKey={currentItem.id + '-' + playlist.currentIndex}
-            transition={slideshowConfig.transition || 'fade'}
-            transitionDuration={slideshowConfig.transitionDuration || 800}
-          >
-            {currentItem.type === 'video' ? (
-              <VideoPlayer
-                src={currentItem.url}
-                muted={false}
-                fit={mediaFit}
-                backgroundColor={bg}
-                loop={false}
-                autoPlay={true}
-                onEnded={handleVideoEnded}
-                onError={handleError}
-              />
-            ) : (
-              <ImageSlide
-                src={currentItem.url}
-                fit={mediaFit}
-                backgroundColor={bg}
-              />
-            )}
-          </TransitionLayer>
-        </div>
-        {isCarouselMode && currentCaption && (
           <div
             style={{
-              position: 'absolute',
-              left: contentSideInset,
-              right: contentSideInset,
-              bottom: mainMediaInset,
-              height: captionReservedHeight,
-              zIndex: 90,
-              pointerEvents: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              color: '#000',
-              fontSize: 22,
-              fontWeight: 500,
-              lineHeight: 1.25,
-              textAlign: 'left',
+              flex: 1,
+              minHeight: 0,
+              position: 'relative',
             }}
           >
-            {currentCaption}
+            <TransitionLayer
+              contentKey={currentItem.id + '-' + playlist.currentIndex}
+              transition={slideshowConfig.transition || 'fade'}
+              transitionDuration={slideshowConfig.transitionDuration || 800}
+            >
+              {currentItem.type === 'video' ? (
+                <VideoPlayer
+                  src={currentItem.url}
+                  muted={false}
+                  fit={mediaFit}
+                  backgroundColor={bg}
+                  loop={false}
+                  autoPlay={true}
+                  onEnded={handleVideoEnded}
+                  onError={handleError}
+                />
+              ) : (
+                <ImageSlide
+                  src={currentItem.url}
+                  fit={mediaFit}
+                  backgroundColor={bg}
+                />
+              )}
+            </TransitionLayer>
           </div>
-        )}
+          {isCarouselMode && currentCaption && (
+            <div
+              style={{
+                zIndex: 90,
+                pointerEvents: 'none',
+                minHeight: captionMinHeight,
+                marginTop: 10,
+                display: 'flex',
+                alignItems: 'center',
+                color: '#000',
+                fontSize: 22,
+                fontWeight: 500,
+                lineHeight: 1.25,
+                textAlign: 'left',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
+              }}
+            >
+              {currentCaption}
+            </div>
+          )}
+        </div>
       </div>
       {hasIdle && slideshowConfig.idle && (
         <IdleScreen

@@ -89,7 +89,7 @@ function CarouselStrip(props: CarouselStripProps) {
             height: thumbOuterHeight,
             borderRadius: 6,
             overflow: 'hidden',
-            border: isActive ? '2px solid #000' : '1px solid #000',
+            border: isActive ? '2px solid #000' : '2px solid transparent',
             cursor: 'pointer',
             opacity: isActive ? 1 : 0.92,
             transition: 'border-color 200ms, opacity 200ms',

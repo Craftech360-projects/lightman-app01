@@ -159,6 +159,7 @@ function DocumentViewer(props: DocumentViewerProps) {
   const [overlayBox, setOverlayBox] = useState({ left: 0, top: 0, width: 0, height: 0, visible: false });
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(1);
   const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
   const selectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -229,38 +230,39 @@ function DocumentViewer(props: DocumentViewerProps) {
     return Boolean(panel && target instanceof Node && panel.contains(target));
   }, []);
 
-  const handleRootWheelCapture = useCallback((e: ReactWheelEvent<HTMLDivElement>) => {
-    if (!e.ctrlKey) return;
-    if (viewState === 'reading') {
-      if (!isInLeftReadingPanel(e.target)) {
-        e.preventDefault();
-      }
-      return;
-    }
-    e.preventDefault();
+  const shouldBlockBrowserZoom = useCallback((target: EventTarget | null) => {
+    if (viewState !== 'reading') return true;
+    return !isInLeftReadingPanel(target);
   }, [viewState, isInLeftReadingPanel]);
 
-  const handleRootTouchStart = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
-    if (e.touches.length < 2) return;
-    if (viewState === 'reading') {
-      if (!isInLeftReadingPanel(e.target)) {
-        e.preventDefault();
-      }
-      return;
-    }
-    e.preventDefault();
-  }, [viewState, isInLeftReadingPanel]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
 
-  const handleRootTouchMove = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
-    if (e.touches.length < 2) return;
-    if (viewState === 'reading') {
-      if (!isInLeftReadingPanel(e.target)) {
-        e.preventDefault();
+    const onWheelCapture = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      if (shouldBlockBrowserZoom(event.target)) {
+        event.preventDefault();
       }
-      return;
-    }
-    e.preventDefault();
-  }, [viewState, isInLeftReadingPanel]);
+    };
+
+    const onTouchCapture = (event: TouchEvent) => {
+      if (event.touches.length < 2) return;
+      if (shouldBlockBrowserZoom(event.target)) {
+        event.preventDefault();
+      }
+    };
+
+    root.addEventListener('wheel', onWheelCapture, { capture: true, passive: false });
+    root.addEventListener('touchstart', onTouchCapture, { capture: true, passive: false });
+    root.addEventListener('touchmove', onTouchCapture, { capture: true, passive: false });
+
+    return () => {
+      root.removeEventListener('wheel', onWheelCapture, true);
+      root.removeEventListener('touchstart', onTouchCapture, true);
+      root.removeEventListener('touchmove', onTouchCapture, true);
+    };
+  }, [shouldBlockBrowserZoom]);
 
   useEffect(() => {
     if (viewState !== 'reading') return;
@@ -544,9 +546,7 @@ function DocumentViewer(props: DocumentViewerProps) {
   if (viewState === 'homepage' || viewState === 'selecting') {
     return (
       <div
-        onWheelCapture={handleRootWheelCapture}
-        onTouchStart={handleRootTouchStart}
-        onTouchMove={handleRootTouchMove}
+        ref={rootRef}
         style={{
           width: '100%', height: '100%', backgroundColor: '#ffffff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -650,9 +650,7 @@ function DocumentViewer(props: DocumentViewerProps) {
       width: '100%', height: '100%', backgroundColor: '#ffffff',
       display: 'flex', overflow: 'hidden',
     }}
-    onWheelCapture={handleRootWheelCapture}
-    onTouchStart={handleRootTouchStart}
-    onTouchMove={handleRootTouchMove}
+    ref={rootRef}
     >
       {/* Hide scrollbar in WebKit browsers */}
       <style>{'\
