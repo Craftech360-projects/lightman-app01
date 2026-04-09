@@ -43,6 +43,16 @@ function getTouchDistance(
   return Math.hypot(dx, dy);
 }
 
+function getTouchMidpoint(
+  a: { clientX: number; clientY: number },
+  b: { clientX: number; clientY: number }
+): { x: number; y: number } {
+  return {
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+  };
+}
+
 export function TouchScroller({
   content,
   autoScroll,
@@ -67,8 +77,9 @@ export function TouchScroller({
   const maxScrollYRef = useRef(0);
   const isDraggingRef = useRef(false);
   const zoomScaleRef = useRef(1);
+  const panXRef = useRef(0);
+  const panYRef = useRef(0);
   const pinchStartDistanceRef = useRef(0);
-  const pinchStartScaleRef = useRef(1);
   const isPinchingRef = useRef(false);
 
   const cancelMomentum = useCallback(() => {
@@ -89,8 +100,9 @@ export function TouchScroller({
   const applyTransform = useCallback(() => {
     if (!contentRef.current) return;
     const scale = zoomScaleRef.current;
-    const translateY = -scrollYRef.current;
-    contentRef.current.style.transform = `translateY(${translateY}px) translateZ(0) scale(${scale})`;
+    const translateX = panXRef.current;
+    const translateY = -scrollYRef.current + panYRef.current;
+    contentRef.current.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`;
   }, []);
 
   const calculateMaxScroll = useCallback(() => {
@@ -100,24 +112,90 @@ export function TouchScroller({
     maxScrollYRef.current = Math.max(0, contentHeight - containerHeight);
   }, []);
 
+  const clampPanToBounds = useCallback(() => {
+    if (!containerRef.current || !contentRef.current) return;
+
+    const scale = zoomScaleRef.current;
+    const containerWidth = containerRef.current.clientWidth;
+    const containerHeight = containerRef.current.clientHeight;
+    const contentWidth = contentRef.current.scrollWidth * scale;
+    const contentHeight = contentRef.current.scrollHeight * scale;
+
+    let minTranslateX = 0;
+    let maxTranslateX = 0;
+    if (contentWidth <= containerWidth) {
+      const centeredX = (containerWidth - contentWidth) / 2;
+      minTranslateX = centeredX;
+      maxTranslateX = centeredX;
+    } else {
+      minTranslateX = containerWidth - contentWidth;
+      maxTranslateX = 0;
+    }
+
+    panXRef.current = Math.max(minTranslateX, Math.min(panXRef.current, maxTranslateX));
+
+    const scrollY = scrollYRef.current;
+    const currentTranslateY = -scrollY + panYRef.current;
+
+    let minTranslateY = 0;
+    let maxTranslateY = 0;
+    if (contentHeight <= containerHeight) {
+      const centeredY = (containerHeight - contentHeight) / 2;
+      minTranslateY = centeredY;
+      maxTranslateY = centeredY;
+    } else {
+      minTranslateY = containerHeight - contentHeight;
+      maxTranslateY = 0;
+    }
+
+    const clampedTranslateY = Math.max(minTranslateY, Math.min(currentTranslateY, maxTranslateY));
+    panYRef.current = clampedTranslateY + scrollY;
+  }, []);
+
   const updateScroll = useCallback((newScrollY: number) => {
     const maxScroll = maxScrollYRef.current;
     const clampedScrollY = Math.max(0, Math.min(newScrollY, maxScroll));
     scrollYRef.current = clampedScrollY;
+    clampPanToBounds();
     applyTransform();
-  }, [applyTransform]);
+  }, [applyTransform, clampPanToBounds]);
 
-  const setZoom = useCallback((nextScale: number) => {
+  const setZoomAtPoint = useCallback((nextScale: number, anchor?: { x: number; y: number }) => {
+    const container = containerRef.current;
     const clamped = clampZoom(nextScale);
-    const prev = zoomScaleRef.current;
-    if (Math.abs(prev - clamped) < 0.001) return;
+    const previous = zoomScaleRef.current;
+    if (Math.abs(previous - clamped) < 0.001) return;
+
+    const anchorX = anchor?.x ?? (container ? container.clientWidth / 2 : 0);
+    const anchorY = anchor?.y ?? (container ? container.clientHeight / 2 : 0);
+
+    const oldTranslateX = panXRef.current;
+    const oldTranslateY = -scrollYRef.current + panYRef.current;
+    const scaleRatio = clamped / previous;
+
     zoomScaleRef.current = clamped;
+
+    if (clamped <= MIN_ZOOM + 0.001) {
+      panXRef.current = 0;
+      panYRef.current = 0;
+    } else {
+      const nextTranslateX = anchorX - (anchorX - oldTranslateX) * scaleRatio;
+      const nextTranslateY = anchorY - (anchorY - oldTranslateY) * scaleRatio;
+      panXRef.current = nextTranslateX;
+      panYRef.current = nextTranslateY + scrollYRef.current;
+    }
+
     calculateMaxScroll();
     if (scrollYRef.current > maxScrollYRef.current) {
       scrollYRef.current = maxScrollYRef.current;
     }
+    clampPanToBounds();
     applyTransform();
-  }, [applyTransform, calculateMaxScroll]);
+  }, [applyTransform, calculateMaxScroll, clampPanToBounds]);
+
+  const setZoom = useCallback((nextScale: number) => {
+    setZoomAtPoint(nextScale);
+  }, [setZoomAtPoint]);
 
   const startMomentum = useCallback(
     (initialVelocity: number) => {
@@ -153,7 +231,6 @@ export function TouchScroller({
         lastInteractionRef.current = Date.now();
         if (onInteraction) onInteraction();
         pinchStartDistanceRef.current = getTouchDistance(e.touches[0], e.touches[1]);
-        pinchStartScaleRef.current = zoomScaleRef.current;
         isPinchingRef.current = true;
         touchPointsRef.current = [];
         return;
@@ -180,15 +257,24 @@ export function TouchScroller({
     (e: React.TouchEvent) => {
       if (e.touches.length === 2) {
         e.preventDefault();
+        const container = containerRef.current;
         const distance = getTouchDistance(e.touches[0], e.touches[1]);
+        const midpoint = getTouchMidpoint(e.touches[0], e.touches[1]);
+        if (!container) return;
+
+        const bounds = container.getBoundingClientRect();
+        const anchor = {
+          x: midpoint.x - bounds.left,
+          y: midpoint.y - bounds.top,
+        };
         if (!isPinchingRef.current || pinchStartDistanceRef.current <= 0) {
           isPinchingRef.current = true;
           pinchStartDistanceRef.current = distance;
-          pinchStartScaleRef.current = zoomScaleRef.current;
           return;
         }
         const ratio = distance / pinchStartDistanceRef.current;
-        setZoom(pinchStartScaleRef.current * ratio);
+        setZoomAtPoint(zoomScaleRef.current * ratio, anchor);
+        pinchStartDistanceRef.current = distance;
         lastInteractionRef.current = Date.now();
         if (onInteraction) onInteraction();
         return;
@@ -213,7 +299,7 @@ export function TouchScroller({
         return now - point.time < 100;
       });
     },
-    [updateScroll, setZoom, onInteraction]
+    [updateScroll, setZoomAtPoint, onInteraction]
   );
 
   const handleTouchEnd = useCallback(
@@ -221,7 +307,6 @@ export function TouchScroller({
       if (e.touches.length < 2 && isPinchingRef.current) {
         isPinchingRef.current = false;
         pinchStartDistanceRef.current = 0;
-        pinchStartScaleRef.current = zoomScaleRef.current;
         if (e.touches.length === 1) {
           const touch = e.touches[0];
           lastTouchYRef.current = touch.clientY;
@@ -333,7 +418,16 @@ export function TouchScroller({
         lastInteractionRef.current = Date.now();
         if (onInteraction) onInteraction();
         const factor = e.deltaY < 0 ? 1.08 : 0.92;
-        setZoom(zoomScaleRef.current * factor);
+        const container = containerRef.current;
+        if (container) {
+          const bounds = container.getBoundingClientRect();
+          setZoomAtPoint(zoomScaleRef.current * factor, {
+            x: e.clientX - bounds.left,
+            y: e.clientY - bounds.top,
+          });
+        } else {
+          setZoom(zoomScaleRef.current * factor);
+        }
         return;
       }
 
@@ -348,7 +442,7 @@ export function TouchScroller({
       const newScrollY = scrollYRef.current + e.deltaY;
       updateScroll(newScrollY);
     },
-    [cancelMomentum, updateScroll, onInteraction, setZoom]
+    [cancelMomentum, updateScroll, onInteraction, setZoom, setZoomAtPoint]
   );
 
   // Attach wheel with { passive: false } so we can preventDefault
@@ -550,7 +644,7 @@ export function TouchScroller({
               alt={section.caption || ''}
               style={{
                 width: '100%',
-                height: 'var(--app-height, 100vh)',
+                height: 'auto',
                 display: 'block',
                 objectFit: mediaFit,
                 objectPosition: 'center center',
@@ -634,8 +728,8 @@ export function TouchScroller({
 
   const contentStyle: CSSProperties = {
     width: '100%',
-    transform: 'translateY(0) translateZ(0) scale(1)',
-    transformOrigin: 'top center',
+    transform: 'translate3d(0, 0, 0) scale(1)',
+    transformOrigin: 'top left',
   };
 
   const progressBarStyle: CSSProperties = {
