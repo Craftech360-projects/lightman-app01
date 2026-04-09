@@ -41,7 +41,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   const idle = useIdleTimer({
     enabled: true,
-    inactivityTimeout: explorerConfig.inactivityTimeout,
+    inactivityTimeout: explorerConfig.inactivityTimeout || 30000,
     hasContent: playlist.items.length > 0,
     hasContentError: playlist.error !== null,
   });
@@ -86,7 +86,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   // ─── Category filtering ───────────────────────────────────────
 
-  const filteredItems = playlist.items;
+  let filteredItems = playlist.items;
   if (selectedCategory) {
     filteredItems = playlist.items.filter((item) => {
       const itemCategory = item.metadata && item.metadata.category;

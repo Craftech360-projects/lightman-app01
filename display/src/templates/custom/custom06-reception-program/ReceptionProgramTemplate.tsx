@@ -37,6 +37,9 @@ interface ReceptionProgramConfig {
   textColor: string;               // default '#ffffff'
   logoUrl?: string;                // museum logo (shown on all screens)
   footerText?: string;             // e.g. "Wipro Heritage Museum"
+  hideHeader?: boolean;            // hide top header row (logo + clock)
+  hideCenterLine?: boolean;        // hide welcome slide divider line
+  disableOpacity?: boolean;        // remove opacity/overlay effects
 
   // Clock
   showClock: boolean;              // default true
@@ -57,7 +60,17 @@ interface ReceptionProgramTemplateProps {
 // Clock
 // ==========================================
 
-function Clock({ textColor, showDate, dateFormat }: { textColor: string; showDate: boolean; dateFormat: string }) {
+function Clock({
+  textColor,
+  showDate,
+  dateFormat,
+  disableOpacity,
+}: {
+  textColor: string;
+  showDate: boolean;
+  dateFormat: string;
+  disableOpacity: boolean;
+}) {
   const [now, setNow] = useState(new Date());
 
   useEffect(() => {
@@ -75,7 +88,7 @@ function Clock({ textColor, showDate, dateFormat }: { textColor: string; showDat
   return (
     <div style={{ textAlign: 'right', color: textColor }}>
       <div style={{ fontSize: '2.5rem', fontWeight: 300, lineHeight: 1.1, letterSpacing: '-0.02em' }}>{timeStr}</div>
-      {showDate && <div style={{ fontSize: '0.95rem', opacity: 0.6, marginTop: 4 }}>{dateStr}</div>}
+      {showDate && <div style={{ fontSize: '0.95rem', marginTop: 4, opacity: disableOpacity ? 1 : 0.6 }}>{dateStr}</div>}
     </div>
   );
 }
@@ -84,7 +97,13 @@ function Clock({ textColor, showDate, dateFormat }: { textColor: string; showDat
 // State 1: Branding & Welcome View
 // ==========================================
 
-function WelcomeView({ slide, accentColor, textColor }: { slide: WelcomeSlide; accentColor: string; textColor: string }) {
+function WelcomeView({ slide, accentColor, textColor, hideCenterLine, disableOpacity }: {
+  slide: WelcomeSlide;
+  accentColor: string;
+  textColor: string;
+  hideCenterLine: boolean;
+  disableOpacity: boolean;
+}) {
   const bg = slide.backgroundColor || 'transparent';
   const fg = slide.textColor || textColor;
 
@@ -97,8 +116,8 @@ function WelcomeView({ slide, accentColor, textColor }: { slide: WelcomeSlide; a
       backgroundSize: 'cover', backgroundPosition: 'center',
       position: 'relative',
     }}>
-      {/* Overlay for background images */}
-      {slide.backgroundImageUrl && (
+      {/* Optional dark overlay for readability on busy background images */}
+      {slide.backgroundImageUrl && !disableOpacity && (
         <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)' }} />
       )}
       <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: '40px 60px' }}>
@@ -111,11 +130,13 @@ function WelcomeView({ slide, accentColor, textColor }: { slide: WelcomeSlide; a
           {slide.greeting}
         </h1>
         {slide.subtitle && (
-          <p style={{ fontSize: '1.5rem', fontWeight: 300, marginTop: 20, opacity: 0.75, lineHeight: 1.4 }}>
+          <p style={{ fontSize: '1.5rem', fontWeight: 300, marginTop: 20, opacity: disableOpacity ? 1 : 0.75, lineHeight: 1.4 }}>
             {slide.subtitle}
           </p>
         )}
-        <div style={{ width: 60, height: 3, backgroundColor: accentColor, margin: '36px auto 0', borderRadius: 2 }} />
+        {!hideCenterLine && (
+          <div style={{ width: 60, height: 3, backgroundColor: accentColor, margin: '36px auto 0', borderRadius: 2 }} />
+        )}
       </div>
     </div>
   );
@@ -125,7 +146,7 @@ function WelcomeView({ slide, accentColor, textColor }: { slide: WelcomeSlide; a
 // State 2: Visitor Information View
 // ==========================================
 
-function PreInfoView({ slide, textColor }: { slide: InfoSlide; textColor: string }) {
+function PreInfoView({ slide, textColor, disableOpacity }: { slide: InfoSlide; textColor: string; disableOpacity: boolean }) {
   const fg = slide.textColor || textColor;
 
   return (
@@ -143,7 +164,7 @@ function PreInfoView({ slide, textColor }: { slide: InfoSlide; textColor: string
           </h2>
         )}
         {slide.body && (
-          <p style={{ fontSize: '1.1rem', marginTop: 24, opacity: 0.7, lineHeight: 1.8, whiteSpace: 'pre-line' }}>
+          <p style={{ fontSize: '1.1rem', marginTop: 24, opacity: disableOpacity ? 1 : 0.7, lineHeight: 1.8, whiteSpace: 'pre-line' }}>
             {slide.body}
           </p>
         )}
@@ -157,7 +178,7 @@ function PreInfoView({ slide, textColor }: { slide: InfoSlide; textColor: string
   );
 }
 
-function TimelineView({ slide, accentColor, textColor }: { slide: InfoSlide; accentColor: string; textColor: string }) {
+function TimelineView({ slide, accentColor, textColor, disableOpacity }: { slide: InfoSlide; accentColor: string; textColor: string; disableOpacity: boolean }) {
   const items = slide.timelineItems || [];
   const fg = slide.textColor || textColor;
 
@@ -183,13 +204,13 @@ function TimelineView({ slide, accentColor, textColor }: { slide: InfoSlide; acc
             <div key={idx} style={{
               display: 'flex', alignItems: 'center',
               padding: '18px 24px', borderRadius: 14,
-              backgroundColor: 'rgba(255,255,255,0.04)',
+              backgroundColor: disableOpacity ? 'transparent' : 'rgba(255,255,255,0.04)',
               borderLeft: `4px solid ${sectionColor}`,
             }}>
               {/* Section color dot */}
               <div style={{
                 width: 40, height: 40, borderRadius: 10,
-                backgroundColor: `${sectionColor}20`,
+                backgroundColor: disableOpacity ? 'transparent' : `${sectionColor}20`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 flexShrink: 0,
               }}>
@@ -198,12 +219,12 @@ function TimelineView({ slide, accentColor, textColor }: { slide: InfoSlide; acc
               <div style={{ flex: 1, marginLeft: 20 }}>
                 <div style={{ fontSize: '1.15rem', fontWeight: 600 }}>{item.section}</div>
                 {item.description && (
-                  <div style={{ fontSize: '0.85rem', opacity: 0.5, marginTop: 3 }}>{item.description}</div>
+                  <div style={{ fontSize: '0.85rem', opacity: disableOpacity ? 1 : 0.5, marginTop: 3 }}>{item.description}</div>
                 )}
               </div>
               <div style={{
                 fontSize: '1.1rem', fontWeight: 600, color: sectionColor,
-                backgroundColor: `${sectionColor}15`, padding: '6px 16px', borderRadius: 8,
+                backgroundColor: disableOpacity ? 'transparent' : `${sectionColor}15`, padding: '6px 16px', borderRadius: 8,
               }}>
                 {item.duration}
               </div>
@@ -215,11 +236,11 @@ function TimelineView({ slide, accentColor, textColor }: { slide: InfoSlide; acc
   );
 }
 
-function InfoView({ slide, accentColor, textColor }: { slide: InfoSlide; accentColor: string; textColor: string }) {
+function InfoView({ slide, accentColor, textColor, disableOpacity }: { slide: InfoSlide; accentColor: string; textColor: string; disableOpacity: boolean }) {
   if (slide.type === 'timeline') {
-    return <TimelineView slide={slide} accentColor={accentColor} textColor={textColor} />;
+    return <TimelineView slide={slide} accentColor={accentColor} textColor={textColor} disableOpacity={disableOpacity} />;
   }
-  return <PreInfoView slide={slide} textColor={textColor} />;
+  return <PreInfoView slide={slide} textColor={textColor} disableOpacity={disableOpacity} />;
 }
 
 // ==========================================
@@ -272,6 +293,9 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
   const showClock = cfg.showClock !== false;
   const showDate = cfg.showDate !== false;
   const dateFormat = cfg.dateFormat || 'long';
+  const hideHeader = cfg.hideHeader === true;
+  const hideCenterLine = cfg.hideCenterLine === true;
+  const disableOpacity = cfg.disableOpacity === true;
 
   const hasIdle = cfg.idle?.url;
 
@@ -368,7 +392,7 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         backgroundColor, color: textColor, fontFamily: 'system-ui, sans-serif',
       }}>
-        <div style={{ textAlign: 'center', opacity: 0.4 }}>
+        <div style={{ textAlign: 'center', opacity: disableOpacity ? 1 : 0.4 }}>
           <div style={{ fontSize: '1.5rem', fontWeight: 300 }}>Screen {screenIndex + 1}</div>
           <div style={{ fontSize: '0.9rem', marginTop: 8 }}>No content configured — update via admin panel</div>
         </div>
@@ -396,16 +420,16 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
         />
       ) : (
         <>
-          {/* Header: logo + clock */}
+          {/* Header hidden for full-screen reception background mode */}
           <div style={{
             position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            display: hideHeader ? 'none' : 'flex', alignItems: 'center', justifyContent: 'space-between',
             padding: '24px 40px',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
               {cfg.logoUrl && <img src={cfg.logoUrl} alt="" style={{ height: 36, objectFit: 'contain' }} />}
             </div>
-            {showClock && <Clock textColor={textColor} showDate={showDate} dateFormat={dateFormat} />}
+            {showClock && <Clock textColor={textColor} showDate={showDate} dateFormat={dateFormat} disableOpacity={disableOpacity} />}
           </div>
 
           {/* Slide content */}
@@ -414,30 +438,33 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
             transition={(cfg.transition || 'fade') as 'fade' | 'slide-left' | 'dissolve' | 'none'}
             transitionDuration={cfg.transitionDuration || 800}
           >
-            <div style={{ width: '100%', height: '100%', paddingTop: 90 }}>
+            <div style={{ width: '100%', height: '100%', paddingTop: 0 }}>
               {currentState === 'welcome' && currentSlide ? (
                 <WelcomeView
                   slide={currentSlide as WelcomeSlide}
                   accentColor={accentColor}
                   textColor={textColor}
+                  hideCenterLine={hideCenterLine}
+                  disableOpacity={disableOpacity}
                 />
               ) : currentSlide ? (
                 <InfoView
                   slide={currentSlide as InfoSlide}
                   accentColor={accentColor}
                   textColor={textColor}
+                  disableOpacity={disableOpacity}
                 />
               ) : null}
             </div>
           </TransitionLayer>
 
-          {/* Footer: state indicator + footer text */}
+          {/* Footer hidden to avoid center divider/indicator line in image-only mode */}
           <div style={{
             position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10,
             padding: '16px 40px',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            display: 'none', alignItems: 'center', justifyContent: 'space-between',
           }}>
-            <div style={{ fontSize: '0.8rem', color: textColor, opacity: 0.35 }}>
+            <div style={{ fontSize: '0.8rem', color: textColor, opacity: disableOpacity ? 1 : 0.35 }}>
               {cfg.footerText || ''}
             </div>
             <StateIndicator currentState={currentState} accentColor={accentColor} textColor={textColor} />

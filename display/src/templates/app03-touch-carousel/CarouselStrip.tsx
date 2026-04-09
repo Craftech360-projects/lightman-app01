@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlaylistItem } from '@/lib/types';
 
 interface CarouselStripProps {
@@ -23,6 +23,28 @@ function CarouselStrip(props: CarouselStripProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const thumbnailRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const isOverflowTuple = useState(false);
+  const isOverflowing = isOverflowTuple[0];
+  const setIsOverflowing = isOverflowTuple[1];
+
+  // Center thumbnails when there are only a few items and strip does not overflow.
+  useEffect(() => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl) return;
+
+    function updateOverflowState() {
+      const el = scrollRef.current;
+      if (!el) return;
+      const overflow = el.scrollWidth > el.clientWidth + 1;
+      setIsOverflowing(overflow);
+    }
+
+    updateOverflowState();
+    window.addEventListener('resize', updateOverflowState);
+    return () => {
+      window.removeEventListener('resize', updateOverflowState);
+    };
+  }, [items.length, thumbSize, isVisible]);
 
   // Auto-scroll active thumbnail into view
   useEffect(() => {
@@ -66,6 +88,7 @@ function CarouselStrip(props: CarouselStripProps) {
     overflowY: 'hidden',
     padding: '10px 8px',
     gap: 8,
+    justifyContent: isOverflowing ? 'flex-start' : 'center',
     scrollSnapType: 'x mandatory',
     WebkitOverflowScrolling: 'touch',
     msOverflowStyle: 'none',
@@ -163,7 +186,7 @@ function CarouselStrip(props: CarouselStripProps) {
             <div
               key={item.id + '-' + i}
               data-thumb-index={i}
-              ref={(el) { thumbnailRefs.current[i] = el; }}
+              ref={(el) => { thumbnailRefs.current[i] = el; }}
               style={thumbStyle}
             >
               {item.type === 'video' ? (

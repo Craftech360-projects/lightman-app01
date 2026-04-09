@@ -26,7 +26,7 @@ function InteractiveMapTemplate(props: InteractiveMapTemplateProps) {
 
   const idle = useIdleTimer({
     enabled: true,
-    inactivityTimeout: navConfig.inactivityTimeout,
+    inactivityTimeout: navConfig.inactivityTimeout || 30000,
   });
 
   useHeartbeat({

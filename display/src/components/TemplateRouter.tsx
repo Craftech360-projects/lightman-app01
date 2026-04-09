@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { AnyAppConfig } from '@/lib/types';
 import { TEMPLATE_REGISTRY, resolveTemplateType } from '@/templates/registry';
 import { ErrorScreen } from '@/components/core/ErrorScreen';
@@ -13,6 +13,16 @@ interface TemplateRouterProps {
   instanceId: string;
 }
 
+const TOUCH_HOME_TIMEOUT_MS = 30000;
+
+const TOUCH_HOME_TEMPLATE_TYPES = new Set([
+  'app03-touch-carousel',
+  'app05-interactive-map',
+  'app06-media-browser',
+  'touch-scroll',
+  'custom08-museum-kiosk',
+]);
+
 // ==========================================
 // TemplateRouter
 // ==========================================
@@ -20,6 +30,52 @@ interface TemplateRouterProps {
 function TemplateRouter(props: TemplateRouterProps) {
   const resolved = resolveTemplateType(props.templateType);
   const Component = TEMPLATE_REGISTRY[resolved];
+  const [homeResetKey, setHomeResetKey] = useState(0);
+  const isTouchHomeTemplate = TOUCH_HOME_TEMPLATE_TYPES.has(resolved);
+
+  useEffect(() => {
+    setHomeResetKey(0);
+  }, [props.instanceId, resolved]);
+
+  useEffect(() => {
+    if (!isTouchHomeTemplate) return;
+
+    let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const startInactivityTimer = () => {
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
+      }
+      inactivityTimer = setTimeout(() => {
+        inactivityTimer = null;
+        setHomeResetKey((prev) => prev + 1);
+      }, TOUCH_HOME_TIMEOUT_MS);
+    };
+
+    const interactionEvents = [
+      'touchstart',
+      'touchend',
+      'pointerdown',
+      'mousedown',
+      'wheel',
+      'keydown',
+    ] as const;
+
+    interactionEvents.forEach((eventName) => {
+      window.addEventListener(eventName, startInactivityTimer);
+    });
+
+    startInactivityTimer();
+
+    return () => {
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
+      }
+      interactionEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, startInactivityTimer);
+      });
+    };
+  }, [isTouchHomeTemplate, props.instanceId, resolved]);
 
   if (!Component) {
     return React.createElement(ErrorScreen, {
@@ -28,6 +84,7 @@ function TemplateRouter(props: TemplateRouterProps) {
   }
 
   return React.createElement(Component, {
+    key: `${props.instanceId}:${homeResetKey}`,
     config: props.config,
     instanceId: props.instanceId,
   });
