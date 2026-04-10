@@ -239,7 +239,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           if (frameIndexRef.current <= 0) forward = true;
         }
         drawFrame(frameIndexRef.current);
-      }, 200);
+      }, 67);
 
       return () => {
         clearInterval(breathingIntervalRef.current);
@@ -284,7 +284,17 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
     return (
       <div
         ref={containerRef}
-        onClick={onClick}
+        onClick={(e) => {
+          if (!onClick) return;
+          // Only register clicks within the center half-radius
+          const rect = e.currentTarget.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const dx = e.clientX - cx;
+          const dy = e.clientY - cy;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= rect.width / 4) onClick();
+        }}
         style={{
           position: 'absolute',
           left: x,
@@ -292,7 +302,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           width: size,
           height: size,
           opacity: 0.85,
-          filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`,
+          // filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`, // disabled for perf testing
           willChange: 'transform, opacity',
           cursor: onClick ? 'pointer' : 'default',
           pointerEvents: clickable ? 'auto' : undefined,
