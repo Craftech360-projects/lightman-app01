@@ -70,8 +70,8 @@ const DandelionAnimation = () => {
       <div
         style={{
           position: 'relative',
-          width: 2160,
-          height: 3840,
+          width: 1080,
+          height: 1920,
           margin: '0 auto',
           overflow: 'hidden',
           background: 'radial-gradient(ellipse at 50% 40%, #2a2a3e 0%, #1a1a2e 40%, #0d0d1a 100%)',

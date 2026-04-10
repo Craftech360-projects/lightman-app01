@@ -1,7 +1,7 @@
 import { useRef, useState, useCallback, useEffect, type ReactNode } from 'react';
 
-const CANVAS_W = 2160;
-const CANVAS_H = 3840;
+const CANVAS_W = 1080;
+const CANVAS_H = 1920;
 
 interface FullscreenContainerProps {
   children: ReactNode;

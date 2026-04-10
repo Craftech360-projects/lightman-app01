@@ -37,8 +37,8 @@ function generateDecorativeDandelions() {
   const rng = mulberry32(12345);
   const cols = 2;
   const rows = 4;
-  const cellW = 2160 / cols;
-  const cellH = 3840 / rows;
+  const cellW = 1080 / cols;
+  const cellH = 1920 / rows;
 
   return DECORATIVE_SIZES.map((size, i) => {
     const col = i % cols;
@@ -51,8 +51,8 @@ function generateDecorativeDandelions() {
       color: DECORATIVE_COLOR,
       glowColor: DECORATIVE_GLOW,
       size,
-      x: Math.round(Math.max(0, Math.min(2160 - size, cx - size / 2))),
-      y: Math.round(Math.max(0, Math.min(3840 - size, cy - size / 2))),
+      x: Math.round(Math.max(0, Math.min(1080 - size, cx - size / 2))),
+      y: Math.round(Math.max(0, Math.min(1920 - size, cy - size / 2))),
       delay: rng() * 4,
     };
   });
@@ -64,13 +64,13 @@ const DECORATIVE_DANDELIONS = generateDecorativeDandelions();
 // Hand-tuned (top-left) targets that pack dandelions near screen center.
 // Order matches DEFAULT_DANDELIONS: IT, Sustainability, ConsumerCare, WiN, GEJV, Foundation, General
 const CLUSTER_POSITIONS = [
-  { x: 860,  y: 600 },   // IT (500px) — top right
-  { x: 700,  y: 1160 },  // Sustainability (380px) — center
-  { x: 740,  y: 1660 },  // ConsumerCare (330px) — bottom center
-  { x: 240,  y: 1320 },  // WiN (310px) — left
-  { x: 300,  y: 1960 },  // GEJV (220px) — bottom left
-  { x: 1240, y: 1560 },  // Foundation (280px) — right
-  { x: 160,  y: 560 },   // General (540px) — top left
+  { x: 430, y: 300 },   // IT (500px) — top right
+  { x: 350, y: 580 },   // Sustainability (380px) — center
+  { x: 370, y: 830 },   // ConsumerCare (330px) — bottom center
+  { x: 120, y: 660 },   // WiN (310px) — left
+  { x: 150, y: 980 },   // GEJV (220px) — bottom left
+  { x: 620, y: 780 },   // Foundation (280px) — right
+  { x: 80,  y: 280 },   // General (540px) — top left
 ];
 
 const CLUSTER_DURATION = 1.2;
@@ -183,13 +183,13 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
   // that preserve each dandelion's relative size and create an organic, uneven layout.
   // Order: IT, Sustainability, ConsumerCare, WiN, GEJV, Foundation, General
   const SPREAD_POSITIONS = [
-    { cx: 1900, cy: 560,  s: 1.40, o: 0.30 }, // IT (500) → 700px
-    { cx: 1880, cy: 1400, s: 1.35, o: 0.25 }, // Sustainability (380) → 513px
-    { cx: -20,  cy: 1120, s: 1.30, o: 0.28 }, // ConsumerCare (330) → 429px
-    { cx: 80,   cy: 1840, s: 1.25, o: 0.22 }, // WiN (310) → 388px
-    { cx: 280,  cy: 2400, s: 1.45, o: 0.20 }, // GEJV (220) → 319px
-    { cx: 1920, cy: 1900, s: 1.35, o: 0.25 }, // Foundation (280) → 378px
-    { cx: -160, cy: 320,  s: 1.05, o: 0.25 }, // General (540) → 567px, partially off-screen
+    { cx: 950,  cy: 280,  s: 1.40, o: 0.30 }, // IT (500) → 700px
+    { cx: 940,  cy: 700,  s: 1.35, o: 0.25 }, // Sustainability (380) → 513px
+    { cx: -10,  cy: 560,  s: 1.30, o: 0.28 }, // ConsumerCare (330) → 429px
+    { cx: 40,   cy: 920,  s: 1.25, o: 0.22 }, // WiN (310) → 388px
+    { cx: 140,  cy: 1200, s: 1.45, o: 0.20 }, // GEJV (220) → 319px
+    { cx: 960,  cy: 950,  s: 1.35, o: 0.25 }, // Foundation (280) → 378px
+    { cx: -80,  cy: 160,  s: 1.05, o: 0.25 }, // General (540) → 567px, partially off-screen
   ];
 
   useEffect(() => {
@@ -236,7 +236,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
       if (selectedEl && placement) {
         const scaleFactor = CENTERED_DANDELION_SIZE / placement.size;
         tl.to(selectedEl, {
-          left: 1080 - placement.size / 2,
+          left: 540 - placement.size / 2,
           top: centeredCenterY - placement.size / 2,
           x: 0,
           y: 0,

@@ -21,9 +21,9 @@ import DandelionSimplified from './DandelionSimplified';
 import { ANIMATION, randomInRange } from '../../constants/animation';
 import type { DandelionHandle } from '../../types';
 
-// Canvas bounds (2160x3840 portrait)
-const CANVAS_W = 2160;
-const CANVAS_H = 3840;
+// Canvas bounds (1080x1920 portrait)
+const CANVAS_W = 1080;
+const CANVAS_H = 1920;
 const PAD = 40;
 
 
