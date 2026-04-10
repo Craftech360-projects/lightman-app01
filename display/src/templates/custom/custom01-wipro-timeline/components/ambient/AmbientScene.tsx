@@ -98,6 +98,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
   const transitioningRef = useRef(false);
   const transitionTlRef = useRef<gsap.core.Timeline | null>(null);
   const clusterTlRef = useRef<gsap.core.Timeline | null>(null);
+  const sectorSwayTweens = useRef<gsap.core.Tween[]>([]);
   const decorativeWrapRef = useRef<HTMLDivElement>(null);
   const prevAppStateRef = useRef<AppState>(appState);
   const prevSelectedIndexRef = useRef<number | null>(null);
@@ -113,9 +114,29 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     // idle → active: cluster dandelions toward center
     if (appState === 'active' && prev === 'idle') {
       clusterTlRef.current?.kill();
+      sectorSwayTweens.current.forEach((t) => t.kill());
+      sectorSwayTweens.current = [];
       dandelionRefs.current.forEach((h) => h?.killTweens());
 
-      const tl = gsap.timeline();
+      const tl = gsap.timeline({
+        onComplete: () => {
+          // Subtle sway while clustered
+          dandelionRefs.current.forEach((h) => {
+            const el = h?.getContainer();
+            if (!el) return;
+            sectorSwayTweens.current.push(
+              gsap.to(el, {
+                x: `+=${15 + Math.random() * 25}`,
+                y: `+=${12 + Math.random() * 20}`,
+                duration: 5 + Math.random() * 4,
+                ease: 'sine.inOut',
+                repeat: -1,
+                yoyo: true,
+              }),
+            );
+          });
+        },
+      });
       clusterTlRef.current = tl;
 
       dataRef.current.dandelions.forEach((_, i) => {
@@ -145,6 +166,8 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     if (appState === 'idle' && prev === 'active') {
       clusterTlRef.current?.kill();
       clusterTlRef.current = null;
+      sectorSwayTweens.current.forEach((t) => t.kill());
+      sectorSwayTweens.current = [];
 
       const tl = gsap.timeline({
         onComplete: () => {
@@ -196,9 +219,11 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     if (selectedSector === null) return;
     if (selectedSector.id === Sector.ViewAll) return;
 
-    // Kill any in-flight transitions
+    // Kill any in-flight transitions and sector sway
     clusterTlRef.current?.kill();
     transitionTlRef.current?.kill();
+    sectorSwayTweens.current.forEach((t) => t.kill());
+    sectorSwayTweens.current = [];
     transitioningRef.current = true;
 
     const { dandelionMove } = ANIMATION.sectorTransition;
@@ -280,6 +305,8 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     transitioningRef.current = true;
     transitionTlRef.current?.kill();
     transitionTlRef.current = null;
+    sectorSwayTweens.current.forEach((t) => t.kill());
+    sectorSwayTweens.current = [];
 
     const { dandelionMove, reverse } = ANIMATION.sectorTransition;
 

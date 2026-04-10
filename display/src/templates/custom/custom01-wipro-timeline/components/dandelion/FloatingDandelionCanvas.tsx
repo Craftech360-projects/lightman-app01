@@ -284,17 +284,6 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
     return (
       <div
         ref={containerRef}
-        onClick={(e) => {
-          if (!onClick) return;
-          // Only register clicks within the center half-radius
-          const rect = e.currentTarget.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          const dx = e.clientX - cx;
-          const dy = e.clientY - cy;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist <= rect.width / 4) onClick();
-        }}
         style={{
           position: 'absolute',
           left: x,
@@ -304,8 +293,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           opacity: 0.85,
           // filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`, // disabled for perf testing
           willChange: 'transform, opacity',
-          cursor: onClick ? 'pointer' : 'default',
-          pointerEvents: clickable ? 'auto' : undefined,
+          pointerEvents: 'none',
         }}
         aria-label={label}
       >
@@ -335,6 +323,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
         </div>
         {label && (
           <span
+            onClick={onClick}
             style={{
               position: 'absolute',
               left: '50%',
@@ -348,8 +337,10 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
               whiteSpace: 'pre-line',
               textAlign: 'center',
               lineHeight: 1.25,
-              pointerEvents: 'none',
+              pointerEvents: 'auto',
+              cursor: onClick ? 'pointer' : 'default',
               letterSpacing: '0.02em',
+              padding: '20px 30px',
               opacity: showLabel ? 1 : 0,
               transition: 'opacity 0.5s ease',
             }}

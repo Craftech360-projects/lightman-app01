@@ -129,7 +129,7 @@ export default function SectorTimeline({
       if (validLines.length > 0) {
         tl.to(validLines, {
           scaleY: 1,
-          duration: 0.6,
+          duration: 1.2,
           ease: 'power1.out',
         });
       }
@@ -154,8 +154,8 @@ export default function SectorTimeline({
         tl.to(validEntries, {
           opacity: 1,
           y: 0,
-          duration: 1.2,
-          stagger: 0.2,
+          duration: 2.4,
+          stagger: 0.4,
           ease: 'power2.out',
         }, '<');
       }
@@ -221,6 +221,67 @@ export default function SectorTimeline({
     return () => el.removeEventListener('scroll', handleScroll);
   }, [onDecadeChange, sector.id]);
 
+  // ── Pull-to-edge overscroll: content follows finger with resistance, slides back smoothly ──
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+
+    let touchStartY = 0;
+    let isOverscrolling = false;
+    let currentOffset = 0;
+
+    const isAtTop = () => el.scrollTop <= 0;
+    const isAtBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartY = e.touches[0].clientY;
+      isOverscrolling = false;
+      currentOffset = 0;
+      el.style.transition = 'none';
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const dy = e.touches[0].clientY - touchStartY;
+      const pullingDown = dy > 0 && isAtTop();
+      const pullingUp = dy < 0 && isAtBottom();
+
+      if (pullingDown || pullingUp) {
+        isOverscrolling = true;
+        // Diminishing resistance — harder to pull the further you go
+        const sign = dy > 0 ? 1 : -1;
+        const absDy = Math.abs(dy);
+        currentOffset = sign * Math.sqrt(absDy) * 4;
+        el.style.transform = `translateY(${currentOffset}px)`;
+      } else if (isOverscrolling) {
+        isOverscrolling = false;
+        currentOffset = 0;
+        el.style.transition = 'transform 0.4s ease-out';
+        el.style.transform = 'translateY(0)';
+      }
+    };
+
+    const onTouchEnd = () => {
+      if (isOverscrolling) {
+        isOverscrolling = false;
+        currentOffset = 0;
+        el.style.transition = 'transform 0.4s ease-out';
+        el.style.transform = 'translateY(0)';
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.style.transform = '';
+      el.style.transition = '';
+    };
+  }, [sector.id]);
+
   return (
     <div ref={wrapperRef} style={{ position: 'absolute', inset: 0 }}>
       {/* Vertical stem */}
@@ -257,6 +318,7 @@ export default function SectorTimeline({
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
           touchAction: 'pan-y',
+          WebkitOverflowScrolling: 'touch',
           maskImage: maskGradient,
           WebkitMaskImage: maskGradient,
         }}

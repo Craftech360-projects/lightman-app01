@@ -33,7 +33,7 @@ export const ANIMATION = {
     ease: 'sine.inOut',
   },
   sectorTransition: {
-    dandelionMove: { duration: 0.8, ease: 'power2.inOut', targetY: 230 },
+    dandelionMove: { duration: 1.6, ease: 'power2.inOut', targetY: 230 },
     fadeOthers: { duration: 0.5, targetOpacity: 0.15, stagger: 0.05 },
     titleFade: { duration: 0.4 },
     colorGradient: { duration: 0.6 },

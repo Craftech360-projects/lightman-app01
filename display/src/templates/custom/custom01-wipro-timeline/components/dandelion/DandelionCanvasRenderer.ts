@@ -8,7 +8,7 @@
 import { PATHS, SVG_VIEWBOX_W, SVG_ORIGIN_X, SVG_ORIGIN_Y } from './dandelionPaths';
 
 /** Number of keyframes in the breathing cycle */
-const FRAME_COUNT = 30;
+const FRAME_COUNT = 70;
 
 /** Max scale for breathing (matches original 1.06) */
 const BREATH_SCALE = 1.06;

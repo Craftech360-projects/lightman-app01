@@ -25,12 +25,12 @@ export default function BackButton({ onBack }: BackButtonProps) {
       onClick={onBack}
       style={{
         position: 'absolute',
-        top: '50%',
-        left: '5%',
+        top: '60%',
+        left: '2%',
         transform: 'translateY(-50%)',
         zIndex: 100,
-        width: 320,
-        height: 400,
+        width: 120,
+        height: 120,
         border: 'none',
         background: 'transparent',
         cursor: 'pointer',
