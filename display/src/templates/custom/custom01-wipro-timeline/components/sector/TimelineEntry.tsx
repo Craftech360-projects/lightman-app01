@@ -8,7 +8,7 @@ export const CIRCLE_SIZE = 96;
 /** Must match the scroll container padding in SectorTimeline */
 const SCROLL_PADDING = 60;
 /** Entry content width = canvas width minus both paddings */
-const ENTRY_WIDTH = 1080 - 2 * SCROLL_PADDING;
+const ENTRY_WIDTH = 2160 - 2 * SCROLL_PADDING;
 /** White background inset — keeps it hidden behind the organic ring edges */
 const BG_INSET = 4;
 

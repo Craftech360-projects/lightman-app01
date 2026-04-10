@@ -57,8 +57,8 @@ export const CENTERED_DANDELION_SIZE = 400;
 export const VIEWALL_LAYOUT = {
   dandelionSize: 380,
   count: 3,
-  /** X-centers for the 3 dandelions within the 1080px canvas */
-  xPositions: [200, 540, 880],
+  /** X-centers for the 3 dandelions within the 2160px canvas */
+  xPositions: [400, 1080, 1760],
   /** Top offset for carousel dandelion placement */
   topOffset: 60,
   /** Max dandelion size in carousel (used for vertical centering) */
