@@ -7,7 +7,6 @@ import type { SectorConfig } from '../../types';
 interface SectorDetailViewProps {
   sector: SectorConfig;
   dandelionSize: number;
-  onBack: () => void;
   /** Optional decade year range for filtering milestones */
   decadeRange?: { startYear: number; endYear: number } | null;
   /** Decade to start at when switching sectors (e.g. "1945") */
@@ -19,7 +18,6 @@ interface SectorDetailViewProps {
 export default function SectorDetailView({
   sector,
   dandelionSize,
-  onBack,
   decadeRange = null,
   initialDecade = null,
   onDecadeChange,

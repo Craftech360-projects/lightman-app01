@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
-import { TimelineDataProvider, useTimelineData } from './context/TimelineDataContext';
+import { TimelineDataProvider } from './context/TimelineDataContext';
 import FullscreenContainer from './components/shared/FullscreenContainer';
 import BackgroundGradient from './components/shared/BackgroundGradient';
 import AmbientScene from './components/ambient/AmbientScene';
@@ -38,7 +38,6 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
   const lastTouchTime = useRef(0);
   const sensorClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sensorClearDebounced = useRef(false);
-  const { data } = useTimelineData();
 
   // ── Presence sensor ──
   const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
@@ -139,7 +138,6 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
         <SectorDetailView
           sector={selectedSector}
           dandelionSize={CENTERED_DANDELION_SIZE}
-          onBack={handleBack}
           initialDecade={currentDecade}
           onDecadeChange={setCurrentDecade}
         />
