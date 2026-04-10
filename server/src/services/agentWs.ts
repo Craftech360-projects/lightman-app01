@@ -214,6 +214,8 @@ async function handleConnection(
       .where({ id: deviceId })
       .update({
         agent_connected: true,
+        last_seen: db.fn.now(),
+        status: 'online',
         updated_at: db.fn.now(),
       });
 
@@ -357,6 +359,8 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
           .where({ id: deviceId })
           .update({
             last_health: JSON.stringify(msg.payload),
+            last_seen: db.fn.now(),
+            status: 'online',
             updated_at: db.fn.now(),
           })
           .catch((err: unknown) =>
