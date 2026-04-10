@@ -91,7 +91,7 @@ function pickWanderTarget(
 
 const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCanvasProps>(
   function FloatingDandelionCanvas(
-    { color, glowColor, size, x, y, delay = 0, label, labelScale = 1, getOtherPositions, onClick, dimmed, showLabel = true, clickable },
+    { color, glowColor, size, x, y, delay = 0, label, labelScale = 1, getOtherPositions, onClick, dimmed, showLabel = true },
     ref,
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
