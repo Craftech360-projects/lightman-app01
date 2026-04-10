@@ -13,10 +13,17 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
   const recalc = useCallback(() => {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    let vw = window.innerWidth;
+    let vh = window.innerHeight;
 
-    // Scale-only — AppShell already handles portrait rotation
+    // When AppShell emulates portrait (CSS rotation), the browser still reports
+    // landscape dimensions. Detect this and swap so scaling is correct.
+    const isPortraitCanvas = CANVAS_H > CANVAS_W;
+    const isLandscapeViewport = vw > vh;
+    if (isPortraitCanvas && isLandscapeViewport) {
+      [vw, vh] = [vh, vw];
+    }
+
     const s = Math.min(vw / CANVAS_W, vh / CANVAS_H);
     setScale(s);
     setOffset({ x: (vw - CANVAS_W * s) / 2, y: (vh - CANVAS_H * s) / 2 });
@@ -49,8 +56,8 @@ export default function FullscreenContainer({ children }: FullscreenContainerPro
         position: 'fixed',
         top: 0,
         left: 0,
-        width: '100vw',
-        height: '100vh',
+        width: 'var(--app-width, 100vw)',
+        height: 'var(--app-height, 100vh)',
         overflow: 'hidden',
         background: '#d2cdc5',
       }}
