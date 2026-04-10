@@ -4,10 +4,9 @@ import gsap from 'gsap';
 
 interface BackButtonProps {
   onBack: () => void;
-  color: string;
 }
 
-export default function BackButton({ onBack, color }: BackButtonProps) {
+export default function BackButton({ onBack }: BackButtonProps) {
   const btnRef = useRef<HTMLButtonElement>(null);
 
   useGSAP(() => {
@@ -26,42 +25,51 @@ export default function BackButton({ onBack, color }: BackButtonProps) {
       onClick={onBack}
       style={{
         position: 'absolute',
-        top: 40,
-        left: 40,
-        zIndex: 30,
-        width: 56,
-        height: 56,
-        borderRadius: '50%',
-        border: `2px solid ${color}`,
-        background: 'rgba(255, 255, 255, 0.12)',
-        backdropFilter: 'blur(8px)',
+        top: '50%',
+        left: '5%',
+        transform: 'translateY(-50%)',
+        zIndex: 100,
+        width: 320,
+        height: 400,
+        border: 'none',
+        background: 'transparent',
         cursor: 'pointer',
+        padding: 0,
+        opacity: 0,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: 0,
-        transition: 'background 0.2s ease',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.25)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)';
       }}
       aria-label="Back to overview"
     >
+      {/* Thick rounded chevron — matches reference design */}
       <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
+        width="216"
+        height="216"
+        viewBox="0 0 72 72"
         fill="none"
-        stroke={color}
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
       >
-        <line x1="19" y1="12" x2="5" y2="12" />
-        <polyline points="12 19 5 12 12 5" />
+        {/* Upper arm (lighter) */}
+        <line
+          x1="42" y1="20"
+          x2="26" y2="36"
+          stroke="rgba(200, 200, 200, 0.6)"
+          strokeWidth="12"
+          strokeLinecap="round"
+        />
+        {/* Lower arm (lighter) */}
+        <line
+          x1="26" y1="36"
+          x2="42" y2="52"
+          stroke="rgba(200, 200, 200, 0.6)"
+          strokeWidth="12"
+          strokeLinecap="round"
+        />
+        {/* Joint highlight (darker) */}
+        <circle
+          cx="26" cy="36" r="6"
+          fill="rgba(160, 160, 160, 0.7)"
+        />
       </svg>
     </button>
   );

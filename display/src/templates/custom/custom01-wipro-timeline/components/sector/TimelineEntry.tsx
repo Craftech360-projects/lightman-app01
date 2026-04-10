@@ -9,7 +9,7 @@ export const CIRCLE_SIZE = 96;
 const SCROLL_PADDING = 60;
 /** Entry content width = canvas width minus both paddings */
 const ENTRY_WIDTH = 1080 - 2 * SCROLL_PADDING;
-/** White background inset — keeps it hidden behind the organic ring edges */
+/** Background inset — keeps it hidden behind the organic ring edges */
 const BG_INSET = 4;
 
 interface TimelineEntryProps {
@@ -89,16 +89,16 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
               zIndex: 10,
             }}
           >
-            {/* White background — inset so it hides behind the organic ring edges */}
+            {/* Opaque background disc — matches page bg so the stem line hides behind it */}
             <div
               style={{
                 position: 'absolute',
                 inset: BG_INSET,
                 borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.92)',
+                background: '#d1cece',
                 boxShadow: isFocused
-                  ? `0 0 20px ${color}88, 0 2px 8px rgba(0,0,0,0.12)`
-                  : `0 0 14px ${color}55, 0 2px 8px rgba(0,0,0,0.12)`,
+                  ? `0 0 20px ${color}88`
+                  : `0 0 14px ${color}55`,
                 transition: 'box-shadow 0.35s ease',
               }}
             />

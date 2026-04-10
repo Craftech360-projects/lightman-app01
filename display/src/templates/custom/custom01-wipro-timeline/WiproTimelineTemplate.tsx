@@ -43,10 +43,15 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
   const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
 
   const resetToIdle = useCallback(() => {
+    // Clear sector selection — triggers reverse animation in AmbientScene.
+    // Keep appState as 'sector' briefly so SectorDetailView stays mounted
+    // while dandelions animate back (avoids flashing the focused dandelion).
     setSelectedSector(null);
     setSelectedIndex(null);
     setCurrentDecade(null);
-    setAppState('idle');
+    setTimeout(() => {
+      setAppState('idle');
+    }, 600);
   }, []);
 
   // Check if idle conditions are met: no recent touch AND (sensor clear OR sensor offline)
@@ -119,21 +124,6 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
 
   const handleBack = resetToIdle;
 
-  // ── Horizontal swipe between sectors ──
-  const handleSwipeSector = useCallback((direction: -1 | 1) => {
-    if (selectedIndex === null) return;
-    const newIndex = selectedIndex + direction;
-    if (newIndex < 0 || newIndex >= data.dandelions.length) return;
-    const d = data.dandelions[newIndex];
-    setSelectedSector({
-      id: d.sector.id as SectorConfig['id'],
-      label: d.sector.label,
-      color: d.sector.color,
-      glowColor: d.sector.glowColor,
-    });
-    setSelectedIndex(newIndex);
-  }, [selectedIndex, data.dandelions]);
-
   return (
     <FullscreenContainer>
       <BackgroundGradient sectorColor={selectedSector?.color ?? null} />
@@ -142,14 +132,12 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
         selectedSector={selectedSector}
         selectedIndex={selectedIndex}
         onSelectSector={handleSelectSector}
-
       />
       {appState === 'sector' && selectedSector && (
         <SectorDetailView
           sector={selectedSector}
           dandelionSize={CENTERED_DANDELION_SIZE}
           onBack={handleBack}
-          onSwipeSector={handleSwipeSector}
           initialDecade={currentDecade}
           onDecadeChange={setCurrentDecade}
         />

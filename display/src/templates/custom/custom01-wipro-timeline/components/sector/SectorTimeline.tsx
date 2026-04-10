@@ -83,8 +83,14 @@ export default function SectorTimeline({
 
   const entryRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animTlRef = useRef<gsap.core.Timeline | null>(null);
-  const fadeTop = dandelionSize / 2;
-  const maskGradient = `linear-gradient(to bottom, transparent 0%, black ${fadeTop}px, black 90%, transparent 100%)`;
+  // Middle 60% interactive zone — top 20% and bottom 20% are non-interactive
+  const CANVAS_H = 1920;
+  const ZONE_TOP = Math.round(CANVAS_H * 0.2);    // 384px
+  const ZONE_BOTTOM = Math.round(CANVAS_H * 0.2);  // 384px
+  // Top fade: dandelion bottom edge is ~46px into container, fully opaque by +100px (half radius)
+  const dandelionBottomEdge = dandelionCenterY + dandelionSize / 2 - ZONE_TOP;
+  const fadeInEnd = dandelionBottomEdge + dandelionSize / 4; // 50% of radius below the edge
+  const maskGradient = `linear-gradient(to bottom, transparent ${dandelionBottomEdge}px, black ${fadeInEnd}px, black calc(100% - 60px), transparent 100%)`;
 
   // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
@@ -287,24 +293,24 @@ export default function SectorTimeline({
             bottom: 0,
             width: 3,
             marginLeft: -1.5,
-            background: `linear-gradient(180deg, ${stem.color} 0%, ${stem.color}66 80%, transparent 100%)`,
+            background: `linear-gradient(180deg, #ffffff 0%, #ffffff66 80%, transparent 100%)`,
             zIndex: 2,
           }}
         />
       ))}
 
-      {/* All milestones — always present, free scroll */}
+      {/* All milestones — constrained to middle 60% interactive zone */}
       <div
         ref={contentRef}
         style={{
           position: 'absolute',
-          top: dandelionCenterY,
+          top: ZONE_TOP,
           left: 0,
           right: 0,
-          bottom: 0,
+          bottom: ZONE_BOTTOM,
           overflowY: 'auto',
           overflowX: 'hidden',
-          padding: `${dandelionSize / 2 + 30}px ${SCROLL_PADDING}px 0`,
+          padding: `30px ${SCROLL_PADDING}px 0`,
           zIndex: 20,
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',

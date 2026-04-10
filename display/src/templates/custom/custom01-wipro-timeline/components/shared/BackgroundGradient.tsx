@@ -39,7 +39,7 @@ export default function BackgroundGradient({ sectorColor = null }: BackgroundGra
             : 'transparent',
           opacity: 0,
           pointerEvents: 'none',
-          zIndex: 1,
+          zIndex: 30,
         }}
       />
     </>
