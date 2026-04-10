@@ -368,15 +368,22 @@ const PATHS = [
   "M73.76,71.71h-.46c0-.1,0-.19.01-.27.03-.68.07-1.35.1-2.03.1-2.21.13-3.46.13-3.76l.42-21.17.74-39.07c0-.21,0-.41,0-.62,0-.2-.02-.4-.03-.6-.02-.22-.05-.44-.05-.67,0-.7.03-1.39.02-2.09h.55c-.04.71-.02,1.4-.06,2.1-.01.22-.06.44-.08.67-.02.2-.04.4-.06.6-.02.21-.03.41-.03.62-.04,1.7-.07,3.41-.11,5.11l-1.09,55.13c0,.3-.03,1.55-.01,3.76,0,.68.01,1.35.02,2.03,0,.09,0,.18,0,.26Z",
 ];
 
+const VIEWBOX_W = 148.29;
+const VIEWBOX_H = 148.02;
+
 const DandelionSimplified = forwardRef<SVGSVGElement, DandelionSimplifiedProps>(
   ({ color = '#f48182', size = 148, className }, ref) => {
+    // Maintain aspect ratio: height = size * (viewBoxHeight / viewBoxWidth)
+    const width = size;
+    const height = size * (VIEWBOX_H / VIEWBOX_W);
+    
     return (
       <svg
         ref={ref}
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 148.29 148.02"
-        width={size}
-        height={size}
+        viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}
+        width={width}
+        height={height}
         className={className}
         style={{ overflow: 'visible', transform: 'translateZ(0)' }}
       >
