@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { WheelEvent as ReactWheelEvent, TouchEvent as ReactTouchEvent } from 'react';
 import type { PlaylistItem } from '@/lib/types';
+import { renderAsteriskBold } from '@/lib/richText';
 
 /**
  * DocumentViewer — Splitscreen document reader for C-AV03 and similar installations.
@@ -146,7 +147,7 @@ function DocumentViewer(props: DocumentViewerProps) {
   const items = props.items;
   const backgroundColor = props.backgroundColor;
   const onActivity = props.onActivity;
-  const homeTimeoutMs = Math.max(5, Number(props.homeTimeoutSec || 30)) * 1000;
+  const zoomResetIdleMs = Math.max(5, Number(props.homeTimeoutSec || 30)) * 1000;
 
   const documents = useMemo(() => { return groupIntoDocuments(items); }, [items]);
 
@@ -263,17 +264,6 @@ function DocumentViewer(props: DocumentViewerProps) {
       root.removeEventListener('touchmove', onTouchCapture, true);
     };
   }, [shouldBlockBrowserZoom]);
-
-  useEffect(() => {
-    if (viewState !== 'reading') return;
-    lastHomeInteractionAtRef.current = Date.now();
-    const intervalId = setInterval(() => {
-      if (Date.now() - lastHomeInteractionAtRef.current >= homeTimeoutMs) {
-        handleGoHome();
-      }
-    }, 1000);
-    return () => { clearInterval(intervalId); };
-  }, [viewState, homeTimeoutMs, handleGoHome]);
 
   // ── Overlay box calculation (red dashed rect on the right-side thumbnail) ──
 
@@ -493,6 +483,30 @@ function DocumentViewer(props: DocumentViewerProps) {
     scheduleViewportUpdate();
   }, [scheduleViewportUpdate]);
 
+  useEffect(() => {
+    if (viewState !== 'reading') return;
+
+    const intervalId = setInterval(() => {
+      const now = Date.now();
+      if (zoomRef.current <= MIN_ZOOM + 0.001) return;
+      if (now - lastHomeInteractionAtRef.current < zoomResetIdleMs) return;
+
+      const container = scrollRef.current;
+      if (!container) {
+        setZoom(MIN_ZOOM);
+        return;
+      }
+
+      applyZoomAtAnchor(MIN_ZOOM, {
+        x: container.clientWidth / 2,
+        y: container.clientHeight / 2,
+      });
+      lastHomeInteractionAtRef.current = now;
+    }, 1000);
+
+    return () => { clearInterval(intervalId); };
+  }, [viewState, applyZoomAtAnchor, zoomResetIdleMs]);
+
   // Initialize viewport when entering reading mode
   useEffect(() => {
     if (viewState === 'reading') {
@@ -620,11 +634,11 @@ function DocumentViewer(props: DocumentViewerProps) {
                     paddingRight: 14,
                   }}>
                     <div style={{ fontWeight: firstLineWeight }}>
-                      {captionParts.firstLine}
+                      {renderAsteriskBold(captionParts.firstLine)}
                     </div>
                     {hasSecondaryText && (
                       <div style={{ marginTop: 4, fontWeight: 400, whiteSpace: 'pre-line' as const }}>
-                        {captionParts.remaining}
+                        {renderAsteriskBold(captionParts.remaining)}
                       </div>
                     )}
                   </div>
@@ -768,7 +782,7 @@ function DocumentViewer(props: DocumentViewerProps) {
             lineHeight: 1.5,
             maxWidth: 360,
           }}>
-            {currentDoc.sourceLabel}
+            {renderAsteriskBold(currentDoc.sourceLabel)}
           </div>
         )}
 
@@ -844,11 +858,11 @@ function DocumentViewer(props: DocumentViewerProps) {
                   paddingRight: 12,
                 }}>
                   <div style={{ fontWeight: firstLineWeight }}>
-                    {captionParts.firstLine}
+                    {renderAsteriskBold(captionParts.firstLine)}
                   </div>
                   {hasSecondaryText && (
                     <div style={{ marginTop: 4, fontWeight: 400, whiteSpace: 'pre-line' as const }}>
-                      {captionParts.remaining}
+                      {renderAsteriskBold(captionParts.remaining)}
                     </div>
                   )}
                 </div>

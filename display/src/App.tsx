@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { hasCredentials, initFromProvisioning } from '@/lib/config';
 import { AppShell } from '@/components/core/AppShell';
 import { ProvisioningScreen } from '@/components/ProvisioningScreen';
@@ -43,6 +43,7 @@ function getQueryParam(name: string): string {
 
 function App() {
   const slug = getSlugFromUrl();
+  const normalizedSlug = slug.toLowerCase();
 
   // Check for direct provisioning via query params
   const qDeviceId = getQueryParam('deviceId');
@@ -56,6 +57,20 @@ function App() {
   const handleProvisioned = useCallback(() => {
     setIsProvisioned(true);
   }, [setIsProvisioned]);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const useGeneralSans = (
+      normalizedSlug === 'd-av02'
+      || normalizedSlug === 'c-av02'
+      || normalizedSlug === 'c-av03'
+    );
+    html.classList.toggle('device-font-general-sans', useGeneralSans);
+
+    return () => {
+      html.classList.remove('device-font-general-sans');
+    };
+  }, [normalizedSlug]);
 
   // No slug in URL — show error
   if (!slug) {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useAppShell } from '@/components/core/AppShell';
 import { IdleScreen } from '@/components/core/IdleScreen';
 import { TouchScroller } from '@/components/interactive/TouchScroller';
@@ -8,6 +8,7 @@ import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
 import { fetchWithTimeout } from '@/lib/api';
 import { config } from '@/lib/config';
+import { renderAsteriskBold } from '@/lib/richText';
 import type { TouchScrollConfig, PlaylistItem } from '@/lib/types';
 
 // ==========================================
@@ -38,6 +39,19 @@ interface PlaylistDocument {
 interface TouchScrollTemplateProps {
   config: TouchScrollConfig;
   instanceId: string;
+}
+
+const CARD_OPEN_DELAY_MS = 420;
+const TRANSLATION_CHOOSER_HOME_TIMEOUT_MS = 30000;
+
+function normalizeInactivityTimeoutMs(timeout: number | undefined): number {
+  if (!Number.isFinite(timeout)) return 30000;
+  const raw = Number(timeout);
+  if (raw <= 0) return 30000;
+  // Admin UI uses seconds for this field; legacy/display configs often store ms.
+  // Treat small values as seconds so `30` behaves as 30 seconds, not 30 ms.
+  if (raw <= 300) return raw * 1000;
+  return raw;
 }
 
 function playlistItemToSection(item: PlaylistItem, index: number): ScrollSection {
@@ -177,6 +191,22 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   const jumpToSectionIdTuple = useState<string | null>(null);
   const jumpToSectionId = jumpToSectionIdTuple[0];
   const setJumpToSectionId = jumpToSectionIdTuple[1];
+  const currentSectionIdTuple = useState<string | null>(null);
+  const currentSectionId = currentSectionIdTuple[0];
+  const setCurrentSectionId = currentSectionIdTuple[1];
+  const suppressIdleCloseUntilRef = useRef(0);
+  const lastCardSelectionRef = useRef<{ id: string; at: number } | null>(null);
+  const cardOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingOpenDocIdTuple = useState<string | null>(null);
+  const pendingOpenDocId = pendingOpenDocIdTuple[0];
+  const setPendingOpenDocId = pendingOpenDocIdTuple[1];
+  const thumbnailAspectRatiosTuple = useState<Record<string, number>>({});
+  const thumbnailAspectRatios = thumbnailAspectRatiosTuple[0];
+  const setThumbnailAspectRatios = thumbnailAspectRatiosTuple[1];
+  const autoScrollWrapCountRef = useRef(0);
+  const inactivityTimeoutMs = useMemo(() => {
+    return normalizeInactivityTimeoutMs(scrollConfig.inactivityTimeout);
+  }, [scrollConfig.inactivityTimeout]);
 
   const activeDocument = useMemo(() => {
     if (!supportsDocumentHome || !activeDocumentId) return null;
@@ -188,9 +218,18 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     return documentById.get(chooserDocumentId) || null;
   }, [supportsDocumentHome, chooserDocumentId, documentById]);
 
+  const shouldAutoScroll = supportsDocumentHome && Boolean(activeDocument)
+    ? true
+    : Boolean(scrollConfig.autoScroll);
+  const autoReturnHomeByWraps = supportsDocumentHome && Boolean(activeDocument) && shouldAutoScroll;
+  const chooserHomeTimeoutActive = supportsDocumentHome && chooserDocumentId !== null;
+  const effectiveInactivityTimeoutMs = autoReturnHomeByWraps
+    ? 0
+    : (chooserHomeTimeoutActive ? TRANSLATION_CHOOSER_HOME_TIMEOUT_MS : inactivityTimeoutMs);
+
   const idle = useIdleTimer({
-    enabled: Boolean((scrollConfig.idle && scrollConfig.idle.url) || scrollConfig.resetToFirstFrame),
-    inactivityTimeout: scrollConfig.inactivityTimeout || 30000,
+    enabled: Boolean((scrollConfig.idle && scrollConfig.idle.url) || scrollConfig.resetToFirstFrame || supportsDocumentHome),
+    inactivityTimeout: effectiveInactivityTimeoutMs,
     hasContent: usePlaylistMode ? playlist.items.length > 0 : urlContent.length > 0,
     hasContentError: usePlaylistMode ? Boolean(playlist.error) : urlError !== null,
   });
@@ -237,10 +276,25 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   }, [loadUrlContent, usePlaylistMode]);
 
   useEffect(() => {
+    return () => {
+      if (cardOpenTimerRef.current) {
+        clearTimeout(cardOpenTimerRef.current);
+        cardOpenTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!supportsDocumentHome) {
       if (activeDocumentId !== null) setActiveDocumentId(null);
       if (chooserDocumentId !== null) setChooserDocumentId(null);
       if (jumpToSectionId !== null) setJumpToSectionId(null);
+      if (currentSectionId !== null) setCurrentSectionId(null);
+      if (pendingOpenDocId !== null) setPendingOpenDocId(null);
+      if (cardOpenTimerRef.current) {
+        clearTimeout(cardOpenTimerRef.current);
+        cardOpenTimerRef.current = null;
+      }
       return;
     }
 
@@ -257,6 +311,8 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     activeDocumentId,
     chooserDocumentId,
     jumpToSectionId,
+    currentSectionId,
+    pendingOpenDocId,
   ]);
 
   useEffect(() => {
@@ -264,10 +320,13 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     const doc = documentById.get(activeDocumentId);
     const firstPage = doc?.pages[0];
     setJumpToSectionId(firstPage ? firstPage.id : null);
+    setCurrentSectionId(firstPage ? firstPage.id : null);
   }, [supportsDocumentHome, activeDocumentId, documentById]);
 
   useEffect(() => {
     if (!supportsDocumentHome || !idle.isIdle) return;
+    if (autoReturnHomeByWraps && idle.idleReason === 'inactivity') return;
+    if (Date.now() < suppressIdleCloseUntilRef.current) return;
     if (activeDocumentId !== null) {
       setActiveDocumentId(null);
       setJumpToSectionId(null);
@@ -275,9 +334,20 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     if (chooserDocumentId !== null) {
       setChooserDocumentId(null);
     }
-  }, [supportsDocumentHome, idle.isIdle, activeDocumentId, chooserDocumentId]);
+  }, [supportsDocumentHome, autoReturnHomeByWraps, idle.isIdle, idle.idleReason, activeDocumentId, chooserDocumentId]);
+
+  useEffect(() => {
+    autoScrollWrapCountRef.current = 0;
+  }, [activeDocumentId, chooserDocumentId, supportsDocumentHome]);
 
   const openDocument = useCallback((docId: string) => {
+    if (cardOpenTimerRef.current) {
+      clearTimeout(cardOpenTimerRef.current);
+      cardOpenTimerRef.current = null;
+    }
+    setPendingOpenDocId(null);
+    suppressIdleCloseUntilRef.current = Date.now() + 700;
+    idle.activate();
     const doc = documentById.get(docId);
     if (!doc) return;
 
@@ -291,6 +361,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       setChooserDocumentId(doc.id);
       setActiveDocumentId(null);
       setJumpToSectionId(null);
+      setCurrentSectionId(null);
       idle.resetInactivityTimer();
       return;
     }
@@ -299,30 +370,132 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     setChooserDocumentId(null);
     setActiveDocumentId(docId);
     setJumpToSectionId(firstPage ? firstPage.id : null);
+    setCurrentSectionId(firstPage ? firstPage.id : null);
     idle.resetInactivityTimer();
-  }, [documentById, idle.resetInactivityTimer]);
+  }, [documentById, idle.activate, idle.resetInactivityTimer]);
 
   const openDocumentVariant = useCallback((docId: string) => {
+    if (cardOpenTimerRef.current) {
+      clearTimeout(cardOpenTimerRef.current);
+      cardOpenTimerRef.current = null;
+    }
+    setPendingOpenDocId(null);
+    suppressIdleCloseUntilRef.current = Date.now() + 700;
+    idle.activate();
     const doc = documentById.get(docId);
     if (!doc) return;
     const firstPage = doc.pages[0];
     setActiveDocumentId(docId);
     setJumpToSectionId(firstPage ? firstPage.id : null);
+    setCurrentSectionId(firstPage ? firstPage.id : null);
     setChooserDocumentId(null);
     idle.resetInactivityTimer();
-  }, [documentById, idle.resetInactivityTimer]);
+  }, [documentById, idle.activate, idle.resetInactivityTimer]);
 
-  const closeDocument = useCallback(() => {
+  const goHome = useCallback(() => {
+    if (cardOpenTimerRef.current) {
+      clearTimeout(cardOpenTimerRef.current);
+      cardOpenTimerRef.current = null;
+    }
+    setPendingOpenDocId(null);
+    suppressIdleCloseUntilRef.current = Date.now() + 700;
+    idle.activate();
     setActiveDocumentId(null);
     setChooserDocumentId(null);
     setJumpToSectionId(null);
+    setCurrentSectionId(null);
     idle.resetInactivityTimer();
-  }, [idle.resetInactivityTimer]);
+  }, [idle.activate, idle.resetInactivityTimer]);
+
+  const goBack = useCallback(() => {
+    if (cardOpenTimerRef.current) {
+      clearTimeout(cardOpenTimerRef.current);
+      cardOpenTimerRef.current = null;
+    }
+    setPendingOpenDocId(null);
+    suppressIdleCloseUntilRef.current = Date.now() + 700;
+    idle.activate();
+    if (activeDocumentId) {
+      const activeDoc = documentById.get(activeDocumentId);
+      const rootDocId = activeDoc?.isTranslation
+        ? (activeDoc.translationForDocumentId || activeDocumentId)
+        : activeDocumentId;
+      const rootDoc = rootDocId ? documentById.get(rootDocId) : null;
+      const hasTranslationPair = Boolean(
+        rootDoc
+        && rootDoc.translationDocumentId
+        && documentById.get(rootDoc.translationDocumentId)
+      );
+
+      if (hasTranslationPair && rootDoc) {
+        setActiveDocumentId(null);
+        setChooserDocumentId(rootDoc.id);
+        setJumpToSectionId(null);
+        setCurrentSectionId(null);
+        idle.resetInactivityTimer();
+        return;
+      }
+    }
+
+    if (chooserDocumentId !== null || activeDocumentId !== null) {
+      setActiveDocumentId(null);
+      setChooserDocumentId(null);
+      setJumpToSectionId(null);
+      setCurrentSectionId(null);
+      idle.resetInactivityTimer();
+    }
+  }, [activeDocumentId, chooserDocumentId, documentById, idle.activate, idle.resetInactivityTimer]);
 
   const jumpToSection = useCallback((sectionId: string) => {
+    suppressIdleCloseUntilRef.current = Date.now() + 700;
+    idle.activate();
     setJumpToSectionId(sectionId);
+    setCurrentSectionId(sectionId);
     idle.resetInactivityTimer();
-  }, [idle.resetInactivityTimer]);
+  }, [idle.activate, idle.resetInactivityTimer]);
+
+  const handleActiveSectionChange = useCallback((sectionId: string) => {
+    setCurrentSectionId((prev) => {
+      return prev === sectionId ? prev : sectionId;
+    });
+  }, []);
+
+  const handleAutoScrollWrap = useCallback(() => {
+    if (!autoReturnHomeByWraps) return;
+    autoScrollWrapCountRef.current += 1;
+    if (autoScrollWrapCountRef.current >= 2) {
+      autoScrollWrapCountRef.current = 0;
+      goHome();
+    }
+  }, [autoReturnHomeByWraps, goHome]);
+
+  const handleDocumentCardPress = useCallback((docId: string, onSelect: (id: string) => void) => {
+    const now = Date.now();
+    const last = lastCardSelectionRef.current;
+    if (last && last.id === docId && now - last.at < 700) return;
+    lastCardSelectionRef.current = { id: docId, at: now };
+
+    suppressIdleCloseUntilRef.current = now + 1200 + CARD_OPEN_DELAY_MS;
+    idle.activate();
+    idle.resetInactivityTimer();
+    setPendingOpenDocId(docId);
+    if (cardOpenTimerRef.current) {
+      clearTimeout(cardOpenTimerRef.current);
+      cardOpenTimerRef.current = null;
+    }
+    cardOpenTimerRef.current = setTimeout(() => {
+      cardOpenTimerRef.current = null;
+      onSelect(docId);
+    }, CARD_OPEN_DELAY_MS);
+  }, [idle.activate, idle.resetInactivityTimer]);
+
+  const updateThumbnailAspectRatio = useCallback((pageId: string, ratio: number) => {
+    const clamped = Math.max(0.45, Math.min(ratio, 2.2));
+    setThumbnailAspectRatios((prev) => {
+      if (Math.abs((prev[pageId] || 0) - clamped) < 0.01) return prev;
+      return { ...prev, [pageId]: clamped };
+    });
+  }, []);
 
   let sections: ScrollSection[] = urlContent;
   if (usePlaylistMode) {
@@ -394,35 +567,66 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     documents: PlaylistDocument[],
     onSelect: (docId: string) => void
   ) => {
+    const hasPendingOpen = pendingOpenDocId !== null;
     return (
       <div style={{
         width: '100%',
         height: '100%',
-        backgroundColor: scrollConfig.backgroundColor || '#000',
+        backgroundColor: '#ffffff',
         display: 'flex',
         flexDirection: 'column',
         gap: '18px',
-        padding: '18px',
+        padding: '34px 18px',
         boxSizing: 'border-box',
       }}>
         {documents.map((doc, index) => {
+          const isPendingCard = pendingOpenDocId === doc.id;
+          const showCardCaption = !doc.isTranslation;
           return (
-            <div
+            <button
               key={doc.id}
-              onClick={() => { onSelect(doc.id); }}
+              type="button"
+              disabled={hasPendingOpen && !isPendingCard}
+              onPointerDown={(event) => {
+                if (event.pointerType === 'mouse' && event.button !== 0) return;
+                event.preventDefault();
+                handleDocumentCardPress(doc.id, onSelect);
+              }}
+              onClick={(event) => {
+                if (event.detail !== 0) return;
+                handleDocumentCardPress(doc.id, onSelect);
+              }}
               style={{
                 flex: '1 1 0',
                 minHeight: 0,
                 width: '100%',
-                border: '1px solid rgba(255,255,255,0.22)',
+                border: 'none',
                 borderRadius: 0,
                 overflow: 'hidden',
                 cursor: 'pointer',
-                backgroundColor: '#000',
+                backgroundColor: '#ffffff',
                 display: 'flex',
                 flexDirection: 'column',
+                padding: 0,
+                margin: 0,
+                touchAction: 'manipulation',
+                WebkitTapHighlightColor: 'transparent',
+                transform: isPendingCard ? 'scale(0.985)' : 'scale(1)',
+                opacity: hasPendingOpen && !isPendingCard ? 0.78 : 1,
+                transition: 'transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1), opacity 300ms ease',
               }}
             >
+              <div style={{
+                padding: '8px 24% 6px 24%',
+                color: '#cc2a2a',
+                fontFamily: 'system-ui',
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                lineHeight: 1.2,
+                textAlign: 'left',
+              }}>
+                {renderAsteriskBold(doc.label || `Document ${index + 1}`)}
+              </div>
               <div style={{
                 flex: '1 1 auto',
                 minHeight: 0,
@@ -430,7 +634,9 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: '#000',
+                backgroundColor: '#ffffff',
+                padding: '8px 14px',
+                boxSizing: 'border-box',
               }}>
                 {doc.thumbnailUrl ? (
                   <img
@@ -439,34 +645,56 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
                     draggable={false}
                     style={{
                       width: '100%',
-                      height: '100%',
+                      height: '92%',
                       objectFit: 'contain',
                       objectPosition: 'center center',
                       display: 'block',
                     }}
                   />
                 ) : (
-                  <div style={{ color: '#ddd', fontSize: '1.05rem', fontFamily: 'system-ui' }}>
-                    {doc.label}
+                  <div style={{ color: '#666', fontSize: '1.05rem', fontFamily: 'system-ui' }}>
+                    {renderAsteriskBold(doc.label)}
                   </div>
                 )}
               </div>
-              <div style={{
-                borderTop: '1px solid rgba(255,255,255,0.16)',
-                padding: '10px 14px',
-                color: '#fff',
-                fontFamily: 'system-ui',
-                fontSize: '1rem',
-                lineHeight: 1.35,
-                textAlign: 'center',
-              }}>
-                {doc.caption || doc.label || `Document ${index + 1}`}
-              </div>
-            </div>
+              {showCardCaption && (
+                <div style={{
+                  padding: '6px 24% 8px 24%',
+                  color: '#1f1f1f',
+                  fontFamily: 'system-ui',
+                  fontSize: '0.82rem',
+                  lineHeight: 1.3,
+                  textAlign: 'left',
+                }}>
+                  {renderAsteriskBold(doc.caption || doc.label || `Document ${index + 1}`)}
+                </div>
+              )}
+            </button>
           );
         })}
       </div>
     );
+  };
+
+  const navButtonBaseStyle: React.CSSProperties = {
+    position: 'absolute',
+    top: '18px',
+    zIndex: 30,
+    width: '48px',
+    height: '48px',
+    borderRadius: '24px',
+    border: 'none',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#fff',
+    fontSize: '1rem',
+    lineHeight: 1,
+    cursor: 'pointer',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
+    transition: 'background-color 200ms',
+    WebkitTapHighlightColor: 'transparent',
   };
 
   if (supportsDocumentHome && chooserDocument) {
@@ -477,6 +705,31 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
 
     return (
       <div style={{ width: '100%', height: '100%', position: 'relative', overflow: 'hidden' }}>
+        <button
+          type="button"
+          onClick={goBack}
+          style={{
+            ...navButtonBaseStyle,
+            left: '14px',
+          }}
+        >
+          {'\u2190'}
+        </button>
+        <button
+          type="button"
+          onClick={goHome}
+          style={{
+            ...navButtonBaseStyle,
+            right: '14px',
+          }}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M3 12L5 10M5 10L12 3L19 10M5 10V20C5 20.55 5.45 21 6 21H9M19 10L21 12M19 10V20C19 20.55 18.55 21 18 21H15M9 21C9.55 21 10 20.55 10 20V16C10 15.45 10.45 15 11 15H13C13.55 15 14 15.45 14 16V20C14 20.55 14.45 21 15 21M9 21H15"
+              stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+            />
+          </svg>
+        </button>
         {renderDocumentCards(chooserCards, openDocumentVariant)}
         {scrollConfig.idle && scrollConfig.idle.url && (
           <IdleScreen isIdle={idle.isIdle} idle={scrollConfig.idle} />
@@ -497,31 +750,40 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   }
 
   const thumbnailBarHeight = supportsDocumentHome ? 132 : 0;
+  const autoScrollStartDelayMs = supportsDocumentHome && Boolean(activeDocument)
+    ? 0
+    : inactivityTimeoutMs;
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative', overflow: 'hidden' }}>
       {supportsDocumentHome && (
-        <button
-          type="button"
-          onClick={closeDocument}
-          style={{
-            position: 'absolute',
-            top: '14px',
-            left: '14px',
-            zIndex: 30,
-            width: '48px',
-            height: '48px',
-            borderRadius: '24px',
-            border: 'none',
-            backgroundColor: 'rgba(0, 0, 0, 0.6)',
-            color: '#fff',
-            fontSize: '1.35rem',
-            lineHeight: 1,
-            cursor: 'pointer',
-          }}
-        >
-          {'\u2302'}
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={goBack}
+            style={{
+              ...navButtonBaseStyle,
+              left: '14px',
+            }}
+          >
+            {'\u2190'}
+          </button>
+          <button
+            type="button"
+            onClick={goHome}
+            style={{
+              ...navButtonBaseStyle,
+              right: '14px',
+            }}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M3 12L5 10M5 10L12 3L19 10M5 10V20C5 20.55 5.45 21 6 21H9M19 10L21 12M19 10V20C19 20.55 18.55 21 18 21H15M9 21C9.55 21 10 20.55 10 20V16C10 15.45 10.45 15 11 15H13C13.55 15 14 15.45 14 16V20C14 20.55 14.45 21 15 21M9 21H15"
+                stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </>
       )}
       <div style={{
         width: '100%',
@@ -529,87 +791,133 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       }}>
         <TouchScroller
           content={sections}
-          autoScroll={scrollConfig.autoScroll}
+          autoScroll={shouldAutoScroll}
           autoScrollSpeed={scrollConfig.autoScrollSpeed}
-          inactivityTimeout={scrollConfig.inactivityTimeout || 30000}
+          inactivityTimeout={inactivityTimeoutMs}
+          autoScrollStartDelayMs={autoScrollStartDelayMs}
+          onAutoScrollWrap={handleAutoScrollWrap}
           onInteraction={idle.resetInactivityTimer}
           backgroundColor={scrollConfig.backgroundColor}
           fit={normalizedFit}
           resetToFirstFrame={scrollConfig.resetToFirstFrame}
           isIdle={idle.isIdle}
           jumpToSectionId={supportsDocumentHome ? jumpToSectionId : null}
+          onActiveSectionChange={supportsDocumentHome && activeDocument ? handleActiveSectionChange : undefined}
+          zoomEnabled={supportsDocumentHome && Boolean(activeDocument)}
+          zoomImageOnly={false}
         />
       </div>
       {supportsDocumentHome && activeDocument && (
         <div style={{
           width: '100%',
           height: `${thumbnailBarHeight}px`,
-          backgroundColor: 'rgba(6, 6, 6, 0.96)',
-          borderTop: '1px solid rgba(255, 255, 255, 0.18)',
-          display: 'flex',
-          alignItems: 'center',
+          backgroundColor: '#ffffff',
+          borderTop: '1px solid #e5e7eb',
           padding: '10px 12px',
           boxSizing: 'border-box',
           overflowX: 'auto',
           overflowY: 'hidden',
-          gap: '12px',
         }}>
-          {activeDocument.pages.map((page, index) => {
-            const isSelected = jumpToSectionId
-              ? jumpToSectionId === page.id
-              : index === 0;
-            return (
-              <button
-                key={page.id + '-' + String(index)}
-                type="button"
-                onClick={() => { jumpToSection(page.id); }}
-                style={{
-                  width: '150px',
-                  minWidth: '150px',
-                  height: '100%',
-                  border: isSelected
-                    ? '2px solid #c3b47d'
-                    : '1px solid rgba(255, 255, 255, 0.35)',
-                  backgroundColor: '#111',
-                  borderRadius: '4px',
-                  padding: 0,
-                  overflow: 'hidden',
-                  cursor: 'pointer',
-                  display: 'block',
-                }}
-              >
-                {page.type === 'video' ? (
-                  <div style={{
-                    width: '100%',
+          <div style={{
+            minWidth: '100%',
+            width: 'max-content',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '12px',
+            margin: '0 auto',
+          }}>
+            {activeDocument.pages.map((page, index) => {
+              const activeId = currentSectionId || jumpToSectionId;
+              const isSelected = activeId
+                ? activeId === page.id
+                : index === 0;
+              const defaultPageRatio = 0.72; // page-like fallback (portrait)
+              const pageRatio = thumbnailAspectRatios[page.id] || defaultPageRatio;
+              const thumbInnerHeight = Math.max(44, thumbnailBarHeight - 20 - 22);
+              const thumbWidth = Math.round(thumbInnerHeight * pageRatio);
+              return (
+                <div
+                  key={page.id + '-' + String(index)}
+                  style={{
+                    width: `${thumbWidth}px`,
+                    minWidth: `${thumbWidth}px`,
                     height: '100%',
                     display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#ddd',
+                    justifyContent: 'flex-start',
+                    gap: '6px',
+                  }}
+                >
+                  <div style={{
+                    width: '100%',
+                    color: '#111827',
                     fontFamily: 'system-ui',
-                    fontSize: '0.92rem',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    lineHeight: 1,
+                    textAlign: 'center',
                   }}>
-                    {`Video ${index + 1}`}
+                    {index + 1}
                   </div>
-                ) : (
-                  <img
-                    src={page.content}
-                    alt={`Page ${index + 1}`}
-                    draggable={false}
-                    loading={index > 3 ? 'lazy' : 'eager'}
+                  <button
+                    type="button"
+                    onClick={() => { jumpToSection(page.id); }}
                     style={{
                       width: '100%',
-                      height: '100%',
-                      objectFit: 'contain',
-                      objectPosition: 'center center',
+                      height: `${thumbInnerHeight}px`,
+                      border: isSelected
+                        ? '2px solid #c3b47d'
+                        : '1px solid #d1d5db',
+                      backgroundColor: '#ffffff',
+                      borderRadius: '4px',
+                      padding: 0,
+                      overflow: 'hidden',
+                      cursor: 'pointer',
                       display: 'block',
-                      backgroundColor: '#000',
                     }}
-                  />
-                )}
-              </button>
-            );
-          })}
+                  >
+                    {page.type === 'video' ? (
+                      <div style={{
+                        width: '100%',
+                        height: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#4b5563',
+                        fontFamily: 'system-ui',
+                        fontSize: '0.92rem',
+                      }}>
+                        {`Video ${index + 1}`}
+                      </div>
+                    ) : (
+                      <img
+                        src={page.content}
+                        alt={`Page ${index + 1}`}
+                        draggable={false}
+                        loading={index > 3 ? 'lazy' : 'eager'}
+                        onLoad={(event) => {
+                          const img = event.currentTarget;
+                          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                            updateThumbnailAspectRatio(page.id, img.naturalWidth / img.naturalHeight);
+                          }
+                        }}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain',
+                          objectPosition: 'center center',
+                          display: 'block',
+                        }}
+                      />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
       {scrollConfig.idle && scrollConfig.idle.url && (

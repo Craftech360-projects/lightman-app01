@@ -29,6 +29,8 @@ const CAPTION_POSITION_OPTIONS = [
   { value: 'overlay', label: 'Overlay' },
 ];
 
+const BOLD_HINT_TEXT = 'Use *text* to show that part in bold on display.';
+
 // ==========================================
 // Document Builder Types
 // ==========================================
@@ -179,6 +181,7 @@ function DocumentEditor({ doc, index, contentItems, siteId, onChange, onRemove }
               placeholder={`Document ${index + 1}`}
               className={INPUT_CLS}
             />
+            <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
           </div>
 
           {/* Caption (shown below thumbnail on homepage and in reading view) */}
@@ -192,6 +195,7 @@ function DocumentEditor({ doc, index, contentItems, siteId, onChange, onRemove }
               className={INPUT_CLS}
               style={{ resize: 'vertical' }}
             />
+            <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
           </div>
 
           {/* Source label (shown above the overview thumbnail in reading view) */}
@@ -204,6 +208,7 @@ function DocumentEditor({ doc, index, contentItems, siteId, onChange, onRemove }
               placeholder="e.g. National Library of Australia"
               className={INPUT_CLS}
             />
+            <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
           </div>
 
           {/* Pages list */}

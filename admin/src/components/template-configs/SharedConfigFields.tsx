@@ -416,6 +416,7 @@ interface TimelineItem {
   contentName: string;
   contentType: 'image' | 'video';
   thumbnailUrl?: string;
+  caption?: string;
   duration: number;
   transition: string;
 }
@@ -524,6 +525,16 @@ const TimelineRow = memo(function TimelineRow({ item, idx, total, onMove, onUpda
         <div className="flex-1 min-w-0">
           <span className="text-base text-surface-700 truncate block">{item.contentName}</span>
           <span className="text-sm text-surface-400">{item.contentType}</span>
+          {item.contentType === 'image' && (
+            <input
+              type="text"
+              value={item.caption || ''}
+              onChange={(e) => onUpdate(idx, 'caption', e.target.value)}
+              placeholder="Add caption (use *text* for bold)"
+              className="mt-2 h-8 w-full px-2.5 rounded-lg border border-surface-300 bg-surface-50 text-sm text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+              title="Caption (use *text* for bold)"
+            />
+          )}
         </div>
         <input type="number" value={item.duration} onChange={(e) => onUpdate(idx, 'duration', Number(e.target.value) || 1)}
           min={1} max={300} className="h-9 w-18 px-2 rounded-lg border border-surface-300 bg-surface-50 text-sm text-surface-700 text-center focus:outline-none focus:ring-2 focus:ring-primary-500/30" title="Duration (sec)" />
@@ -569,6 +580,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
         contentName: content ? content.name : 'Unknown',
         contentType: (content ? content.type : 'image') as 'image' | 'video',
         thumbnailUrl: content ? content.url : undefined,
+        caption: '',
         duration: defaultDur,
         transition: defaultTrans,
       };
@@ -643,6 +655,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
           contentName: result.name || autoName,
           contentType,
           thumbnailUrl: result.url,
+          caption: '',
           duration: defaultDur,
           transition: defaultTrans,
         });
@@ -730,6 +743,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
                   contentName: content ? content.name : 'Unknown',
                   contentType: (content ? content.type : 'image') as 'image' | 'video',
                   thumbnailUrl: content ? content.url : undefined,
+                  caption: '',
                   duration: defaultDur,
                   transition: defaultTrans,
                 };

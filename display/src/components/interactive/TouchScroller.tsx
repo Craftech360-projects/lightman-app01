@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback } from 'react';
 import type { CSSProperties } from 'react';
 import { VideoPlayer } from '@/components/core/VideoPlayer';
+import { renderAsteriskBold } from '@/lib/richText';
 
 interface ScrollSection {
   id: string;
@@ -15,12 +16,17 @@ interface TouchScrollerProps {
   autoScroll: boolean;
   autoScrollSpeed: number;
   inactivityTimeout: number;
+  autoScrollStartDelayMs?: number;
+  onAutoScrollWrap?: () => void;
+  onActiveSectionChange?: (sectionId: string) => void;
   onInteraction?: () => void;
   backgroundColor?: string;
   fit?: 'cover' | 'contain';
   resetToFirstFrame?: boolean;
   isIdle?: boolean;
   jumpToSectionId?: string | null;
+  zoomEnabled?: boolean;
+  zoomImageOnly?: boolean;
 }
 
 interface TouchPoint {
@@ -30,6 +36,7 @@ interface TouchPoint {
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
+const ZOOM_IDLE_RESET_MS = 10000;
 
 function clampZoom(scale: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
@@ -59,23 +66,33 @@ export function TouchScroller({
   autoScroll,
   autoScrollSpeed,
   inactivityTimeout,
+  autoScrollStartDelayMs,
+  onAutoScrollWrap,
+  onActiveSectionChange,
   onInteraction,
   backgroundColor,
   fit,
   resetToFirstFrame,
   isIdle,
   jumpToSectionId,
+  zoomEnabled = false,
+  zoomImageOnly = true,
 }: TouchScrollerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollYRef = useRef(0);
-  const touchStartYRef = useRef(0);
   const lastTouchYRef = useRef(0);
   const touchPointsRef = useRef<TouchPoint[]>([]);
   const momentumAnimationRef = useRef<number | null>(null);
   const autoScrollAnimationRef = useRef<number | null>(null);
+  const resetAnimationRef = useRef<number | null>(null);
+  const progressAnimationRef = useRef<number | null>(null);
+  const smoothScrollAnimationRef = useRef<number | null>(null);
+  const restartAutoScrollRef = useRef<(() => void) | null>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const isTouchingRef = useRef(false);
   const velocityRef = useRef(0);
-  const lastInteractionRef = useRef(Date.now());
+  const lastInteractionRef = useRef(0);
   const maxScrollYRef = useRef(0);
   const isDraggingRef = useRef(false);
   const zoomScaleRef = useRef(1);
@@ -84,6 +101,8 @@ export function TouchScroller({
   const pinchStartDistanceRef = useRef(0);
   const isPinchingRef = useRef(false);
   const lastJumpSectionIdRef = useRef<string | null>(null);
+  const lastActiveSectionIdRef = useRef<string | null>(null);
+  const zoomFrameRef = useRef<number | null>(null);
 
   const cancelMomentum = useCallback(() => {
     if (momentumAnimationRef.current !== null) {
@@ -99,6 +118,25 @@ export function TouchScroller({
       autoScrollAnimationRef.current = null;
     }
   }, []);
+
+  const cancelSmoothScroll = useCallback(() => {
+    if (smoothScrollAnimationRef.current !== null) {
+      cancelAnimationFrame(smoothScrollAnimationRef.current);
+      smoothScrollAnimationRef.current = null;
+    }
+  }, []);
+
+  const signalInteraction = useCallback(() => {
+    lastInteractionRef.current = Date.now();
+    if (onInteraction) onInteraction();
+  }, [onInteraction]);
+
+  const canZoomFromTarget = useCallback((target: EventTarget | null) => {
+    if (!zoomEnabled) return false;
+    if (!zoomImageOnly) return true;
+    if (!(target instanceof Element)) return false;
+    return Boolean(target.closest('img'));
+  }, [zoomEnabled, zoomImageOnly]);
 
   const applyTransform = useCallback(() => {
     if (!contentRef.current) return;
@@ -163,11 +201,15 @@ export function TouchScroller({
     applyTransform();
   }, [applyTransform, clampPanToBounds]);
 
+  const smoothSetScroll = useCallback((nextScrollY: number) => {
+    updateScroll(nextScrollY);
+  }, [updateScroll]);
+
   const setZoomAtPoint = useCallback((nextScale: number, anchor?: { x: number; y: number }) => {
     const container = containerRef.current;
     const clamped = clampZoom(nextScale);
     const previous = zoomScaleRef.current;
-    if (Math.abs(previous - clamped) < 0.001) return;
+    if (Math.abs(previous - clamped) < 0.004) return;
 
     const anchorX = anchor?.x ?? (container ? container.clientWidth / 2 : 0);
     const anchorY = anchor?.y ?? (container ? container.clientHeight / 2 : 0);
@@ -195,6 +237,16 @@ export function TouchScroller({
     clampPanToBounds();
     applyTransform();
   }, [applyTransform, calculateMaxScroll, clampPanToBounds]);
+
+  const queueZoomAtPoint = useCallback((nextScale: number, anchor?: { x: number; y: number }) => {
+    if (zoomFrameRef.current !== null) {
+      cancelAnimationFrame(zoomFrameRef.current);
+    }
+    zoomFrameRef.current = requestAnimationFrame(() => {
+      zoomFrameRef.current = null;
+      setZoomAtPoint(nextScale, anchor);
+    });
+  }, [setZoomAtPoint]);
 
   const setZoom = useCallback((nextScale: number) => {
     setZoomAtPoint(nextScale);
@@ -230,9 +282,17 @@ export function TouchScroller({
   const handleTouchStart = useCallback(
     (e: React.TouchEvent) => {
       if (e.touches.length === 2) {
+        e.preventDefault();
         cancelMomentum();
-        lastInteractionRef.current = Date.now();
-        if (onInteraction) onInteraction();
+        cancelSmoothScroll();
+        cancelAutoScroll();
+        signalInteraction();
+        if (!canZoomFromTarget(e.target)) {
+          isPinchingRef.current = false;
+          pinchStartDistanceRef.current = 0;
+          touchPointsRef.current = [];
+          return;
+        }
         pinchStartDistanceRef.current = getTouchDistance(e.touches[0], e.touches[1]);
         isPinchingRef.current = true;
         touchPointsRef.current = [];
@@ -242,18 +302,16 @@ export function TouchScroller({
       if (e.touches.length !== 1 || isPinchingRef.current) return;
 
       cancelMomentum();
-      lastInteractionRef.current = Date.now();
-
-      if (onInteraction) {
-        onInteraction();
-      }
+      cancelSmoothScroll();
+      cancelAutoScroll();
+      signalInteraction();
+      isTouchingRef.current = true;
 
       const touch = e.touches[0];
-      touchStartYRef.current = touch.clientY;
       lastTouchYRef.current = touch.clientY;
       touchPointsRef.current = [{ y: touch.clientY, time: Date.now() }];
     },
-    [cancelMomentum, onInteraction]
+    [cancelMomentum, signalInteraction, canZoomFromTarget, cancelSmoothScroll, cancelAutoScroll]
   );
 
   const handleTouchMove = useCallback(
@@ -261,6 +319,10 @@ export function TouchScroller({
       if (e.touches.length === 2) {
         e.preventDefault();
         const container = containerRef.current;
+        if (!canZoomFromTarget(e.target)) {
+          signalInteraction();
+          return;
+        }
         const distance = getTouchDistance(e.touches[0], e.touches[1]);
         const midpoint = getTouchMidpoint(e.touches[0], e.touches[1]);
         if (!container) return;
@@ -276,10 +338,9 @@ export function TouchScroller({
           return;
         }
         const ratio = distance / pinchStartDistanceRef.current;
-        setZoomAtPoint(zoomScaleRef.current * ratio, anchor);
+        queueZoomAtPoint(zoomScaleRef.current * ratio, anchor);
         pinchStartDistanceRef.current = distance;
-        lastInteractionRef.current = Date.now();
-        if (onInteraction) onInteraction();
+        signalInteraction();
         return;
       }
 
@@ -293,16 +354,18 @@ export function TouchScroller({
       lastTouchYRef.current = currentY;
 
       const newScrollY = scrollYRef.current + deltaY;
-      updateScroll(newScrollY);
+      smoothSetScroll(newScrollY);
 
       const now = Date.now();
+      lastInteractionRef.current = now;
+      if (onInteraction) onInteraction();
       touchPointsRef.current.push({ y: currentY, time: now });
 
       touchPointsRef.current = touchPointsRef.current.filter((point) => {
         return now - point.time < 100;
       });
     },
-    [updateScroll, setZoomAtPoint, onInteraction]
+    [smoothSetScroll, queueZoomAtPoint, onInteraction, signalInteraction, canZoomFromTarget]
   );
 
   const handleTouchEnd = useCallback(
@@ -310,11 +373,23 @@ export function TouchScroller({
       if (e.touches.length < 2 && isPinchingRef.current) {
         isPinchingRef.current = false;
         pinchStartDistanceRef.current = 0;
+        if (zoomFrameRef.current !== null) {
+          cancelAnimationFrame(zoomFrameRef.current);
+          zoomFrameRef.current = null;
+        }
         if (e.touches.length === 1) {
           const touch = e.touches[0];
           lastTouchYRef.current = touch.clientY;
           touchPointsRef.current = [{ y: touch.clientY, time: Date.now() }];
+          isTouchingRef.current = true;
           return;
+        }
+      }
+
+      if (e.touches.length === 0) {
+        isTouchingRef.current = false;
+        if (restartAutoScrollRef.current) {
+          restartAutoScrollRef.current();
         }
       }
 
@@ -344,18 +419,16 @@ export function TouchScroller({
     (e: React.MouseEvent) => {
       isDraggingRef.current = true;
       cancelMomentum();
-      lastInteractionRef.current = Date.now();
-
-      if (onInteraction) {
-        onInteraction();
-      }
+      cancelSmoothScroll();
+      cancelAutoScroll();
+      signalInteraction();
 
       lastTouchYRef.current = e.clientY;
       touchPointsRef.current = [{ y: e.clientY, time: Date.now() }];
 
       e.preventDefault();
     },
-    [cancelMomentum, onInteraction]
+    [cancelMomentum, signalInteraction, cancelSmoothScroll, cancelAutoScroll]
   );
 
   const handleMouseMove = useCallback(
@@ -367,15 +440,17 @@ export function TouchScroller({
       lastTouchYRef.current = currentY;
 
       const newScrollY = scrollYRef.current + deltaY;
-      updateScroll(newScrollY);
+      smoothSetScroll(newScrollY);
 
       const now = Date.now();
+      lastInteractionRef.current = now;
+      if (onInteraction) onInteraction();
       touchPointsRef.current.push({ y: currentY, time: now });
       touchPointsRef.current = touchPointsRef.current.filter((point) => {
         return now - point.time < 100;
       });
     },
-    [updateScroll]
+    [smoothSetScroll, onInteraction]
   );
 
   const handleMouseUp = useCallback(
@@ -397,6 +472,9 @@ export function TouchScroller({
       }
 
       touchPointsRef.current = [];
+      if (restartAutoScrollRef.current) {
+        restartAutoScrollRef.current();
+      }
     },
     [startMomentum]
   );
@@ -418,13 +496,14 @@ export function TouchScroller({
       if (e.ctrlKey) {
         e.preventDefault();
         cancelMomentum();
-        lastInteractionRef.current = Date.now();
-        if (onInteraction) onInteraction();
+        cancelSmoothScroll();
+        signalInteraction();
+        if (!canZoomFromTarget(e.target)) return;
         const factor = e.deltaY < 0 ? 1.08 : 0.92;
         const container = containerRef.current;
         if (container) {
           const bounds = container.getBoundingClientRect();
-          setZoomAtPoint(zoomScaleRef.current * factor, {
+          queueZoomAtPoint(zoomScaleRef.current * factor, {
             x: e.clientX - bounds.left,
             y: e.clientY - bounds.top,
           });
@@ -436,16 +515,13 @@ export function TouchScroller({
 
       e.preventDefault();
       cancelMomentum();
-      lastInteractionRef.current = Date.now();
-
-      if (onInteraction) {
-        onInteraction();
-      }
+      cancelSmoothScroll();
+      signalInteraction();
 
       const newScrollY = scrollYRef.current + e.deltaY;
-      updateScroll(newScrollY);
+      smoothSetScroll(newScrollY);
     },
-    [cancelMomentum, updateScroll, onInteraction, setZoom, setZoomAtPoint]
+    [cancelMomentum, signalInteraction, setZoom, queueZoomAtPoint, canZoomFromTarget, smoothSetScroll, cancelSmoothScroll]
   );
 
   // Attach wheel with { passive: false } so we can preventDefault
@@ -465,25 +541,50 @@ export function TouchScroller({
       if (!autoScroll) return;
 
       cancelAutoScroll();
+      cancelSmoothScroll();
 
       const speedPerFrame = autoScrollSpeed / 60;
+      const startDelay = Math.max(
+        0,
+        Number.isFinite(autoScrollStartDelayMs)
+          ? Number(autoScrollStartDelayMs)
+          : inactivityTimeout
+      );
 
       const animate = () => {
+        if (isTouchingRef.current || isDraggingRef.current || isPinchingRef.current) {
+          autoScrollAnimationRef.current = requestAnimationFrame(animate);
+          return;
+        }
+        if (momentumAnimationRef.current !== null) {
+          autoScrollAnimationRef.current = requestAnimationFrame(animate);
+          return;
+        }
         if (zoomScaleRef.current > 1.01) {
+          const timeSinceInteraction = Date.now() - lastInteractionRef.current;
+          if (timeSinceInteraction >= ZOOM_IDLE_RESET_MS) {
+            setZoom(1);
+          }
           autoScrollAnimationRef.current = requestAnimationFrame(animate);
           return;
         }
 
         const timeSinceInteraction = Date.now() - lastInteractionRef.current;
 
-        if (timeSinceInteraction >= inactivityTimeout) {
+        if (timeSinceInteraction >= startDelay) {
           let newScrollY = scrollYRef.current + speedPerFrame;
+          const maxScroll = maxScrollYRef.current;
+          let wrapped = false;
 
-          if (newScrollY >= maxScrollYRef.current) {
+          if (maxScroll > 1 && newScrollY >= maxScroll) {
             newScrollY = 0;
+            wrapped = true;
           }
 
           updateScroll(newScrollY);
+          if (wrapped && onAutoScrollWrap) {
+            onAutoScrollWrap();
+          }
         }
 
         autoScrollAnimationRef.current = requestAnimationFrame(animate);
@@ -491,22 +592,53 @@ export function TouchScroller({
 
       autoScrollAnimationRef.current = requestAnimationFrame(animate);
     },
-    [autoScroll, autoScrollSpeed, inactivityTimeout, cancelAutoScroll, updateScroll]
+    [autoScroll, autoScrollSpeed, inactivityTimeout, autoScrollStartDelayMs, cancelAutoScroll, updateScroll, cancelSmoothScroll, onAutoScrollWrap]
   );
+
+  useEffect(() => {
+    restartAutoScrollRef.current = startAutoScroll;
+  }, [startAutoScroll]);
 
   useEffect(
     () => {
-      calculateMaxScroll();
-
-      const resizeHandler = () => {
+      const recalculate = () => {
         calculateMaxScroll();
         updateScroll(scrollYRef.current);
       };
+      recalculate();
 
+      const container = containerRef.current;
+      const contentEl = contentRef.current;
+      if (!container || !contentEl) return;
+
+      const media = Array.from(contentEl.querySelectorAll('img, video'));
+      const cleanupFns: Array<() => void> = [];
+      media.forEach((node) => {
+        const onLoad = () => { recalculate(); };
+        node.addEventListener('load', onLoad);
+        node.addEventListener('loadedmetadata', onLoad);
+        cleanupFns.push(() => {
+          node.removeEventListener('load', onLoad);
+          node.removeEventListener('loadedmetadata', onLoad);
+        });
+      });
+
+      let resizeObserver: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          recalculate();
+        });
+        resizeObserver.observe(container);
+        resizeObserver.observe(contentEl);
+      }
+
+      const resizeHandler = () => { recalculate(); };
       window.addEventListener('resize', resizeHandler);
 
       return () => {
         window.removeEventListener('resize', resizeHandler);
+        cleanupFns.forEach((fn) => { fn(); });
+        if (resizeObserver) resizeObserver.disconnect();
       };
     },
     [calculateMaxScroll, updateScroll, content]
@@ -514,6 +646,8 @@ export function TouchScroller({
 
   useEffect(() => {
     lastJumpSectionIdRef.current = null;
+    // Treat fresh content as ready for auto-scroll (document selection flow).
+    lastInteractionRef.current = 0;
   }, [content]);
 
   useEffect(
@@ -523,6 +657,23 @@ export function TouchScroller({
       return () => {
         cancelMomentum();
         cancelAutoScroll();
+        if (resetAnimationRef.current !== null) {
+          cancelAnimationFrame(resetAnimationRef.current);
+          resetAnimationRef.current = null;
+        }
+        if (progressAnimationRef.current !== null) {
+          cancelAnimationFrame(progressAnimationRef.current);
+          progressAnimationRef.current = null;
+        }
+        if (zoomFrameRef.current !== null) {
+          cancelAnimationFrame(zoomFrameRef.current);
+          zoomFrameRef.current = null;
+        }
+        if (smoothScrollAnimationRef.current !== null) {
+          cancelAnimationFrame(smoothScrollAnimationRef.current);
+          smoothScrollAnimationRef.current = null;
+        }
+        isTouchingRef.current = false;
       };
     },
     [startAutoScroll, cancelMomentum, cancelAutoScroll]
@@ -538,13 +689,51 @@ export function TouchScroller({
     if (!target) return;
 
     cancelMomentum();
-    cancelAutoScroll();
-    lastInteractionRef.current = Date.now();
-    if (onInteraction) onInteraction();
-
+    signalInteraction();
     updateScroll(target.offsetTop);
     lastJumpSectionIdRef.current = jumpToSectionId;
-  }, [jumpToSectionId, updateScroll, cancelMomentum, cancelAutoScroll, onInteraction]);
+  }, [jumpToSectionId, updateScroll, cancelMomentum, signalInteraction]);
+
+  useEffect(() => {
+    if (!onActiveSectionChange || !contentRef.current || content.length === 0) return;
+
+    const evaluateActiveSection = () => {
+      const contentEl = contentRef.current;
+      const containerEl = containerRef.current;
+      if (!contentEl || !containerEl) return;
+
+      const viewportCenterY = scrollYRef.current + containerEl.clientHeight / 2;
+      const sections = contentEl.querySelectorAll<HTMLElement>('[data-scroll-section-id]');
+      if (sections.length === 0) return;
+
+      let bestId: string | null = null;
+      let bestDistance = Number.POSITIVE_INFINITY;
+
+      sections.forEach((section) => {
+        const sectionId = section.getAttribute('data-scroll-section-id');
+        if (!sectionId) return;
+        const top = section.offsetTop;
+        const height = Math.max(1, section.offsetHeight);
+        const center = top + height / 2;
+        const distance = Math.abs(center - viewportCenterY);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestId = sectionId;
+        }
+      });
+
+      if (bestId && lastActiveSectionIdRef.current !== bestId) {
+        lastActiveSectionIdRef.current = bestId;
+        onActiveSectionChange(bestId);
+      }
+    };
+
+    evaluateActiveSection();
+    const intervalId = window.setInterval(evaluateActiveSection, 80);
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [onActiveSectionChange, content.length]);
 
   // Reset to first frame (scroll to top) when idle and option is enabled
   useEffect(
@@ -554,10 +743,17 @@ export function TouchScroller({
       cancelMomentum();
       cancelAutoScroll();
       setZoom(1);
+      if (resetAnimationRef.current !== null) {
+        cancelAnimationFrame(resetAnimationRef.current);
+        resetAnimationRef.current = null;
+      }
 
       // Smooth scroll back to top
       const startY = scrollYRef.current;
-      if (startY === 0) return;
+      if (startY === 0) {
+        startAutoScroll();
+        return;
+      }
 
       const duration = 800; // ms
       const startTime = Date.now();
@@ -571,13 +767,23 @@ export function TouchScroller({
         updateScroll(newY);
 
         if (progress < 1) {
-          requestAnimationFrame(animateReset);
+          resetAnimationRef.current = requestAnimationFrame(animateReset);
+        } else {
+          resetAnimationRef.current = null;
+          startAutoScroll();
         }
       };
 
-      requestAnimationFrame(animateReset);
+      resetAnimationRef.current = requestAnimationFrame(animateReset);
+
+      return () => {
+        if (resetAnimationRef.current !== null) {
+          cancelAnimationFrame(resetAnimationRef.current);
+          resetAnimationRef.current = null;
+        }
+      };
     },
-    [isIdle, resetToFirstFrame, cancelMomentum, cancelAutoScroll, updateScroll, setZoom]
+    [isIdle, resetToFirstFrame, cancelMomentum, cancelAutoScroll, updateScroll, setZoom, startAutoScroll]
   );
 
   const getScrollProgress = useCallback(() => {
@@ -591,9 +797,7 @@ export function TouchScroller({
       const updateProgress = () => {
         if (containerRef.current) {
           const progress = getScrollProgress();
-          const progressBar = containerRef.current.querySelector(
-            '[data-progress-bar]'
-          ) as HTMLDivElement;
+          const progressBar = progressBarRef.current;
           if (progressBar) {
             const containerHeight = containerRef.current.clientHeight;
             const barHeight = containerHeight * 0.3;
@@ -602,13 +806,16 @@ export function TouchScroller({
             progressBar.style.top = top + 'px';
           }
         }
-        requestAnimationFrame(updateProgress);
+        progressAnimationRef.current = requestAnimationFrame(updateProgress);
       };
 
-      const animId = requestAnimationFrame(updateProgress);
+      progressAnimationRef.current = requestAnimationFrame(updateProgress);
 
       return () => {
-        cancelAnimationFrame(animId);
+        if (progressAnimationRef.current !== null) {
+          cancelAnimationFrame(progressAnimationRef.current);
+          progressAnimationRef.current = null;
+        }
       };
     },
     [getScrollProgress]
@@ -634,7 +841,7 @@ export function TouchScroller({
               ...baseStyle,
             }}
           >
-            {section.content}
+            {renderAsteriskBold(section.content)}
           </div>
         );
 
@@ -653,7 +860,7 @@ export function TouchScroller({
               ...baseStyle,
             }}
           >
-            {section.content}
+            {renderAsteriskBold(section.content)}
           </div>
         );
 
@@ -688,7 +895,7 @@ export function TouchScroller({
                   fontStyle: 'italic',
                 }}
               >
-                {section.caption}
+                {renderAsteriskBold(section.caption)}
               </div>
             )}
           </div>
@@ -729,7 +936,7 @@ export function TouchScroller({
                   fontFamily: 'system-ui',
                 }}
               >
-                {section.caption}
+                {renderAsteriskBold(section.caption)}
               </div>
             )}
           </div>
@@ -759,6 +966,8 @@ export function TouchScroller({
     width: '100%',
     transform: 'translate3d(0, 0, 0) scale(1)',
     transformOrigin: 'top left',
+    willChange: 'transform',
+    backfaceVisibility: 'hidden',
   };
 
   const progressBarStyle: CSSProperties = {
@@ -786,7 +995,7 @@ export function TouchScroller({
       <div ref={contentRef} style={contentStyle}>
         {content.map(renderSection)}
       </div>
-      <div data-progress-bar style={progressBarStyle} />
+      <div ref={progressBarRef} data-progress-bar style={progressBarStyle} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { useContentUpdates } from '@/hooks/useContentUpdates';
 import { CarouselStrip } from './CarouselStrip';
 import { DocumentViewer } from './DocumentViewer';
 import { config } from '@/lib/config';
+import { renderAsteriskBold } from '@/lib/richText';
 import type { SlideshowConfig, PlaylistItem } from '@/lib/types';
 
 // ==========================================
@@ -212,6 +213,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const captionMinHeight = isCarouselMode ? 84 : 0;
   const mainMediaInset = isCarouselMode ? 34 : 0;
   const contentSideInset = mainMediaInset;
+  const captionTextSideInset = contentSideInset;
   const mediaFit = isCarouselMode ? 'contain' : fit;
 
   return (
@@ -280,12 +282,14 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
                 fontWeight: 500,
                 lineHeight: 1.25,
                 textAlign: 'left',
+                paddingLeft: captionTextSideInset,
+                paddingRight: captionTextSideInset,
                 whiteSpace: 'normal',
                 overflowWrap: 'anywhere',
                 wordBreak: 'break-word',
               }}
             >
-              {currentCaption}
+              {renderAsteriskBold(currentCaption)}
             </div>
           )}
         </div>

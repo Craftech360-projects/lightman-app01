@@ -23,6 +23,8 @@ const CONTENT_TYPE_OPTIONS = [
   { value: 'slideshow', label: 'Slideshow' },
 ];
 
+const BOLD_HINT_TEXT = 'Use *text* to show that part in bold on display.';
+
 // ==========================================
 // Proximity Trigger
 // ==========================================
@@ -534,6 +536,7 @@ function TouchScrollDocumentBuilder({
                       placeholder={`Document ${docIndex + 1}`}
                       className={INPUT_CLS}
                     />
+                    <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
                   </div>
                   <div>
                     <label className={LABEL_CLS}>Caption</label>
@@ -544,6 +547,7 @@ function TouchScrollDocumentBuilder({
                       placeholder="Optional caption"
                       className={INPUT_CLS}
                     />
+                    <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
                   </div>
                 </div>
 
@@ -593,6 +597,7 @@ function TouchScrollDocumentBuilder({
                           placeholder={`${doc.label || `Document ${docIndex + 1}`} Translation`}
                           className={INPUT_CLS}
                         />
+                        <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
                       </div>
                       <div>
                         <label className={LABEL_CLS}>Translation Caption</label>
@@ -603,6 +608,7 @@ function TouchScrollDocumentBuilder({
                           placeholder="Optional translation caption"
                           className={INPUT_CLS}
                         />
+                        <p className="text-xs text-surface-500 mt-1">{BOLD_HINT_TEXT}</p>
                       </div>
                     </div>
 
