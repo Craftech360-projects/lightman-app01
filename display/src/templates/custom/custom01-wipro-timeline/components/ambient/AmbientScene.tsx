@@ -6,7 +6,6 @@ import FloatingDandelionCanvas from '../dandelion/FloatingDandelionCanvas';
 // Toggle: use canvas-based rendering for performance on Intel GPUs
 const USE_CANVAS = true;
 const FloatingDandelion = USE_CANVAS ? FloatingDandelionCanvas : FloatingDandelionSVG;
-import AmbientTitle from './AmbientTitle';
 import { useTimelineData } from '../../context/TimelineDataContext';
 import { ANIMATION, CENTERED_DANDELION_SIZE } from '../../constants/animation';
 import { Sector } from '../../types';
