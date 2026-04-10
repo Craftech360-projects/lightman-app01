@@ -96,7 +96,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
     const imgWrapperRef = useRef<HTMLDivElement>(null);
-    const imgRef = useRef<HTMLImageElement>(null);
+    const canvasRef = useRef<HTMLCanvasElement>(null);
     const tweensRef = useRef<gsap.core.Tween[]>([]);
     const rotationTweenRef = useRef<gsap.core.Tween | null>(null);
     const dimTweenRef = useRef<gsap.core.Tween | null>(null);
@@ -205,10 +205,24 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
       createTweens(false);
     }, { scope: containerRef });
 
+    // Draw a specific frame onto the visible canvas
+    const drawFrame = (index: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas || frames.length === 0) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(frames[index], 0, 0);
+    };
+
+    // Draw initial frame on mount
+    useEffect(() => {
+      if (frames.length > 0) drawFrame(frameIndexRef.current);
+    }, [frames]);
+
     // Breathing: cycle through pre-rendered keyframes like a flipbook
     useEffect(() => {
-      const img = imgRef.current;
-      if (!img || frames.length === 0) return;
+      if (!canvasRef.current || frames.length === 0) return;
 
       // Cycle at ~5fps (200ms per frame) — slow enough to look like gentle breathing
       // With 10 frames over a 3s cycle, 200ms/frame ≈ 2s per full cycle + reverse
@@ -224,7 +238,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           frameIndexRef.current--;
           if (frameIndexRef.current <= 0) forward = true;
         }
-        img.src = frames[frameIndexRef.current];
+        drawFrame(frameIndexRef.current);
       }, 200);
 
       return () => {
@@ -295,19 +309,17 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
             left: 0,
           }}
         >
-          <img
-            ref={imgRef}
-            src={frames[0]}
-            alt=""
+          <canvas
+            ref={canvasRef}
+            width={size + 2 * Math.ceil(size * 0.1)}
+            height={size + 2 * Math.ceil(size * 0.1)}
             style={{
               display: 'block',
-              // Image has 10% padding on each side for breathing overflow
-              // Offset and size it so the dandelion aligns with the container
               position: 'absolute',
-              left: '-10%',
-              top: '-10%',
-              width: '120%',
-              height: '120%',
+              left: -(size * 0.1),
+              top: -(size * 0.1),
+              width: size * 1.2,
+              height: size * 1.2,
             }}
           />
         </div>

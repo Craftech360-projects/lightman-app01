@@ -1,11 +1,11 @@
 /**
- * DandelionCanvasRenderer — pre-renders breathing keyframes as PNG bitmaps.
+ * DandelionCanvasRenderer — pre-renders breathing keyframes as offscreen canvases.
  *
- * At startup, renders ~10 frames of the breathing animation to PNGs.
- * At runtime, cycles through them like a flipbook — zero recalculation.
+ * At startup, renders ~10 frames of the breathing animation to canvas elements.
+ * At runtime, draws them onto a visible canvas like a flipbook — zero recalculation.
  */
 
-import { PATHS, SVG_VIEWBOX_W, SVG_VIEWBOX_H, SVG_ORIGIN_X, SVG_ORIGIN_Y } from './dandelionPaths';
+import { PATHS, SVG_VIEWBOX_W, SVG_ORIGIN_X, SVG_ORIGIN_Y } from './dandelionPaths';
 
 /** Number of keyframes in the breathing cycle */
 const FRAME_COUNT = 10;
@@ -90,36 +90,35 @@ function renderFrame(
 }
 
 /** Cache by "color|size" */
-const framesCache = new Map<string, string[]>();
+const framesCache = new Map<string, HTMLCanvasElement[]>();
 
 /**
  * Pre-render all breathing keyframes for a dandelion.
- * Returns an array of PNG data URLs to cycle through.
+ * Returns an array of canvas elements to draw from.
  */
-export function prerenderBreathingFrames(color: string, size: number): string[] {
+export function prerenderBreathingFrames(color: string, size: number): HTMLCanvasElement[] {
   const key = `${color}|${size}`;
   const cached = framesCache.get(key);
   if (cached) return cached;
 
   // Add 10% padding on each side so breathing scale (1.06x) doesn't clip edges
   const padding = Math.ceil(size * 0.1);
-  const canvasW = Math.ceil((SVG_VIEWBOX_W / SVG_VIEWBOX_W) * size) + padding * 2;
-  const canvasH = Math.ceil((SVG_VIEWBOX_H / SVG_VIEWBOX_W) * size) + padding * 2;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = canvasW;
-  canvas.height = canvasH;
-  const ctx = canvas.getContext('2d')!;
+  // Use square dimensions to prevent aspect-ratio distortion
+  const canvasSize = size + padding * 2;
 
   // The breathing cycle duration — spread frames evenly across one full cycle
   // Use ~3 seconds as the base cycle (matches the original animation feel)
   const cycleDuration = 3;
-  const frames: string[] = [];
+  const frames: HTMLCanvasElement[] = [];
 
   for (let f = 0; f < FRAME_COUNT; f++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasSize;
+    canvas.height = canvasSize;
+    const ctx = canvas.getContext('2d')!;
     const time = (f / FRAME_COUNT) * cycleDuration;
     renderFrame(ctx, color, size, time, padding);
-    frames.push(canvas.toDataURL('image/png'));
+    frames.push(canvas);
   }
 
   framesCache.set(key, frames);
