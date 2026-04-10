@@ -2,7 +2,6 @@ import { useRef, useMemo } from 'react';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import SectorTimeline from './SectorTimeline';
-import BackButton from './BackButton';
 import type { SectorConfig } from '../../types';
 
 interface SectorDetailViewProps {
@@ -50,7 +49,6 @@ export default function SectorDetailView({
         pointerEvents: 'auto',
       }}
     >
-      <BackButton onBack={onBack} />
       <SectorTimeline
         sector={sector}
         dandelionSize={timelineProps.dandelionSize}

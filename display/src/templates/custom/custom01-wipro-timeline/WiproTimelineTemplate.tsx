@@ -6,6 +6,7 @@ import FullscreenContainer from './components/shared/FullscreenContainer';
 import BackgroundGradient from './components/shared/BackgroundGradient';
 import AmbientScene from './components/ambient/AmbientScene';
 import SectorDetailView from './components/sector/SectorDetailView';
+import BackButton from './components/sector/BackButton';
 import { CENTERED_DANDELION_SIZE } from './constants/animation';
 import type { AppState, SectorConfig } from './types';
 import { usePresenceSensor } from '@/hooks/usePresenceSensor';
@@ -117,6 +118,7 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
   }, [scheduleIdleCheck]);
 
   const handleSelectSector = useCallback((sector: SectorConfig, index: number) => {
+    setCurrentDecade(null);
     setSelectedSector(sector);
     setSelectedIndex(index);
     setAppState('sector');
@@ -142,6 +144,7 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
           onDecadeChange={setCurrentDecade}
         />
       )}
+      {appState === 'sector' && <BackButton onBack={handleBack} />}
     </FullscreenContainer>
   );
 }

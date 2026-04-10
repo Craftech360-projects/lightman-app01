@@ -154,8 +154,8 @@ export default function SectorTimeline({
         tl.to(validEntries, {
           opacity: 1,
           y: 0,
-          duration: 0.6,
-          stagger: 0.1,
+          duration: 1.2,
+          stagger: 0.2,
           ease: 'power2.out',
         }, '<');
       }
@@ -221,64 +221,6 @@ export default function SectorTimeline({
     return () => el.removeEventListener('scroll', handleScroll);
   }, [onDecadeChange, sector.id]);
 
-  // Rubber-band overscroll effect at top and bottom
-  useEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-
-    let touchStartY = 0;
-    let isOverscrolling = false;
-    let currentTranslate = 0;
-
-    const isAtTop = () => el.scrollTop <= 0;
-    const isAtBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-
-    const onTouchStart = (e: TouchEvent) => {
-      touchStartY = e.touches[0].clientY;
-      isOverscrolling = false;
-      currentTranslate = 0;
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      const dy = e.touches[0].clientY - touchStartY;
-      const pullingDown = dy > 0 && isAtTop();
-      const pullingUp = dy < 0 && isAtBottom();
-
-      if (pullingDown || pullingUp) {
-        isOverscrolling = true;
-        // Dampen the pull — feels like resistance
-        currentTranslate = dy * 0.3;
-        el.style.transform = `translateY(${currentTranslate}px)`;
-        el.style.transition = 'none';
-      } else if (isOverscrolling) {
-        // Was overscrolling but now scrolling normally — snap back
-        isOverscrolling = false;
-        currentTranslate = 0;
-        el.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
-        el.style.transform = 'translateY(0)';
-      }
-    };
-
-    const onTouchEnd = () => {
-      if (isOverscrolling) {
-        isOverscrolling = false;
-        currentTranslate = 0;
-        el.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
-        el.style.transform = 'translateY(0)';
-      }
-    };
-
-    el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: true });
-    el.addEventListener('touchend', onTouchEnd, { passive: true });
-
-    return () => {
-      el.removeEventListener('touchstart', onTouchStart);
-      el.removeEventListener('touchmove', onTouchMove);
-      el.removeEventListener('touchend', onTouchEnd);
-    };
-  }, [sector.id]);
-
   return (
     <div ref={wrapperRef} style={{ position: 'absolute', inset: 0 }}>
       {/* Vertical stem */}
@@ -310,7 +252,7 @@ export default function SectorTimeline({
           bottom: ZONE_BOTTOM,
           overflowY: 'auto',
           overflowX: 'hidden',
-          padding: `30px ${SCROLL_PADDING}px 0`,
+          padding: `${dandelionCenterY + dandelionSize / 2 + 20 - ZONE_TOP}px ${SCROLL_PADDING}px 0`,
           zIndex: 20,
           scrollbarWidth: 'none',
           msOverflowStyle: 'none',
