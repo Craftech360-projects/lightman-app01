@@ -106,11 +106,19 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
     window.addEventListener('mousemove', handleActivity);
     window.addEventListener('keydown', handleActivity);
     window.addEventListener('touchstart', handleActivity);
+    window.addEventListener('touchmove', handleActivity);
+    window.addEventListener('scroll', handleActivity, true);
+    window.addEventListener('wheel', handleActivity, { passive: true });
+    window.addEventListener('mousedown', handleActivity);
 
     return () => {
       window.removeEventListener('mousemove', handleActivity);
       window.removeEventListener('keydown', handleActivity);
       window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('touchmove', handleActivity);
+      window.removeEventListener('scroll', handleActivity, true);
+      window.removeEventListener('wheel', handleActivity);
+      window.removeEventListener('mousedown', handleActivity);
       if (idleTimer.current) clearTimeout(idleTimer.current);
       if (sensorClearTimer.current) clearTimeout(sensorClearTimer.current);
     };

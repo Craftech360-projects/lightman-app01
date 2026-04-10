@@ -99,6 +99,13 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
   const transitionTlRef = useRef<gsap.core.Timeline | null>(null);
   const clusterTlRef = useRef<gsap.core.Timeline | null>(null);
   const sectorSwayTweens = useRef<gsap.core.Tween[]>([]);
+  const clusterWaveRafRef = useRef<number>(0);
+  const clusterWaveRunningRef = useRef(false);
+
+  const stopClusterWave = () => {
+    clusterWaveRunningRef.current = false;
+    cancelAnimationFrame(clusterWaveRafRef.current);
+  };
   const decorativeWrapRef = useRef<HTMLDivElement>(null);
   const prevAppStateRef = useRef<AppState>(appState);
   const prevSelectedIndexRef = useRef<number | null>(null);
@@ -120,21 +127,44 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
 
       const tl = gsap.timeline({
         onComplete: () => {
-          // Subtle sway while clustered
+          // Compound wave while clustered — organic water-like motion
+          stopClusterWave();
+          const elements: HTMLElement[] = [];
+          const phases: number[][] = [];
           dandelionRefs.current.forEach((h) => {
             const el = h?.getContainer();
             if (!el) return;
-            sectorSwayTweens.current.push(
-              gsap.to(el, {
-                x: `+=${15 + Math.random() * 25}`,
-                y: `+=${12 + Math.random() * 20}`,
-                duration: 5 + Math.random() * 4,
-                ease: 'sine.inOut',
-                repeat: -1,
-                yoyo: true,
-              }),
-            );
+            elements.push(el);
+            phases.push(Array.from({ length: 6 }, () => Math.random() * Math.PI * 2));
           });
+
+          clusterWaveRunningRef.current = true;
+          const startTime = performance.now() / 1000;
+          const FADE_IN = 3;
+
+          const waveTick = () => {
+            if (!clusterWaveRunningRef.current) return;
+            const t = performance.now() / 1000 - startTime;
+            const fade = Math.min(1, t / FADE_IN);
+            const amp = fade * fade;
+
+            for (let i = 0; i < elements.length; i++) {
+              const p = phases[i];
+              const wx = amp * (
+                10 * Math.sin(t * (Math.PI * 2 / 14) + p[0])
+                + 5 * Math.sin(t * (Math.PI * 2 / 6) + p[1])
+                + 2 * Math.sin(t * (Math.PI * 2 / 2.5) + p[2])
+              );
+              const wy = amp * (
+                8 * Math.cos(t * (Math.PI * 2 / 14) + p[3])
+                + 4 * Math.cos(t * (Math.PI * 2 / 6) + p[4])
+                + 1.5 * Math.sin(t * (Math.PI * 2 / 2.5) + p[5])
+              );
+              gsap.set(elements[i], { x: wx, y: wy });
+            }
+            clusterWaveRafRef.current = requestAnimationFrame(waveTick);
+          };
+          clusterWaveRafRef.current = requestAnimationFrame(waveTick);
         },
       });
       clusterTlRef.current = tl;
@@ -168,6 +198,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
       clusterTlRef.current = null;
       sectorSwayTweens.current.forEach((t) => t.kill());
       sectorSwayTweens.current = [];
+      stopClusterWave();
 
       const tl = gsap.timeline({
         onComplete: () => {
@@ -219,11 +250,12 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     if (selectedSector === null) return;
     if (selectedSector.id === Sector.ViewAll) return;
 
-    // Kill any in-flight transitions and sector sway
+    // Kill any in-flight transitions, sway, and wave
     clusterTlRef.current?.kill();
     transitionTlRef.current?.kill();
     sectorSwayTweens.current.forEach((t) => t.kill());
     sectorSwayTweens.current = [];
+    stopClusterWave();
     transitioningRef.current = true;
 
     const { dandelionMove } = ANIMATION.sectorTransition;
@@ -307,6 +339,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     transitionTlRef.current = null;
     sectorSwayTweens.current.forEach((t) => t.kill());
     sectorSwayTweens.current = [];
+    stopClusterWave();
 
     const { dandelionMove, reverse } = ANIMATION.sectorTransition;
 
@@ -382,8 +415,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
 
   return (
     <>
-      {/* Title — visible only when active (clustered) */}
-      <AmbientTitle visible={true} />
+      {/* Title removed */}
 
       {/* Decorative dandelions — background layer */}
       <div

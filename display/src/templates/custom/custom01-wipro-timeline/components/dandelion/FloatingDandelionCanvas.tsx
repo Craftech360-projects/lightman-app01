@@ -102,6 +102,18 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
     const dimTweenRef = useRef<gsap.core.Tween | null>(null);
     const wanderActiveRef = useRef(false);
     const breathingIntervalRef = useRef<number>(0);
+    const waveRafRef = useRef<number>(0);
+    const waveRunningRef = useRef(false);
+
+    // Random phase offsets — unique per dandelion instance, stable across renders
+    const [wavePhases] = useState(() => ({
+      p1: Math.random() * Math.PI * 2,
+      p2: Math.random() * Math.PI * 2,
+      p3: Math.random() * Math.PI * 2,
+      p4: Math.random() * Math.PI * 2,
+      p5: Math.random() * Math.PI * 2,
+      p6: Math.random() * Math.PI * 2,
+    }));
 
     // Pre-render all breathing keyframes once
     const [frames] = useState(() => prerenderBreathingFrames(color, size));
@@ -112,6 +124,8 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
       if (!el) return;
 
       wanderActiveRef.current = false;
+      waveRunningRef.current = false;
+      cancelAnimationFrame(waveRafRef.current);
       tweensRef.current.forEach((t) => t.kill());
       tweensRef.current = [];
 
@@ -126,27 +140,73 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
         if (wrapperEl) gsap.set(wrapperEl, { rotation: randomInRange(0, 360) });
       }
 
-      // Gentle sway
-      tweensRef.current.push(
-        gsap.to(el, {
-          x: `+=${randomInRange(cfg.sway.xRange[0], cfg.sway.xRange[1])}`,
-          duration: randomInRange(cfg.sway.durationRange[0], cfg.sway.durationRange[1]),
-          ease: 'sine.inOut',
-          repeat: -1,
-          yoyo: true,
-          repeatRefresh: true,
-          delay: tweenDelay,
-        }),
-        gsap.to(el, {
-          y: `+=${randomInRange(cfg.sway.yRange[0], cfg.sway.yRange[1])}`,
-          duration: randomInRange(cfg.sway.durationRange[0], cfg.sway.durationRange[1]) * 1.3,
-          ease: 'sine.inOut',
-          repeat: -1,
-          yoyo: true,
-          repeatRefresh: true,
-          delay: tweenDelay,
-        }),
-      );
+      // ── Compound wave motion — organic water-like drift ──
+      // (To revert to simple sway, uncomment the block below and comment out the wave code)
+      //
+      // tweensRef.current.push(
+      //   gsap.to(el, {
+      //     x: `+=${randomInRange(cfg.sway.xRange[0], cfg.sway.xRange[1])}`,
+      //     duration: randomInRange(cfg.sway.durationRange[0], cfg.sway.durationRange[1]),
+      //     ease: 'sine.inOut', repeat: -1, yoyo: true, repeatRefresh: true, delay: tweenDelay,
+      //   }),
+      //   gsap.to(el, {
+      //     y: `+=${randomInRange(cfg.sway.yRange[0], cfg.sway.yRange[1])}`,
+      //     duration: randomInRange(cfg.sway.durationRange[0], cfg.sway.durationRange[1]) * 1.3,
+      //     ease: 'sine.inOut', repeat: -1, yoyo: true, repeatRefresh: true, delay: tweenDelay,
+      //   }),
+      // );
+
+      // Compound wave: primary current + cross-current + surface ripple
+      // Each layer has different speed and amplitude for organic feel
+      const PRIMARY_AMP_X = 35;     // Main current X (px)           [range: 15–60]
+      const PRIMARY_AMP_Y = 25;     // Main current Y (px)           [range: 10–50]
+      const PRIMARY_PERIOD = 11;    // Slow drift cycle (sec)        [range: 8–16]
+
+      const SECONDARY_AMP_X = 15;   // Cross-current X (px)          [range: 8–25]
+      const SECONDARY_AMP_Y = 12;   // Cross-current Y (px)          [range: 6–20]
+      const SECONDARY_PERIOD = 4.5; // Medium cycle (sec)            [range: 3–7]
+
+      const RIPPLE_AMP_X = 5;       // Surface turbulence X (px)     [range: 2–10]
+      const RIPPLE_AMP_Y = 4;       // Surface turbulence Y (px)     [range: 2–8]
+      const RIPPLE_PERIOD = 1.8;    // Fast jitter cycle (sec)       [range: 1–3]
+
+      waveRunningRef.current = true;
+      const waveStartTime = performance.now() / 1000;
+      const { p1, p2, p3, p4, p5, p6 } = wavePhases;
+
+      const FADE_IN = 4; // seconds to ramp wave from 0 to full amplitude
+
+      const waveTick = () => {
+        if (!waveRunningRef.current) return;
+        const t = performance.now() / 1000 - waveStartTime;
+
+        // Smooth fade-in: 0 → 1 over FADE_IN seconds (ease-in curve)
+        const fade = Math.min(1, t / FADE_IN);
+        const amp = fade * fade; // quadratic ease-in for extra softness
+
+        const wx = amp * (
+          PRIMARY_AMP_X * Math.sin(t * (Math.PI * 2 / PRIMARY_PERIOD) + p1)
+          + SECONDARY_AMP_X * Math.sin(t * (Math.PI * 2 / SECONDARY_PERIOD) + p2)
+          + RIPPLE_AMP_X * Math.sin(t * (Math.PI * 2 / RIPPLE_PERIOD) + p3)
+        );
+
+        const wy = amp * (
+          PRIMARY_AMP_Y * Math.cos(t * (Math.PI * 2 / PRIMARY_PERIOD) + p4)
+          + SECONDARY_AMP_Y * Math.cos(t * (Math.PI * 2 / SECONDARY_PERIOD) + p5)
+          + RIPPLE_AMP_Y * Math.sin(t * (Math.PI * 2 / RIPPLE_PERIOD) + p6)
+        );
+
+        gsap.set(el, { x: wx, y: wy });
+        waveRafRef.current = requestAnimationFrame(waveTick);
+      };
+
+      if (tweenDelay > 0) {
+        gsap.delayedCall(tweenDelay, () => {
+          if (waveRunningRef.current) waveTick();
+        });
+      } else {
+        waveRafRef.current = requestAnimationFrame(waveTick);
+      }
 
       // Continuous rotation
       if (!isRestart || !rotationTweenRef.current) {
@@ -250,6 +310,8 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
       getContainer: () => containerRef.current,
       killTweens: () => {
         wanderActiveRef.current = false;
+        waveRunningRef.current = false;
+        cancelAnimationFrame(waveRafRef.current);
         tweensRef.current.forEach((t) => t.kill());
         tweensRef.current = [];
       },

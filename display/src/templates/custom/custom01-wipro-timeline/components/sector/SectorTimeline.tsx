@@ -221,23 +221,39 @@ export default function SectorTimeline({
     return () => el.removeEventListener('scroll', handleScroll);
   }, [onDecadeChange, sector.id]);
 
-  // ── Pull-to-edge overscroll: content follows finger with resistance, slides back smoothly ──
+  // ── Pull-to-edge overscroll: works with both touch and mouse wheel ──
   useEffect(() => {
     const el = contentRef.current;
     if (!el) return;
 
     let touchStartY = 0;
     let isOverscrolling = false;
-    let currentOffset = 0;
+    let overscrollOffset = 0;
+    let slideBackRaf = 0;
 
     const isAtTop = () => el.scrollTop <= 0;
     const isAtBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
 
+    const animateBack = () => {
+      cancelAnimationFrame(slideBackRaf);
+      const step = () => {
+        overscrollOffset *= 0.85; // ease back toward 0
+        if (Math.abs(overscrollOffset) < 0.5) {
+          overscrollOffset = 0;
+          el.style.transform = '';
+          return;
+        }
+        el.style.transform = `translateY(${overscrollOffset}px)`;
+        slideBackRaf = requestAnimationFrame(step);
+      };
+      slideBackRaf = requestAnimationFrame(step);
+    };
+
+    // ── Touch ──
     const onTouchStart = (e: TouchEvent) => {
       touchStartY = e.touches[0].clientY;
       isOverscrolling = false;
-      currentOffset = 0;
-      el.style.transition = 'none';
+      cancelAnimationFrame(slideBackRaf);
     };
 
     const onTouchMove = (e: TouchEvent) => {
@@ -247,38 +263,56 @@ export default function SectorTimeline({
 
       if (pullingDown || pullingUp) {
         isOverscrolling = true;
-        // Diminishing resistance — harder to pull the further you go
         const sign = dy > 0 ? 1 : -1;
-        const absDy = Math.abs(dy);
-        currentOffset = sign * Math.sqrt(absDy) * 4;
-        el.style.transform = `translateY(${currentOffset}px)`;
+        overscrollOffset = sign * Math.sqrt(Math.abs(dy)) * 4;
+        el.style.transform = `translateY(${overscrollOffset}px)`;
       } else if (isOverscrolling) {
         isOverscrolling = false;
-        currentOffset = 0;
-        el.style.transition = 'transform 0.4s ease-out';
-        el.style.transform = 'translateY(0)';
+        animateBack();
       }
     };
 
     const onTouchEnd = () => {
       if (isOverscrolling) {
         isOverscrolling = false;
-        currentOffset = 0;
-        el.style.transition = 'transform 0.4s ease-out';
-        el.style.transform = 'translateY(0)';
+        animateBack();
+      }
+    };
+
+    // ── Mouse wheel ──
+    const onWheel = (e: WheelEvent) => {
+      const scrollingDown = e.deltaY > 0;
+      const scrollingUp = e.deltaY < 0;
+
+      if ((scrollingUp && isAtTop()) || (scrollingDown && isAtBottom())) {
+        // Accumulate overscroll offset with resistance
+        const sign = scrollingUp ? 1 : -1;
+        overscrollOffset += sign * Math.min(Math.abs(e.deltaY) * 0.3, 8);
+        // Clamp max overscroll
+        overscrollOffset = Math.max(-60, Math.min(60, overscrollOffset));
+        el.style.transform = `translateY(${overscrollOffset}px)`;
+
+        // Auto slide back after scrolling stops
+        cancelAnimationFrame(slideBackRaf);
+        slideBackRaf = requestAnimationFrame(() => {
+          // Wait a tick, then start easing back
+          slideBackRaf = requestAnimationFrame(() => animateBack());
+        });
       }
     };
 
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchmove', onTouchMove, { passive: true });
     el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: true });
 
     return () => {
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('wheel', onWheel);
+      cancelAnimationFrame(slideBackRaf);
       el.style.transform = '';
-      el.style.transition = '';
     };
   }, [sector.id]);
 
