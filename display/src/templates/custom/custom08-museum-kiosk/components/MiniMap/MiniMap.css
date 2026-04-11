@@ -2,17 +2,17 @@
 
 .custom08-museum-kiosk .mini-map {
   position: absolute;
-  bottom: var(--space-xl);
-  right: var(--space-xl);
+  bottom: 32px;
+  right: 32px;
   z-index: 40;
   animation: c08-fadeIn 0.5s var(--ease-smooth) 0.3s both;
 }
 
 .custom08-museum-kiosk .mini-map__frame {
   position: relative;
-  /* Match SVG viewBox aspect ratio: 3486.61 / 2007.18 ~ 1.737 */
-  width: 440px;
-  height: 254px;
+  /* Match SVG viewBox aspect ratio: 3486.61 / 2007.18 ~ 1.737, 20% smaller */
+  width: 352px;
+  height: 203px;
   background: var(--color-bg-overlay);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -40,7 +40,7 @@
 /* Viewport rectangle showing the currently visible area */
 .custom08-museum-kiosk .mini-map__viewport-rect {
   position: absolute;
-  border: 1.5px solid var(--viewport-color, rgba(0, 0, 0, 0.5));
+  border: 1.5px dashed rgba(128, 128, 128, 0.6);
   border-radius: 2px;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.15);
   z-index: 2;

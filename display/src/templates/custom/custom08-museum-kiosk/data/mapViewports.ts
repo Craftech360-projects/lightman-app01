@@ -16,8 +16,8 @@ export const screensaverViewport: MapViewport = {
 };
 
 export const categoriesViewport: MapViewport = {
-  transform: 'translate(0px, 0px) scale(1)',
-  label: 'Gallery selection (same as overview)',
+  transform: 'translate(0px, -3%) scale(0.95)',
+  label: 'Gallery selection',
 };
 
 /**
@@ -86,7 +86,7 @@ export const categoryViewports: Record<CategoryId, MapViewport> = {
  */
 export const categoryCardPositions: Record<CategoryId, { readonly top: string; readonly left?: string; readonly right?: string }> = {
   origin:       { top: '62%', left: '100px' },
-  businesses:   { top: '26%', left: '100px' },
+  businesses:   { top: '22%', left: '50px' },
   community:    { top: '10%', right: '20%' },
 };
 
