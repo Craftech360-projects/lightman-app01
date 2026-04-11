@@ -51,6 +51,7 @@ export function MuseumKioskTemplate({ config }: MuseumKioskTemplateProps) {
           {/* Map layer -- always visible, zoom controlled by state */}
           <MuseumMap
             viewState={state}
+            onSelectCategory={selectCategory}
             onSelectGallery={selectGallery}
             onDeselectGallery={deselectGallery}
           />

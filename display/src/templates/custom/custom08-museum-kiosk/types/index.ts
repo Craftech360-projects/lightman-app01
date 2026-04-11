@@ -95,6 +95,7 @@ export interface PoiConfig {
   positionX: number;
   positionY: number;
   sortOrder: number;
+  photoPosition?: 'top' | 'bottom' | 'left' | 'right';
 }
 
 export interface CategoryOverride {

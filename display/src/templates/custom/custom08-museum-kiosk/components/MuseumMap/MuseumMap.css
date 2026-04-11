@@ -131,13 +131,9 @@
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
 }
 
-/* Photo card above the pin marker */
+/* Photo card base styles */
 .custom08-museum-kiosk .museum-map__poi-photo-card {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%) translateY(8px);
-  margin-bottom: 6px;
   width: 84px;
   background: #fff;
   border-radius: 8px;
@@ -147,14 +143,58 @@
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
-  animation: c08-photoCardIn 0.6s ease-out forwards;
 }
 
-@keyframes c08-photoCardIn {
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
+/* ─── Photo card position: top (default, above pin) ─── */
+.custom08-museum-kiosk .museum-map__poi-photo-card--top {
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  margin-bottom: 6px;
+  animation: c08-photoCardIn-top 0.6s ease-out forwards;
+}
+
+@keyframes c08-photoCardIn-top {
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ─── Photo card position: bottom (below pin) ─── */
+.custom08-museum-kiosk .museum-map__poi-photo-card--bottom {
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  margin-top: 6px;
+  animation: c08-photoCardIn-bottom 0.6s ease-out forwards;
+}
+
+@keyframes c08-photoCardIn-bottom {
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ─── Photo card position: left (left of pin) ─── */
+.custom08-museum-kiosk .museum-map__poi-photo-card--left {
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%) translateX(8px);
+  margin-right: 6px;
+  animation: c08-photoCardIn-left 0.6s ease-out forwards;
+}
+
+@keyframes c08-photoCardIn-left {
+  to { opacity: 1; transform: translateY(-50%) translateX(0); }
+}
+
+/* ─── Photo card position: right (right of pin) ─── */
+.custom08-museum-kiosk .museum-map__poi-photo-card--right {
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%) translateX(-8px);
+  margin-left: 6px;
+  animation: c08-photoCardIn-right 0.6s ease-out forwards;
+}
+
+@keyframes c08-photoCardIn-right {
+  to { opacity: 1; transform: translateY(-50%) translateX(0); }
 }
 
 .custom08-museum-kiosk .museum-map__poi-photo {

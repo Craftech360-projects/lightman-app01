@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 
-const DEFAULT_IDLE_TIMEOUT_MS = 60_000; // 60 seconds
+const DEFAULT_IDLE_TIMEOUT_MS = 20_000; // 20 seconds
 
 /**
  * Resets to screensaver after idle timeout of no touch/pointer activity.

@@ -20,7 +20,6 @@ const TOUCH_HOME_TEMPLATE_TYPES = new Set([
   'app05-interactive-map',
   'app06-media-browser',
   'touch-scroll',
-  'custom08-museum-kiosk',
 ]);
 
 // ==========================================

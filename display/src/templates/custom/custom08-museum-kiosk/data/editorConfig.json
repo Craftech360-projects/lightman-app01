@@ -548,7 +548,8 @@
       "iconColor": "#654627",
       "positionX": 23.63,
       "positionY": 55.59,
-      "sortOrder": 0
+      "sortOrder": 0,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772181330319",
@@ -560,7 +561,8 @@
       "iconColor": "#5d3f27",
       "positionX": 33.36,
       "positionY": 63.52,
-      "sortOrder": 2
+      "sortOrder": 2,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772181400936",
@@ -572,7 +574,8 @@
       "iconColor": "#76302f",
       "positionX": 44.89,
       "positionY": 55.82,
-      "sortOrder": 3
+      "sortOrder": 3,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430171886",
@@ -584,7 +587,8 @@
       "iconColor": "#1c544b",
       "positionX": 7.39,
       "positionY": 60.55,
-      "sortOrder": 3
+      "sortOrder": 3,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430200870",
@@ -596,7 +600,8 @@
       "iconColor": "#c27a34",
       "positionX": 7.34,
       "positionY": 45.91,
-      "sortOrder": 4
+      "sortOrder": 4,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430204779",
@@ -608,7 +613,8 @@
       "iconColor": "#c27b2f",
       "positionX": 8.96,
       "positionY": 31.12,
-      "sortOrder": 5
+      "sortOrder": 5,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430251324",
@@ -620,7 +626,8 @@
       "iconColor": "#2e2e89",
       "positionX": 14.66,
       "positionY": 36.22,
-      "sortOrder": 6
+      "sortOrder": 6,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430280146",
@@ -632,7 +639,8 @@
       "iconColor": "#2c2d88",
       "positionX": 23.75,
       "positionY": 32.34,
-      "sortOrder": 7
+      "sortOrder": 7,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430333021",
@@ -644,7 +652,8 @@
       "iconColor": "#284b79",
       "positionX": 17.92,
       "positionY": 46.84,
-      "sortOrder": 8
+      "sortOrder": 8,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430370010",
@@ -656,7 +665,8 @@
       "iconColor": "#284979",
       "positionX": 27.1,
       "positionY": 29.32,
-      "sortOrder": 9
+      "sortOrder": 9,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430398314",
@@ -668,7 +678,8 @@
       "iconColor": "#2a4978",
       "positionX": 29.12,
       "positionY": 21.5,
-      "sortOrder": 10
+      "sortOrder": 10,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772430401054",
@@ -680,7 +691,8 @@
       "iconColor": "#2b4978",
       "positionX": 37.47,
       "positionY": 25.09,
-      "sortOrder": 11
+      "sortOrder": 11,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1772718082274",
@@ -692,7 +704,8 @@
       "iconColor": "#634329",
       "positionX": 28.65,
       "positionY": 57.89,
-      "sortOrder": 12
+      "sortOrder": 12,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1774375663657",
@@ -704,7 +717,8 @@
       "iconColor": "#644727",
       "positionX": 14.3,
       "positionY": 56.37,
-      "sortOrder": 14
+      "sortOrder": 14,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1774375697109",
@@ -716,7 +730,8 @@
       "iconColor": "#80654b",
       "positionX": 16.94,
       "positionY": 50.51,
-      "sortOrder": 15
+      "sortOrder": 15,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1774375871086",
@@ -728,7 +743,8 @@
       "iconColor": "#0a2e19",
       "positionX": 33.2,
       "positionY": 28.6,
-      "sortOrder": 16
+      "sortOrder": 16,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1774375878010",
@@ -740,7 +756,8 @@
       "iconColor": "#0b4827",
       "positionX": 36.71,
       "positionY": 40.16,
-      "sortOrder": 17
+      "sortOrder": 17,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1774376005681",
@@ -752,7 +769,8 @@
       "iconColor": "#094c4d",
       "positionX": 40.92,
       "positionY": 36.29,
-      "sortOrder": 18
+      "sortOrder": 18,
+      "photoPosition": "top"
     },
     {
       "id": "poi-1774376010227",
@@ -764,7 +782,8 @@
       "iconColor": "#094c4d",
       "positionX": 44.62,
       "positionY": 33.61,
-      "sortOrder": 19
+      "sortOrder": 19,
+      "photoPosition": "top"
     }
   ],
   "customIcons": [],

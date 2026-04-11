@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ViewState, GalleryId, EditorConfig } from '../../types';
+import type { ViewState, CategoryId, GalleryId, EditorConfig } from '../../types';
 import { galleries, galleriesById } from '../../data/galleries';
 import { categoriesById } from '../../data/categories';
 import editorConfigRaw from '../../data/editorConfig.json';
@@ -27,6 +27,7 @@ const auxiliaryGroupIds = [
 
 interface MuseumMapProps {
   readonly viewState: ViewState;
+  readonly onSelectCategory?: (categoryId: CategoryId) => void;
   readonly onSelectGallery?: (galleryId: GalleryId) => void;
   readonly onDeselectGallery?: () => void;
 }
@@ -369,7 +370,7 @@ function sanitizeSvg(svgText: string): Element {
   return svgEl;
 }
 
-export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: MuseumMapProps) {
+export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDeselectGallery }: MuseumMapProps) {
   const svgContainerRef = useRef<HTMLDivElement>(null);
   const [svgViewBox, setSvgViewBox] = useState<{ w: number; h: number } | null>(null);
   const [poiLayerRect, setPoiLayerRect] = useState<{
@@ -813,7 +814,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
 
   // Handle gallery press in category-view
   function handleGalleryDown(e: React.PointerEvent) {
-    if (viewState.screen !== 'category-view' || !onSelectGallery) return;
+    if (viewState.screen !== 'category-view' && viewState.screen !== 'categories') return;
 
     const target = e.target as Element;
     let current: Element | null = target;
@@ -823,7 +824,9 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
       if (current.id) {
         const matchedGallery = galleries.find((g) => { return g.svgGroupId === current!.id; });
         if (matchedGallery) {
-          if (matchedGallery.categoryId === viewState.activeCategoryId) {
+          if (viewState.screen === 'categories' && onSelectCategory) {
+            onSelectCategory(matchedGallery.categoryId as CategoryId);
+          } else if (viewState.screen === 'category-view' && matchedGallery.categoryId === viewState.activeCategoryId && onSelectGallery) {
             onSelectGallery(matchedGallery.id);
           }
           return;
@@ -840,8 +843,8 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
     }
   }
 
-  // Render POI markers from editorConfig
-  const poisForCurrentView = editorConfig.pois.filter((poi) => {
+  // Render POI markers from editorConfig (hide when route paths are shown)
+  const poisForCurrentView = showPaths ? [] : editorConfig.pois.filter((poi) => {
     if (viewState.screen === 'gallery-view' && viewState.activeGalleryId) {
       return poi.galleryId === viewState.activeGalleryId;
     }
@@ -896,7 +899,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
                 >
                   {/* Photo card — shows in gallery-view or when POI is tapped in category-view */}
                   {showPhoto && poi.imageUrl && (
-                    <div className="museum-map__poi-photo-card">
+                    <div className={`museum-map__poi-photo-card museum-map__poi-photo-card--${poi.photoPosition || 'top'}`}>
                       <img
                         className="museum-map__poi-photo"
                         src={poi.imageUrl}
