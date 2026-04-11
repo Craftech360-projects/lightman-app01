@@ -50,7 +50,7 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
     setSelectedIndex(null);
     setCurrentDecade(null);
     setTimeout(() => {
-      setAppState('idle');
+      setAppState('active');
     }, 600);
   }, []);
 

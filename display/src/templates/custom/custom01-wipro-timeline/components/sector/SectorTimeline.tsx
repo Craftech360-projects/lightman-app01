@@ -331,6 +331,7 @@ export default function SectorTimeline({
             width: 3,
             marginLeft: -1.5,
             background: `linear-gradient(180deg, #ffffff 0%, #ffffff66 80%, transparent 100%)`,
+            opacity: 0.5,
             zIndex: 2,
           }}
         />
