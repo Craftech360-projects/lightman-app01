@@ -43,15 +43,19 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
   const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
 
   const resetToIdle = useCallback(() => {
-    // Clear sector selection — triggers reverse animation in AmbientScene.
-    // Keep appState as 'sector' briefly so SectorDetailView stays mounted
-    // while dandelions animate back (avoids flashing the focused dandelion).
     setSelectedSector(null);
     setSelectedIndex(null);
     setCurrentDecade(null);
     setTimeout(() => {
-      setAppState('active');
+      setAppState('idle');
     }, 600);
+  }, []);
+
+  const handleBack = useCallback(() => {
+    setSelectedSector(null);
+    setSelectedIndex(null);
+    setCurrentDecade(null);
+    setAppState('active');
   }, []);
 
   // Check if idle conditions are met: no recent touch AND (sensor clear OR sensor offline)
@@ -130,8 +134,6 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
     setSelectedIndex(index);
     setAppState('sector');
   }, []);
-
-  const handleBack = resetToIdle;
 
   return (
     <FullscreenContainer>
