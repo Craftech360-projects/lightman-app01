@@ -43,13 +43,16 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
   const { isPresent, sensorConnected } = usePresenceSensor({ enabled: true });
 
   const resetToIdle = useCallback(() => {
+    const needsDelay = selectedSector !== null;
     setSelectedSector(null);
     setSelectedIndex(null);
     setCurrentDecade(null);
-    setTimeout(() => {
+    if (needsDelay) {
+      setTimeout(() => { setAppState('idle'); }, 600);
+    } else {
       setAppState('idle');
-    }, 600);
-  }, []);
+    }
+  }, [selectedSector]);
 
   const handleBack = useCallback(() => {
     setSelectedSector(null);
