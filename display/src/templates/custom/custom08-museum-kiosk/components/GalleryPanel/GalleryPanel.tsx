@@ -28,10 +28,6 @@ export function GalleryPanel({ galleryId, visible }: GalleryPanelProps) {
         left: position.left,
       } as React.CSSProperties}
     >
-      <svg className="gallery-card__star" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <path d={STAR_PATH} fill="currentColor" transform="translate(12,12) scale(0.65) translate(-12,-12)" />
-      </svg>
       <h2 className="gallery-card__title">{gallery.name}</h2>
       <p className="gallery-card__desc">{gallery.description}</p>
     </div>

@@ -378,6 +378,16 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
     w: number; h: number; l: number; t: number;
   } | null>(null);
   const [showPaths, setShowPaths] = useState(false);
+  const [tappedPoiId, setTappedPoiId] = useState<string | null>(null);
+  const tappedPoiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Clear tapped POI when leaving category view
+  useEffect(() => {
+    if (viewState.screen !== 'category-view') {
+      setTappedPoiId(null);
+      if (tappedPoiTimerRef.current) clearTimeout(tappedPoiTimerRef.current);
+    }
+  }, [viewState.screen]);
 
   const handHint = useHandHint({
     screen: viewState.screen,
@@ -873,6 +883,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
             {poisForCurrentView.map((poi) => {
               const isGalleryView = viewState.screen === 'gallery-view'
                 || (handHint.flashGalleryId != null && poi.galleryId === handHint.flashGalleryId);
+              const showPhoto = isGalleryView || tappedPoiId === poi.id;
               return (
                 <div
                   key={poi.id}
@@ -882,9 +893,14 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
                     top: poi.positionY + '%',
                   }}
                   title={poi.title}
+                  onPointerUp={!isGalleryView ? () => {
+                    if (tappedPoiTimerRef.current) clearTimeout(tappedPoiTimerRef.current);
+                    setTappedPoiId(poi.id);
+                    tappedPoiTimerRef.current = setTimeout(() => setTappedPoiId(null), 10000);
+                  } : undefined}
                 >
-                  {/* Photo card above pin (gallery-view only) */}
-                  {isGalleryView && poi.imageUrl && (
+                  {/* Photo card — shows in gallery-view or when POI is tapped in category-view */}
+                  {showPhoto && poi.imageUrl && (
                     <div className="museum-map__poi-photo-card">
                       <img
                         className="museum-map__poi-photo"
@@ -951,25 +967,7 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
           </div>
         )}
 
-        {/* Hand hint animation */}
-        {handHint.active && poiLayerRect && (
-          <div
-            className="museum-map__poi-layer"
-            style={{
-              width: poiLayerRect.w + 'px',
-              height: poiLayerRect.h + 'px',
-              left: poiLayerRect.l + 'px',
-              top: poiLayerRect.t + 'px',
-              pointerEvents: 'none',
-            }}
-          >
-            <HandHint
-              positionX={handHint.positionX}
-              positionY={handHint.positionY}
-              isTapping={handHint.isTapping}
-            />
-          </div>
-        )}
+        {/* Hand hint animation — disabled */}
       </div>
     </div>
   );
