@@ -3,8 +3,8 @@
   position: absolute;
   z-index: 35;
   opacity: 0;
-  -webkit-transform: translateY(20px) scale(0.65);
-  transform: translateY(20px) scale(0.65);
+  -webkit-transform: translateY(20px) scale(0.52);
+  transform: translateY(20px) scale(0.52);
   -webkit-transform-origin: top left;
   transform-origin: top left;
   -webkit-animation: c08-catInfoFadeIn var(--duration-slow) var(--ease-cinematic) forwards;
@@ -15,16 +15,16 @@
 @-webkit-keyframes c08-catInfoFadeIn {
   to {
     opacity: 1;
-    -webkit-transform: translateY(0) scale(0.65);
-    transform: translateY(0) scale(0.65);
+    -webkit-transform: translateY(0) scale(0.52);
+    transform: translateY(0) scale(0.52);
   }
 }
 
 @keyframes c08-catInfoFadeIn {
   to {
     opacity: 1;
-    -webkit-transform: translateY(0) scale(0.65);
-    transform: translateY(0) scale(0.65);
+    -webkit-transform: translateY(0) scale(0.52);
+    transform: translateY(0) scale(0.52);
   }
 }
 

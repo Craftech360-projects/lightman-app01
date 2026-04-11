@@ -69,7 +69,7 @@
   --duration-fast: 250ms;
   --duration-normal: 500ms;
   --duration-slow: 800ms;
-  --duration-zoom: 1200ms;
+  --duration-zoom: 2400ms;
 
   /* Borders */
   --radius-sm: 8px;
