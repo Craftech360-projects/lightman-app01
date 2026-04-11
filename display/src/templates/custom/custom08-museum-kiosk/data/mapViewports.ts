@@ -94,15 +94,15 @@ export const categoryCardPositions: Record<CategoryId, { readonly top: string; r
  * Per-gallery card positions for the floating GalleryCard.
  */
 export const galleryCardPositions: Record<GalleryId, { readonly top: string; readonly left: string }> = {
-  prologue:             { top: '50%', left: '30%' },
-  'wipro-experience':   { top: '38%', left: '50%' },
-  'people-garden':      { top: '40%', left: '10%' },
-  'it-story':           { top: '30%', left: '44%' },
-  'consumer-care':      { top: '38%', left: '40%' },
-  'factory-experience': { top: '90%', left: '38%' },
-  'spirit-of-wipro':    { top: '50%', left: '30%' },
-  wintrol:              { top: '42%', left: '44%' },
-  foundation:           { top: '70%', left: '52%' },
+  prologue:             { top: '40%', left: '30%' },
+  'wipro-experience':   { top: '35%', left: '55%' },
+  'people-garden':      { top: '20%', left: '25%' },
+  'it-story':           { top: '35%', left: '45%' },
+  'consumer-care':      { top: '55%', left: '25%' },
+  'factory-experience': { top: '65%', left: '25%' },
+  'spirit-of-wipro':    { top: '50%', left: '25%' },
+  wintrol:              { top: '45%', left: '35%' },
+  foundation:           { top: '60%', left: '50%' },
 };
 
 /**
