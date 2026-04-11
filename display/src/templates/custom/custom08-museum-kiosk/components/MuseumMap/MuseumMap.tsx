@@ -10,7 +10,6 @@ import {
   youAreHerePosition,
 } from '../../data/mapViewports';
 import { useHandHint } from '../../hooks/useHandHint';
-import { HandHint } from '../HandHint/HandHint';
 import mapSvgUrl from '../../svg/museum-map.svg';
 import './MuseumMap.css';
 

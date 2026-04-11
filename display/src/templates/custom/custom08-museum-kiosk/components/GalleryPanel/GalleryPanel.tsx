@@ -3,9 +3,6 @@ import { galleriesById } from '../../data/galleries';
 import { galleryCardPositions } from '../../data/mapViewports';
 import './GalleryPanel.css';
 
-// Same star path used by POI markers in MuseumMap
-const STAR_PATH = 'M12 2 L14.25 8.91 L21.51 8.91 L15.63 13.18 L17.88 20.09 L12 15.82 L6.12 20.09 L8.37 13.18 L2.49 8.91 L9.75 8.91 Z';
-
 interface GalleryPanelProps {
   readonly galleryId: GalleryId | null;
   readonly visible: boolean;
