@@ -9,7 +9,6 @@ import {
   categoryViewports,
   youAreHerePosition,
 } from '../../data/mapViewports';
-import { useHandHint } from '../../hooks/useHandHint';
 import mapSvgUrl from '../../svg/museum-map.svg';
 import './MuseumMap.css';
 
@@ -388,11 +387,8 @@ export function MuseumMap({ viewState, onSelectGallery, onDeselectGallery }: Mus
     }
   }, [viewState.screen]);
 
-  const handHint = useHandHint({
-    screen: viewState.screen,
-    activeCategoryId: viewState.activeCategoryId,
-    handHintEnabled: editorConfig.handHintEnabled,
-  });
+  // Hand hint disabled — was causing gallery flash animations even without the hand visible
+  const handHint = { active: false, flashGalleryId: null as string | null, positionX: 0, positionY: 0, isTapping: false };
 
   const transform = getTransformForState(viewState);
 

@@ -133,8 +133,8 @@ export function MuseumScene({ screen, onTapWelcome }: MuseumSceneProps) {
       }
 
       const slideDistance = 600;
-      const slideDuration = 700;
-      const staggerDelay = 150;
+      const slideDuration = 1000;
+      const staggerDelay = 250;
 
       const wrappers = container.querySelectorAll('.' + NAV_WRAPPER_CLASS);
       wrappers.forEach(function slideGroup(wrapper, i) {

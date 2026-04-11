@@ -9,7 +9,7 @@
   cursor: pointer;
   -webkit-transition: transform 100ms var(--ease-smooth);
   transition: transform 100ms var(--ease-smooth);
-  animation: c08-fadeIn 0.3s var(--ease-smooth) both;
+  animation: c08-fadeIn 0.5s var(--ease-smooth) both;
 }
 
 .custom08-museum-kiosk .back-button:active {

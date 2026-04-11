@@ -15,7 +15,7 @@
   border: 1px solid rgba(0, 0, 0, 0.06);
   opacity: 0;
   transform: translateY(12px);
-  animation: c08-galleryCardIn 0.5s var(--ease-cinematic) 0.2s forwards;
+  animation: c08-galleryCardIn 0.8s var(--ease-cinematic) 0.2s forwards;
   pointer-events: none;
 }
 
