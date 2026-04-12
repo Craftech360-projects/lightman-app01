@@ -40,9 +40,15 @@ Each label is a bare `<g>` containing 8–9 `<path>` elements that share the sam
 **Solution** (`MuseumMap.tsx`):
 1. During SVG load, labels are **extracted** from their parent groups into a new top-level `<g id="gallery-number-labels">`.
 2. Each extracted `<g>` is tagged with `data-gallery-label="<gallery-id>"`.
-3. The color state `useEffect` styles them independently:
-   - **Zoomed (category/gallery view)**: active category labels keep original fill; inactive labels get `#c0c0c0` (light grey).
-   - **Not zoomed (screensaver/categories)**: reset to original SVG fill colors.
+3. The color state `useEffect` styles them per view state:
+
+| State | Condition | Fill | Opacity |
+|---|---|---|---|
+| **Default** | screensaver / categories screen | Original SVG color | 1 |
+| **Category active** | gallery's category is selected, no gallery focused | Original SVG color | 1 |
+| **Gallery active** | this specific gallery is selected | `#ffffff` (white) | 1 |
+| **Gallery inactive** | sibling in same category, different gallery selected | Original SVG color | 0.47 |
+| **Category inactive** | gallery belongs to a different category | `#c0c0c0` (light grey) | 1 |
 
 **Identification logic**: The code finds the label `<g>` by querying for the first `.stNN` path, checking its parent is a bare `<g>` (no `id`) containing 7+ paths of the same class.
 

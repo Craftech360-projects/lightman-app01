@@ -810,6 +810,8 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
     }
 
     // Style "GALLERY N" number labels independently of gallery groups
+    // States: gallery_active → white | gallery_inactive → original, 47% opacity
+    //         category_active → original | category_inactive → #c0c0c0
     const numberLabels = svgContainer.querySelector('#gallery-number-labels');
     if (numberLabels) {
       const labelGroups = numberLabels.querySelectorAll('[data-gallery-label]');
@@ -820,11 +822,27 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
         if (!gal) continue;
         const paths = labelEl.querySelectorAll('path');
         if (isZoomed) {
-          const isActive = gal.categoryId === viewState.activeCategoryId;
           labelEl.style.visibility = 'visible';
-          labelEl.style.opacity = '1';
+          let fill = '';
+          let opacity = '1';
+          if (viewState.activeGalleryId) {
+            // Gallery view
+            if (galId === viewState.activeGalleryId) {
+              fill = '#ffffff';
+            } else if (gal.categoryId === viewState.activeCategoryId) {
+              opacity = '0.47';
+            } else {
+              fill = '#c0c0c0';
+            }
+          } else if (viewState.activeCategoryId) {
+            // Category view
+            if (gal.categoryId !== viewState.activeCategoryId) {
+              fill = '#c0c0c0';
+            }
+          }
+          labelEl.style.opacity = opacity;
           for (let p = 0; p < paths.length; p++) {
-            (paths[p] as unknown as HTMLElement).style.fill = isActive ? '' : '#c0c0c0';
+            (paths[p] as unknown as HTMLElement).style.fill = fill;
           }
         } else {
           labelEl.style.visibility = '';
