@@ -639,6 +639,15 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
             } else {
               for (let f = 0; f < fills.length; f++) {
                 if (getPatternFillId(fills[f])) continue;
+                // Dot textures (st96): keep original fill, dim with opacity
+                // Grid lines (st39): keep fill:none, don't make visible
+                if (fills[f].classList.contains('st96') && stateName === 'gallery_inactive') {
+                  (fills[f] as HTMLElement).style.display = '';
+                  (fills[f] as HTMLElement).style.fill = '';
+                  (fills[f] as HTMLElement).style.opacity = '0.47';
+                  continue;
+                }
+                if (fills[f].classList.contains('st39')) continue;
                 (fills[f] as HTMLElement).style.display = '';
                 (fills[f] as HTMLElement).style.fill = stateConfig.fillOverride;
                 (fills[f] as HTMLElement).style.opacity = '1';
