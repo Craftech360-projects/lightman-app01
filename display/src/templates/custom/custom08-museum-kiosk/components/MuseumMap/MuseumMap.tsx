@@ -25,6 +25,19 @@ const auxiliaryGroupIds = [
   'gallery_Proluge', 'entry',
 ];
 
+/** CSS classes for "GALLERY N" vector-text labels in the SVG (path-based, not <text>) */
+const galleryNumberLabelClasses: Record<string, string> = {
+  'wipro-experience': 'st86',   // Gallery 1
+  'prologue': 'st51',           // Gallery 2
+  'people-garden': 'st58',      // Gallery 3
+  'factory-experience': 'st62', // Gallery 4
+  'consumer-care': 'st91',      // Gallery 5
+  'wintrol': 'st93',            // Gallery 6
+  'it-story': 'st17',           // Gallery 7
+  'spirit-of-wipro': 'st98',    // Gallery 8
+  'foundation': 'st54',         // Gallery 9
+};
+
 interface MuseumMapProps {
   readonly viewState: ViewState;
   readonly onSelectCategory?: (categoryId: CategoryId) => void;
@@ -428,6 +441,11 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
           for (let i = 0; i < textEls.length; i++) {
             textEls[i].remove();
           }
+          // Remove path-based gallery name labels (e.g. "Foundation", "IT Story")
+          const nameLabels = Array.from(layer1.querySelectorAll('[id^="Layer_1-2-g-1-text-"]'));
+          for (let nl = 0; nl < nameLabels.length; nl++) {
+            nameLabels[nl].remove();
+          }
         }
 
         // Show the outline layer
@@ -471,6 +489,25 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
             linkedImages[j].remove();
           }
         }
+
+        // Extract "GALLERY N" number labels into a separate top-level group
+        // so they render independently of gallery group visibility/opacity
+        const labelLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        labelLayer.setAttribute('id', 'gallery-number-labels');
+        const labelGalIds = Object.keys(galleryNumberLabelClasses);
+        for (let li = 0; li < labelGalIds.length; li++) {
+          const cls = galleryNumberLabelClasses[labelGalIds[li]];
+          const firstPath = sanitizedSvg.querySelector('.' + cls);
+          if (!firstPath || !firstPath.parentElement) continue;
+          const parentG = firstPath.parentElement;
+          if (parentG.tagName.toLowerCase() !== 'g' || parentG.id) continue;
+          const sameClassCount = parentG.querySelectorAll('.' + cls).length;
+          if (sameClassCount >= 7) {
+            parentG.setAttribute('data-gallery-label', labelGalIds[li]);
+            labelLayer.appendChild(parentG);
+          }
+        }
+        sanitizedSvg.appendChild(labelLayer);
 
         stampEditorIds(sanitizedSvg);
       })
@@ -769,6 +806,33 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
         if (!raEl) continue;
         raEl.style.opacity = '';
         raEl.style.pointerEvents = '';
+      }
+    }
+
+    // Style "GALLERY N" number labels independently of gallery groups
+    const numberLabels = svgContainer.querySelector('#gallery-number-labels');
+    if (numberLabels) {
+      const labelGroups = numberLabels.querySelectorAll('[data-gallery-label]');
+      for (let lg = 0; lg < labelGroups.length; lg++) {
+        const labelEl = labelGroups[lg] as HTMLElement;
+        const galId = labelEl.getAttribute('data-gallery-label') || '';
+        const gal = galleriesById[galId];
+        if (!gal) continue;
+        const paths = labelEl.querySelectorAll('path');
+        if (isZoomed) {
+          const isActive = gal.categoryId === viewState.activeCategoryId;
+          labelEl.style.visibility = 'visible';
+          labelEl.style.opacity = '1';
+          for (let p = 0; p < paths.length; p++) {
+            (paths[p] as HTMLElement).style.fill = isActive ? '' : '#c0c0c0';
+          }
+        } else {
+          labelEl.style.visibility = '';
+          labelEl.style.opacity = '';
+          for (let p = 0; p < paths.length; p++) {
+            (paths[p] as HTMLElement).style.fill = '';
+          }
+        }
       }
     }
   }, [viewState.screen, viewState.activeCategoryId, viewState.activeGalleryId, showPaths]);
