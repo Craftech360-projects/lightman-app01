@@ -124,6 +124,14 @@ export function MiniMap({
             groupEl.setAttribute('data-gallery-id', galleries[g].id);
           }
         }
+
+        // Hide route layers by default (shown per-category in visual states effect)
+        const layer21 = svgEl.querySelector('#Layer_21') as HTMLElement | null;
+        if (layer21) layer21.style.display = 'none';
+        const st31Path = svgEl.querySelector('.st31') as HTMLElement | null;
+        if (st31Path?.parentElement) {
+          (st31Path.parentElement as HTMLElement).style.display = 'none';
+        }
       })
       .catch((err) => {
         if (err instanceof Error && err.name === 'AbortError') return;
@@ -169,6 +177,40 @@ export function MiniMap({
           groupEl.style.filter = 'grayscale(1)';
         }
       }
+    }
+
+    // Route paths: show category-specific paths in the minimap
+    const layer21 = container.querySelector('#Layer_21') as HTMLElement | null;
+    const st31Path = container.querySelector('.st31') as HTMLElement | null;
+    const st31Group = st31Path?.parentElement as HTMLElement | null;
+
+    // Hide all route layers by default
+    if (layer21) layer21.style.display = 'none';
+    if (st31Group && st31Group !== container) st31Group.style.display = 'none';
+
+    if (activeCategoryId === 'origin' && layer21) {
+      // Show only .st27 path from Layer_21
+      layer21.style.display = '';
+      const children = layer21.children;
+      for (let lc = 0; lc < children.length; lc++) {
+        (children[lc] as HTMLElement).style.display = 'none';
+      }
+      const st27Path = layer21.querySelector('.st27') as HTMLElement | null;
+      if (st27Path) {
+        st27Path.style.display = '';
+        const parent = st27Path.parentElement;
+        if (parent && parent !== layer21) parent.style.display = '';
+      }
+    } else if (activeCategoryId === 'businesses' && layer21) {
+      // Show all route paths in Layer_21
+      layer21.style.display = '';
+      const children = layer21.children;
+      for (let lc = 0; lc < children.length; lc++) {
+        (children[lc] as HTMLElement).style.display = '';
+      }
+    } else if (activeCategoryId === 'community' && st31Group) {
+      // Show .st31 path group
+      st31Group.style.display = '';
     }
 
     // Gray out non-gallery structural groups when a category is selected
