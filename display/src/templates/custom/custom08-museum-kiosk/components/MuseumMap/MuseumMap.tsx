@@ -824,13 +824,13 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
           labelEl.style.visibility = 'visible';
           labelEl.style.opacity = '1';
           for (let p = 0; p < paths.length; p++) {
-            (paths[p] as HTMLElement).style.fill = isActive ? '' : '#c0c0c0';
+            (paths[p] as unknown as HTMLElement).style.fill = isActive ? '' : '#c0c0c0';
           }
         } else {
           labelEl.style.visibility = '';
           labelEl.style.opacity = '';
           for (let p = 0; p < paths.length; p++) {
-            (paths[p] as HTMLElement).style.fill = '';
+            (paths[p] as unknown as HTMLElement).style.fill = '';
           }
         }
       }
