@@ -202,12 +202,14 @@ export function MiniMap({
         if (parent && parent !== layer21) parent.style.display = '';
       }
     } else if (activeCategoryId === 'businesses' && layer21) {
-      // Show all route paths in Layer_21
+      // Show all route paths in Layer_21 except .st27 (origin-only)
       layer21.style.display = '';
       const children = layer21.children;
       for (let lc = 0; lc < children.length; lc++) {
         (children[lc] as HTMLElement).style.display = '';
       }
+      const st27Path = layer21.querySelector('.st27') as HTMLElement | null;
+      if (st27Path) st27Path.style.display = 'none';
     } else if (activeCategoryId === 'community' && st31Group) {
       // Show .st31 path group
       st31Group.style.display = '';
