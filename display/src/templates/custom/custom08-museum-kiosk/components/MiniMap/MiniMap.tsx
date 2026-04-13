@@ -48,8 +48,15 @@ function computeViewportRect(transform: string) {
 
 /** Sanitize SVG for minimap: strip scripts, event handlers, text elements */
 function sanitizeMiniSvg(svgText: string): Element {
+  if (!svgText.trim()) {
+    throw new Error('Mini map SVG response was empty');
+  }
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, 'image/svg+xml');
+  const parserError = doc.querySelector('parsererror');
+  if (parserError) {
+    throw new Error(`Mini map SVG parse failed: ${parserError.textContent?.trim() || 'Unknown parser error'}`);
+  }
   const svgEl = doc.documentElement;
 
   // Remove dangerous elements
@@ -104,7 +111,16 @@ export function MiniMap({
     const controller = new AbortController();
 
     fetch(mapSvgUrl, { signal: controller.signal })
-      .then((res) => res.text())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to load mini map SVG: ${res.status} ${res.statusText}`);
+        }
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('image/svg+xml')) {
+          throw new Error(`Mini map SVG returned unexpected content type: ${contentType || 'unknown'}`);
+        }
+        return res.text();
+      })
       .then((svgText) => {
         if (controller.signal.aborted) return;
 

@@ -96,7 +96,7 @@ export const categoryCardPositions: Record<CategoryId, { readonly top: string; r
 export const galleryCardPositions: Record<GalleryId, { readonly top: string; readonly left: string }> = {
   prologue:             { top: '45%', left: '20%' },
   'wipro-experience':   { top: '25%', left: '45%' },
-  'people-garden':      { top: '20%', left: '25%' },
+  'people-garden':      { top: '24%', left: '23%' },
   'it-story':           { top: '35%', left: '45%' },
   'consumer-care':      { top: '55%', left: '15%' },
   'factory-experience': { top: '65%', left: '15%' },

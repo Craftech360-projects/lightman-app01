@@ -16,7 +16,7 @@ const editorConfig = editorConfigRaw as unknown as EditorConfig;
 const POI_LABEL_GAP_PX = 8;
 const POI_MARKER_SPACING_GAP_PX = 8;
 const POI_CLAMP_PADDING_PX = 8;
-const POI_CARD_MAX_WIDTH_PX = 140;
+const POI_CARD_MAX_WIDTH_PX = 120;
 const POI_CARD_MAX_HEIGHT_PX = 110;
 const DEFAULT_POI_CARD_ASPECT_RATIO = 84 / 64;
 const POI_CARD_GAP_PX = 12;
@@ -27,7 +27,16 @@ const INACTIVE_LABEL_FILTER_ID = 'museum-map-inactive-label-thin';
 const INACTIVE_LABEL_FILTER_ERODE_RADIUS = '0.5';
 const LOCKED_POI_MARKER_IDS = new Set([
   'poi-1772718082274', // Gallery 2 middle star: Dr. GUBANOO PREMJI
+  'poi-1774375697109', // Gallery 3 upper star: People Garden striped-wall image
 ]);
+const LOCKED_POI_MARKER_OFFSETS: Record<string, { x: number; y: number }> = {
+  'poi-1772718082274': { x: 14, y: 0 },
+  'poi-1774375697109': { x: 0, y: 0 },
+};
+const LOCKED_POI_CARD_LAYOUTS: Record<string, { position: PoiCardPosition; dx: number; dy: number }> = {
+  // Gallery 3 upper image card should sit left of the text card, slightly above the star.
+  'poi-1774375697109': { position: 'left', dx: -8, dy: -48 },
+};
 const APP_OVERLAY_BLOCKER_SELECTORS = [
   '.custom08-museum-kiosk .back-button',
   '.custom08-museum-kiosk .category-info-panel',
@@ -538,8 +547,15 @@ function applySharedElementFills(
 
 /** Sanitize SVG: strip scripts and inline event handlers */
 function sanitizeSvg(svgText: string): Element {
+  if (!svgText.trim()) {
+    throw new Error('Museum map SVG response was empty');
+  }
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, 'image/svg+xml');
+  const parserError = doc.querySelector('parsererror');
+  if (parserError) {
+    throw new Error(`Museum map SVG parse failed: ${parserError.textContent?.trim() || 'Unknown parser error'}`);
+  }
   const svgEl = doc.documentElement;
 
   svgEl.querySelectorAll('script, foreignObject').forEach((s) => s.remove());
@@ -788,6 +804,37 @@ function clampPoiPoint(
   };
 }
 
+function getLockedPoiPoint(
+  poiId: string,
+  basePoint: PoiPoint,
+  layerSize: { w: number; h: number },
+): PoiPoint {
+  const offset = LOCKED_POI_MARKER_OFFSETS[poiId];
+  return clampPoiPoint({
+    x: basePoint.x + (offset?.x || 0),
+    y: basePoint.y + (offset?.y || 0),
+  }, layerSize);
+}
+
+function getLockedPoiCardRect(
+  poiId: string,
+  markerPoint: PoiPoint,
+  markerFootprint: PoiMarkerFootprint,
+  cardSize: PoiCardSize,
+  layerSize: { w: number; h: number },
+): PoiCollisionRect | null {
+  const locked = LOCKED_POI_CARD_LAYOUTS[poiId];
+  if (!locked) return null;
+  return clampRectToLayer(
+    offsetRect(
+      getCardBaseRect(markerPoint, locked.position, markerFootprint, cardSize),
+      locked.dx,
+      locked.dy,
+    ),
+    layerSize,
+  );
+}
+
 function prependUnique(
   value: PoiCardPosition,
   list: readonly PoiCardPosition[],
@@ -1002,7 +1049,16 @@ export function MuseumMap({
     const controller = new AbortController();
 
     fetch(mapSvgUrl, { signal: controller.signal })
-      .then((res) => res.text())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to load museum map SVG: ${res.status} ${res.statusText}`);
+        }
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('image/svg+xml')) {
+          throw new Error(`Museum map SVG returned unexpected content type: ${contentType || 'unknown'}`);
+        }
+        return res.text();
+      })
       .then((svgText) => {
         if (controller.signal.aborted) return;
 
@@ -1712,7 +1768,7 @@ export function MuseumMap({
         y: (poi.positionY / 100) * poiLayerRect.h,
       };
       const marker = LOCKED_POI_MARKER_IDS.has(poi.id)
-        ? clampPoiPoint(basePoint, poiLayerRect)
+        ? getLockedPoiPoint(poi.id, basePoint, poiLayerRect)
         : placePoiWithoutOverlap(
           basePoint,
           markerFootprint.radius,
@@ -1745,7 +1801,13 @@ export function MuseumMap({
       const cardSize = getPoiCardSize(imageAspectRatios[item.resolvedImageUrl]);
 
       const markerRectsWithoutSelf = markerRects.filter((_mr, idx) => idx !== i);
-      const card = placeCardWithoutOverlap(
+      const card = getLockedPoiCardRect(
+        item.poi.id,
+        layout.marker,
+        markerFootprint,
+        cardSize,
+        poiLayerRect,
+      ) || placeCardWithoutOverlap(
         layout.marker,
         markerFootprint,
         item.poi.photoPosition,

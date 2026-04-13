@@ -34,6 +34,10 @@ import agentUpdatesRoutes from './routes/agentUpdates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function isDisplayAssetRequest(requestPath: string): boolean {
+  return path.extname(requestPath) !== '';
+}
+
 export function createApp(): express.Application {
   const app = express();
 
@@ -248,7 +252,10 @@ net start LightmanAgent
   // --- Serve display SPA static files (production) ---
   const displayDist = path.resolve(__dirname, '../../display/dist');
   app.use('/display', express.static(displayDist));
-  app.get('/display/*', (_req: express.Request, res: express.Response) => {
+  app.get('/display/*', (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (isDisplayAssetRequest(req.path)) {
+      return next();
+    }
     res.sendFile(path.join(displayDist, 'index.html'));
   });
 

@@ -29,7 +29,7 @@
 /* ─── Star icon ─── */
 .custom08-museum-kiosk .gallery-card__star {
   position: absolute;
-  top: 7px;
+  top: 4px;
   right: 7px;
   width: 20px;
   height: 20px;
@@ -45,7 +45,7 @@
   letter-spacing: -0.2px;
   line-height: 1.15;
   margin-bottom: 2px;
-  padding-right: 0;
+  padding-right: 26px;
 }
 
 /* ─── Description ─── */

@@ -46,6 +46,22 @@ function scopeSvgText(svgText: string, suffix: string): string {
   return result;
 }
 
+function parseCircleSvg(svgText: string, categoryId: string): SVGElement {
+  if (!svgText.trim()) {
+    throw new Error(`Category circle SVG response was empty for ${categoryId}`);
+  }
+
+  const scopedText = scopeSvgText(svgText, categoryId);
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(scopedText, 'image/svg+xml');
+  const parserError = doc.querySelector('parsererror');
+  if (parserError) {
+    throw new Error(`Category circle SVG parse failed for ${categoryId}: ${parserError.textContent?.trim() || 'Unknown parser error'}`);
+  }
+
+  return doc.documentElement as unknown as SVGElement;
+}
+
 /**
  * Single circle button that loads its SVG inline with scoped styles,
  * then applies rotation animation only to the <circle> element.
@@ -66,17 +82,21 @@ function CircleButton(props: {
     const controller = new AbortController();
 
     fetch(props.svgSrc, { signal: controller.signal })
-      .then((res) => res.text())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to load category circle SVG: ${res.status} ${res.statusText}`);
+        }
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('image/svg+xml')) {
+          throw new Error(`Category circle SVG returned unexpected content type: ${contentType || 'unknown'}`);
+        }
+        return res.text();
+      })
       .then((svgText) => {
         if (controller.signal.aborted) return;
         if (!container) return;
 
-        // Scope all classes and IDs to prevent cross-SVG leaks
-        const scopedText = scopeSvgText(svgText, props.categoryId);
-
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(scopedText, 'image/svg+xml');
-        const svgEl = doc.documentElement;
+        const svgEl = parseCircleSvg(svgText, props.categoryId);
 
         // Add class for sizing
         svgEl.setAttribute('class', 'category-circles__circle-svg');
@@ -99,6 +119,7 @@ function CircleButton(props: {
       })
       .catch((err) => {
         if (err instanceof Error && err.name === 'AbortError') return;
+        console.error('Failed to load category circle SVG:', props.categoryId, err);
       });
 
     return () => {
