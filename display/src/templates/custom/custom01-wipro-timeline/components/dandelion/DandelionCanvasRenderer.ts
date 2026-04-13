@@ -8,7 +8,7 @@
 import { PATHS, SVG_VIEWBOX_W, SVG_ORIGIN_X, SVG_ORIGIN_Y } from './dandelionPaths';
 
 /** Number of keyframes in the breathing cycle */
-const FRAME_COUNT = 70;
+const FRAME_COUNT = 250;
 
 /** Max scale for breathing (matches original 1.06) */
 const BREATH_SCALE = 1.06;
@@ -106,6 +106,12 @@ export function prerenderBreathingFrames(color: string, size: number): HTMLCanva
   // Use square dimensions to prevent aspect-ratio distortion
   const canvasSize = size + padding * 2;
 
+  // Scale by devicePixelRatio for crisp rendering on HiDPI / 4K screens
+  const dpr = window.devicePixelRatio || 1;
+  const scaledSize = Math.round(canvasSize * dpr);
+  const scaledPadding = Math.round(padding * dpr);
+  const scaledRenderSize = Math.round(size * dpr);
+
   // The breathing cycle duration — spread frames evenly across one full cycle
   // Use ~3 seconds as the base cycle (matches the original animation feel)
   const cycleDuration = 3;
@@ -113,11 +119,11 @@ export function prerenderBreathingFrames(color: string, size: number): HTMLCanva
 
   for (let f = 0; f < FRAME_COUNT; f++) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvasSize;
-    canvas.height = canvasSize;
+    canvas.width = scaledSize;
+    canvas.height = scaledSize;
     const ctx = canvas.getContext('2d')!;
     const time = (f / FRAME_COUNT) * cycleDuration;
-    renderFrame(ctx, color, size, time, padding);
+    renderFrame(ctx, color, scaledRenderSize, time, scaledPadding);
     frames.push(canvas);
   }
 

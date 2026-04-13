@@ -372,8 +372,8 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
         >
           <canvas
             ref={canvasRef}
-            width={size + 2 * Math.ceil(size * 0.1)}
-            height={size + 2 * Math.ceil(size * 0.1)}
+            width={Math.round((size + 2 * Math.ceil(size * 0.1)) * (window.devicePixelRatio || 1))}
+            height={Math.round((size + 2 * Math.ceil(size * 0.1)) * (window.devicePixelRatio || 1))}
             style={{
               display: 'block',
               position: 'absolute',
