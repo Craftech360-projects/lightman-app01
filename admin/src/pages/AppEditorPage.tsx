@@ -262,7 +262,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   },
   'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idle: null },
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
-  'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null },
+  'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
   'diagnostics': {},
 };
 

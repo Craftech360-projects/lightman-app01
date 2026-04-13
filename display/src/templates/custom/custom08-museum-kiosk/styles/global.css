@@ -15,23 +15,23 @@
 /* ─── CSS Variables (scoped to template root) ─── */
 .custom08-museum-kiosk {
   /* Category Colors */
-  --color-origin: #ce847e;
-  --color-origin-dim: #ce847e66;
-  --color-businesses: #6377db;
-  --color-businesses-dim: #6377db66;
-  --color-community: #009853;
-  --color-community-dim: #00985366;
+  --color-origin: #c96e69;
+  --color-origin-dim: #c96e6966;
+  --color-businesses: #0c3c75;
+  --color-businesses-dim: #0c3c7566;
+  --color-community: #0c4728;
+  --color-community-dim: #0c472866;
 
   /* Gallery Colors */
-  --color-prologue: #634329;
-  --color-wipro-experience: #773736;
-  --color-it-story: #353535;
-  --color-consumer-care: #c87137;
-  --color-factory-experience: #388279;
-  --color-spirit-of-wipro: #009853;
-  --color-wintrol: #5555bc;
-  --color-people-garden: #5e8a5a;
-  --color-foundation: #5bb8d2;
+  --color-prologue: #7a4e31;
+  --color-wipro-experience: #c96e69;
+  --color-it-story: #0c3c75;
+  --color-consumer-care: #c16e14;
+  --color-factory-experience: #053d32;
+  --color-spirit-of-wipro: #0c4728;
+  --color-wintrol: #8484c7;
+  --color-people-garden: #3a280f;
+  --color-foundation: #094c4c;
 
   /* Neutral Palette */
   --color-bg: #f2f2f5;
@@ -39,9 +39,11 @@
   --color-bg-overlay: rgba(255, 255, 255, 0.85);
   --color-surface: #eaeaef;
   --color-surface-hover: #dfdfe6;
-  --color-text-primary: #1a1a24;
-  --color-text-secondary: #5a5a68;
-  --color-text-muted: #8a8a96;
+  --color-text-primary: #231f20;
+  --color-text-secondary: #494949;
+  --color-text-muted: #494949;
+  --color-text-body: #231f20;
+  --color-text-remaining: #494949;
   --color-border: rgba(0, 0, 0, 0.08);
   --color-border-accent: rgba(0, 0, 0, 0.12);
 

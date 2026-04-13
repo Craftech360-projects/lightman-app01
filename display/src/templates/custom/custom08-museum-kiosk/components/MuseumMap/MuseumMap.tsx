@@ -13,6 +13,87 @@ import mapSvgUrl from '../../svg/museum-map.svg';
 import './MuseumMap.css';
 
 const editorConfig = editorConfigRaw as unknown as EditorConfig;
+const POI_LABEL_GAP_PX = 8;
+const POI_MARKER_SPACING_GAP_PX = 8;
+const POI_CLAMP_PADDING_PX = 8;
+const POI_CARD_MAX_WIDTH_PX = 140;
+const POI_CARD_MAX_HEIGHT_PX = 110;
+const DEFAULT_POI_CARD_ASPECT_RATIO = 84 / 64;
+const POI_CARD_GAP_PX = 12;
+const POI_CARD_COLLISION_GAP_PX = 6;
+const POI_CARD_SEARCH_RADII = [0, 8, 16, 24, 32, 40, 48, 56, 68];
+const POI_CARD_SEARCH_ANGLE_STEP = 24;
+const INACTIVE_LABEL_FILTER_ID = 'museum-map-inactive-label-thin';
+const INACTIVE_LABEL_FILTER_ERODE_RADIUS = '0.5';
+const LOCKED_POI_MARKER_IDS = new Set([
+  'poi-1772718082274', // Gallery 2 middle star: Dr. GUBANOO PREMJI
+]);
+const APP_OVERLAY_BLOCKER_SELECTORS = [
+  '.custom08-museum-kiosk .back-button',
+  '.custom08-museum-kiosk .category-info-panel',
+  '.custom08-museum-kiosk .mini-map',
+  '.custom08-museum-kiosk .gallery-card',
+  '.custom08-museum-kiosk .categories-panel',
+  '.custom08-museum-kiosk .error-boundary',
+] as const;
+const POI_OFFSET_CANDIDATES: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 0, y: 0 },
+  { x: 0, y: -22 },
+  { x: 0, y: 22 },
+  { x: -22, y: 0 },
+  { x: 22, y: 0 },
+  { x: -18, y: -18 },
+  { x: 18, y: -18 },
+  { x: -18, y: 18 },
+  { x: 18, y: 18 },
+  { x: 0, y: -34 },
+  { x: 0, y: 34 },
+  { x: -34, y: 0 },
+  { x: 34, y: 0 },
+];
+
+interface PoiCollisionRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+interface PoiPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+type PoiCardPosition = 'top' | 'bottom' | 'left' | 'right';
+
+interface PoiLayout {
+  readonly marker: PoiPoint;
+  readonly card: PoiCollisionRect | null;
+}
+
+interface PoiMarkerFootprint {
+  readonly w: number;
+  readonly h: number;
+  readonly radius: number;
+}
+
+interface PoiCardSize {
+  readonly w: number;
+  readonly h: number;
+}
+
+interface PlacedPoiPoint extends PoiPoint {
+  readonly radius: number;
+}
+
+interface LayerProjection {
+  readonly left: number;
+  readonly top: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly viewportW: number;
+  readonly viewportH: number;
+}
 
 /** Non-gallery structural SVG groups that should be hidden when a category is selected */
 const structuralGroupIds = [
@@ -43,6 +124,7 @@ interface MuseumMapProps {
   readonly onSelectCategory?: (categoryId: CategoryId) => void;
   readonly onSelectGallery?: (galleryId: GalleryId) => void;
   readonly onDeselectGallery?: () => void;
+  readonly poiImageOverrides?: Record<string, string>;
 }
 
 function getTransformForState(viewState: ViewState): string {
@@ -146,6 +228,108 @@ function getPatternFillId(element: Element): string | null {
     // Ignore
   }
   return null;
+}
+
+function normalizeColorValue(color: string | null | undefined): string | null {
+  return typeof color === 'string' && color.trim().length > 0
+    ? color.trim().toLowerCase()
+    : null;
+}
+
+function isInactiveLabelColor(color: string | null | undefined): boolean {
+  const normalized = normalizeColorValue(color);
+  return normalized === '#969696' || normalized === '#c0c0c0';
+}
+
+function getInactiveSiblingOpacity(categoryId: string | null | undefined): number {
+  return categoryId === 'origin' ? 0.47 : 0.45;
+}
+
+function getInactiveCategoryOpacity(): number {
+  return 0.68;
+}
+
+function ensureInactiveLabelFilter(svgRoot: Element): void {
+  if (svgRoot.querySelector('#' + INACTIVE_LABEL_FILTER_ID)) return;
+
+  const doc = svgRoot.ownerDocument;
+  if (!doc) return;
+
+  const defs = svgRoot.querySelector('defs')
+    || (() => {
+      const nextDefs = doc.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      svgRoot.insertBefore(nextDefs, svgRoot.firstChild);
+      return nextDefs;
+    })();
+
+  const filter = doc.createElementNS('http://www.w3.org/2000/svg', 'filter');
+  filter.setAttribute('id', INACTIVE_LABEL_FILTER_ID);
+  filter.setAttribute('x', '-8%');
+  filter.setAttribute('y', '-8%');
+  filter.setAttribute('width', '116%');
+  filter.setAttribute('height', '116%');
+  filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+  const erode = doc.createElementNS('http://www.w3.org/2000/svg', 'feMorphology');
+  erode.setAttribute('in', 'SourceGraphic');
+  erode.setAttribute('operator', 'erode');
+  erode.setAttribute('radius', INACTIVE_LABEL_FILTER_ERODE_RADIUS);
+
+  filter.appendChild(erode);
+  defs.appendChild(filter);
+}
+
+function applySvgFilter(element: SVGElement, filterId?: string): void {
+  if (filterId) {
+    element.setAttribute('filter', 'url(#' + filterId + ')');
+    return;
+  }
+
+  element.removeAttribute('filter');
+}
+
+function applyTextGroupAppearance(
+  textGroup: SVGElement,
+  textFill: string | null | undefined,
+  opacity?: number,
+) {
+  const inactive = isInactiveLabelColor(textFill);
+  const pathEls = textGroup.querySelectorAll('path');
+  textGroup.style.opacity = opacity == null ? '' : String(opacity);
+  applySvgFilter(textGroup, inactive ? INACTIVE_LABEL_FILTER_ID : undefined);
+
+  for (let i = 0; i < pathEls.length; i++) {
+    const pathEl = pathEls[i] as unknown as SVGElement;
+    const isOutlineLayer = pathEls[i].classList.contains('st24') || pathEls[i].classList.contains('st12');
+
+    if (!textFill) {
+      pathEl.style.fill = '';
+      pathEl.style.stroke = '';
+      pathEl.style.strokeWidth = '';
+      pathEl.style.opacity = '';
+      continue;
+    }
+
+    if (isOutlineLayer) {
+      pathEl.style.fill = 'none';
+      pathEl.style.stroke = inactive ? 'none' : '';
+      pathEl.style.strokeWidth = inactive ? '0' : '';
+      pathEl.style.opacity = inactive ? '0' : '';
+      continue;
+    }
+
+    pathEl.style.fill = textFill;
+    pathEl.style.stroke = inactive ? 'none' : '';
+    pathEl.style.strokeWidth = '';
+    pathEl.style.opacity = '';
+  }
+
+  const textEls = textGroup.querySelectorAll('text, tspan');
+  for (let i = 0; i < textEls.length; i++) {
+    (textEls[i] as HTMLElement).style.fill = textFill || '';
+    (textEls[i] as HTMLElement).style.stroke = inactive ? 'none' : '';
+    (textEls[i] as HTMLElement).style.opacity = '';
+  }
 }
 
 /** Lighten a hex color by adding a fixed amount to each channel */
@@ -299,15 +483,12 @@ function applyColorStateToGallery(
   }
 
   // Text state
-  const textGroup = gallery.textGroupId ? svgContainer.querySelector('#' + gallery.textGroupId) as HTMLElement | null : null;
+  const textGroup = gallery.textGroupId ? svgContainer.querySelector('#' + gallery.textGroupId) as SVGElement | null : null;
   if (textGroup && stateConfig.textVisibility) {
     textGroup.style.visibility = stateConfig.textVisibility === 'hidden' ? 'hidden' : 'visible';
   }
   if (textGroup && stateConfig.textFill) {
-    const textEls = textGroup.querySelectorAll('text, tspan');
-    for (let te = 0; te < textEls.length; te++) {
-      (textEls[te] as HTMLElement).style.fill = stateConfig.textFill;
-    }
+    applyTextGroupAppearance(textGroup, stateConfig.textFill);
   }
 }
 
@@ -383,14 +564,421 @@ function sanitizeSvg(svgText: string): Element {
   return svgEl;
 }
 
-export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDeselectGallery }: MuseumMapProps) {
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function buildRect(left: number, top: number, width: number, height: number): PoiCollisionRect {
+  return {
+    left: left,
+    top: top,
+    right: left + width,
+    bottom: top + height,
+  };
+}
+
+function offsetRect(rect: PoiCollisionRect, dx: number, dy: number): PoiCollisionRect {
+  return {
+    left: rect.left + dx,
+    top: rect.top + dy,
+    right: rect.right + dx,
+    bottom: rect.bottom + dy,
+  };
+}
+
+function clampRectToLayer(rect: PoiCollisionRect, layerSize: { w: number; h: number }): PoiCollisionRect {
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const minX = POI_CLAMP_PADDING_PX;
+  const minY = POI_CLAMP_PADDING_PX;
+  const maxX = Math.max(minX, layerSize.w - width - POI_CLAMP_PADDING_PX);
+  const maxY = Math.max(minY, layerSize.h - height - POI_CLAMP_PADDING_PX);
+  const clampedLeft = clamp(rect.left, minX, maxX);
+  const clampedTop = clamp(rect.top, minY, maxY);
+  return {
+    left: clampedLeft,
+    top: clampedTop,
+    right: clampedLeft + width,
+    bottom: clampedTop + height,
+  };
+}
+
+function getLayerProjection(
+  layerSize: { w: number; h: number; l: number; t: number },
+  poiLayerEl: HTMLDivElement | null,
+): LayerProjection {
+  if (poiLayerEl) {
+    const bounds = poiLayerEl.getBoundingClientRect();
+    return {
+      left: bounds.left,
+      top: bounds.top,
+      scaleX: layerSize.w > 0 ? bounds.width / layerSize.w : 1,
+      scaleY: layerSize.h > 0 ? bounds.height / layerSize.h : 1,
+      viewportW: window.innerWidth,
+      viewportH: window.innerHeight,
+    };
+  }
+  return {
+    left: layerSize.l,
+    top: layerSize.t,
+    scaleX: 1,
+    scaleY: 1,
+    viewportW: window.innerWidth,
+    viewportH: window.innerHeight,
+  };
+}
+
+function toScreenRect(rect: PoiCollisionRect, projection: LayerProjection): PoiCollisionRect {
+  return {
+    left: projection.left + (rect.left * projection.scaleX),
+    top: projection.top + (rect.top * projection.scaleY),
+    right: projection.left + (rect.right * projection.scaleX),
+    bottom: projection.top + (rect.bottom * projection.scaleY),
+  };
+}
+
+function viewportOverflowScore(
+  rect: PoiCollisionRect,
+  projection: LayerProjection,
+  padding = 4,
+): number {
+  const screenRect = toScreenRect(rect, projection);
+  const overflowLeft = Math.max(0, (padding - screenRect.left));
+  const overflowTop = Math.max(0, (padding - screenRect.top));
+  const overflowRight = Math.max(0, (screenRect.right - (projection.viewportW - padding)));
+  const overflowBottom = Math.max(0, (screenRect.bottom - (projection.viewportH - padding)));
+  return overflowLeft + overflowTop + overflowRight + overflowBottom;
+}
+
+function rectsOverlap(a: PoiCollisionRect, b: PoiCollisionRect, padding = 0): boolean {
+  return (a.left - padding) < (b.right + padding)
+    && (a.right + padding) > (b.left - padding)
+    && (a.top - padding) < (b.bottom + padding)
+    && (a.bottom + padding) > (b.top - padding);
+}
+
+function rectOverlapArea(a: PoiCollisionRect, b: PoiCollisionRect, padding = 0): number {
+  const left = Math.max(a.left - padding, b.left - padding);
+  const top = Math.max(a.top - padding, b.top - padding);
+  const right = Math.min(a.right + padding, b.right + padding);
+  const bottom = Math.min(a.bottom + padding, b.bottom + padding);
+  if (right <= left || bottom <= top) return 0;
+  return (right - left) * (bottom - top);
+}
+
+function getMarkerFootprint(isGalleryView: boolean): PoiMarkerFootprint {
+  // Marker wrapper is scaled to 0.6 in CSS.
+  if (isGalleryView) {
+    const width = 19 * 0.6;
+    const height = 23 * 0.6;
+    return { w: width, h: height, radius: Math.max(width, height) / 2 };
+  }
+  const size = 24 * 0.6;
+  return { w: size, h: size, radius: size / 2 };
+}
+
+function getPoiCardSize(aspectRatio: number | undefined): PoiCardSize {
+  const safeAspectRatio = aspectRatio && Number.isFinite(aspectRatio) && aspectRatio > 0
+    ? aspectRatio
+    : DEFAULT_POI_CARD_ASPECT_RATIO;
+
+  let width = POI_CARD_MAX_WIDTH_PX;
+  let height = width / safeAspectRatio;
+
+  if (height > POI_CARD_MAX_HEIGHT_PX) {
+    height = POI_CARD_MAX_HEIGHT_PX;
+    width = height * safeAspectRatio;
+  }
+
+  return {
+    w: width,
+    h: height,
+  };
+}
+
+function collidesWithLabel(point: PoiPoint, markerRadius: number, rect: PoiCollisionRect): boolean {
+  const expandedLeft = rect.left - (markerRadius + POI_LABEL_GAP_PX);
+  const expandedTop = rect.top - (markerRadius + POI_LABEL_GAP_PX);
+  const expandedRight = rect.right + (markerRadius + POI_LABEL_GAP_PX);
+  const expandedBottom = rect.bottom + (markerRadius + POI_LABEL_GAP_PX);
+  return point.x >= expandedLeft
+    && point.x <= expandedRight
+    && point.y >= expandedTop
+    && point.y <= expandedBottom;
+}
+
+function collidesWithPlacedPoi(
+  point: PoiPoint,
+  markerRadius: number,
+  placed: PlacedPoiPoint,
+): boolean {
+  const dx = point.x - placed.x;
+  const dy = point.y - placed.y;
+  const minDistance = markerRadius + placed.radius + POI_MARKER_SPACING_GAP_PX;
+  return (dx * dx) + (dy * dy) < minDistance * minDistance;
+}
+
+function hasCollision(
+  point: PoiPoint,
+  markerRadius: number,
+  textRects: readonly PoiCollisionRect[],
+  placedPois: readonly PlacedPoiPoint[],
+): boolean {
+  for (let i = 0; i < textRects.length; i++) {
+    if (collidesWithLabel(point, markerRadius, textRects[i])) return true;
+  }
+  for (let j = 0; j < placedPois.length; j++) {
+    if (collidesWithPlacedPoi(point, markerRadius, placedPois[j])) return true;
+  }
+  return false;
+}
+
+function placePoiWithoutOverlap(
+  basePoint: PoiPoint,
+  markerRadius: number,
+  layerSize: { w: number; h: number },
+  textRects: readonly PoiCollisionRect[],
+  placedPois: readonly PlacedPoiPoint[],
+): PoiPoint {
+  const minX = POI_CLAMP_PADDING_PX;
+  const minY = POI_CLAMP_PADDING_PX;
+  const maxX = Math.max(POI_CLAMP_PADDING_PX, layerSize.w - POI_CLAMP_PADDING_PX);
+  const maxY = Math.max(POI_CLAMP_PADDING_PX, layerSize.h - POI_CLAMP_PADDING_PX);
+
+  for (let i = 0; i < POI_OFFSET_CANDIDATES.length; i++) {
+    const candidate = {
+      x: clamp(basePoint.x + POI_OFFSET_CANDIDATES[i].x, minX, maxX),
+      y: clamp(basePoint.y + POI_OFFSET_CANDIDATES[i].y, minY, maxY),
+    };
+    if (!hasCollision(candidate, markerRadius, textRects, placedPois)) {
+      return candidate;
+    }
+  }
+
+  // Fallback: sweep around in a ring to find the first non-colliding spot.
+  const sweepStep = 18;
+  for (let angle = 0; angle < 360; angle += sweepStep) {
+    const radians = (angle * Math.PI) / 180;
+    const candidate = {
+      x: clamp(basePoint.x + Math.cos(radians) * 42, minX, maxX),
+      y: clamp(basePoint.y + Math.sin(radians) * 42, minY, maxY),
+    };
+    if (!hasCollision(candidate, markerRadius, textRects, placedPois)) {
+      return candidate;
+    }
+  }
+
+  return {
+    x: clamp(basePoint.x, minX, maxX),
+    y: clamp(basePoint.y, minY, maxY),
+  };
+}
+
+function clampPoiPoint(
+  point: PoiPoint,
+  layerSize: { w: number; h: number },
+): PoiPoint {
+  const minX = POI_CLAMP_PADDING_PX;
+  const minY = POI_CLAMP_PADDING_PX;
+  const maxX = Math.max(POI_CLAMP_PADDING_PX, layerSize.w - POI_CLAMP_PADDING_PX);
+  const maxY = Math.max(POI_CLAMP_PADDING_PX, layerSize.h - POI_CLAMP_PADDING_PX);
+  return {
+    x: clamp(point.x, minX, maxX),
+    y: clamp(point.y, minY, maxY),
+  };
+}
+
+function prependUnique(
+  value: PoiCardPosition,
+  list: readonly PoiCardPosition[],
+): readonly PoiCardPosition[] {
+  const without = list.filter((item) => item !== value);
+  return [value, ...without];
+}
+
+function getCardPositionsByPreference(
+  preferred: string | undefined,
+  markerPoint: PoiPoint,
+  markerFootprint: PoiMarkerFootprint,
+  projection: LayerProjection,
+  cardSize: PoiCardSize,
+): readonly PoiCardPosition[] {
+  const normalized = preferred === 'bottom' || preferred === 'left' || preferred === 'right'
+    ? preferred
+    : 'top';
+  let order: readonly PoiCardPosition[] = ['top', 'bottom', 'right', 'left'];
+  if (normalized === 'bottom') order = ['bottom', 'top', 'right', 'left'];
+  if (normalized === 'left') order = ['left', 'right', 'top', 'bottom'];
+  if (normalized === 'right') order = ['right', 'left', 'top', 'bottom'];
+
+  const markerScreenX = projection.left + (markerPoint.x * projection.scaleX);
+  const markerScreenY = projection.top + (markerPoint.y * projection.scaleY);
+  const cardHalfW = (cardSize.w * projection.scaleX) / 2;
+  const cardH = cardSize.h * projection.scaleY;
+  const markerHalfW = (markerFootprint.w * projection.scaleX) / 2;
+  const markerHalfH = (markerFootprint.h * projection.scaleY) / 2;
+  const verticalGap = (POI_CARD_GAP_PX * projection.scaleY) + markerHalfH;
+  const horizontalGap = (POI_CARD_GAP_PX * projection.scaleX) + markerHalfW;
+
+  const nearTop = markerScreenY - (cardH + verticalGap) < 6;
+  const nearBottom = markerScreenY + (cardH + verticalGap) > (projection.viewportH - 6);
+  const nearLeft = markerScreenX - (cardHalfW + horizontalGap) < 6;
+  const nearRight = markerScreenX + (cardHalfW + horizontalGap) > (projection.viewportW - 6);
+
+  if (nearTop) order = prependUnique('bottom', order);
+  if (nearBottom) order = prependUnique('top', order);
+  if (nearLeft) order = prependUnique('right', order);
+  if (nearRight) order = prependUnique('left', order);
+
+  return order;
+}
+
+function getCardBaseRect(
+  markerPoint: PoiPoint,
+  position: PoiCardPosition,
+  markerFootprint: PoiMarkerFootprint,
+  cardSize: PoiCardSize,
+): PoiCollisionRect {
+  const markerHalfW = markerFootprint.w / 2;
+  const markerHalfH = markerFootprint.h / 2;
+  if (position === 'bottom') {
+    return buildRect(
+      markerPoint.x - cardSize.w / 2,
+      markerPoint.y + markerHalfH + POI_CARD_GAP_PX,
+      cardSize.w,
+      cardSize.h,
+    );
+  }
+  if (position === 'left') {
+    return buildRect(
+      markerPoint.x - markerHalfW - POI_CARD_GAP_PX - cardSize.w,
+      markerPoint.y - cardSize.h / 2,
+      cardSize.w,
+      cardSize.h,
+    );
+  }
+  if (position === 'right') {
+    return buildRect(
+      markerPoint.x + markerHalfW + POI_CARD_GAP_PX,
+      markerPoint.y - cardSize.h / 2,
+      cardSize.w,
+      cardSize.h,
+    );
+  }
+  return buildRect(
+    markerPoint.x - cardSize.w / 2,
+    markerPoint.y - markerHalfH - POI_CARD_GAP_PX - cardSize.h,
+    cardSize.w,
+    cardSize.h,
+  );
+}
+
+function hasCardCollision(
+  candidate: PoiCollisionRect,
+  textRects: readonly PoiCollisionRect[],
+  markerRects: readonly PoiCollisionRect[],
+  cardRects: readonly PoiCollisionRect[],
+  projection: LayerProjection,
+): boolean {
+  if (viewportOverflowScore(candidate, projection) > 0) return true;
+  for (let i = 0; i < textRects.length; i++) {
+    if (rectsOverlap(candidate, textRects[i], POI_CARD_COLLISION_GAP_PX)) return true;
+  }
+  for (let j = 0; j < markerRects.length; j++) {
+    if (rectsOverlap(candidate, markerRects[j], POI_CARD_COLLISION_GAP_PX)) return true;
+  }
+  for (let k = 0; k < cardRects.length; k++) {
+    if (rectsOverlap(candidate, cardRects[k], POI_CARD_COLLISION_GAP_PX)) return true;
+  }
+  return false;
+}
+
+function scoreCardRect(
+  candidate: PoiCollisionRect,
+  textRects: readonly PoiCollisionRect[],
+  markerRects: readonly PoiCollisionRect[],
+  cardRects: readonly PoiCollisionRect[],
+  projection: LayerProjection,
+): number {
+  let score = viewportOverflowScore(candidate, projection) * 4000;
+  for (let i = 0; i < textRects.length; i++) {
+    score += rectOverlapArea(candidate, textRects[i], POI_CARD_COLLISION_GAP_PX) * 10;
+  }
+  for (let j = 0; j < markerRects.length; j++) {
+    score += rectOverlapArea(candidate, markerRects[j], POI_CARD_COLLISION_GAP_PX) * 12;
+  }
+  for (let k = 0; k < cardRects.length; k++) {
+    score += rectOverlapArea(candidate, cardRects[k], POI_CARD_COLLISION_GAP_PX) * 14;
+  }
+  return score;
+}
+
+function placeCardWithoutOverlap(
+  markerPoint: PoiPoint,
+  markerFootprint: PoiMarkerFootprint,
+  preferredPosition: string | undefined,
+  cardSize: PoiCardSize,
+  layerSize: { w: number; h: number },
+  textRects: readonly PoiCollisionRect[],
+  markerRects: readonly PoiCollisionRect[],
+  cardRects: readonly PoiCollisionRect[],
+  projection: LayerProjection,
+): PoiCollisionRect {
+  const positionOrder = getCardPositionsByPreference(
+    preferredPosition,
+    markerPoint,
+    markerFootprint,
+    projection,
+    cardSize,
+  );
+  let bestCandidate: PoiCollisionRect | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (let p = 0; p < positionOrder.length; p++) {
+    const base = clampRectToLayer(getCardBaseRect(markerPoint, positionOrder[p], markerFootprint, cardSize), layerSize);
+
+    for (let r = 0; r < POI_CARD_SEARCH_RADII.length; r++) {
+      const radius = POI_CARD_SEARCH_RADII[r];
+      const angleStep = radius === 0 ? 360 : POI_CARD_SEARCH_ANGLE_STEP;
+      for (let angle = 0; angle < 360; angle += angleStep) {
+        const radians = (angle * Math.PI) / 180;
+        const candidate = clampRectToLayer(
+          offsetRect(base, Math.cos(radians) * radius, Math.sin(radians) * radius),
+          layerSize,
+        );
+        if (!hasCardCollision(candidate, textRects, markerRects, cardRects, projection)) {
+          return candidate;
+        }
+        const candidateScore = scoreCardRect(candidate, textRects, markerRects, cardRects, projection);
+        if (candidateScore < bestScore) {
+          bestScore = candidateScore;
+          bestCandidate = candidate;
+        }
+      }
+    }
+  }
+
+  return bestCandidate
+    || clampRectToLayer(getCardBaseRect(markerPoint, 'top', markerFootprint, cardSize), layerSize);
+}
+
+export function MuseumMap({
+  viewState,
+  onSelectCategory,
+  onSelectGallery,
+  onDeselectGallery,
+  poiImageOverrides,
+}: MuseumMapProps) {
   const svgContainerRef = useRef<HTMLDivElement>(null);
+  const poiLayerRef = useRef<HTMLDivElement>(null);
   const [svgViewBox, setSvgViewBox] = useState<{ w: number; h: number } | null>(null);
   const [poiLayerRect, setPoiLayerRect] = useState<{
     w: number; h: number; l: number; t: number;
   } | null>(null);
   const [showPaths, setShowPaths] = useState(false);
   const [tappedPoiId, setTappedPoiId] = useState<string | null>(null);
+  const [textCollisionRects, setTextCollisionRects] = useState<PoiCollisionRect[]>([]);
+  const [imageAspectRatios, setImageAspectRatios] = useState<Record<string, number>>({});
   const tappedPoiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Clear tapped POI when leaving category view
@@ -420,6 +1008,7 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
 
         const sanitizedSvg = sanitizeSvg(svgText);
         sanitizedSvg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+        ensureInactiveLabelFilter(sanitizedSvg);
 
         while (svgContainer.firstChild) {
           svgContainer.removeChild(svgContainer.firstChild);
@@ -570,6 +1159,91 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
     };
   }, [svgViewBox]);
 
+  // Track on-screen gallery labels/text so POIs and cards can avoid overlapping them.
+  useEffect(function computeLabelRects() {
+    const svgContainer = svgContainerRef.current;
+    if (!svgContainer || !poiLayerRect) {
+      setTextCollisionRects([]);
+      return;
+    }
+    const currentPoiLayerRect = poiLayerRect;
+    const currentSvgContainer = svgContainer;
+
+    let rafId = 0;
+    function updateLabelRects() {
+      const nextRects: PoiCollisionRect[] = [];
+
+      function pushBoundsFromElement(el: Element | null) {
+        if (!el) return;
+        const style = window.getComputedStyle(el as HTMLElement);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') < 0.05) {
+          return;
+        }
+        const poiLayerEl = poiLayerRef.current;
+        const layerBounds = poiLayerEl ? poiLayerEl.getBoundingClientRect() : null;
+        const scaleX = layerBounds && currentPoiLayerRect.w > 0 ? layerBounds.width / currentPoiLayerRect.w : 1;
+        const scaleY = layerBounds && currentPoiLayerRect.h > 0 ? layerBounds.height / currentPoiLayerRect.h : 1;
+        const bounds = el.getBoundingClientRect();
+        if (bounds.width < 1 || bounds.height < 1) return;
+        const left = layerBounds ? (bounds.left - layerBounds.left) / (scaleX || 1) : bounds.left - currentPoiLayerRect.l;
+        const top = layerBounds ? (bounds.top - layerBounds.top) / (scaleY || 1) : bounds.top - currentPoiLayerRect.t;
+        const right = layerBounds ? (bounds.right - layerBounds.left) / (scaleX || 1) : bounds.right - currentPoiLayerRect.l;
+        const bottom = layerBounds ? (bounds.bottom - layerBounds.top) / (scaleY || 1) : bounds.bottom - currentPoiLayerRect.t;
+        nextRects.push({
+          left: left,
+          top: top,
+          right: right,
+          bottom: bottom,
+        });
+      }
+
+      const numberLabels = currentSvgContainer.querySelectorAll('#gallery-number-labels [data-gallery-label]');
+      for (let i = 0; i < numberLabels.length; i++) {
+        pushBoundsFromElement(numberLabels[i] as Element);
+      }
+
+      const ownerDoc = currentSvgContainer.ownerDocument;
+      for (let gi = 0; gi < galleries.length; gi++) {
+        const textGroupId = galleries[gi].textGroupId;
+        if (!textGroupId) continue;
+        const textGroup = ownerDoc ? ownerDoc.getElementById(textGroupId) : null;
+        if (textGroup && currentSvgContainer.contains(textGroup)) {
+          pushBoundsFromElement(textGroup);
+        }
+      }
+
+      // Also block major non-map UI overlays so cards never overlap app chrome/panels.
+      for (let si = 0; si < APP_OVERLAY_BLOCKER_SELECTORS.length; si++) {
+        const blockers = document.querySelectorAll(APP_OVERLAY_BLOCKER_SELECTORS[si]);
+        for (let bi = 0; bi < blockers.length; bi++) {
+          const blocker = blockers[bi] as Element;
+          if (!blocker || currentSvgContainer.contains(blocker)) continue;
+          pushBoundsFromElement(blocker);
+        }
+      }
+
+      setTextCollisionRects(nextRects);
+    }
+
+    updateLabelRects();
+    const rafOne = window.requestAnimationFrame(updateLabelRects);
+    rafId = window.requestAnimationFrame(() => window.requestAnimationFrame(updateLabelRects));
+    const timeoutId = window.setTimeout(updateLabelRects, 180);
+
+    return function cleanup() {
+      window.cancelAnimationFrame(rafOne);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timeoutId);
+    };
+  }, [
+    poiLayerRect,
+    viewState.screen,
+    viewState.activeCategoryId,
+    viewState.activeGalleryId,
+    showPaths,
+    tappedPoiId,
+  ]);
+
   // Data-driven gallery color states from editorConfig.json
   useEffect(() => {
     const svgContainer = svgContainerRef.current;
@@ -692,14 +1366,20 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
             textGroup.style.visibility = stateConfig.textVisibility === 'hidden' ? 'hidden' : 'visible';
             textGroup.style.pointerEvents = stateConfig.textVisibility === 'hidden' ? 'none' : '';
             const textChildren = textGroup.querySelectorAll('path, text');
-            if (stateConfig.textFill) {
-              for (let tp = 0; tp < textChildren.length; tp++) {
-                (textChildren[tp] as unknown as HTMLElement).style.fill = stateConfig.textFill;
-              }
+          if (stateConfig.textFill) {
+              const inactiveLabelOpacity = stateName === 'gallery_inactive'
+                ? getInactiveSiblingOpacity(gallery.categoryId)
+                : (stateName === 'category_inactive' ? getInactiveCategoryOpacity() : undefined);
+              applyTextGroupAppearance(textGroup as unknown as SVGElement, stateConfig.textFill, inactiveLabelOpacity);
             } else {
               for (let rtp = 0; rtp < textChildren.length; rtp++) {
                 (textChildren[rtp] as unknown as HTMLElement).style.fill = '';
+                (textChildren[rtp] as unknown as HTMLElement).style.stroke = '';
+                (textChildren[rtp] as unknown as HTMLElement).style.strokeWidth = '';
+                (textChildren[rtp] as unknown as HTMLElement).style.opacity = '';
               }
+              textGroup.style.opacity = '';
+              applySvgFilter(textGroup as unknown as SVGElement);
             }
           }
         }
@@ -771,10 +1451,7 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
           tEl.style.visibility = '';
           tEl.style.opacity = '';
           tEl.style.pointerEvents = '';
-          const resetTextChildren = tEl.querySelectorAll('path, text');
-          for (let rp = 0; rp < resetTextChildren.length; rp++) {
-            (resetTextChildren[rp] as unknown as HTMLElement).style.fill = '';
-          }
+          applyTextGroupAppearance(tEl as unknown as SVGElement, null);
         }
 
         const resetChildGroups = gEl.querySelectorAll('g');
@@ -834,28 +1511,35 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
           labelEl.style.visibility = 'visible';
           let fill = '';
           let opacity = '1';
+          let thinInactiveLabel = false;
           if (viewState.activeGalleryId) {
             // Gallery view
             if (galId === viewState.activeGalleryId) {
               fill = '#ffffff';
             } else if (gal.categoryId === viewState.activeCategoryId) {
-              opacity = '0.47';
+              opacity = String(getInactiveSiblingOpacity(gal.categoryId));
             } else {
               fill = '#c0c0c0';
+              opacity = String(getInactiveCategoryOpacity());
+              thinInactiveLabel = true;
             }
           } else if (viewState.activeCategoryId) {
             // Category view
             if (gal.categoryId !== viewState.activeCategoryId) {
               fill = '#c0c0c0';
+              opacity = String(getInactiveCategoryOpacity());
+              thinInactiveLabel = true;
             }
           }
           labelEl.style.opacity = opacity;
+          applySvgFilter(labelEl as unknown as SVGElement, thinInactiveLabel ? INACTIVE_LABEL_FILTER_ID : undefined);
           for (let p = 0; p < paths.length; p++) {
             (paths[p] as unknown as HTMLElement).style.fill = fill;
           }
         } else {
           labelEl.style.visibility = '';
           labelEl.style.opacity = '';
+          applySvgFilter(labelEl as unknown as SVGElement);
           for (let p = 0; p < paths.length; p++) {
             (paths[p] as unknown as HTMLElement).style.fill = '';
           }
@@ -934,17 +1618,151 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
     }
   }
 
-  // Render POI markers from editorConfig (hide when route paths are shown)
+  // Render POI markers from editorConfig.
+  // Special case: hide People Garden POIs in category view until Gallery 3 is actually opened.
   const poisForCurrentView = showPaths ? [] : editorConfig.pois.filter((poi) => {
     if (viewState.screen === 'gallery-view' && viewState.activeGalleryId) {
       return poi.galleryId === viewState.activeGalleryId;
     }
     if (viewState.screen === 'category-view' && viewState.activeCategoryId) {
+      if (poi.galleryId === 'people-garden') return false;
       const category = categoriesById[viewState.activeCategoryId];
       return category ? category.galleryIds.indexOf(poi.galleryId as GalleryId) !== -1 : false;
     }
     return false;
   });
+
+  const poiRenderItems = poisForCurrentView.map((poi) => {
+    const isGalleryView = viewState.screen === 'gallery-view'
+      || (handHint.flashGalleryId != null && poi.galleryId === handHint.flashGalleryId);
+    const showPhoto = isGalleryView || tappedPoiId === poi.id;
+    const configuredOverride = poiImageOverrides?.[poi.id];
+    const resolvedImageUrl = typeof configuredOverride === 'string' && configuredOverride.trim().length > 0
+      ? configuredOverride.trim()
+      : poi.imageUrl;
+    return {
+      poi: poi,
+      isGalleryView: isGalleryView,
+      showPhoto: showPhoto,
+      resolvedImageUrl: resolvedImageUrl,
+    };
+  });
+
+  const poiImageUrls = Array.from(new Set(
+    poiRenderItems
+      .map((item) => item.resolvedImageUrl)
+      .filter((url): url is string => typeof url === 'string' && url.trim().length > 0)
+  ));
+
+  useEffect(() => {
+    const urlsToLoad = poiImageUrls.filter((url) => imageAspectRatios[url] == null);
+    if (urlsToLoad.length === 0) return;
+
+    let cancelled = false;
+
+    for (let i = 0; i < urlsToLoad.length; i++) {
+      const url = urlsToLoad[i];
+      const image = new Image();
+
+      image.onload = () => {
+        if (cancelled) return;
+        const nextAspectRatio = image.naturalHeight > 0
+          ? image.naturalWidth / image.naturalHeight
+          : DEFAULT_POI_CARD_ASPECT_RATIO;
+        setImageAspectRatios((prev) => {
+          if (prev[url] != null) return prev;
+          return {
+            ...prev,
+            [url]: nextAspectRatio,
+          };
+        });
+      };
+
+      image.onerror = () => {
+        if (cancelled) return;
+        setImageAspectRatios((prev) => {
+          if (prev[url] != null) return prev;
+          return {
+            ...prev,
+            [url]: DEFAULT_POI_CARD_ASPECT_RATIO,
+          };
+        });
+      };
+
+      image.src = url;
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageAspectRatios, poiImageUrls]);
+
+  const poiLayouts: Record<string, PoiLayout> = {};
+  if (poiLayerRect) {
+    const layerProjection = getLayerProjection(poiLayerRect, poiLayerRef.current);
+    const placedMarkers: PlacedPoiPoint[] = [];
+    const markerRects: PoiCollisionRect[] = [];
+    const markerFootprints: Record<string, PoiMarkerFootprint> = {};
+
+    for (let i = 0; i < poiRenderItems.length; i++) {
+      const poi = poiRenderItems[i].poi;
+      const markerFootprint = getMarkerFootprint(poiRenderItems[i].isGalleryView);
+      const basePoint = {
+        x: (poi.positionX / 100) * poiLayerRect.w,
+        y: (poi.positionY / 100) * poiLayerRect.h,
+      };
+      const marker = LOCKED_POI_MARKER_IDS.has(poi.id)
+        ? clampPoiPoint(basePoint, poiLayerRect)
+        : placePoiWithoutOverlap(
+          basePoint,
+          markerFootprint.radius,
+          poiLayerRect,
+          textCollisionRects,
+          placedMarkers,
+        );
+      placedMarkers.push({
+        x: marker.x,
+        y: marker.y,
+        radius: markerFootprint.radius,
+      });
+      markerRects.push(buildRect(
+        marker.x - (markerFootprint.w / 2),
+        marker.y - (markerFootprint.h / 2),
+        markerFootprint.w,
+        markerFootprint.h,
+      ));
+      markerFootprints[poi.id] = markerFootprint;
+      poiLayouts[poi.id] = { marker: marker, card: null };
+    }
+
+    const placedCards: PoiCollisionRect[] = [];
+    for (let i = 0; i < poiRenderItems.length; i++) {
+      const item = poiRenderItems[i];
+      if (!item.showPhoto || !item.resolvedImageUrl) continue;
+      const layout = poiLayouts[item.poi.id];
+      if (!layout) continue;
+      const markerFootprint = markerFootprints[item.poi.id] || getMarkerFootprint(item.isGalleryView);
+      const cardSize = getPoiCardSize(imageAspectRatios[item.resolvedImageUrl]);
+
+      const markerRectsWithoutSelf = markerRects.filter((_mr, idx) => idx !== i);
+      const card = placeCardWithoutOverlap(
+        layout.marker,
+        markerFootprint,
+        item.poi.photoPosition,
+        cardSize,
+        poiLayerRect,
+        textCollisionRects,
+        markerRectsWithoutSelf,
+        placedCards,
+        layerProjection,
+      );
+      placedCards.push(card);
+      poiLayouts[item.poi.id] = {
+        marker: layout.marker,
+        card: card,
+      };
+    }
+  }
 
   return (
     <div className="museum-map" data-screen={viewState.screen} onPointerUp={handleMapPointerUp}>
@@ -962,6 +1780,7 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
         {poisForCurrentView.length > 0 && poiLayerRect && (
           <div
             className="museum-map__poi-layer"
+            ref={poiLayerRef}
             style={{
               width: poiLayerRect.w + 'px',
               height: poiLayerRect.h + 'px',
@@ -969,38 +1788,25 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
               top: poiLayerRect.t + 'px',
             }}
           >
-            {poisForCurrentView.map((poi) => {
-              const isGalleryView = viewState.screen === 'gallery-view'
-                || (handHint.flashGalleryId != null && poi.galleryId === handHint.flashGalleryId);
-              const showPhoto = isGalleryView || tappedPoiId === poi.id;
+            {poiRenderItems.map((item) => {
+              const poi = item.poi;
+              const marker = poiLayouts[poi.id]?.marker;
               return (
                 <div
                   key={poi.id}
-                  className={'museum-map__poi' + (isGalleryView ? ' museum-map__poi--gallery-view' : '')}
+                  className={'museum-map__poi' + (item.isGalleryView ? ' museum-map__poi--gallery-view' : '')}
                   style={{
-                    left: poi.positionX + '%',
-                    top: poi.positionY + '%',
+                    left: (marker?.x ?? (poi.positionX / 100) * (poiLayerRect?.w || 0)) + 'px',
+                    top: (marker?.y ?? (poi.positionY / 100) * (poiLayerRect?.h || 0)) + 'px',
                   }}
                   title={poi.title}
-                  onPointerUp={!isGalleryView ? () => {
+                  onPointerUp={!item.isGalleryView ? () => {
                     if (tappedPoiTimerRef.current) clearTimeout(tappedPoiTimerRef.current);
                     setTappedPoiId(poi.id);
                     tappedPoiTimerRef.current = setTimeout(() => setTappedPoiId(null), 10000);
                   } : undefined}
                 >
-                  {/* Photo card — shows in gallery-view or when POI is tapped in category-view */}
-                  {showPhoto && poi.imageUrl && (
-                    <div className={`museum-map__poi-photo-card museum-map__poi-photo-card--${poi.photoPosition || 'top'}`}>
-                      <img
-                        className="museum-map__poi-photo"
-                        src={poi.imageUrl}
-                        alt={poi.title}
-                        draggable={false}
-                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                      />
-                    </div>
-                  )}
-                  {isGalleryView ? (
+                  {item.isGalleryView ? (
                     <svg className="museum-map__poi-pin" viewBox="0 0 52 62" width="19" height="23">
                       <path
                         d="M49.96,25.97c0,13.25-23.98,34.13-23.98,34.13,2.17.24-23.98-20.89-23.98-34.13,0-13.25,10.74-23.98,23.98-23.98,13.25,0,23.98,10.74,23.98,23.98Z"
@@ -1014,6 +1820,44 @@ export function MuseumMap({ viewState, onSelectCategory, onSelectGallery, onDese
                       <polygon fill="#fffdfd" points="40 12.75 47.1 30.7 66.08 31.95 51.56 44.37 56.33 63.16 39.85 52.83 23.47 63.16 28.18 44.34 13.72 31.95 32.7 30.7 40 12.75" />
                     </svg>
                   )}
+                </div>
+              );
+            })}
+            {poiRenderItems.map((item) => {
+              if (!item.showPhoto || !item.resolvedImageUrl) return null;
+              const cardRect = poiLayouts[item.poi.id]?.card;
+              if (!cardRect) return null;
+              return (
+                <div
+                  key={item.poi.id + '-photo'}
+                  className="museum-map__poi-photo-card museum-map__poi-photo-card--floating"
+                  style={{
+                    left: cardRect.left + 'px',
+                    top: cardRect.top + 'px',
+                    width: (cardRect.right - cardRect.left) + 'px',
+                    height: (cardRect.bottom - cardRect.top) + 'px',
+                  }}
+                >
+                  <img
+                    className="museum-map__poi-photo"
+                    src={item.resolvedImageUrl}
+                    alt={item.poi.title}
+                    draggable={false}
+                    onLoad={(e) => {
+                      const target = e.currentTarget;
+                      const nextAspectRatio = target.naturalHeight > 0
+                        ? target.naturalWidth / target.naturalHeight
+                        : DEFAULT_POI_CARD_ASPECT_RATIO;
+                      setImageAspectRatios((prev) => {
+                        if (prev[item.resolvedImageUrl] === nextAspectRatio) return prev;
+                        return {
+                          ...prev,
+                          [item.resolvedImageUrl]: nextAspectRatio,
+                        };
+                      });
+                    }}
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                  />
                 </div>
               );
             })}

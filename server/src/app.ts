@@ -241,6 +241,10 @@ net start LightmanAgent
   const demoMediaPath = path.resolve(__dirname, '../../demo-media');
   app.use('/demo-media', express.static(demoMediaPath));
 
+  // --- Serve display template assets directly (works in dev without display build) ---
+  const displayTemplatesPath = path.resolve(__dirname, '../../display/public/templates');
+  app.use('/display/templates', express.static(displayTemplatesPath));
+
   // --- Serve display SPA static files (production) ---
   const displayDist = path.resolve(__dirname, '../../display/dist');
   app.use('/display', express.static(displayDist));

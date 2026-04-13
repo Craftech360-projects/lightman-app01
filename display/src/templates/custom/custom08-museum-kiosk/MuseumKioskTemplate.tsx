@@ -14,6 +14,7 @@ import './styles/app.css';
 
 interface MuseumKioskConfig {
   idleTimeoutMs?: number;
+  poiImageOverrides?: Record<string, string>;
   [key: string]: unknown;
 }
 
@@ -43,6 +44,10 @@ export function MuseumKioskTemplate({ config }: MuseumKioskTemplateProps) {
   const isCategories = state.screen === 'categories';
   const isCategoryView = state.screen === 'category-view';
   const isGalleryView = state.screen === 'gallery-view';
+  const poiImageOverrides = config.poiImageOverrides
+    && typeof config.poiImageOverrides === 'object'
+    ? config.poiImageOverrides as Record<string, string>
+    : undefined;
 
   return (
     <div className="custom08-museum-kiosk" style={{ width: '100%', height: '100%' }}>
@@ -54,6 +59,7 @@ export function MuseumKioskTemplate({ config }: MuseumKioskTemplateProps) {
             onSelectCategory={selectCategory}
             onSelectGallery={selectGallery}
             onDeselectGallery={deselectGallery}
+            poiImageOverrides={poiImageOverrides}
           />
 
           {/* Screensaver overlay */}

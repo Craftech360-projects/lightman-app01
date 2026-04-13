@@ -316,6 +316,7 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
             height: '100%',
             top: 0,
             left: 0,
+            pointerEvents: 'none',
           }}
         >
           <DandelionSimplified color={color} size={size} />
@@ -336,12 +337,13 @@ const FloatingDandelion = forwardRef<DandelionHandle, FloatingDandelionProps>(
               whiteSpace: 'pre-line',
               textAlign: 'center',
               lineHeight: 1.25,
-              pointerEvents: onClick ? 'auto' : 'none',
+              pointerEvents: onClick && showLabel ? 'auto' : 'none',
               letterSpacing: '0.02em',
               opacity: showLabel ? 1 : 0,
               transition: 'opacity 0.5s ease',
               cursor: onClick ? 'pointer' : 'default',
-              padding: '8px 16px',
+              padding: '12px 20px',
+              zIndex: 2,
             }}
           >
             {label}

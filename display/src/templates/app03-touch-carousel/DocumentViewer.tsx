@@ -46,6 +46,7 @@ type ViewState = 'homepage' | 'selecting' | 'reading';
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 const VIEWPORT_EPSILON = 0.15;
+const DOC_ZOOM_RESET_IDLE_MS = 30000;
 
 function clampZoom(value: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
@@ -147,7 +148,7 @@ function DocumentViewer(props: DocumentViewerProps) {
   const items = props.items;
   const backgroundColor = props.backgroundColor;
   const onActivity = props.onActivity;
-  const zoomResetIdleMs = Math.max(5, Number(props.homeTimeoutSec || 30)) * 1000;
+  const homeIdleMs = Math.max(30, Number(props.homeTimeoutSec || 60)) * 1000;
 
   const documents = useMemo(() => { return groupIntoDocuments(items); }, [items]);
 
@@ -197,6 +198,7 @@ function DocumentViewer(props: DocumentViewerProps) {
     onActivity();
 
     selectTimerRef.current = setTimeout(() => {
+      lastHomeInteractionAtRef.current = Date.now();
       setActiveDocIndex(index);
       setPageIndex(0);
       setZoom(1);
@@ -226,15 +228,12 @@ function DocumentViewer(props: DocumentViewerProps) {
     onActivity();
   }, [onActivity]);
 
-  const isInLeftReadingPanel = useCallback((target: EventTarget | null) => {
-    const panel = scrollRef.current;
-    return Boolean(panel && target instanceof Node && panel.contains(target));
-  }, []);
-
   const shouldBlockBrowserZoom = useCallback((target: EventTarget | null) => {
     if (viewState !== 'reading') return true;
-    return !isInLeftReadingPanel(target);
-  }, [viewState, isInLeftReadingPanel]);
+    const panel = scrollRef.current;
+    if (!panel || !(target instanceof Element) || !panel.contains(target)) return true;
+    return !target.closest('img');
+  }, [viewState]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -421,6 +420,10 @@ function DocumentViewer(props: DocumentViewerProps) {
     (e: ReactWheelEvent<HTMLDivElement>) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      if (!(e.target instanceof Element) || !e.target.closest('img')) {
+        signalActivity();
+        return;
+      }
       const container = scrollRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
@@ -437,6 +440,12 @@ function DocumentViewer(props: DocumentViewerProps) {
   const handleTouchStart = useCallback(
     (e: ReactTouchEvent<HTMLDivElement>) => {
       if (e.touches.length !== 2) return;
+      if (!(e.target instanceof Element) || !e.target.closest('img')) {
+        isPinchingRef.current = false;
+        pinchStartDistanceRef.current = 0;
+        signalActivity();
+        return;
+      }
 
       const t1 = e.touches[0];
       const t2 = e.touches[1];
@@ -449,7 +458,15 @@ function DocumentViewer(props: DocumentViewerProps) {
 
   const handleTouchMove = useCallback(
     (e: ReactTouchEvent<HTMLDivElement>) => {
-      if (e.touches.length !== 2 || !isPinchingRef.current) return;
+      if (e.touches.length !== 2) return;
+      if (!(e.target instanceof Element) || !e.target.closest('img')) {
+        e.preventDefault();
+        isPinchingRef.current = false;
+        pinchStartDistanceRef.current = 0;
+        signalActivity();
+        return;
+      }
+      if (!isPinchingRef.current) return;
       e.preventDefault();
       const container = scrollRef.current;
       if (!container) return;
@@ -489,7 +506,7 @@ function DocumentViewer(props: DocumentViewerProps) {
     const intervalId = setInterval(() => {
       const now = Date.now();
       if (zoomRef.current <= MIN_ZOOM + 0.001) return;
-      if (now - lastHomeInteractionAtRef.current < zoomResetIdleMs) return;
+      if (now - lastHomeInteractionAtRef.current < DOC_ZOOM_RESET_IDLE_MS) return;
 
       const container = scrollRef.current;
       if (!container) {
@@ -501,15 +518,26 @@ function DocumentViewer(props: DocumentViewerProps) {
         x: container.clientWidth / 2,
         y: container.clientHeight / 2,
       });
-      lastHomeInteractionAtRef.current = now;
     }, 1000);
 
     return () => { clearInterval(intervalId); };
-  }, [viewState, applyZoomAtAnchor, zoomResetIdleMs]);
+  }, [viewState, applyZoomAtAnchor]);
+
+  useEffect(() => {
+    if (viewState !== 'reading') return;
+
+    const intervalId = setInterval(() => {
+      if (Date.now() - lastHomeInteractionAtRef.current < homeIdleMs) return;
+      handleGoHome();
+    }, 1000);
+
+    return () => { clearInterval(intervalId); };
+  }, [viewState, homeIdleMs, handleGoHome]);
 
   // Initialize viewport when entering reading mode
   useEffect(() => {
     if (viewState === 'reading') {
+      lastHomeInteractionAtRef.current = Date.now();
       pageRefs.current = [];
       setZoom(1);
       if (scrollRef.current) {

@@ -81,7 +81,7 @@
 }
 
 .custom08-museum-kiosk .museum-map__poi:active {
-  transform: translate(-50%, -50%) scale(0.69);
+  transform: translate(-50%, -50%) scale(0.6);
 }
 
 .custom08-museum-kiosk .museum-map__poi-arrow {
@@ -122,7 +122,7 @@
 }
 
 .custom08-museum-kiosk .museum-map__poi--gallery-view:active {
-  transform: translate(-50%, -50%) scale(0.66);
+  transform: translate(-50%, -50%) scale(0.6);
 }
 
 /* Teardrop pin SVG */
@@ -134,7 +134,6 @@
 /* Photo card base styles */
 .custom08-museum-kiosk .museum-map__poi-photo-card {
   position: absolute;
-  width: 84px;
   background: #fff;
   border-radius: 8px;
   box-shadow:
@@ -143,6 +142,15 @@
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
+}
+
+.custom08-museum-kiosk .museum-map__poi-photo-card--floating {
+  animation: c08-photoCardIn-floating 0.26s ease-out forwards;
+}
+
+@keyframes c08-photoCardIn-floating {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* ─── Photo card position: top (default, above pin) ─── */
@@ -199,8 +207,11 @@
 
 .custom08-museum-kiosk .museum-map__poi-photo {
   width: 100%;
+  height: 100%;
+  object-fit: contain;
   display: block;
-  border-radius: 8px 8px 0 0;
+  border-radius: 8px;
+  background: #fff;
 }
 
 .custom08-museum-kiosk .museum-map__poi-photo-title {

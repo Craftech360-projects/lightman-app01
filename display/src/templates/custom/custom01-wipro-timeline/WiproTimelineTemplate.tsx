@@ -131,6 +131,37 @@ function TimelineApp({ inactivityTimeoutSec }: TimelineAppProps) {
     };
   }, [scheduleIdleCheck]);
 
+  // ── Lock native browser zoom gestures for this app ──
+  useEffect(() => {
+    const onWheelCapture = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault();
+    };
+
+    const onGesture = (event: Event) => {
+      event.preventDefault();
+    };
+
+    const onTouchCapture = (event: TouchEvent) => {
+      if (event.touches.length >= 2) event.preventDefault();
+    };
+
+    document.addEventListener('wheel', onWheelCapture, { capture: true, passive: false });
+    document.addEventListener('gesturestart', onGesture, { capture: true, passive: false });
+    document.addEventListener('gesturechange', onGesture, { capture: true, passive: false });
+    document.addEventListener('gestureend', onGesture, { capture: true, passive: false });
+    document.addEventListener('touchstart', onTouchCapture, { capture: true, passive: false });
+    document.addEventListener('touchmove', onTouchCapture, { capture: true, passive: false });
+
+    return () => {
+      document.removeEventListener('wheel', onWheelCapture, true);
+      document.removeEventListener('gesturestart', onGesture, true);
+      document.removeEventListener('gesturechange', onGesture, true);
+      document.removeEventListener('gestureend', onGesture, true);
+      document.removeEventListener('touchstart', onTouchCapture, true);
+      document.removeEventListener('touchmove', onTouchCapture, true);
+    };
+  }, []);
+
   const handleSelectSector = useCallback((sector: SectorConfig, index: number) => {
     setCurrentDecade(null);
     setSelectedSector(sector);

@@ -52,7 +52,7 @@
 .custom08-museum-kiosk .gallery-card__desc {
   font-size: 10px;
   font-weight: var(--font-weight-regular);
-  color: var(--color-text-muted);
+  color: var(--color-text-body);
   line-height: 1.25;
   margin: 0;
 }

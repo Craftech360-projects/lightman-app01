@@ -39,6 +39,7 @@ services:
     volumes:
       - ${HOST_STORAGE_PATH:-./server/storage}:/app/server/storage
       - ${HOST_AGENT_PATH:-./agent}:/app/agent
+      - ${HOST_DISPLAY_DIST_PATH:-./display/dist}:/app/display/dist
       - backups:/app/server/backups
 
 volumes:

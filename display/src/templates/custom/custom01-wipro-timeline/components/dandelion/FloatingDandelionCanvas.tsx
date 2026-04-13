@@ -346,7 +346,6 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
     return (
       <div
         ref={containerRef}
-        onClick={onClick}
         style={{
           position: 'absolute',
           left: x,
@@ -356,6 +355,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           opacity: 0.85,
           // filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`, // disabled for perf testing
           willChange: 'transform, opacity',
+          pointerEvents: 'none',
         }}
         aria-label={label}
       >
@@ -367,6 +367,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
             height: '100%',
             top: 0,
             left: 0,
+            pointerEvents: 'none',
           }}
         >
           <canvas
@@ -380,11 +381,13 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
               top: -(size * 0.1),
               width: size * 1.2,
               height: size * 1.2,
+              pointerEvents: 'none',
             }}
           />
         </div>
         {label && (
           <span
+            onClick={onClick}
             style={{
               position: 'absolute',
               left: '50%',
@@ -398,12 +401,13 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
               whiteSpace: 'pre-line',
               textAlign: 'center',
               lineHeight: 1.25,
-              pointerEvents: 'auto',
+              pointerEvents: onClick && showLabel ? 'auto' : 'none',
               cursor: onClick ? 'pointer' : 'default',
               letterSpacing: '0.02em',
-              padding: '20px 30px',
+              padding: '12px 20px',
               opacity: showLabel ? 1 : 0,
               transition: 'opacity 0.5s ease',
+              zIndex: 2,
             }}
           >
             {label}

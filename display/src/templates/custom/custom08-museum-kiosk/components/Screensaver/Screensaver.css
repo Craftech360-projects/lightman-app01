@@ -37,7 +37,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  color: #2b4447;
+  color: var(--color-text-body);
   padding: 0 12%;
 }
 

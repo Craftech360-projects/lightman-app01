@@ -59,8 +59,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#c4a8a5",
+        "opacity": 0.47,
+        "fillOverride": "#634329",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -129,8 +129,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#c4a8a5",
+        "opacity": 0.47,
+        "fillOverride": "#5b1414",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -182,8 +182,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#c4a8a5",
+        "opacity": 0.47,
+        "fillOverride": "#3a280f",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -245,8 +245,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#a3adc8",
+        "opacity": 0.45,
+        "fillOverride": "#0c3c75",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -303,8 +303,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#a3adc8",
+        "opacity": 0.45,
+        "fillOverride": "#c16e14",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -355,8 +355,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#a3adc8",
+        "opacity": 0.45,
+        "fillOverride": "#053d32",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -408,8 +408,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#8db8a0",
+        "opacity": 0.45,
+        "fillOverride": "#0c4728",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -462,8 +462,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#a3adc8",
+        "opacity": 0.45,
+        "fillOverride": "#8484c7",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -522,8 +522,8 @@
       },
       "gallery_inactive": {
         "visibility": "visible",
-        "opacity": 1,
-        "fillOverride": "#a1c8d4",
+        "opacity": 0.45,
+        "fillOverride": "#094c4c",
         "textVisibility": "visible",
         "textFill": "#969696",
         "elementFills": {
@@ -545,7 +545,7 @@
       "description": "",
       "imageUrl": "/display/templates/custom08/images/highlights/Screenshot_2026-03-24_at_11.32.11_PM.jpg",
       "icon": "star",
-      "iconColor": "#654627",
+      "iconColor": "#634329",
       "positionX": 23.63,
       "positionY": 55.59,
       "sortOrder": 0,
@@ -558,7 +558,7 @@
       "description": "",
       "imageUrl": "/display/templates/custom08/images/highlights/Screenshot_2026-03-05_at_7.23.12_PM.png",
       "icon": "star",
-      "iconColor": "#5d3f27",
+      "iconColor": "#634329",
       "positionX": 33.36,
       "positionY": 63.52,
       "sortOrder": 2,
@@ -571,7 +571,7 @@
       "description": "",
       "imageUrl": "/display/templates/custom08/images/highlights/Screenshot_2026-03-24_at_11.32.36_PM.jpg",
       "icon": "star",
-      "iconColor": "#76302f",
+      "iconColor": "#634329",
       "positionX": 44.89,
       "positionY": 55.82,
       "sortOrder": 3,
@@ -714,7 +714,7 @@
       "description": "",
       "imageUrl": "/display/templates/custom08/images/highlights/Screenshot_2026-03-24_at_11.32.59_PM.jpg",
       "icon": "star",
-      "iconColor": "#644727",
+      "iconColor": "#634329",
       "positionX": 14.3,
       "positionY": 56.37,
       "sortOrder": 14,
@@ -727,7 +727,7 @@
       "description": "",
       "imageUrl": "/display/templates/custom08/images/highlights/Screenshot_2026-03-24_at_11.32.48_PM.jpg",
       "icon": "star",
-      "iconColor": "#80654b",
+      "iconColor": "#634329",
       "positionX": 16.94,
       "positionY": 50.51,
       "sortOrder": 15,

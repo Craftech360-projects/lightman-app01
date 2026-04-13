@@ -28,6 +28,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:3401',
       '/storage': 'http://localhost:3401',
+      '/display': 'http://localhost:3401',
       '/ws': {
         target: 'ws://localhost:3401',
         ws: true,

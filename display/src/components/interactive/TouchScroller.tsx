@@ -20,6 +20,8 @@ interface TouchScrollerProps {
   onAutoScrollWrap?: () => void;
   onActiveSectionChange?: (sectionId: string) => void;
   onInteraction?: () => void;
+  onUserInteraction?: () => void;
+  onZoomStateChange?: (isZoomed: boolean) => void;
   backgroundColor?: string;
   fit?: 'cover' | 'contain';
   resetToFirstFrame?: boolean;
@@ -27,17 +29,26 @@ interface TouchScrollerProps {
   jumpToSectionId?: string | null;
   zoomEnabled?: boolean;
   zoomImageOnly?: boolean;
+  forceResetZoomSignal?: number;
 }
 
 interface TouchPoint {
+  x: number;
   y: number;
   time: number;
 }
 
+type GestureMode = 'none' | 'scroll' | 'pan';
+
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
-const ZOOM_IDLE_RESET_MS = 10000;
-
+const TOUCH_SCROLL_SENSITIVITY = 1.0;
+const ZOOM_PAN_TOUCH_X_SENSITIVITY = 1.0;
+const ZOOM_PAN_TOUCH_Y_SENSITIVITY = 1.0;
+const ZOOM_PAN_MOUSE_X_SENSITIVITY = 1.0;
+const ZOOM_PAN_MOUSE_Y_SENSITIVITY = 1.0;
+const ZOOM_PAN_WHEEL_X_SENSITIVITY = 1.0;
+const ZOOM_PAN_WHEEL_Y_SENSITIVITY = 1.0;
 function clampZoom(scale: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
 }
@@ -70,6 +81,8 @@ export function TouchScroller({
   onAutoScrollWrap,
   onActiveSectionChange,
   onInteraction,
+  onUserInteraction,
+  onZoomStateChange,
   backgroundColor,
   fit,
   resetToFirstFrame,
@@ -77,12 +90,16 @@ export function TouchScroller({
   jumpToSectionId,
   zoomEnabled = false,
   zoomImageOnly = true,
+  forceResetZoomSignal,
 }: TouchScrollerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollYRef = useRef(0);
+  const lastTouchXRef = useRef(0);
   const lastTouchYRef = useRef(0);
   const touchPointsRef = useRef<TouchPoint[]>([]);
+  const gestureModeRef = useRef<GestureMode>('none');
+  const mouseGestureModeRef = useRef<GestureMode>('none');
   const momentumAnimationRef = useRef<number | null>(null);
   const autoScrollAnimationRef = useRef<number | null>(null);
   const resetAnimationRef = useRef<number | null>(null);
@@ -103,6 +120,13 @@ export function TouchScroller({
   const lastJumpSectionIdRef = useRef<string | null>(null);
   const lastActiveSectionIdRef = useRef<string | null>(null);
   const zoomFrameRef = useRef<number | null>(null);
+  const zoomedStateRef = useRef(false);
+
+  const emitZoomState = useCallback((isZoomed: boolean) => {
+    if (zoomedStateRef.current === isZoomed) return;
+    zoomedStateRef.current = isZoomed;
+    if (onZoomStateChange) onZoomStateChange(isZoomed);
+  }, [onZoomStateChange]);
 
   const cancelMomentum = useCallback(() => {
     if (momentumAnimationRef.current !== null) {
@@ -130,6 +154,12 @@ export function TouchScroller({
     lastInteractionRef.current = Date.now();
     if (onInteraction) onInteraction();
   }, [onInteraction]);
+
+  const signalUserInteraction = useCallback(() => {
+    lastInteractionRef.current = Date.now();
+    if (onInteraction) onInteraction();
+    if (onUserInteraction) onUserInteraction();
+  }, [onInteraction, onUserInteraction]);
 
   const canZoomFromTarget = useCallback((target: EventTarget | null) => {
     if (!zoomEnabled) return false;
@@ -236,7 +266,8 @@ export function TouchScroller({
     }
     clampPanToBounds();
     applyTransform();
-  }, [applyTransform, calculateMaxScroll, clampPanToBounds]);
+    emitZoomState(clamped > MIN_ZOOM + 0.001);
+  }, [applyTransform, calculateMaxScroll, clampPanToBounds, emitZoomState]);
 
   const queueZoomAtPoint = useCallback((nextScale: number, anchor?: { x: number; y: number }) => {
     if (zoomFrameRef.current !== null) {
@@ -252,31 +283,62 @@ export function TouchScroller({
     setZoomAtPoint(nextScale);
   }, [setZoomAtPoint]);
 
+  useEffect(() => {
+    emitZoomState(zoomScaleRef.current > MIN_ZOOM + 0.001);
+  }, [emitZoomState]);
+
+  useEffect(() => {
+    if (forceResetZoomSignal === undefined) return;
+    if (zoomScaleRef.current <= MIN_ZOOM + 0.001) return;
+    setZoom(1);
+  }, [forceResetZoomSignal, setZoom]);
+
   const startMomentum = useCallback(
-    (initialVelocity: number) => {
+    (
+      initialVelocity: {
+        scrollY: number;
+        panX?: number;
+        panY?: number;
+      }
+    ) => {
       cancelMomentum();
 
       const friction = 0.95;
       const minVelocity = 0.5;
-      let velocity = initialVelocity;
+      let velocityY = initialVelocity.scrollY;
+      let velocityPanX = initialVelocity.panX || 0;
+      let velocityPanY = initialVelocity.panY || 0;
 
       const animate = () => {
-        velocity *= friction;
+        velocityY *= friction;
+        velocityPanX *= friction;
+        velocityPanY *= friction;
 
-        if (Math.abs(velocity) < minVelocity) {
+        const stillScrolling = Math.abs(velocityY) >= minVelocity;
+        const stillPanning = Math.abs(velocityPanX) >= minVelocity || Math.abs(velocityPanY) >= minVelocity;
+
+        if (!stillScrolling && !stillPanning) {
           momentumAnimationRef.current = null;
           return;
         }
 
-        const newScrollY = scrollYRef.current + velocity;
-        updateScroll(newScrollY);
+        if (stillScrolling) {
+          const newScrollY = scrollYRef.current + velocityY;
+          updateScroll(newScrollY);
+        }
+        if (stillPanning) {
+          panXRef.current += velocityPanX;
+          panYRef.current += velocityPanY;
+          clampPanToBounds();
+          applyTransform();
+        }
 
         momentumAnimationRef.current = requestAnimationFrame(animate);
       };
 
       momentumAnimationRef.current = requestAnimationFrame(animate);
     },
-    [cancelMomentum, updateScroll]
+    [cancelMomentum, updateScroll, clampPanToBounds, applyTransform]
   );
 
   const handleTouchStart = useCallback(
@@ -286,7 +348,7 @@ export function TouchScroller({
         cancelMomentum();
         cancelSmoothScroll();
         cancelAutoScroll();
-        signalInteraction();
+        signalUserInteraction();
         if (!canZoomFromTarget(e.target)) {
           isPinchingRef.current = false;
           pinchStartDistanceRef.current = 0;
@@ -304,14 +366,20 @@ export function TouchScroller({
       cancelMomentum();
       cancelSmoothScroll();
       cancelAutoScroll();
-      signalInteraction();
+      signalUserInteraction();
       isTouchingRef.current = true;
+      gestureModeRef.current = zoomScaleRef.current > 1.01 ? 'pan' : 'scroll';
 
       const touch = e.touches[0];
+      lastTouchXRef.current = touch.clientX;
       lastTouchYRef.current = touch.clientY;
-      touchPointsRef.current = [{ y: touch.clientY, time: Date.now() }];
+      if (gestureModeRef.current === 'pan') {
+        touchPointsRef.current = [];
+      } else {
+        touchPointsRef.current = [{ x: touch.clientX, y: touch.clientY, time: Date.now() }];
+      }
     },
-    [cancelMomentum, signalInteraction, canZoomFromTarget, cancelSmoothScroll, cancelAutoScroll]
+    [cancelMomentum, signalUserInteraction, canZoomFromTarget, cancelSmoothScroll, cancelAutoScroll]
   );
 
   const handleTouchMove = useCallback(
@@ -320,14 +388,14 @@ export function TouchScroller({
         e.preventDefault();
         const container = containerRef.current;
         if (!canZoomFromTarget(e.target)) {
-          signalInteraction();
+          signalUserInteraction();
           return;
         }
         const distance = getTouchDistance(e.touches[0], e.touches[1]);
         const midpoint = getTouchMidpoint(e.touches[0], e.touches[1]);
         if (!container) return;
-
         const bounds = container.getBoundingClientRect();
+
         const anchor = {
           x: midpoint.x - bounds.left,
           y: midpoint.y - bounds.top,
@@ -340,7 +408,7 @@ export function TouchScroller({
         const ratio = distance / pinchStartDistanceRef.current;
         queueZoomAtPoint(zoomScaleRef.current * ratio, anchor);
         pinchStartDistanceRef.current = distance;
-        signalInteraction();
+        signalUserInteraction();
         return;
       }
 
@@ -349,8 +417,30 @@ export function TouchScroller({
       e.preventDefault();
 
       const touch = e.touches[0];
+      const currentX = touch.clientX;
       const currentY = touch.clientY;
-      const deltaY = lastTouchYRef.current - currentY;
+
+      if (gestureModeRef.current === 'pan') {
+        const deltaX = (currentX - lastTouchXRef.current) * ZOOM_PAN_TOUCH_X_SENSITIVITY;
+        const deltaY = (currentY - lastTouchYRef.current) * ZOOM_PAN_TOUCH_Y_SENSITIVITY;
+        lastTouchXRef.current = currentX;
+        lastTouchYRef.current = currentY;
+
+        panXRef.current += deltaX;
+        panYRef.current += deltaY;
+        clampPanToBounds();
+        applyTransform();
+        signalUserInteraction();
+        const now = Date.now();
+        touchPointsRef.current.push({ x: currentX, y: currentY, time: now });
+        touchPointsRef.current = touchPointsRef.current.filter((point) => {
+          return now - point.time < 120;
+        });
+        return;
+      }
+
+      const deltaY = (lastTouchYRef.current - currentY) * TOUCH_SCROLL_SENSITIVITY;
+      lastTouchXRef.current = currentX;
       lastTouchYRef.current = currentY;
 
       const newScrollY = scrollYRef.current + deltaY;
@@ -359,17 +449,20 @@ export function TouchScroller({
       const now = Date.now();
       lastInteractionRef.current = now;
       if (onInteraction) onInteraction();
-      touchPointsRef.current.push({ y: currentY, time: now });
+      if (onUserInteraction) onUserInteraction();
+      touchPointsRef.current.push({ x: currentX, y: currentY, time: now });
 
       touchPointsRef.current = touchPointsRef.current.filter((point) => {
         return now - point.time < 100;
       });
     },
-    [smoothSetScroll, queueZoomAtPoint, onInteraction, signalInteraction, canZoomFromTarget]
+    [smoothSetScroll, queueZoomAtPoint, onInteraction, onUserInteraction, signalUserInteraction, canZoomFromTarget, clampPanToBounds, applyTransform]
   );
 
   const handleTouchEnd = useCallback(
     (e: React.TouchEvent) => {
+      const endingMode = gestureModeRef.current;
+
       if (e.touches.length < 2 && isPinchingRef.current) {
         isPinchingRef.current = false;
         pinchStartDistanceRef.current = 0;
@@ -379,8 +472,14 @@ export function TouchScroller({
         }
         if (e.touches.length === 1) {
           const touch = e.touches[0];
+          lastTouchXRef.current = touch.clientX;
           lastTouchYRef.current = touch.clientY;
-          touchPointsRef.current = [{ y: touch.clientY, time: Date.now() }];
+          gestureModeRef.current = zoomScaleRef.current > 1.01 ? 'pan' : 'scroll';
+          if (gestureModeRef.current === 'pan') {
+            touchPointsRef.current = [];
+          } else {
+            touchPointsRef.current = [{ x: touch.clientX, y: touch.clientY, time: Date.now() }];
+          }
           isTouchingRef.current = true;
           return;
         }
@@ -391,6 +490,23 @@ export function TouchScroller({
         if (restartAutoScrollRef.current) {
           restartAutoScrollRef.current();
         }
+        gestureModeRef.current = 'none';
+      }
+
+      if (endingMode === 'pan') {
+        const points = touchPointsRef.current;
+        if (points.length >= 2) {
+          const firstPoint = points[0];
+          const lastPoint = points[points.length - 1];
+          const timeDiff = lastPoint.time - firstPoint.time;
+          if (timeDiff > 0) {
+            const velocityX = ((lastPoint.x - firstPoint.x) / timeDiff) * 16 * ZOOM_PAN_TOUCH_X_SENSITIVITY;
+            const velocityY = ((lastPoint.y - firstPoint.y) / timeDiff) * 16 * ZOOM_PAN_TOUCH_Y_SENSITIVITY;
+            startMomentum({ scrollY: 0, panX: velocityX, panY: velocityY });
+          }
+        }
+        touchPointsRef.current = [];
+        return;
       }
 
       const points = touchPointsRef.current;
@@ -406,7 +522,7 @@ export function TouchScroller({
       if (timeDiff > 0) {
         const distance = lastPoint.y - firstPoint.y;
         const velocity = -(distance / timeDiff) * 16;
-        startMomentum(velocity);
+        startMomentum({ scrollY: velocity });
       }
 
       touchPointsRef.current = [];
@@ -421,22 +537,50 @@ export function TouchScroller({
       cancelMomentum();
       cancelSmoothScroll();
       cancelAutoScroll();
-      signalInteraction();
+      signalUserInteraction();
+      mouseGestureModeRef.current = zoomScaleRef.current > 1.01 ? 'pan' : 'scroll';
 
+      lastTouchXRef.current = e.clientX;
       lastTouchYRef.current = e.clientY;
-      touchPointsRef.current = [{ y: e.clientY, time: Date.now() }];
+      if (mouseGestureModeRef.current === 'pan') {
+        touchPointsRef.current = [];
+      } else {
+        touchPointsRef.current = [{ x: e.clientX, y: e.clientY, time: Date.now() }];
+      }
 
       e.preventDefault();
     },
-    [cancelMomentum, signalInteraction, cancelSmoothScroll, cancelAutoScroll]
+    [cancelMomentum, signalUserInteraction, cancelSmoothScroll, cancelAutoScroll]
   );
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
       if (!isDraggingRef.current) return;
 
+      const currentX = e.clientX;
       const currentY = e.clientY;
-      const deltaY = lastTouchYRef.current - currentY;
+
+      if (mouseGestureModeRef.current === 'pan') {
+        const deltaX = (currentX - lastTouchXRef.current) * ZOOM_PAN_MOUSE_X_SENSITIVITY;
+        const deltaY = (currentY - lastTouchYRef.current) * ZOOM_PAN_MOUSE_Y_SENSITIVITY;
+        lastTouchXRef.current = currentX;
+        lastTouchYRef.current = currentY;
+
+        panXRef.current += deltaX;
+        panYRef.current += deltaY;
+        clampPanToBounds();
+        applyTransform();
+        signalUserInteraction();
+        const now = Date.now();
+        touchPointsRef.current.push({ x: currentX, y: currentY, time: now });
+        touchPointsRef.current = touchPointsRef.current.filter((point) => {
+          return now - point.time < 120;
+        });
+        return;
+      }
+
+      const deltaY = (lastTouchYRef.current - currentY) * TOUCH_SCROLL_SENSITIVITY;
+      lastTouchXRef.current = currentX;
       lastTouchYRef.current = currentY;
 
       const newScrollY = scrollYRef.current + deltaY;
@@ -445,18 +589,39 @@ export function TouchScroller({
       const now = Date.now();
       lastInteractionRef.current = now;
       if (onInteraction) onInteraction();
-      touchPointsRef.current.push({ y: currentY, time: now });
+      if (onUserInteraction) onUserInteraction();
+      touchPointsRef.current.push({ x: currentX, y: currentY, time: now });
       touchPointsRef.current = touchPointsRef.current.filter((point) => {
         return now - point.time < 100;
       });
     },
-    [smoothSetScroll, onInteraction]
+    [smoothSetScroll, onInteraction, onUserInteraction, clampPanToBounds, applyTransform, signalUserInteraction]
   );
 
   const handleMouseUp = useCallback(
     () => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
+
+      if (mouseGestureModeRef.current === 'pan') {
+        const points = touchPointsRef.current;
+        if (points.length >= 2) {
+          const firstPoint = points[0];
+          const lastPoint = points[points.length - 1];
+          const timeDiff = lastPoint.time - firstPoint.time;
+          if (timeDiff > 0) {
+            const velocityX = ((lastPoint.x - firstPoint.x) / timeDiff) * 16 * ZOOM_PAN_MOUSE_X_SENSITIVITY;
+            const velocityY = ((lastPoint.y - firstPoint.y) / timeDiff) * 16 * ZOOM_PAN_MOUSE_Y_SENSITIVITY;
+            startMomentum({ scrollY: 0, panX: velocityX, panY: velocityY });
+          }
+        }
+        mouseGestureModeRef.current = 'none';
+        touchPointsRef.current = [];
+        if (restartAutoScrollRef.current) {
+          restartAutoScrollRef.current();
+        }
+        return;
+      }
 
       const points = touchPointsRef.current;
       if (points.length >= 2) {
@@ -467,11 +632,12 @@ export function TouchScroller({
         if (timeDiff > 0) {
           const distance = lastPoint.y - firstPoint.y;
           const velocity = -(distance / timeDiff) * 16;
-          startMomentum(velocity);
+          startMomentum({ scrollY: velocity });
         }
       }
 
       touchPointsRef.current = [];
+      mouseGestureModeRef.current = 'none';
       if (restartAutoScrollRef.current) {
         restartAutoScrollRef.current();
       }
@@ -497,7 +663,7 @@ export function TouchScroller({
         e.preventDefault();
         cancelMomentum();
         cancelSmoothScroll();
-        signalInteraction();
+        signalUserInteraction();
         if (!canZoomFromTarget(e.target)) return;
         const factor = e.deltaY < 0 ? 1.08 : 0.92;
         const container = containerRef.current;
@@ -516,12 +682,30 @@ export function TouchScroller({
       e.preventDefault();
       cancelMomentum();
       cancelSmoothScroll();
-      signalInteraction();
+      signalUserInteraction();
+
+      if (zoomScaleRef.current > 1.01) {
+        panXRef.current -= e.deltaX * ZOOM_PAN_WHEEL_X_SENSITIVITY;
+        panYRef.current -= e.deltaY * ZOOM_PAN_WHEEL_Y_SENSITIVITY;
+        clampPanToBounds();
+        applyTransform();
+        return;
+      }
 
       const newScrollY = scrollYRef.current + e.deltaY;
       smoothSetScroll(newScrollY);
     },
-    [cancelMomentum, signalInteraction, setZoom, queueZoomAtPoint, canZoomFromTarget, smoothSetScroll, cancelSmoothScroll]
+    [
+      cancelMomentum,
+      signalUserInteraction,
+      setZoom,
+      queueZoomAtPoint,
+      canZoomFromTarget,
+      smoothSetScroll,
+      cancelSmoothScroll,
+      clampPanToBounds,
+      applyTransform,
+    ]
   );
 
   // Attach wheel with { passive: false } so we can preventDefault
@@ -561,10 +745,6 @@ export function TouchScroller({
           return;
         }
         if (zoomScaleRef.current > 1.01) {
-          const timeSinceInteraction = Date.now() - lastInteractionRef.current;
-          if (timeSinceInteraction >= ZOOM_IDLE_RESET_MS) {
-            setZoom(1);
-          }
           autoScrollAnimationRef.current = requestAnimationFrame(animate);
           return;
         }

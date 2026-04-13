@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useState, useRef } from 'react';
 import { useAppShell } from '@/components/core/AppShell';
 import { VideoPlayer } from '@/components/core/VideoPlayer';
 import { ImageSlide } from '@/components/core/ImageSlide';
@@ -22,6 +22,8 @@ interface TouchCarouselTemplateProps {
   config: SlideshowConfig;
   instanceId: string;
 }
+
+const MANUAL_IMAGE_HOLD_MS = 15000;
 
 function captionFromItem(item: PlaylistItem, index: number): string {
   const metadata = (item.metadata || {}) as Record<string, unknown>;
@@ -63,13 +65,53 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const isCarouselMode = !isSlideshowMode && !isDocumentViewer;
   const thumbSize = slideshowConfig.carouselHeight || 80;
   const carouselRailWidth = thumbSize + 110;
+  const manualImageHoldActiveTuple = useState(false);
+  const manualImageHoldActive = manualImageHoldActiveTuple[0];
+  const setManualImageHoldActive = manualImageHoldActiveTuple[1];
+  const manualImageHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const manualHoldItemIdRef = useRef<string | null>(null);
+  const currentItemIdRef = useRef<string | null>(null);
+  const currentItemTypeRef = useRef<PlaylistItem['type'] | null>(null);
+  const onItemCompleteRef = useRef<(() => void) | null>(null);
+
+  const clearManualImageHold = useCallback(() => {
+    if (manualImageHoldTimerRef.current) {
+      clearTimeout(manualImageHoldTimerRef.current);
+      manualImageHoldTimerRef.current = null;
+    }
+    manualHoldItemIdRef.current = null;
+    setManualImageHoldActive(false);
+  }, []);
+
+  const startManualImageHold = useCallback((itemId: string) => {
+    if (manualImageHoldTimerRef.current) {
+      clearTimeout(manualImageHoldTimerRef.current);
+      manualImageHoldTimerRef.current = null;
+    }
+    manualHoldItemIdRef.current = itemId;
+    setManualImageHoldActive(true);
+
+    manualImageHoldTimerRef.current = setTimeout(() => {
+      manualImageHoldTimerRef.current = null;
+      const heldItemId = manualHoldItemIdRef.current;
+      manualHoldItemIdRef.current = null;
+      setManualImageHoldActive(false);
+      if (
+        heldItemId
+        && currentItemIdRef.current === heldItemId
+        && currentItemTypeRef.current === 'image'
+      ) {
+        onItemCompleteRef.current?.();
+      }
+    }, MANUAL_IMAGE_HOLD_MS);
+  }, []);
 
   const playlist = usePlaylist({
     playlistId: slideshowConfig.playlistId,
     defaultDuration: slideshowConfig.defaultDuration || 8,
     shuffle: slideshowConfig.shuffle || false,
     loop: slideshowConfig.loop !== undefined ? slideshowConfig.loop : true,
-    autoAdvance: !isDocumentViewer,
+    autoAdvance: !isDocumentViewer && !(isCarouselMode && manualImageHoldActive),
   });
 
   const idleTimeout = config().idleTimeout || 300000;
@@ -86,6 +128,30 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     templateType: 'slideshow',
     instanceId: props.instanceId,
   });
+
+  useEffect(() => {
+    currentItemIdRef.current = playlist.currentItem?.id || null;
+    currentItemTypeRef.current = playlist.currentItem?.type || null;
+  }, [playlist.currentItem]);
+
+  useEffect(() => {
+    onItemCompleteRef.current = playlist.onItemComplete;
+  }, [playlist.onItemComplete]);
+
+  useEffect(() => {
+    if (!isCarouselMode) {
+      clearManualImageHold();
+    }
+  }, [isCarouselMode, clearManualImageHold]);
+
+  useEffect(() => {
+    return () => {
+      if (manualImageHoldTimerRef.current) {
+        clearTimeout(manualImageHoldTimerRef.current);
+        manualImageHoldTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Listen for content updates
   useContentUpdates({
@@ -163,8 +229,18 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
 
   // Thumbnail tap → jump to slide
   const handleThumbnailTap = useCallback((index: number) => {
+    const tappedItem = playlist.items[index];
     playlist.goTo(index);
-  }, [playlist.goTo]);
+    if (!isCarouselMode || !tappedItem) return;
+
+    // Manual image picks should stay fixed for 15 seconds before auto-play resumes.
+    if (tappedItem.type === 'image') {
+      startManualImageHold(tappedItem.id);
+      return;
+    }
+
+    clearManualImageHold();
+  }, [playlist.items, playlist.goTo, isCarouselMode, startManualImageHold, clearManualImageHold]);
 
   const handleCarouselInteraction = useCallback(() => {
     if (hasIdle) idle.activate();
@@ -180,11 +256,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const fit = slideshowConfig.fit || 'cover';
   const configuredBg = slideshowConfig.backgroundColor || '#000';
   const bg = isCarouselMode ? '#fff' : configuredBg;
-  const rawDocumentHomeTimeout = Number(slideshowConfig.documentHomeTimeoutSec ?? 30);
-  const documentHomeTimeoutSec = Math.max(
-    5,
-    Number.isFinite(rawDocumentHomeTimeout) ? rawDocumentHomeTimeout : 30
-  );
+  const documentHomeTimeoutSec = 60;
 
   // Document Viewer mode: vertical pages with horizontal swipe between documents
   if (isDocumentViewer) {

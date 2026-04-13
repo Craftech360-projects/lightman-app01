@@ -72,8 +72,9 @@ const CLUSTER_POSITIONS = [
   { x: 80,  y: 280 },   // General (540px) — top left
 ];
 
-const CLUSTER_DURATION = 1.2;
-const CLUSTER_EASE = 'power2.inOut';
+const CLUSTER_IN_DURATION = 2.4;
+const CLUSTER_OUT_DURATION = 1.4;
+const CLUSTER_EASE = 'sine.inOut';
 
 // ── Component ──
 
@@ -139,7 +140,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
 
           clusterWaveRunningRef.current = true;
           const startTime = performance.now() / 1000;
-          const FADE_IN = 3;
+          const FADE_IN = 5;
 
           const waveTick = () => {
             if (!clusterWaveRunningRef.current) return;
@@ -150,14 +151,14 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
             for (let i = 0; i < elements.length; i++) {
               const p = phases[i];
               const wx = amp * (
-                10 * Math.sin(t * (Math.PI * 2 / 14) + p[0])
-                + 5 * Math.sin(t * (Math.PI * 2 / 6) + p[1])
-                + 2 * Math.sin(t * (Math.PI * 2 / 2.5) + p[2])
+                8 * Math.sin(t * (Math.PI * 2 / 18) + p[0])
+                + 3.5 * Math.sin(t * (Math.PI * 2 / 9) + p[1])
+                + 1.2 * Math.sin(t * (Math.PI * 2 / 5) + p[2])
               );
               const wy = amp * (
-                8 * Math.cos(t * (Math.PI * 2 / 14) + p[3])
-                + 4 * Math.cos(t * (Math.PI * 2 / 6) + p[4])
-                + 1.5 * Math.sin(t * (Math.PI * 2 / 2.5) + p[5])
+                6.5 * Math.cos(t * (Math.PI * 2 / 18) + p[3])
+                + 3 * Math.cos(t * (Math.PI * 2 / 9) + p[4])
+                + 1 * Math.sin(t * (Math.PI * 2 / 5) + p[5])
               );
               gsap.set(elements[i], { x: wx, y: wy });
             }
@@ -180,14 +181,14 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
           y: 0,
           scale: 1,
           rotation: 0,
-          duration: CLUSTER_DURATION,
+          duration: CLUSTER_IN_DURATION,
           ease: CLUSTER_EASE,
         }, 0);
       });
 
       // Dim decorative wrapper
       if (decorativeWrapRef.current) {
-        tl.to(decorativeWrapRef.current, { opacity: 0.4, duration: 0.6, ease: 'power2.out' }, 0);
+        tl.to(decorativeWrapRef.current, { opacity: 0.4, duration: 1.0, ease: 'sine.out' }, 0);
       }
     }
 
@@ -217,7 +218,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
           scale: 1,
           rotation: 0,
           opacity: 0.85,
-          duration: CLUSTER_DURATION,
+          duration: CLUSTER_OUT_DURATION,
           ease: CLUSTER_EASE,
           onStart: () => { el.style.pointerEvents = ''; },
         }, 0);
@@ -225,7 +226,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
 
       // Restore decorative wrapper opacity
       if (decorativeWrapRef.current) {
-        tl.to(decorativeWrapRef.current, { opacity: 0.6, duration: 0.6, ease: 'power2.out' }, 0);
+        tl.to(decorativeWrapRef.current, { opacity: 0.6, duration: 0.8, ease: 'sine.out' }, 0);
       }
     }
   }, [appState]);

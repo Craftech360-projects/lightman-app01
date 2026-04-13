@@ -43,6 +43,8 @@ interface TouchScrollTemplateProps {
 
 const CARD_OPEN_DELAY_MS = 420;
 const TRANSLATION_CHOOSER_HOME_TIMEOUT_MS = 30000;
+const DOC_ZOOM_RESET_IDLE_TIMEOUT_MS = 30000;
+const DOC_OPEN_AUTO_SCROLL_DELAY_MS = 3000;
 
 function normalizeInactivityTimeoutMs(timeout: number | undefined): number {
   if (!Number.isFinite(timeout)) return 30000;
@@ -204,6 +206,19 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   const thumbnailAspectRatios = thumbnailAspectRatiosTuple[0];
   const setThumbnailAspectRatios = thumbnailAspectRatiosTuple[1];
   const autoScrollWrapCountRef = useRef(0);
+  const isDocumentZoomedTuple = useState(false);
+  const isDocumentZoomed = isDocumentZoomedTuple[0];
+  const setIsDocumentZoomed = isDocumentZoomedTuple[1];
+  const documentAutoScrollDisabledTuple = useState(false);
+  const documentAutoScrollDisabled = documentAutoScrollDisabledTuple[0];
+  const setDocumentAutoScrollDisabled = documentAutoScrollDisabledTuple[1];
+  const isDocumentZoomedRef = useRef(false);
+  const zoomResetRequestIdTuple = useState(0);
+  const zoomResetRequestId = zoomResetRequestIdTuple[0];
+  const setZoomResetRequestId = zoomResetRequestIdTuple[1];
+  const documentIdleStageTuple = useState<0 | 1>(0);
+  const documentIdleStage = documentIdleStageTuple[0];
+  const setDocumentIdleStage = documentIdleStageTuple[1];
   const inactivityTimeoutMs = useMemo(() => {
     return normalizeInactivityTimeoutMs(scrollConfig.inactivityTimeout);
   }, [scrollConfig.inactivityTimeout]);
@@ -221,11 +236,21 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
   const shouldAutoScroll = supportsDocumentHome && Boolean(activeDocument)
     ? true
     : Boolean(scrollConfig.autoScroll);
-  const autoReturnHomeByWraps = supportsDocumentHome && Boolean(activeDocument) && shouldAutoScroll;
+  const autoScrollActive = shouldAutoScroll
+    && !(
+      supportsDocumentHome
+      && Boolean(activeDocument)
+      && (isDocumentZoomed || documentAutoScrollDisabled)
+    );
+  const documentIdleTimeoutActive = supportsDocumentHome && Boolean(activeDocument);
+  const autoReturnHomeByWraps = supportsDocumentHome
+    && Boolean(activeDocument)
+    && autoScrollActive
+    && !documentIdleTimeoutActive;
   const chooserHomeTimeoutActive = supportsDocumentHome && chooserDocumentId !== null;
-  const effectiveInactivityTimeoutMs = autoReturnHomeByWraps
-    ? 0
-    : (chooserHomeTimeoutActive ? TRANSLATION_CHOOSER_HOME_TIMEOUT_MS : inactivityTimeoutMs);
+  const effectiveInactivityTimeoutMs = chooserHomeTimeoutActive
+    ? TRANSLATION_CHOOSER_HOME_TIMEOUT_MS
+    : (documentIdleTimeoutActive ? DOC_ZOOM_RESET_IDLE_TIMEOUT_MS : inactivityTimeoutMs);
 
   const idle = useIdleTimer({
     enabled: Boolean((scrollConfig.idle && scrollConfig.idle.url) || scrollConfig.resetToFirstFrame || supportsDocumentHome),
@@ -325,8 +350,20 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
 
   useEffect(() => {
     if (!supportsDocumentHome || !idle.isIdle) return;
-    if (autoReturnHomeByWraps && idle.idleReason === 'inactivity') return;
     if (Date.now() < suppressIdleCloseUntilRef.current) return;
+    if (activeDocumentId !== null && idle.idleReason === 'inactivity') {
+      if (documentIdleStage === 0) {
+        if (isDocumentZoomedRef.current) {
+          setZoomResetRequestId((prev) => { return prev + 1; });
+        }
+        setDocumentIdleStage(1);
+        suppressIdleCloseUntilRef.current = Date.now() + 700;
+        idle.activate();
+        idle.resetInactivityTimer();
+        return;
+      }
+      setDocumentIdleStage(0);
+    }
     if (activeDocumentId !== null) {
       setActiveDocumentId(null);
       setJumpToSectionId(null);
@@ -334,11 +371,29 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     if (chooserDocumentId !== null) {
       setChooserDocumentId(null);
     }
-  }, [supportsDocumentHome, autoReturnHomeByWraps, idle.isIdle, idle.idleReason, activeDocumentId, chooserDocumentId]);
+  }, [
+    supportsDocumentHome,
+    idle.isIdle,
+    idle.idleReason,
+    activeDocumentId,
+    chooserDocumentId,
+    documentIdleStage,
+    idle.activate,
+    idle.resetInactivityTimer,
+  ]);
 
   useEffect(() => {
     autoScrollWrapCountRef.current = 0;
   }, [activeDocumentId, chooserDocumentId, supportsDocumentHome]);
+
+  useEffect(() => {
+    if (activeDocumentId === null || !supportsDocumentHome) {
+      isDocumentZoomedRef.current = false;
+      setIsDocumentZoomed(false);
+      setDocumentAutoScrollDisabled(false);
+      setDocumentIdleStage(0);
+    }
+  }, [activeDocumentId, supportsDocumentHome, setIsDocumentZoomed, setDocumentAutoScrollDisabled, setDocumentIdleStage]);
 
   const openDocument = useCallback((docId: string) => {
     if (cardOpenTimerRef.current) {
@@ -358,6 +413,8 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     );
 
     if (hasLinkedTranslation) {
+      setDocumentAutoScrollDisabled(false);
+      setDocumentIdleStage(0);
       setChooserDocumentId(doc.id);
       setActiveDocumentId(null);
       setJumpToSectionId(null);
@@ -367,12 +424,14 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     }
 
     const firstPage = doc.pages[0];
+    setDocumentAutoScrollDisabled(false);
+    setDocumentIdleStage(0);
     setChooserDocumentId(null);
     setActiveDocumentId(docId);
     setJumpToSectionId(firstPage ? firstPage.id : null);
     setCurrentSectionId(firstPage ? firstPage.id : null);
     idle.resetInactivityTimer();
-  }, [documentById, idle.activate, idle.resetInactivityTimer]);
+  }, [documentById, idle.activate, idle.resetInactivityTimer, setDocumentAutoScrollDisabled, setDocumentIdleStage]);
 
   const openDocumentVariant = useCallback((docId: string) => {
     if (cardOpenTimerRef.current) {
@@ -385,12 +444,14 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     const doc = documentById.get(docId);
     if (!doc) return;
     const firstPage = doc.pages[0];
+    setDocumentAutoScrollDisabled(false);
+    setDocumentIdleStage(0);
     setActiveDocumentId(docId);
     setJumpToSectionId(firstPage ? firstPage.id : null);
     setCurrentSectionId(firstPage ? firstPage.id : null);
     setChooserDocumentId(null);
     idle.resetInactivityTimer();
-  }, [documentById, idle.activate, idle.resetInactivityTimer]);
+  }, [documentById, idle.activate, idle.resetInactivityTimer, setDocumentAutoScrollDisabled, setDocumentIdleStage]);
 
   const goHome = useCallback(() => {
     if (cardOpenTimerRef.current) {
@@ -400,12 +461,14 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     setPendingOpenDocId(null);
     suppressIdleCloseUntilRef.current = Date.now() + 700;
     idle.activate();
+    setDocumentAutoScrollDisabled(false);
+    setDocumentIdleStage(0);
     setActiveDocumentId(null);
     setChooserDocumentId(null);
     setJumpToSectionId(null);
     setCurrentSectionId(null);
     idle.resetInactivityTimer();
-  }, [idle.activate, idle.resetInactivityTimer]);
+  }, [idle.activate, idle.resetInactivityTimer, setDocumentAutoScrollDisabled, setDocumentIdleStage]);
 
   const goBack = useCallback(() => {
     if (cardOpenTimerRef.current) {
@@ -415,6 +478,8 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     setPendingOpenDocId(null);
     suppressIdleCloseUntilRef.current = Date.now() + 700;
     idle.activate();
+    setDocumentAutoScrollDisabled(false);
+    setDocumentIdleStage(0);
     if (activeDocumentId) {
       const activeDoc = documentById.get(activeDocumentId);
       const rootDocId = activeDoc?.isTranslation
@@ -444,15 +509,16 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       setCurrentSectionId(null);
       idle.resetInactivityTimer();
     }
-  }, [activeDocumentId, chooserDocumentId, documentById, idle.activate, idle.resetInactivityTimer]);
+  }, [activeDocumentId, chooserDocumentId, documentById, idle.activate, idle.resetInactivityTimer, setDocumentAutoScrollDisabled, setDocumentIdleStage]);
 
   const jumpToSection = useCallback((sectionId: string) => {
     suppressIdleCloseUntilRef.current = Date.now() + 700;
     idle.activate();
     setJumpToSectionId(sectionId);
     setCurrentSectionId(sectionId);
+    setDocumentIdleStage(0);
     idle.resetInactivityTimer();
-  }, [idle.activate, idle.resetInactivityTimer]);
+  }, [idle.activate, idle.resetInactivityTimer, setDocumentIdleStage]);
 
   const handleActiveSectionChange = useCallback((sectionId: string) => {
     setCurrentSectionId((prev) => {
@@ -469,6 +535,20 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
     }
   }, [autoReturnHomeByWraps, goHome]);
 
+  const handleZoomStateChange = useCallback((isZoomed: boolean) => {
+    isDocumentZoomedRef.current = isZoomed;
+    setIsDocumentZoomed((prev) => {
+      return prev === isZoomed ? prev : isZoomed;
+    });
+  }, [setIsDocumentZoomed]);
+
+  const handleScrollerUserInteraction = useCallback(() => {
+    if (supportsDocumentHome && activeDocumentId !== null) {
+      setDocumentIdleStage(0);
+      setDocumentAutoScrollDisabled((prev) => { return prev || true; });
+    }
+  }, [supportsDocumentHome, activeDocumentId, setDocumentAutoScrollDisabled, setDocumentIdleStage]);
+
   const handleDocumentCardPress = useCallback((docId: string, onSelect: (id: string) => void) => {
     const now = Date.now();
     const last = lastCardSelectionRef.current;
@@ -477,6 +557,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
 
     suppressIdleCloseUntilRef.current = now + 1200 + CARD_OPEN_DELAY_MS;
     idle.activate();
+    setDocumentIdleStage(0);
     idle.resetInactivityTimer();
     setPendingOpenDocId(docId);
     if (cardOpenTimerRef.current) {
@@ -487,7 +568,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       cardOpenTimerRef.current = null;
       onSelect(docId);
     }, CARD_OPEN_DELAY_MS);
-  }, [idle.activate, idle.resetInactivityTimer]);
+  }, [idle.activate, idle.resetInactivityTimer, setDocumentIdleStage]);
 
   const updateThumbnailAspectRatio = useCallback((pageId: string, ratio: number) => {
     const clamped = Math.max(0.45, Math.min(ratio, 2.2));
@@ -532,6 +613,38 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       setStatus('playing');
     }
   }, [isLoading, hasError, setStatus]);
+
+  // Block native browser zoom gestures in this template.
+  // Open-document zoom still works through TouchScroller's custom zoom logic.
+  useEffect(() => {
+    const onWheelCapture = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault();
+    };
+
+    const onGesture = (event: Event) => {
+      event.preventDefault();
+    };
+
+    const onTouchCapture = (event: TouchEvent) => {
+      if (event.touches.length >= 2) event.preventDefault();
+    };
+
+    document.addEventListener('wheel', onWheelCapture, { capture: true, passive: false });
+    document.addEventListener('gesturestart', onGesture, { capture: true, passive: false });
+    document.addEventListener('gesturechange', onGesture, { capture: true, passive: false });
+    document.addEventListener('gestureend', onGesture, { capture: true, passive: false });
+    document.addEventListener('touchstart', onTouchCapture, { capture: true, passive: false });
+    document.addEventListener('touchmove', onTouchCapture, { capture: true, passive: false });
+
+    return () => {
+      document.removeEventListener('wheel', onWheelCapture, true);
+      document.removeEventListener('gesturestart', onGesture, true);
+      document.removeEventListener('gesturechange', onGesture, true);
+      document.removeEventListener('gestureend', onGesture, true);
+      document.removeEventListener('touchstart', onTouchCapture, true);
+      document.removeEventListener('touchmove', onTouchCapture, true);
+    };
+  }, []);
 
   if (isLoading) {
     return (
@@ -581,7 +694,9 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       }}>
         {documents.map((doc, index) => {
           const isPendingCard = pendingOpenDocId === doc.id;
-          const showCardCaption = !doc.isTranslation;
+          const cardCaption = (doc.caption && doc.caption.trim().length > 0)
+            ? doc.caption
+            : (doc.label || `Document ${index + 1}`);
           return (
             <button
               key={doc.id}
@@ -617,17 +732,6 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
               }}
             >
               <div style={{
-                padding: '8px 24% 6px 24%',
-                color: '#cc2a2a',
-                fontFamily: 'system-ui',
-                fontSize: '0.86rem',
-                fontWeight: 600,
-                lineHeight: 1.2,
-                textAlign: 'left',
-              }}>
-                {renderAsteriskBold(doc.label || `Document ${index + 1}`)}
-              </div>
-              <div style={{
                 flex: '1 1 auto',
                 minHeight: 0,
                 width: '100%',
@@ -635,7 +739,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: '#ffffff',
-                padding: '8px 14px',
+                padding: '2px 12px 4px 12px',
                 boxSizing: 'border-box',
               }}>
                 {doc.thumbnailUrl ? (
@@ -645,7 +749,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
                     draggable={false}
                     style={{
                       width: '100%',
-                      height: '92%',
+                      height: '100%',
                       objectFit: 'contain',
                       objectPosition: 'center center',
                       display: 'block',
@@ -657,18 +761,16 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
                   </div>
                 )}
               </div>
-              {showCardCaption && (
-                <div style={{
-                  padding: '6px 24% 8px 24%',
-                  color: '#1f1f1f',
-                  fontFamily: 'system-ui',
-                  fontSize: '0.82rem',
-                  lineHeight: 1.3,
-                  textAlign: 'left',
-                }}>
-                  {renderAsteriskBold(doc.caption || doc.label || `Document ${index + 1}`)}
-                </div>
-              )}
+              <div style={{
+                padding: '6px 24% 8px 24%',
+                color: '#1f1f1f',
+                fontFamily: 'system-ui',
+                fontSize: '0.82rem',
+                lineHeight: 1.3,
+                textAlign: 'left',
+              }}>
+                {renderAsteriskBold(cardCaption)}
+              </div>
             </button>
           );
         })}
@@ -751,7 +853,7 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
 
   const thumbnailBarHeight = supportsDocumentHome ? 132 : 0;
   const autoScrollStartDelayMs = supportsDocumentHome && Boolean(activeDocument)
-    ? 0
+    ? DOC_OPEN_AUTO_SCROLL_DELAY_MS
     : inactivityTimeoutMs;
 
   return (
@@ -791,12 +893,13 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
       }}>
         <TouchScroller
           content={sections}
-          autoScroll={shouldAutoScroll}
+          autoScroll={autoScrollActive}
           autoScrollSpeed={scrollConfig.autoScrollSpeed}
           inactivityTimeout={inactivityTimeoutMs}
           autoScrollStartDelayMs={autoScrollStartDelayMs}
           onAutoScrollWrap={handleAutoScrollWrap}
           onInteraction={idle.resetInactivityTimer}
+          onUserInteraction={handleScrollerUserInteraction}
           backgroundColor={scrollConfig.backgroundColor}
           fit={normalizedFit}
           resetToFirstFrame={scrollConfig.resetToFirstFrame}
@@ -804,7 +907,9 @@ function TouchScrollTemplate(props: TouchScrollTemplateProps) {
           jumpToSectionId={supportsDocumentHome ? jumpToSectionId : null}
           onActiveSectionChange={supportsDocumentHome && activeDocument ? handleActiveSectionChange : undefined}
           zoomEnabled={supportsDocumentHome && Boolean(activeDocument)}
-          zoomImageOnly={false}
+          zoomImageOnly={true}
+          onZoomStateChange={supportsDocumentHome && activeDocument ? handleZoomStateChange : undefined}
+          forceResetZoomSignal={supportsDocumentHome && activeDocument ? zoomResetRequestId : undefined}
         />
       </div>
       {supportsDocumentHome && activeDocument && (

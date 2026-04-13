@@ -25,7 +25,7 @@ export default function BackButton({ onBack }: BackButtonProps) {
       onClick={onBack}
       style={{
         position: 'absolute',
-        top: '60%',
+        top: '80%',
         left: '2%',
         transform: 'translateY(-50%)',
         zIndex: 100,
@@ -64,11 +64,6 @@ export default function BackButton({ onBack }: BackButtonProps) {
           stroke="rgba(200, 200, 200, 0.6)"
           strokeWidth="12"
           strokeLinecap="round"
-        />
-        {/* Joint highlight (darker) */}
-        <circle
-          cx="26" cy="36" r="6"
-          fill="rgba(160, 160, 160, 0.7)"
         />
       </svg>
     </button>

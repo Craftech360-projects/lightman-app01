@@ -17,25 +17,25 @@ const panelData: Record<CategoryId, PanelData> = {
   origin: {
     viewingTime: '20-25',
     galleries: [
-      { num: 1, name: 'The Wipro Ethos', color: '#C96D69' },
-      { num: 2, name: 'A Very Small Company', color: '#A67C5A' },
-      { num: 3, name: 'People Garden', color: '#A67C5A' },
+      { num: 1, name: 'The Wipro Ethos', color: '#C96E69' },
+      { num: 2, name: 'A Very Small Company', color: '#7A4E31' },
+      { num: 3, name: 'People Garden', color: '#3A280F' },
     ],
   },
   businesses: {
     viewingTime: '40-45',
     galleries: [
-      { num: 4, name: 'A Factory Experience', color: '#639A93' },
-      { num: 5, name: 'Wipro Consumer Care & Lighting Group', color: '#FFC474' },
-      { num: 6, name: 'Wipro Infrastructure Engineering', color: '#7877C9' },
-      { num: 7, name: 'Wipro Ltd.', color: '#6393D7' },
+      { num: 4, name: 'A Factory Experience', color: '#053D32' },
+      { num: 5, name: 'Wipro Consumer Care & Lighting Group', color: '#C16E14' },
+      { num: 6, name: 'Wipro Infrastructure Engineering', color: '#8484C7' },
+      { num: 7, name: 'Wipro Ltd.', color: '#0C3C75' },
     ],
   },
   community: {
     viewingTime: '20-25',
     galleries: [
-      { num: 8, name: 'Spirit of Wipro', color: '#57B276' },
-      { num: 9, name: 'Azim Premji Foundation', color: '#5CB8D2' },
+      { num: 8, name: 'Spirit of Wipro', color: '#0C4728' },
+      { num: 9, name: 'Azim Premji Foundation', color: '#094C4C' },
     ],
   },
 };

@@ -664,11 +664,9 @@ export function Custom01TimelineConfig({ config, onChange, siteId }: ConfigPanel
 function getDefaultTimelineData(): TimelineData {
   return {
     dandelions: [
-      { sector: { id: 'IT', label: 'IT', color: '#5072b6', glowColor: 'rgba(80, 114, 182, 0.4)' }, placement: { x: 550, y: 200, size: 500, delay: 0 } },
       { sector: { id: 'Sustainability', label: 'Sustainability', color: '#70a363', glowColor: 'rgba(112, 163, 99, 0.4)' }, placement: { x: 360, y: 720, size: 380, delay: 0.8 } },
       { sector: { id: 'ConsumerCare', label: 'Consumer\nCare', color: '#f58d53', glowColor: 'rgba(245, 141, 83, 0.4)' }, placement: { x: 300, y: 1100, size: 330, delay: 1.6 } },
       { sector: { id: 'WiN', label: 'WIN', color: '#7676b3', glowColor: 'rgba(118, 118, 179, 0.4)' }, placement: { x: 80, y: 860, size: 310, delay: 1.2 } },
-      { sector: { id: 'GEJV', label: 'GE-JV', color: '#6fc5b1', glowColor: 'rgba(111, 197, 177, 0.4)' }, placement: { x: 50, y: 1180, size: 220, delay: 2.4 } },
       { sector: { id: 'Foundation', label: 'Foundation', color: '#349bb3', glowColor: 'rgba(52, 155, 179, 0.4)' }, placement: { x: 680, y: 830, size: 280, delay: 2.0 } },
       { sector: { id: 'General', label: 'General\nCompany\nEvents', color: '#f48182', glowColor: 'rgba(244, 129, 130, 0.4)' }, placement: { x: 30, y: 160, size: 540, delay: 0.3 } },
     ],
