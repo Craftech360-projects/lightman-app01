@@ -68,15 +68,15 @@ export const galleryViewports: Record<GalleryId, MapViewport> = {
  */
 export const categoryViewports: Record<CategoryId, MapViewport> = {
   origin: {
-    transform: 'translate(34%, -24%) scale(2.08)',
+    transform: 'translate(34%, -18%) scale(2.08)',
     label: 'Origin galleries',
   },
   businesses: {
-    transform: 'translate(52%, 12%) scale(1.6)',
+    transform: 'translate(52%, 18%) scale(1.6)',
     label: 'Businesses galleries',
   },
   community: {
-    transform: 'translate(21%, 27%) scale(2.0)',
+    transform: 'translate(21%, 33%) scale(2.0)',
     label: 'Culture & Community galleries',
   },
 };
@@ -85,24 +85,24 @@ export const categoryViewports: Record<CategoryId, MapViewport> = {
  * Per-category card positions for the CategoryInfoPanel.
  */
 export const categoryCardPositions: Record<CategoryId, { readonly top: string; readonly left?: string; readonly right?: string }> = {
-  origin:       { top: '62%', left: '100px' },
-  businesses:   { top: '22%', left: '50px' },
-  community:    { top: '10%', right: '20%' },
+  origin:       { top: '71%', left: '140px' },
+  businesses:   { top: '28%', left: '50px' },
+  community:    { top: '13%', right: '17%' },
 };
 
 /**
  * Per-gallery card positions for the floating GalleryCard.
  */
 export const galleryCardPositions: Record<GalleryId, { readonly top: string; readonly left: string }> = {
-  prologue:             { top: '45%', left: '20%' },
+  prologue:             { top: '45%', left: '15%' },
   'wipro-experience':   { top: '25%', left: '45%' },
   'people-garden':      { top: '24%', left: '23%' },
-  'it-story':           { top: '35%', left: '45%' },
-  'consumer-care':      { top: '55%', left: '15%' },
-  'factory-experience': { top: '65%', left: '15%' },
+  'it-story':           { top: '41%', left: '42%' },
+  'consumer-care':      { top: '55%', left: '18%' },
+  'factory-experience': { top: '59%', left: '18%' },
   'spirit-of-wipro':    { top: '50%', left: '25%' },
-  wintrol:              { top: '45%', left: '55%' },
-  foundation:           { top: '60%', left: '50%' },
+  wintrol:              { top: '45%', left: '26%' },
+  foundation:           { top: '60%', left: '42%' },
 };
 
 /**

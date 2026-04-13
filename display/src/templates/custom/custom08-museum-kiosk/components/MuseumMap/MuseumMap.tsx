@@ -24,7 +24,7 @@ const POI_CARD_COLLISION_GAP_PX = 6;
 const POI_CARD_SEARCH_RADII = [0, 8, 16, 24, 32, 40, 48, 56, 68];
 const POI_CARD_SEARCH_ANGLE_STEP = 24;
 const INACTIVE_LABEL_FILTER_ID = 'museum-map-inactive-label-thin';
-const INACTIVE_LABEL_FILTER_ERODE_RADIUS = '0.5';
+const INACTIVE_LABEL_FILTER_ERODE_RADIUS = '0.45';
 const LOCKED_POI_MARKER_IDS = new Set([
   'poi-1772718082274', // Gallery 2 middle star: Dr. GUBANOO PREMJI
   'poi-1774375697109', // Gallery 3 upper star: People Garden striped-wall image
@@ -35,7 +35,16 @@ const LOCKED_POI_MARKER_OFFSETS: Record<string, { x: number; y: number }> = {
 };
 const LOCKED_POI_CARD_LAYOUTS: Record<string, { position: PoiCardPosition; dx: number; dy: number }> = {
   // Gallery 3 upper image card should sit left of the text card, slightly above the star.
-  'poi-1774375697109': { position: 'left', dx: -8, dy: -48 },
+  'poi-1774375697109': { position: 'left', dx: -8, dy: -76 },
+  'poi-1772430171886': { position: 'left', dx: -28, dy: -20 },
+  'poi-1772430333021': { position: 'right', dx: 12, dy: 4 },
+  'poi-1772430370010': { position: 'bottom', dx: -64, dy: -24 },
+  'poi-1772430398314': { position: 'left', dx: -10, dy: -6 },
+  'poi-1772430401054': { position: 'left', dx: -14, dy: 6 },
+  'poi-1774375871086': { position: 'top', dx: -42, dy: -6 },
+  'poi-1774375878010': { position: 'top', dx: 40, dy: -8 },
+  'poi-1774376005681': { position: 'top', dx: -46, dy: -6 },
+  'poi-1774376010227': { position: 'top', dx: 16, dy: -4 },
 };
 const APP_OVERLAY_BLOCKER_SELECTORS = [
   '.custom08-museum-kiosk .back-button',
@@ -330,6 +339,8 @@ function applyTextGroupAppearance(
     pathEl.style.fill = textFill;
     pathEl.style.stroke = inactive ? 'none' : '';
     pathEl.style.strokeWidth = '';
+    pathEl.style.strokeLinejoin = '';
+    pathEl.style.paintOrder = '';
     pathEl.style.opacity = '';
   }
 
@@ -337,6 +348,9 @@ function applyTextGroupAppearance(
   for (let i = 0; i < textEls.length; i++) {
     (textEls[i] as HTMLElement).style.fill = textFill || '';
     (textEls[i] as HTMLElement).style.stroke = inactive ? 'none' : '';
+    (textEls[i] as HTMLElement).style.strokeWidth = '';
+    (textEls[i] as HTMLElement).style.strokeLinejoin = '';
+    (textEls[i] as HTMLElement).style.paintOrder = '';
     (textEls[i] as HTMLElement).style.opacity = '';
   }
 }
@@ -1574,6 +1588,7 @@ export function MuseumMap({
               fill = '#ffffff';
             } else if (gal.categoryId === viewState.activeCategoryId) {
               opacity = String(getInactiveSiblingOpacity(gal.categoryId));
+              thinInactiveLabel = true;
             } else {
               fill = '#c0c0c0';
               opacity = String(getInactiveCategoryOpacity());
@@ -1591,6 +1606,10 @@ export function MuseumMap({
           applySvgFilter(labelEl as unknown as SVGElement, thinInactiveLabel ? INACTIVE_LABEL_FILTER_ID : undefined);
           for (let p = 0; p < paths.length; p++) {
             (paths[p] as unknown as HTMLElement).style.fill = fill;
+            (paths[p] as unknown as HTMLElement).style.stroke = '';
+            (paths[p] as unknown as HTMLElement).style.strokeWidth = '';
+            (paths[p] as unknown as HTMLElement).style.strokeLinejoin = '';
+            (paths[p] as unknown as HTMLElement).style.paintOrder = '';
           }
         } else {
           labelEl.style.visibility = '';
@@ -1598,6 +1617,10 @@ export function MuseumMap({
           applySvgFilter(labelEl as unknown as SVGElement);
           for (let p = 0; p < paths.length; p++) {
             (paths[p] as unknown as HTMLElement).style.fill = '';
+            (paths[p] as unknown as HTMLElement).style.stroke = '';
+            (paths[p] as unknown as HTMLElement).style.strokeWidth = '';
+            (paths[p] as unknown as HTMLElement).style.strokeLinejoin = '';
+            (paths[p] as unknown as HTMLElement).style.paintOrder = '';
           }
         }
       }
@@ -1893,6 +1916,7 @@ export function MuseumMap({
                 <div
                   key={item.poi.id + '-photo'}
                   className="museum-map__poi-photo-card museum-map__poi-photo-card--floating"
+                  data-poi-card-id={item.poi.id}
                   style={{
                     left: cardRect.left + 'px',
                     top: cardRect.top + 'px',
