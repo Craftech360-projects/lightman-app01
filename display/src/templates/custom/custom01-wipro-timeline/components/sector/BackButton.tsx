@@ -53,7 +53,7 @@ export default function BackButton({ onBack }: BackButtonProps) {
         <line
           x1="42" y1="20"
           x2="26" y2="36"
-          stroke="rgba(200, 200, 200, 0.6)"
+          stroke="rgba(200, 200, 200, 1.0)"
           strokeWidth="12"
           strokeLinecap="round"
         />
@@ -61,7 +61,7 @@ export default function BackButton({ onBack }: BackButtonProps) {
         <line
           x1="26" y1="36"
           x2="42" y2="52"
-          stroke="rgba(200, 200, 200, 0.6)"
+          stroke="rgba(200, 200, 200, 1.0)"
           strokeWidth="12"
           strokeLinecap="round"
         />
