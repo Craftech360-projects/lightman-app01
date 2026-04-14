@@ -23,7 +23,7 @@ const DEFAULT_DANDELIONS: DandelionConfig[] = [
     placement: { x: 360, y: 720, size: 380, delay: 0.8 },
   },
   {
-    sector: { id: 'ConsumerCare', label: 'Wipro\nConsumer Care\nand Lighting', color: '#f58d53', glowColor: 'rgba(245, 141, 83, 0.4)' },
+    sector: { id: 'ConsumerCare', label: 'Wipro\nConsumer Care\n& Lighting', color: '#f58d53', glowColor: 'rgba(245, 141, 83, 0.4)' },
     placement: { x: 300, y: 1100, size: 330, delay: 1.6 },
   },
   {

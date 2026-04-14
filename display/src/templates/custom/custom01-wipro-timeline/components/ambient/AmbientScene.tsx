@@ -471,7 +471,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
                 : d.sector.id === Sector.Sustainability ? 0.8
                 : d.sector.id === Sector.GEJV ? 0.5
                 : d.sector.id === Sector.ConsumerCare ? 0.5
-                : d.sector.id === Sector.Foundation ? 0.7
+                : d.sector.id === Sector.Foundation ? 0.5
                 : d.sector.id === Sector.WiN ? 0.5
                 : 1
               }

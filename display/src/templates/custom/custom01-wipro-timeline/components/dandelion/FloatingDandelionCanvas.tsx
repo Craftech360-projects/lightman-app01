@@ -405,7 +405,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
               pointerEvents: onClick && showLabel ? 'auto' : 'none',
               cursor: onClick ? 'pointer' : 'default',
               letterSpacing: '0.02em',
-              padding: '12px 20px',
+              padding: '12px 8px',
               opacity: showLabel ? 1 : 0,
               transition: 'opacity 0.5s ease',
               zIndex: 2,
