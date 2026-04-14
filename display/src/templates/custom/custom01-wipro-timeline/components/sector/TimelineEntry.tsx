@@ -139,7 +139,7 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
                 flexDirection: 'column',
                 justifyContent: 'center',
                 ...(contentOnRight
-                  ? { left: (localX ?? 0) + CIRCLE_SIZE / 2 + 28 }
+                  ? { left: (localX ?? 0) + CIRCLE_SIZE / 2 + 28, right: ENTRY_WIDTH * 0.15 }
                   : { right: (ENTRY_WIDTH - (localX ?? 0)) + CIRCLE_SIZE / 2 + 28 }),
                 maxWidth: 350,
                 textAlign: contentOnRight ? 'left' : 'right',

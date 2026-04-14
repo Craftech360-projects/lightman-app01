@@ -352,6 +352,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           top: y,
           width: size,
           height: size,
+          zIndex: Math.round(1000 - size),
           opacity: 0.85,
           // filter: `drop-shadow(0 0 ${size * 0.08}px ${glowColor})`, // disabled for perf testing
           willChange: 'transform, opacity',
