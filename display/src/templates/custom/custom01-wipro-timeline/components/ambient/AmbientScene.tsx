@@ -117,8 +117,9 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     const prev = prevAppStateRef.current;
     prevAppStateRef.current = appState;
 
-    // idle/sector → active: cluster dandelions toward center
-    if (appState === 'active' && (prev === 'idle' || prev === 'sector')) {
+    // idle → active: cluster dandelions toward center
+    // (sector → active is handled by the reverse transition, skip here)
+    if (appState === 'active' && prev === 'idle') {
       clusterTlRef.current?.kill();
       sectorSwayTweens.current.forEach((t) => t.kill());
       sectorSwayTweens.current = [];
@@ -344,7 +345,6 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
       onComplete: () => {
         transitioningRef.current = false;
         transitionTlRef.current = null;
-        dandelionRefs.current.forEach((h) => h?.restartTweens());
       },
     });
     transitionTlRef.current = tl;

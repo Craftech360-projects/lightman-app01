@@ -299,7 +299,7 @@ const FloatingDandelionCanvas = forwardRef<DandelionHandle, FloatingDandelionCan
           if (frameIndexRef.current <= 0) forward = true;
         }
         drawFrame(frameIndexRef.current);
-      }, 67);
+      }, 33);
 
       return () => {
         clearInterval(breathingIntervalRef.current);
