@@ -61,15 +61,14 @@ const DECORATIVE_DANDELIONS = generateDecorativeDandelions();
 
 // ── Cluster positions for "active" state ──
 // Hand-tuned (top-left) targets that pack dandelions near screen center.
-// Order matches DEFAULT_DANDELIONS: IT, Sustainability, ConsumerCare, WiN, GEJV, Foundation, General
+// Order matches DEFAULT_DANDELIONS: Sustainability, ConsumerCare, WiN, Foundation, General
+// Positions: center % → top-left px on 1080x1920 canvas
 const CLUSTER_POSITIONS = [
-  { x: 430, y: 300 },   // IT (500px) — top right
-  { x: 350, y: 580 },   // Sustainability (380px) — center
-  { x: 370, y: 830 },   // ConsumerCare (330px) — bottom center
-  { x: 120, y: 660 },   // WiN (310px) — left
-  { x: 150, y: 980 },   // GEJV (220px) — bottom left
-  { x: 620, y: 780 },   // Foundation (280px) — right
-  { x: 80,  y: 280 },   // General (540px) — top left
+  { x: 80,  y: 520 },   // Sustainability (380px) — center 25%, 37%
+  { x: 191, y: 795 },   // ConsumerCare (330px) — center 33%, 50%
+  { x: 655, y: 574 },   // WiN (310px) — center 75%, 38%
+  { x: 573, y: 781 },   // Foundation (280px) — center 66%, 48%
+  { x: 270, y: 363 },   // General (540px) — center 50%, 33%
 ];
 
 const CLUSTER_IN_DURATION = 2.4;
@@ -235,15 +234,13 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
   // Non-selected dandelions spread organically around the centered one.
   // Hand-tuned per-index positions (center coords), scale multipliers, and opacities
   // that preserve each dandelion's relative size and create an organic, uneven layout.
-  // Order: IT, Sustainability, ConsumerCare, WiN, GEJV, Foundation, General
+  // Order: Sustainability, ConsumerCare, WiN, Foundation, General
   const SPREAD_POSITIONS = [
-    { cx: 950,  cy: 280,  s: 1.40, o: 0.30 }, // IT (500) → 700px
-    { cx: 940,  cy: 700,  s: 1.35, o: 0.25 }, // Sustainability (380) → 513px
-    { cx: -10,  cy: 560,  s: 1.30, o: 0.28 }, // ConsumerCare (330) → 429px
-    { cx: 40,   cy: 920,  s: 1.25, o: 0.22 }, // WiN (310) → 388px
-    { cx: 140,  cy: 1200, s: 1.45, o: 0.20 }, // GEJV (220) → 319px
-    { cx: 960,  cy: 950,  s: 1.35, o: 0.25 }, // Foundation (280) → 378px
-    { cx: -80,  cy: 160,  s: 1.05, o: 0.25 }, // General (540) → 567px, partially off-screen
+    { cx: 972,  cy: 384,  s: 1.35, o: 0.25 }, // Sustainability (380) — center 90%, 20%
+    { cx: 119,  cy: 576,  s: 1.30, o: 0.28 }, // ConsumerCare (330) — center 11%, 30%
+    { cx: 86,   cy: 864,  s: 1.25, o: 0.22 }, // WiN (310) — center 8%, 45%
+    { cx: 950,  cy: 595,  s: 1.35, o: 0.25 }, // Foundation (280) — center 88%, 31%
+    { cx: 108,  cy: 288,  s: 1.05, o: 0.25 }, // General (540) — center 10%, 15%
   ];
 
   useEffect(() => {
@@ -355,11 +352,11 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
     dandelionRefs.current.forEach((h, i) => {
       const el = h?.getContainer();
       if (!el) return;
-      const placement = dataRef.current.dandelions[i]?.placement;
-      if (!placement) return;
+      const clusterPos = CLUSTER_POSITIONS[i];
+      if (!clusterPos) return;
       tl.to(el, {
-        left: placement.x,
-        top: placement.y,
+        left: clusterPos.x,
+        top: clusterPos.y,
         scale: 1,
         rotation: 0,
         x: 0,
@@ -425,7 +422,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
           inset: 0,
           zIndex: 1,
           pointerEvents: 'none',
-          opacity: 0.6,
+          opacity: 0.47,
         }}
       >
         {DECORATIVE_DANDELIONS.map((d, i) => (
