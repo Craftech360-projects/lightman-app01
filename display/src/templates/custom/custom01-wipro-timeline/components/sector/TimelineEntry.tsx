@@ -181,6 +181,7 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
                     marginBottom: index === descriptions.length - 1 ? 0 : pointSpacing,
                     lineHeight: 1.5,
                     letterSpacing: '0.01em',
+                    whiteSpace: 'pre-line',
                   }}
                 >
                   {description}
@@ -211,6 +212,7 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
                     marginBottom: index === descriptions.length - 1 ? 0 : pointSpacing,
                     lineHeight: 1.5,
                     letterSpacing: '0.01em',
+                    whiteSpace: 'pre-line',
                   }}
                 >
                   {description}

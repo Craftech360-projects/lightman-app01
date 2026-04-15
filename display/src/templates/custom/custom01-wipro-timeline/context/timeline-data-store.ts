@@ -45,7 +45,7 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   // -- General Company Timeline --
   { id: 'g1', year: 1945, description: 'Western India Vegetable Products Limited (WIVP) incorporated on 29 December', sectorId: 'General', decade: '1945' },
   { id: 'g2', year: 1946, description: 'Vanaspati factory comes up in Amalner, Maharashtra', sectorId: 'General', decade: '1945' },
-  { id: 'g3', year: 1947, description: 'WIVP lists on the Bombay Stock Exchange on 13 June', sectorId: 'General', decade: '1945' },
+  { id: 'g3', year: 1947, description: 'WIVP lists on the Bombay Stock Exchange on\n13 June', sectorId: 'General', decade: '1945' },
   { id: 'g4', year: 1966, description: 'Founder Mohamedhusain Premji dies on 11 August', sectorId: 'General', decade: '1965' },
   { id: 'g5', year: 1966, description: 'Dr. Gulbanoo Premji appointed as Chairman', sectorId: 'General', decade: '1965' },
   { id: 'g6', year: 1966, description: 'Azim Premji, 21, returns from Stanford University to run the business', sectorId: 'General', decade: '1965' },
@@ -53,18 +53,18 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id: 'g8', year: 1971, description: 'Wipro Beliefs articulated', sectorId: 'General', decade: '1965' },
   { id: 'g9', year: 1976, description: 'The first diversification: Wintrol, a fluid power business, commences production in Peenya, Bangalore', sectorId: 'General', decade: '1975' },
   { id: 'g10', year: 1976, description: "HQ moves to Nariman Point, Bombay's premier business district", sectorId: 'General', decade: '1975' },
-  { id: 'g11', year: 1977, description: 'WIVP changes name to Wipro Products Ltd', sectorId: 'General', decade: '1975' },
+  { id: 'g11', year: 1977, description: 'WIVP changes name to Wipro Products Ltd.', sectorId: 'General', decade: '1975' },
   { id: 'g12', year: 1979, description: 'Diversifies into Information Technology', sectorId: 'General', decade: '1975' },
   { id: 'g13', year: 1980, description: 'Sets up IT division in Bangalore with manufacturing facilities in Mysore', sectorId: 'General', decade: '1975' },
   { id: 'g14', year: 1980, description: 'Wipro PAT is $1.16 million', sectorId: 'General', decade: '1975' },
   { id: 'g15', year: 1981, description: 'Wipro Consumer starts using flexipacks for vanaspati, an industry first', sectorId: 'General', decade: '1975' },
   { id: 'g16', year: 1981, description: 'Wipro Infotech rolls out prototype of the minicomputer Series 86', sectorId: 'General', decade: '1975' },
   { id: 'g17', year: 1983, description: 'Dr. Gulbanoo Premji relinquishes chairmanship to Azim Premji', sectorId: 'General', decade: '1975' },
-  { id: 'g18', year: 1983, description: 'Wipro Systems incorporated on July 14, to manufacture packaged software for export market', sectorId: 'General', decade: '1975' },
-  { id: 'g19', year: 1984, description: 'Wipro Products Ltd. renamed Wipro Ltd', sectorId: 'General', decade: '1975' },
+  { id: 'g18', year: 1983, description: 'Wipro Systems incorporated on 14 July, to manufacture packaged software for export market', sectorId: 'General', decade: '1975' },
+  { id: 'g19', year: 1984, description: 'Wipro Products Ltd. renamed Wipro Ltd.', sectorId: 'General', decade: '1975' },
   { id: 'g20', year: 1984, description: 'Wipro Consumer Products division sets up toilet soap production, with annual capacity of 10,000 tons', sectorId: 'General', decade: '1975' },
   { id: 'g21', year: 1984, yearLabel: '1984-85', description: 'Wipro Infotech launches computer peripherals with Epson, Japan', sectorId: 'General', decade: '1975' },
-  { id: 'g22', year: 1986, description: 'Wipro Consumer Products division launches Santoor sandal-turmeric bath soap', sectorId: 'General', decade: '1985' },
+  { id: 'g22', year: 1986, description: 'Wipro Consumer Products division launches Santoor, a sandal-turmeric bath soap', sectorId: 'General', decade: '1985' },
   { id: 'g23', year: 1987, description: 'Wipro Infotech launches Series 386', sectorId: 'General', decade: '1985' },
   { id: 'g24', year: 1987, description: 'Wipro Systems rolls out project planning software InstaPlan in the US', sectorId: 'General', decade: '1985' },
   { id: 'g25', year: 1990, description: 'Wipro-GE joint venture set up to manufacture healthcare equipment; factory comes up in Bangalore', sectorId: 'General', decade: '1985' },
@@ -84,7 +84,7 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id: 'g39', year: 2000, description: 'Lists on the New York Stock Exchange on 19 October', sectorId: 'General', decade: '1995' },
   { id: 'g40', year: 2000, description: 'Turnover grows to ~$635 million from ~$176 million in 1990-91', sectorId: 'General', decade: '1995' },
   { id: 'g41', year: 2001, description: 'Azim Premji Foundation set up in March', sectorId: 'General', decade: '1995' },
-  { id: 'g42', year: 2001, description: 'First company globally to be assessed at PCMM level 5 in December 2001. This is the highest level of the People Capability Maturity Model', sectorId: 'General', decade: '1995' },
+  { id: 'g42', year: 2001, description: 'First company globally to be assessed at PCMM level 5 in December 2001. This is the highest level of the People Capability Maturity Model.', sectorId: 'General', decade: '1995' },
   { id: 'g43', year: 2001, description: 'Employee headcount touches 14,000; 11,500 in IT business', sectorId: 'General', decade: '1995' },
   { id: 'g44', year: 2002, description: 'Acquires Spectramind, enters the emerging BPO market', sectorId: 'General', decade: '1995' },
   { id: 'g45', year: 2003, yearLabel: '2003-04', description: 'Wipro Consumer buys Glucovita, its first acquisition', sectorId: 'General', decade: '1995' },
@@ -99,22 +99,22 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id: 'g54', year: 2009, yearLabel: '2009-10', description: 'Azim Premji transfers 9% of Wipro Ltd. shares to a Trust supporting his philanthropic entities at Azim Premji Foundation', sectorId: 'General', decade: '2005' },
   { id: 'g55', year: 2011, description: 'Wipro, a $7 billion enterprise, crosses $5 billion in revenues in IT services business', sectorId: 'General', decade: '2005' },
   { id: 'g56', year: 2012, description: 'Divests Sunflower brand', sectorId: 'General', decade: '2005' },
-  { id: 'g57', year: 2013, description: 'Wipro Ltd. demerges to focus on IT services. Consumer, Infrastructure Engineering, Healthcare businesses grouped under privately held Wipro Enterprises Ltd', sectorId: 'General', decade: '2005' },
+  { id: 'g57', year: 2013, description: 'Wipro Ltd. demerges to focus on IT services. Consumer, Infrastructure Engineering, Healthcare businesses grouped under privately held Wipro Enterprises Ltd.', sectorId: 'General', decade: '2005' },
   { id: 'g58', year: 2013, description: 'Wipro Ltd. employee headcount touches 140,000, serving 950 clients', sectorId: 'General', decade: '2005' },
   { id: 'g59', year: 2013, description: 'Azim Premji transfers an additional 12% Wipro Ltd. shares to the Trust', sectorId: 'General', decade: '2005' },
   { id: 'g60', year: 2014, yearLabel: '2014-15', description: 'Wipro Ventures launches $100 million fund for early and mid-stage start-ups', sectorId: 'General', decade: '2005' },
-  { id: 'g61', year: 2014, yearLabel: '2014-15', description: "Wipro Ltd. acquires Designit, the world's second-largest strategic design firm", sectorId: 'General', decade: '2005' },
+  { id: 'g61', year: 2014, yearLabel: '2014-15', description: "Wipro Ltd. acquires Designit, the world's\nsecond-largest strategic design firm", sectorId: 'General', decade: '2005' },
   { id: 'g62', year: 2014, yearLabel: '2014-15', description: 'Wipro Ltd. develops AI platform Wipro Holmes', sectorId: 'General', decade: '2005' },
   { id: 'g63', year: 2015, description: 'Azim Premji transfers additional economic benefits of 18% of shareholding in Wipro Ltd. to the Trust, which now holds 39% of shares of Wipro Ltd.', sectorId: 'General', decade: '2015' },
   { id: 'g64', year: 2017, yearLabel: '2017-18', description: 'WCCLG crosses $1 billion in revenue', sectorId: 'General', decade: '2015' },
   { id: 'g65', year: 2017, yearLabel: '2017-18', description: 'Santoor becomes number two brand in value in personal wash category in India', sectorId: 'General', decade: '2015' },
   { id: 'g66', year: 2017, yearLabel: '2017-18', description: 'Wipro recasts logo and values to mark new brand identity', sectorId: 'General', decade: '2015' },
   { id: 'g67', year: 2019, description: 'Total value of philanthropic endowment corpus is $21 billion (including 67% of economic ownership of Wipro Ltd.)', sectorId: 'General', decade: '2015' },
-  { id: 'g68', year: 2019, description: 'Azim Premji retires as Chairman and Managing Director of Wipro Ltd', sectorId: 'General', decade: '2015' },
-  { id: 'g69', year: 2019, description: 'Rishad Premji appointed Executive Chairman of Wipro Ltd', sectorId: 'General', decade: '2015' },
+  { id: 'g68', year: 2019, description: 'Azim Premji retires as Chairman and Managing Director of Wipro Ltd.', sectorId: 'General', decade: '2015' },
+  { id: 'g69', year: 2019, description: 'Rishad Premji appointed Executive Chairman of Wipro Ltd.', sectorId: 'General', decade: '2015' },
   { id: 'g70', year: 2021, description: "Wipro's headcount crosses 200,000 employees across 55 countries", sectorId: 'General', decade: '2015' },
   { id: 'g71', year: 2021, yearLabel: '2021-22', description: 'Wipro Ltd. surpasses the $10 billion milestone in IT services revenues', sectorId: 'General', decade: '2015' },
-  { id: 'g72', year: 2025, description: 'Launches Wipro Intelligence, a suite of AI platforms and solutions, in October. Wipro Innovation Network is an integral part', sectorId: 'General', decade: '2025' },
+  { id: 'g72', year: 2025, description: 'Launches Wipro Intelligence, a suite of AI platforms and solutions, in October. Wipro Innovation Network is an integral part.', sectorId: 'General', decade: '2025' },
   { id: 'g73', year: 2025, description: 'Santoor becomes the largest selling personal wash brand in India', sectorId: 'General', decade: '2025' },
   { id: 'g74', year: 2025, description: 'Wipro celebrates 80 years, with nearly 50 years in technology, serving over a thousand clients globally across 65 countries', sectorId: 'General', decade: '2025' },
 
@@ -153,12 +153,12 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id: 'w7', year: 2006, description: 'Renamed Wipro Infrastructure Engineering', sectorId: 'WiN', decade: '2005' },
   { id: 'w8', year: 2008, description: 'Establishes Wipro Water for water and wastewater treatment', sectorId: 'WiN', decade: '2005' },
   { id: 'w9', year: 2011, description: 'Forms Wipro Kawasaki JV', sectorId: 'WiN', decade: '2005' },
-  { id: 'w10', year: 2011, description: 'Enters LATAM via Brazil acquisition', sectorId: 'WiN', decade: '2005' },
+  { id: 'w10', year: 2011, description: 'Enters LATAM via acquisition of R.K.M Equipamentos Hidraulicos in Brazil', sectorId: 'WiN', decade: '2005' },
   { id: 'w11', year: 2011, description: 'Forays into aerospace', sectorId: 'WiN', decade: '2005' },
   { id: 'w12', year: 2012, description: 'Establishes Wipro 3D for additive manufacturing', sectorId: 'WiN', decade: '2005' },
   { id: 'w13', year: 2013, description: 'Acquires HERVIL Romania', sectorId: 'WiN', decade: '2005' },
   { id: 'w14', year: 2013, description: 'Builds US greenfield plant', sectorId: 'WiN', decade: '2005' },
-  { id: 'w15', year: 2013, description: 'Invests in 75,000 sq ft aerospace facility in Devanahalli', sectorId: 'WiN', decade: '2005' },
+  { id: 'w15', year: 2013, description: 'Invests in 75,000 sq ft aerospace facility in Devanahalli, Bangalore', sectorId: 'WiN', decade: '2005' },
   { id: 'w16', year: 2016, description: 'Strengthens aerospace business through the acquisition of Israel based aviation and aero component manufacturer, HR Givon', sectorId: 'WiN', decade: '2015' },
   { id: 'w17', year: 2018, description: 'WIN Automation set up to enter industrial automation, acquires Incite Cam Centre', sectorId: 'WiN', decade: '2015' },
   { id: 'w18', year: 2021, description: 'Wipro PARI established through the acquisition of the largest industrial automation company in India - PARI', sectorId: 'WiN', decade: '2015' },
@@ -178,7 +178,7 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id:'s7', year: 2006, description: 'Launch of Spirit of Wipro, and an annual run that celebrates this Spirit', sectorId: 'Sustainability', decade: '2005' },
   { id:'s8', year: 2007, description: 'Formal launch of Eco Eye, the Wipro sustainability program; launch of Mission 10x, as part of Quantum Innovation to improve engineering education', sectorId: 'Sustainability', decade: '2005' },
   { id:'s9', year: 2008, description: 'Sets up Wipro Water and Eco Energy divisions, expanding into utilities and renewable energy', sectorId: 'Sustainability', decade: '2005' },
-  { id:'s10', year: 2008, yearLabel: '2008-2009', description: "Launches Women of Wipro Program; first Global Reporting Initiative-based sustainability report; ranked India's top and global top-5 green brand", sectorId: 'Sustainability', decade: '2005' },
+  { id:'s10', year: 2008, yearLabel: '2008-2009', description: "Launches Women of Wipro Program; first Global Reporting Initiative-based sustainability report; ranked India's top and among global top-5 green brands.", sectorId: 'Sustainability', decade: '2005' },
   { id:'s11', year: 2009, yearLabel: '2009-2010', description: 'Launches Project Sanjeevani for healthcare; joins Dow Jones Sustainability Index and Carbon Disclosure Project; launches People with Disability Initiative', sectorId: 'Sustainability', decade: '2005' },
   { id:'s12', year: 2011, description: 'Launch of Wipro Earthian, a sustainability education program for schools and colleges', sectorId: 'Sustainability', decade: '2005' },
   { id:'s13', year: 2012, description: "Signs UN Women's Empowerment Principles; advances disability inclusion; contributes to drafting India's e-waste law", sectorId: 'Sustainability', decade: '2005' },
@@ -187,11 +187,11 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id:'s16', year: 2014, description: 'Launches education program to support children with disabilities', sectorId: 'Sustainability', decade: '2005' },
   { id:'s17', year: 2017, description: 'Launches Wipro Education Fellowship Program, an incubation program for early-stage education NGOs; appointment of Global LGBTQ+ Charter Lead', sectorId: 'Sustainability', decade: '2015' },
   { id:'s18', year: 2018, description: 'Develops inclusive policies, including CREATE and PRIDE frameworks to support employees with disabilities and LGBTQ+ community', sectorId: 'Sustainability', decade: '2015' },
-  { id:'s19', year: 2019, yearLabel: '2019-2020', description: 'Launch of Wipro Science Education Fellowship Program in UK; Azim Premji Foundation, Wipro Ltd and WEL commit over \u20B92,125 crore toward tackling the COVID-19 pandemic', sectorId: 'Sustainability', decade: '2015' },
-  { id:'s20', year: 2020, yearLabel: '2020-2021', description: 'Becomes founding member of Transform to Net Zero initiative that aims to reach the goal of zero net emissions in the global economy by 2040', sectorId: 'Sustainability', decade: '2015' },
+  { id:'s19', year: 2019, yearLabel: '2019-2020', description: 'Launch of Wipro Science Education Fellowship Program in UK; Azim Premji Foundation, Wipro Ltd. and WEL commit over \u20B92,125 crore toward tackling the COVID-19 pandemic', sectorId: 'Sustainability', decade: '2015' },
+  { id:'s20', year: 2020, yearLabel: '2020-2021', description: 'Becomes founding member of Transform to Net-Zero initiative that aims to reach the goal of net zero emissions in the global economy by 2040', sectorId: 'Sustainability', decade: '2015' },
   { id:'s21', year: 2022, description: 'Launches programs for returning mothers; adopts global LGBTQ+ policy; forms employee resource groups for Black and Veteran employees', sectorId: 'Sustainability', decade: '2015' },
   { id:'s22', year: 2023, description: 'Improves disability support; launches Disability Alliance Network in the US; equips managers with disability inclusion handbook; strengthens DEI reporting', sectorId: 'Sustainability', decade: '2015' },
-  { id:'s23', year: 2024, yearLabel: '2024-2025', description: 'Named DEI Lighthouse 2025 by World Economic Forum; ranked No. 3 most sustainable in India by Businessworld', sectorId: 'Sustainability', decade: '2015' },
+  { id:'s23', year: 2024, yearLabel: '2024-2025', description: 'Named DEI Lighthouse 2025 by World Economic Forum; ranked No. 3 most sustainable companies in India by Businessworld', sectorId: 'Sustainability', decade: '2015' },
 
   // -- Azim Premji Foundation --
   { id: 'f1', year: 2000, description: 'Early work begins with a simple but powerful intent: to enable deep, lasting change in India\'s public education system', sectorId: 'Foundation', decade: '1995' },
@@ -211,6 +211,33 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
   { id: 'f15', year: 2025, description: 'Starts Azim Premji Scholarship to support college education for girls; partners CMC Vellore to build medical college and teaching hospital at Chittoor', sectorId: 'Foundation', decade: '2025' },
 ];
 
+const MILESTONE_DESCRIPTION_OVERRIDES: Record<string, string> = {
+  g3: 'WIVP lists on the Bombay Stock Exchange on\n13 June',
+  g11: 'WIVP changes name to Wipro Products Ltd.',
+  g18: 'Wipro Systems incorporated on 14 July, to manufacture packaged software for export market',
+  g19: 'Wipro Products Ltd. renamed Wipro Ltd.',
+  g22: 'Wipro Consumer Products division launches Santoor, a sandal-turmeric bath soap',
+  g42: 'First company globally to be assessed at PCMM level 5 in December 2001. This is the highest level of the People Capability Maturity Model.',
+  g57: 'Wipro Ltd. demerges to focus on IT services. Consumer, Infrastructure Engineering, Healthcare businesses grouped under privately held Wipro Enterprises Ltd.',
+  g61: "Wipro Ltd. acquires Designit, the world's\nsecond-largest strategic design firm",
+  g68: 'Azim Premji retires as Chairman and Managing Director of Wipro Ltd.',
+  g69: 'Rishad Premji appointed Executive Chairman of Wipro Ltd.',
+  g72: 'Launches Wipro Intelligence, a suite of AI platforms and solutions, in October. Wipro Innovation Network is an integral part.',
+  w10: 'Enters LATAM via acquisition of R.K.M Equipamentos Hidraulicos in Brazil',
+  w15: 'Invests in 75,000 sq ft aerospace facility in Devanahalli, Bangalore',
+  s10: "Launches Women of Wipro Program; first Global Reporting Initiative-based sustainability report; ranked India's top and among global top-5 green brands.",
+  s19: 'Launch of Wipro Science Education Fellowship Program in UK; Azim Premji Foundation, Wipro Ltd. and WEL commit over \u20B92,125 crore toward tackling the COVID-19 pandemic',
+  s20: 'Becomes founding member of Transform to Net-Zero initiative that aims to reach the goal of net zero emissions in the global economy by 2040',
+  s23: 'Named DEI Lighthouse 2025 by World Economic Forum; ranked No. 3 most sustainable companies in India by Businessworld',
+};
+
+function normalizeMilestones(milestones: TimelineMilestone[]): TimelineMilestone[] {
+  return milestones.map((m) => {
+    const description = MILESTONE_DESCRIPTION_OVERRIDES[m.id];
+    return description ? { ...m, description } : { ...m };
+  });
+}
+
 export function getDefaultData(): TimelineData {
   const dandelions = DEFAULT_DANDELIONS.map((d) => ({
     sector: {...d.sector },
@@ -225,7 +252,7 @@ export function getDefaultData(): TimelineData {
 
   return {
     dandelions: normalizedDandelions,
-    milestones: DEFAULT_MILESTONES.map((m) => ({...m })),
+    milestones: normalizeMilestones(DEFAULT_MILESTONES),
   };
 }
 
@@ -242,6 +269,7 @@ export function loadData(): TimelineData {
               ? { ...d, sector: { ...d.sector, label: CONSUMER_CARE_LABEL } }
               : d,
           ),
+          milestones: normalizeMilestones(parsed.milestones),
         };
       }
     }
@@ -275,5 +303,6 @@ export function importJson(json: string): TimelineData {
         ? { ...d, sector: { ...d.sector, label: CONSUMER_CARE_LABEL } }
         : d,
     ),
+    milestones: normalizeMilestones(parsed.milestones),
   };
 }
