@@ -468,7 +468,7 @@ const AmbientScene = forwardRef<AmbientSceneHandle, AmbientSceneProps>(function 
               label={d.sector.label}
               labelScale={
                 d.sector.id === Sector.General ? 0.5
-                : d.sector.id === Sector.Sustainability ? 0.8
+                : d.sector.id === Sector.Sustainability ? 0.5
                 : d.sector.id === Sector.GEJV ? 0.5
                 : d.sector.id === Sector.ConsumerCare ? 0.5
                 : d.sector.id === Sector.Foundation ? 0.5

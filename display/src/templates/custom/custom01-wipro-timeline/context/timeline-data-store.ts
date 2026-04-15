@@ -1,6 +1,7 @@
 import type { TimelineData, DandelionConfig, TimelineMilestone } from '../types/timeline-data';
 
 const STORAGE_KEY = 'wipro-timeline-data-v4';
+const CONSUMER_CARE_LABEL = 'Wipro\nConsumer Care\n& Lighting';
 
 /** Convert hex color (#rrggbb) to rgba glow string */
 export function hexToGlow(hex: string, alpha = 0.4): string {
@@ -23,7 +24,7 @@ const DEFAULT_DANDELIONS: DandelionConfig[] = [
     placement: { x: 360, y: 720, size: 380, delay: 0.8 },
   },
   {
-    sector: { id: 'ConsumerCare', label: 'Wipro\nConsumer\nCare & Lighting', color: '#f58d53', glowColor: 'rgba(245, 141, 83, 0.4)' },
+    sector: { id: 'ConsumerCare', label: CONSUMER_CARE_LABEL, color: '#f58d53', glowColor: 'rgba(245, 141, 83, 0.4)' },
     placement: { x: 300, y: 1100, size: 330, delay: 1.6 },
   },
   {
@@ -211,11 +212,19 @@ const DEFAULT_MILESTONES: TimelineMilestone[] = [
 ];
 
 export function getDefaultData(): TimelineData {
+  const dandelions = DEFAULT_DANDELIONS.map((d) => ({
+    sector: {...d.sector },
+    placement: {...d.placement },
+  }));
+  // Keep ConsumerCare heading line-break format consistent across cached/default data.
+  const normalizedDandelions = dandelions.map((d) =>
+    d.sector.id === 'ConsumerCare'
+      ? { ...d, sector: { ...d.sector, label: CONSUMER_CARE_LABEL } }
+      : d,
+  );
+
   return {
-    dandelions: DEFAULT_DANDELIONS.map((d) => ({
-      sector: {...d.sector },
-      placement: {...d.placement },
-    })),
+    dandelions: normalizedDandelions,
     milestones: DEFAULT_MILESTONES.map((m) => ({...m })),
   };
 }
@@ -226,7 +235,14 @@ export function loadData(): TimelineData {
     if (raw) {
       const parsed = JSON.parse(raw) as TimelineData;
       if (parsed.dandelions && parsed.milestones) {
-        return parsed;
+        return {
+          ...parsed,
+          dandelions: parsed.dandelions.map((d) =>
+            d.sector.id === 'ConsumerCare'
+              ? { ...d, sector: { ...d.sector, label: CONSUMER_CARE_LABEL } }
+              : d,
+          ),
+        };
       }
     }
   } catch {
@@ -252,5 +268,12 @@ export function importJson(json: string): TimelineData {
   if (!Array.isArray(parsed.dandelions) || !Array.isArray(parsed.milestones)) {
     throw new Error('Invalid timeline data format');
   }
-  return parsed;
+  return {
+    ...parsed,
+    dandelions: parsed.dandelions.map((d) =>
+      d.sector.id === 'ConsumerCare'
+        ? { ...d, sector: { ...d.sector, label: CONSUMER_CARE_LABEL } }
+        : d,
+    ),
+  };
 }

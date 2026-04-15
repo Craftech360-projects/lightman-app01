@@ -144,6 +144,8 @@ export default function SectorTimeline({
   const CONTENT_BOTTOM_STRONG_FADE_HEIGHT = 120;
   const contentBottomFadeOffset = BOTTOM_FADE_HEIGHT + Math.round(CANVAS_H * CONTENT_EXTRA_LIFT_RATIO);
   const stemBottomOffset = BOTTOM_FADE_HEIGHT + Math.round(CANVAS_H * STEM_EXTRA_LIFT_RATIO);
+  // Extra tail space so the final milestone can settle above the heavy bottom fade.
+  const END_STOP_SPACER = Math.max(270, contentBottomFadeOffset - 130);
   // Top fade: dandelion bottom edge is ~46px into container, fully opaque by +100px (half radius)
   const dandelionBottomEdge = dandelionCenterY + dandelionSize / 2 - ZONE_TOP;
   const fadeInEnd = dandelionBottomEdge + dandelionSize / 4; // 50% of radius below the edge
@@ -440,7 +442,7 @@ export default function SectorTimeline({
           );
         })}
 
-        <div style={{ height: 60, flexShrink: 0 }} />
+        <div style={{ height: END_STOP_SPACER, flexShrink: 0 }} />
       </div>
     </div>
   );
