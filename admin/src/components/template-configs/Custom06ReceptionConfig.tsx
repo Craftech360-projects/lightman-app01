@@ -28,6 +28,8 @@ const INFO_TYPE_OPTIONS = [
   { value: 'timeline', label: 'Journey Timeline' },
 ];
 
+const MAX_GUEST_NAMES = 8;
+
 const SECTIONS: SectionDef[] = [
   { id: 'general', title: 'General', color: '#2563eb' },
   { id: 'screens', title: 'Screen Content', color: '#7c3aed' },
@@ -236,6 +238,7 @@ interface ScreenContent {
   screenLabel?: string;
   mode?: 'slides' | 'video';
   videoUrl?: string;
+  guestNames?: string[];
   welcomeSlides: WelcomeSlide[];
   infoSlides: InfoSlide[];
 }
@@ -249,6 +252,7 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
 }) {
   const [tab, setTab] = useState<'welcome' | 'info'>('welcome');
   const mode = screen.mode === 'video' ? 'video' : 'slides';
+  const guestNames = screen.guestNames || [];
 
   const addWelcomeSlide = () => {
     const slides = [...screen.welcomeSlides];
@@ -270,6 +274,23 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
       ] : undefined,
     });
     onChange({ ...screen, infoSlides: slides });
+  };
+
+  const updateGuestName = (idx: number, value: string) => {
+    const names = [...guestNames];
+    names[idx] = value;
+    onChange({ ...screen, guestNames: names.slice(0, MAX_GUEST_NAMES) });
+  };
+
+  const addGuestName = () => {
+    if (guestNames.length >= MAX_GUEST_NAMES) return;
+    onChange({ ...screen, guestNames: [...guestNames, ''] });
+  };
+
+  const removeGuestName = (idx: number) => {
+    const names = [...guestNames];
+    names.splice(idx, 1);
+    onChange({ ...screen, guestNames: names });
   };
 
   return (
@@ -296,6 +317,46 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
           onChange={(value) => onChange({ ...screen, mode: value as 'slides' | 'video' })}
         />
       </div>
+
+      {screen.screenIndex === 2 && (
+        <div className="px-4 pt-4">
+          <div className="rounded-2xl border border-surface-200 bg-white p-4 space-y-3">
+            <div>
+              <div className="text-sm font-semibold text-surface-800">Right Screen Name List</div>
+              <p className="mt-1 text-xs text-surface-500">
+                Add up to 8 names. The display shows them as 4 names in the left column and 4 in the right column.
+              </p>
+            </div>
+            <div className="space-y-2">
+              {guestNames.map((name, idx) => (
+                <div key={`guest-name-${idx}`} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => updateGuestName(idx, e.target.value)}
+                    placeholder={`Name ${idx + 1}`}
+                    className={`${INPUT_CLS} flex-1`}
+                  />
+                  <button
+                    onClick={() => removeGuestName(idx)}
+                    className="p-1 text-red-400 hover:text-red-600 shrink-0"
+                    aria-label={`Remove name ${idx + 1}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+              <button
+                onClick={addGuestName}
+                disabled={guestNames.length >= MAX_GUEST_NAMES}
+                className="flex items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 disabled:text-surface-300 disabled:cursor-not-allowed"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Name
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {mode === 'video' ? (
         <div className="p-4 space-y-3">
@@ -408,9 +469,9 @@ export function Custom06ReceptionConfig({ config, onChange, siteId }: ConfigPane
 
   // Ensure screens array exists with 3 entries
   const screens: ScreenContent[] = (config.screens as ScreenContent[]) || [
-    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
   ];
 
   const updateScreen = (idx: number, updated: ScreenContent) => {

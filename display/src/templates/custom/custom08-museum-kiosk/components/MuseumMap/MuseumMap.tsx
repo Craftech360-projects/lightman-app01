@@ -1565,9 +1565,9 @@ export function MuseumMap({
       }
     }
 
-    // Style "GALLERY N" number labels independently of gallery groups
-    // States: gallery_active → white | gallery_inactive → original, 47% opacity
-    //         category_active → original | category_inactive → #c0c0c0
+    // Style "GALLERY N" number labels independently of gallery groups.
+    // Keep inactive labels grey + thinner across every section so the
+    // extracted number labels match the document and the gallery-name labels.
     const numberLabels = svgContainer.querySelector('#gallery-number-labels');
     if (numberLabels) {
       const labelGroups = numberLabels.querySelectorAll('[data-gallery-label]');
@@ -1587,6 +1587,7 @@ export function MuseumMap({
             if (galId === viewState.activeGalleryId) {
               fill = '#ffffff';
             } else if (gal.categoryId === viewState.activeCategoryId) {
+              fill = '#969696';
               opacity = String(getInactiveSiblingOpacity(gal.categoryId));
               thinInactiveLabel = true;
             } else {

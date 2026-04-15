@@ -56,6 +56,8 @@ interface ReceptionProgramTemplateProps {
   instanceId: string;
 }
 
+const MAX_GUEST_NAMES = 8;
+
 // ==========================================
 // Clock
 // ==========================================
@@ -243,6 +245,80 @@ function InfoView({ slide, accentColor, textColor, disableOpacity }: { slide: In
   return <PreInfoView slide={slide} textColor={textColor} disableOpacity={disableOpacity} />;
 }
 
+function GuestNamesPanel({
+  guestNames,
+  textColor,
+  accentColor,
+  disableOpacity,
+}: {
+  guestNames: string[];
+  textColor: string;
+  accentColor: string;
+  disableOpacity: boolean;
+}) {
+  if (guestNames.length === 0) return null;
+
+  const leftColumn = guestNames.slice(0, 4);
+  const rightColumn = guestNames.slice(4, 8);
+  const columns = [leftColumn, rightColumn];
+
+  return (
+    <div style={{
+      width: 'min(84vw, 920px)',
+      padding: '40px 48px',
+      borderRadius: 28,
+      border: `1px solid ${disableOpacity ? `${textColor}30` : `${textColor}18`}`,
+      backgroundColor: disableOpacity ? 'transparent' : 'rgba(7, 12, 24, 0.64)',
+      backdropFilter: disableOpacity ? undefined : 'blur(10px)',
+      boxShadow: disableOpacity ? 'none' : '0 20px 60px rgba(0, 0, 0, 0.25)',
+    }}>
+      <div style={{
+        width: 72,
+        height: 4,
+        borderRadius: 999,
+        backgroundColor: accentColor,
+        margin: '0 auto 28px',
+      }} />
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        gap: 28,
+      }}>
+        {columns.map((column, columnIndex) => (
+          <div key={columnIndex} style={{ display: 'grid', gap: 14 }}>
+            {Array.from({ length: 4 }).map((_, rowIndex) => {
+              const name = column[rowIndex];
+              return (
+                <div
+                  key={`${columnIndex}-${rowIndex}`}
+                  style={{
+                    minHeight: 74,
+                    padding: '18px 22px',
+                    borderRadius: 18,
+                    border: `1px solid ${disableOpacity ? `${textColor}22` : `${textColor}14`}`,
+                    backgroundColor: disableOpacity ? 'transparent' : 'rgba(255,255,255,0.05)',
+                    color: textColor,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    fontSize: '1.35rem',
+                    fontWeight: 600,
+                    letterSpacing: '-0.02em',
+                    opacity: name ? 1 : 0.2,
+                  }}
+                >
+                  {name || '\u00A0'}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ==========================================
 // State Indicator
 // ==========================================
@@ -277,12 +353,14 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
   const myScreen = screens.find((s) => s.screenIndex === screenIndex) || screens[0];
   const screenMode = myScreen?.mode === 'video' ? 'video' : 'slides';
   const screenVideoUrl = myScreen?.videoUrl ? myScreen.videoUrl : '';
+  const guestNames = (myScreen?.guestNames || []).map((name) => name.trim()).filter(Boolean).slice(0, MAX_GUEST_NAMES);
+  const showGuestNames = screenIndex === 2 && guestNames.length > 0;
 
   const welcomeSlides = myScreen ? myScreen.welcomeSlides || [] : [];
   const infoSlides = myScreen ? myScreen.infoSlides || [] : [];
   const hasSlideContent = welcomeSlides.length > 0 || infoSlides.length > 0;
   const hasVideoModeContent = screenMode === 'video' && Boolean(screenVideoUrl);
-  const hasPlayableContent = hasSlideContent || hasVideoModeContent;
+  const hasPlayableContent = hasSlideContent || hasVideoModeContent || showGuestNames;
 
   const welcomeSlideDuration = (cfg.welcomeSlideDuration || 8) * 1000;
   const infoSlideDuration = (cfg.infoSlideDuration || 10) * 1000;
@@ -371,10 +449,13 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
     } else if (hasSlideContent) {
       setStatus('playing');
       setCurrentContent(`${currentState}-${slideIndex}`);
+    } else if (showGuestNames) {
+      setStatus('playing');
+      setCurrentContent('guest-names');
     } else {
       setStatus('idle');
     }
-  }, [hasIdle, idle.isIdle, hasVideoModeContent, hasSlideContent, currentState, slideIndex, setStatus, setCurrentContent]);
+  }, [hasIdle, idle.isIdle, hasVideoModeContent, hasSlideContent, showGuestNames, currentState, slideIndex, setStatus, setCurrentContent]);
 
   // WebSocket idle command
   useEffect(() => {
@@ -470,6 +551,25 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
             <StateIndicator currentState={currentState} accentColor={accentColor} textColor={textColor} />
           </div>
         </>
+      )}
+
+      {showGuestNames && (
+        <div style={{
+          position: 'absolute',
+          inset: hideHeader ? '40px' : '120px 40px 40px',
+          zIndex: 11,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pointerEvents: 'none',
+        }}>
+          <GuestNamesPanel
+            guestNames={guestNames}
+            textColor={textColor}
+            accentColor={accentColor}
+            disableOpacity={disableOpacity}
+          />
+        </div>
       )}
 
       {/* Idle overlay */}

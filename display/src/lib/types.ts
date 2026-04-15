@@ -321,6 +321,7 @@ export interface ReceptionScreenContent {
   screenLabel?: string;
   mode?: 'slides' | 'video';
   videoUrl?: string;
+  guestNames?: string[];
   welcomeSlides: ReceptionWelcomeSlide[];
   infoSlides: ReceptionInfoSlide[];
 }
