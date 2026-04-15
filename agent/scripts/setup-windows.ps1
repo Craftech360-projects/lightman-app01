@@ -18,6 +18,111 @@ $ServiceName  = 'LightmanAgent'
 $GuardianTask = 'LIGHTMAN Guardian'
 $TempFile     = "$env:TEMP\lightman-update.tar.gz"
 $Password     = 'Light123'
+$PairingTimeoutSeconds = 900
+$PairingPollSeconds = 5
+
+function Get-ActiveAdapterInfo {
+    $adapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
+        $_.Status -eq 'Up' -and $_.MacAddress
+    }
+    if (-not $adapters) { return $null }
+
+    $ethernet = $adapters | Where-Object {
+        $_.Name -match 'Ethernet' -or $_.InterfaceDescription -match 'Ethernet'
+    } | Select-Object -First 1
+    if ($ethernet) {
+        return @{
+            Name = $ethernet.Name
+            MacAddress = $ethernet.MacAddress
+            IsEthernet = $true
+        }
+    }
+
+    $physical = $adapters | Where-Object { $_.HardwareInterface -eq $true } | Select-Object -First 1
+    if ($physical) {
+        return @{
+            Name = $physical.Name
+            MacAddress = $physical.MacAddress
+            IsEthernet = $false
+        }
+    }
+
+    $fallback = $adapters | Select-Object -First 1
+    return @{
+        Name = $fallback.Name
+        MacAddress = $fallback.MacAddress
+        IsEthernet = $false
+    }
+}
+
+function Write-IdentityFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$DeviceId,
+        [Parameter(Mandatory = $true)][string]$ApiKey
+    )
+
+    $identityJson = "{`"deviceId`":`"$DeviceId`",`"apiKey`":`"$ApiKey`"}"
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $identityJson, $utf8)
+}
+
+function Wait-ForServerProvisioning {
+    param(
+        [Parameter(Mandatory = $true)][string]$ServerUrl,
+        [Parameter(Mandatory = $true)][string]$DeviceSlug,
+        [Parameter(Mandatory = $false)][int]$TimeoutSeconds = 900,
+        [Parameter(Mandatory = $false)][int]$PollSeconds = 5
+    )
+
+    $encodedSlug = [System.Uri]::EscapeDataString($DeviceSlug)
+    $baseUrl = "$ServerUrl/api/devices/provision/$encodedSlug"
+
+    $provision = Invoke-RestMethod -Method Get -Uri $baseUrl -TimeoutSec 10
+    if ($provision.deviceId -and $provision.apiKey) {
+        return @{
+            deviceId = [string]$provision.deviceId
+            apiKey = [string]$provision.apiKey
+            mode = 'auto'
+        }
+    }
+
+    if (-not ($provision.requiresPairing -and $provision.code)) {
+        throw "Unexpected provisioning response: $($provision | ConvertTo-Json -Compress)"
+    }
+
+    $code = [string]$provision.code
+    $statusUrl = "$baseUrl/status?code=$([System.Uri]::EscapeDataString($code))"
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $attempt = 0
+
+    Write-Host "  Pairing code: $code" -ForegroundColor Magenta
+    Write-Host "  Waiting for admin approval in LIGHTMAN (timeout ${TimeoutSeconds}s)..." -ForegroundColor Yellow
+
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds $PollSeconds
+        $attempt++
+        try {
+            $status = Invoke-RestMethod -Method Get -Uri $statusUrl -TimeoutSec 10
+            if ($status.deviceId -and $status.apiKey) {
+                return @{
+                    deviceId = [string]$status.deviceId
+                    apiKey = [string]$status.apiKey
+                    mode = 'paired'
+                }
+            }
+        } catch {
+            Write-Host "  Pairing status check failed (attempt $attempt), retrying..." -ForegroundColor DarkYellow
+        }
+
+        if ($attempt % 6 -eq 0) {
+            $remaining = [Math]::Max(0, [int](($deadline - (Get-Date)).TotalSeconds))
+            Write-Host "  Still waiting for server approval... (${remaining}s left)" -ForegroundColor DarkGray
+        }
+    }
+
+    throw "Pairing timed out after ${TimeoutSeconds}s. Approve the device in admin and re-run setup."
+}
 
 # ================================================================
 #  PHASE 0: PRE-FLIGHT CHECKS
@@ -51,17 +156,42 @@ if ($isUpdate) {
     Write-Host 'MODE: Fresh Install' -ForegroundColor Yellow
 }
 
-# 0c. Slug required for fresh install
+# 0c. Detect active adapter + MAC
+$deviceMac = 'AA:BB:CC:DD:EE:FF'
+$adapterInfo = Get-ActiveAdapterInfo
+if ($adapterInfo) {
+    $deviceMac = [string]$adapterInfo.MacAddress
+    if ($adapterInfo.IsEthernet) {
+        Write-Host "  Ethernet MAC : $deviceMac ($($adapterInfo.Name))" -ForegroundColor Green
+    } else {
+        Write-Host "  Ethernet not detected; using active adapter MAC: $deviceMac ($($adapterInfo.Name))" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "  WARNING: Could not detect active network adapter; using fallback MAC $deviceMac" -ForegroundColor Yellow
+}
+
+# 0d. Prompt slug for fresh install if missing
 if (-not $isUpdate -and -not $Slug) {
-    Write-Host '' -ForegroundColor Red
-    Write-Host 'FATAL: Device slug is required for fresh install!' -ForegroundColor Red
-    Write-Host '' -ForegroundColor Yellow
-    Write-Host '  Usage:' -ForegroundColor Yellow
-    Write-Host "    powershell -ep bypass -c ""irm '$Server/setup.ps1?slug=YOUR-SLUG' | iex""" -ForegroundColor White
-    Write-Host '' -ForegroundColor Yellow
-    Write-Host '  Example:' -ForegroundColor Yellow
-    Write-Host "    powershell -ep bypass -c ""irm '$Server/setup.ps1?slug=a-av01' | iex""" -ForegroundColor White
     Write-Host ''
+    Write-Host '  Fresh install: slug not provided in URL.' -ForegroundColor Yellow
+    do {
+        $Slug = Read-Host '  Enter device slug (letters, numbers, hyphens)'
+        if (-not $Slug) {
+            Write-Host '  Slug cannot be empty.' -ForegroundColor Red
+        } elseif ($Slug -notmatch '^[a-zA-Z0-9-]+$') {
+            Write-Host '  Invalid slug. Use only letters, numbers, and hyphens.' -ForegroundColor Red
+            $Slug = ''
+        }
+    } while (-not $Slug)
+}
+
+if (-not $Slug) {
+    Write-Host 'FATAL: Could not determine device slug.' -ForegroundColor Red
+    exit 1
+}
+
+if ($Slug -notmatch '^[a-zA-Z0-9-]+$') {
+    Write-Host 'FATAL: Invalid slug format. Use only letters, numbers, and hyphens.' -ForegroundColor Red
     exit 1
 }
 
@@ -290,8 +420,7 @@ Write-Host '[3/9] Configuring device...' -ForegroundColor Yellow
 
 if (-not $isUpdate) {
     # --- Register device on server ---
-    $mac = (Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 1).MacAddress
-    if (-not $mac) { $mac = 'AA:BB:CC:DD:EE:FF' }
+    Write-Host "  Device MAC: $deviceMac" -ForegroundColor DarkGray
 
     $sites = Invoke-RestMethod "$Server/api/sites" -Headers $authHeaders -TimeoutSec 10
     $siteId = $sites.data[0].id
@@ -300,7 +429,7 @@ if (-not $isUpdate) {
         site_id = $siteId
         slug = $Slug
         display_name = $Slug
-        mac_address = $mac
+        mac_address = $deviceMac
         type = 'display'
     } | ConvertTo-Json
 
@@ -315,22 +444,42 @@ if (-not $isUpdate) {
     } catch {
         Write-Host '  Device may already exist, trying provision...' -ForegroundColor Yellow
         try {
-            $prov = Invoke-RestMethod "$Server/api/devices/provision/$Slug" -Headers $authHeaders -TimeoutSec 10
+            $prov = Invoke-RestMethod "$Server/api/devices/provision/$Slug" -TimeoutSec 10
             $deviceId = $prov.deviceId
             $apiKey = $prov.apiKey
             Write-Host "  Provisioned: $deviceId" -ForegroundColor Green
         } catch {
-            Write-Host '  WARNING: Auto-registration failed. Agent will use pairing flow on startup.' -ForegroundColor Yellow
+            Write-Host '  Auto-registration did not return credentials; starting provisioning/pairing wait...' -ForegroundColor Yellow
+        }
+    }
+
+    if (-not ($deviceId -and $apiKey)) {
+        try {
+            $provisioned = Wait-ForServerProvisioning `
+                -ServerUrl $Server `
+                -DeviceSlug $Slug `
+                -TimeoutSeconds $PairingTimeoutSeconds `
+                -PollSeconds $PairingPollSeconds
+            $deviceId = $provisioned.deviceId
+            $apiKey = $provisioned.apiKey
+            if ($provisioned.mode -eq 'paired') {
+                Write-Host "  Pairing approved: $deviceId" -ForegroundColor Green
+            } else {
+                Write-Host "  Provisioned automatically: $deviceId" -ForegroundColor Green
+            }
+        } catch {
+            Write-Host "  FATAL: $($_.Exception.Message)" -ForegroundColor Red
+            exit 1
         }
     }
 
     # --- Write identity file ---
-    if ($deviceId -and $apiKey) {
-        $identityJson = "{`"deviceId`":`"$deviceId`",`"apiKey`":`"$apiKey`"}"
-        $utf8 = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText((Join-Path $InstallDir '.lightman-identity.json'), $identityJson, $utf8)
-        Write-Host '  Identity written' -ForegroundColor Green
+    if (-not ($deviceId -and $apiKey)) {
+        Write-Host '  FATAL: Provisioning did not produce valid credentials.' -ForegroundColor Red
+        exit 1
     }
+    Write-IdentityFile -Path (Join-Path $InstallDir '.lightman-identity.json') -DeviceId $deviceId -ApiKey $apiKey
+    Write-Host '  Identity written' -ForegroundColor Green
 
     # --- Find Chrome path ---
     if (-not $chromePath) {
@@ -778,7 +927,7 @@ $idPath = Join-Path $InstallDir '.lightman-identity.json'
 if (Test-Path $idPath) {
     try { $id = Get-Content $idPath -Raw | ConvertFrom-Json; if ($id.deviceId) { $idOk = $true } } catch {}
 }
-Write-Host "  Identity     : $(if($idOk){'VALID'}else{'PENDING (will pair on connect)'})" -ForegroundColor $(if($idOk){'Green'}else{'Yellow'})
+Write-Host "  Identity     : $(if($idOk){'VALID'}else{'MISSING'})" -ForegroundColor $(if($idOk){'Green'}else{'Red'})
 
 # Chrome
 $chromeOk = $false
