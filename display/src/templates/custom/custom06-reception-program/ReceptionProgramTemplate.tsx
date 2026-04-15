@@ -248,12 +248,10 @@ function InfoView({ slide, accentColor, textColor, disableOpacity }: { slide: In
 function GuestNamesPanel({
   guestNames,
   textColor,
-  accentColor,
   disableOpacity,
 }: {
   guestNames: string[];
   textColor: string;
-  accentColor: string;
   disableOpacity: boolean;
 }) {
   if (guestNames.length === 0) return null;
@@ -264,46 +262,41 @@ function GuestNamesPanel({
 
   return (
     <div style={{
-      width: 'min(84vw, 920px)',
-      padding: '40px 48px',
+      width: 'min(88vw, 1040px)',
+      padding: '28px 32px',
       borderRadius: 28,
-      border: `1px solid ${disableOpacity ? `${textColor}30` : `${textColor}18`}`,
-      backgroundColor: disableOpacity ? 'transparent' : 'rgba(7, 12, 24, 0.64)',
+      border: 'none',
+      backgroundColor: disableOpacity ? 'transparent' : 'rgba(7, 12, 24, 0.52)',
       backdropFilter: disableOpacity ? undefined : 'blur(10px)',
       boxShadow: disableOpacity ? 'none' : '0 20px 60px rgba(0, 0, 0, 0.25)',
     }}>
       <div style={{
-        width: 72,
-        height: 4,
-        borderRadius: 999,
-        backgroundColor: accentColor,
-        margin: '0 auto 28px',
-      }} />
-      <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-        gap: 28,
+        columnGap: 96,
+        rowGap: 18,
       }}>
         {columns.map((column, columnIndex) => (
-          <div key={columnIndex} style={{ display: 'grid', gap: 14 }}>
+          <div key={columnIndex} style={{ display: 'grid', gap: 18 }}>
             {Array.from({ length: 4 }).map((_, rowIndex) => {
               const name = column[rowIndex];
               return (
                 <div
                   key={`${columnIndex}-${rowIndex}`}
                   style={{
-                    minHeight: 74,
-                    padding: '18px 22px',
+                    minHeight: 96,
+                    padding: '22px 24px',
                     borderRadius: 18,
-                    border: `1px solid ${disableOpacity ? `${textColor}22` : `${textColor}14`}`,
-                    backgroundColor: disableOpacity ? 'transparent' : 'rgba(255,255,255,0.05)',
+                    border: 'none',
+                    backgroundColor: 'transparent',
                     color: textColor,
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    textAlign: 'center',
-                    fontSize: '1.35rem',
-                    fontWeight: 600,
+                    justifyContent: 'flex-start',
+                    textAlign: 'left',
+                    fontSize: '2.6rem',
+                    lineHeight: 1.1,
+                    fontWeight: 700,
                     letterSpacing: '-0.02em',
                     opacity: name ? 1 : 0.2,
                   }}
@@ -566,7 +559,6 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
           <GuestNamesPanel
             guestNames={guestNames}
             textColor={textColor}
-            accentColor={accentColor}
             disableOpacity={disableOpacity}
           />
         </div>
