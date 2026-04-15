@@ -18,6 +18,7 @@ export interface DandelionConfig {
 export interface TimelineMilestone {
   id: string;
   year: number;
+  yearLabel?: string;
   description: string;
   sectorId: string;
   decade: string;

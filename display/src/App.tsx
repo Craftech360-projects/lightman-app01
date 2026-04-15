@@ -72,14 +72,14 @@ function App() {
     };
   }, [normalizedSlug]);
 
-  // No slug in URL — show error
+  // No slug in URL - show error
   if (!slug) {
     return React.createElement(ErrorScreen, {
       message: 'No device slug in URL.\n\nExpected: /display/{device-slug}\n\nPlease check the URL.',
     });
   }
 
-  // Not provisioned — show provisioning screen
+  // Not provisioned - show provisioning screen
   if (!isProvisioned) {
     return React.createElement(ProvisioningScreen, {
       slug,
@@ -87,7 +87,7 @@ function App() {
     });
   }
 
-  // Provisioned — render AppShell with template router
+  // Provisioned - render AppShell with template router
   return React.createElement(AppShell, {
     children: (appConfig, templateType, instanceId) => {
       return React.createElement(TemplateRouter, {

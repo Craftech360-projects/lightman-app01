@@ -9,29 +9,45 @@ export const CIRCLE_SIZE = 96;
 const SCROLL_PADDING = 60;
 /** Entry content width = canvas width minus both paddings */
 const ENTRY_WIDTH = 1080 - 2 * SCROLL_PADDING;
-/** Background inset — keeps it hidden behind the organic ring edges */
+/** Background inset keeps it hidden behind the organic ring edges */
 const BG_INSET = 4;
+/** Keep 13% empty margin on the right side of text area */
+const RIGHT_EMPTY_MARGIN_RATIO = 0.13;
 
 interface TimelineEntryProps {
   milestone: TimelineMilestone;
   color: string;
   isFocused?: boolean;
-  /** When provided, positions the circle at this canvas X coordinate (on the sector's stem). */
+  /** When provided, positions the circle at this canvas X coordinate (on the sector stem). */
   stemXCenter?: number;
+  /** Supports range labels in two lines, e.g. "1947\n1948". */
+  yearText?: string;
+  /** Supports grouped descriptions for year ranges. */
+  descriptions?: string[];
 }
 
 const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
-  function TimelineEntry({ milestone, color, isFocused = false, stemXCenter }, ref) {
+  function TimelineEntry(
+    {
+      milestone,
+      color,
+      isFocused = false,
+      stemXCenter,
+      yearText = String(milestone.year),
+      descriptions = [milestone.description],
+    },
+    ref,
+  ) {
     const yearRingRef = useRef<SVGSVGElement>(null);
     const yearTweenRef = useRef<gsap.core.Tween | null>(null);
 
-    // Desynchronized rotation — each entry spins at a different speed/phase based on year
+    // Desynchronized rotation: each entry spins at a different speed/phase based on year
     useGSAP(() => {
       yearTweenRef.current?.kill();
 
       if (yearRingRef.current) {
         const startRotation = (milestone.year * 137) % 360;
-        const duration = 10 + (milestone.year % 7); // 10–16s per revolution
+        const duration = 10 + (milestone.year % 7); // 10-16s per revolution
         gsap.set(yearRingRef.current, { rotation: startRotation, transformOrigin: '50% 50%' });
         yearTweenRef.current = gsap.to(yearRingRef.current, {
           rotation: startRotation + 360,
@@ -47,12 +63,19 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
       };
     }, [milestone.year]);
 
-    // Position relative to the entry's left edge (entry starts at SCROLL_PADDING in canvas coords)
+    // Position relative to the entry left edge (entry starts at SCROLL_PADDING in canvas coords)
     const localX = stemXCenter != null ? stemXCenter - SCROLL_PADDING : undefined;
     const circleLeft = localX != null ? `${localX}px` : '50%';
     // Content goes right if circle is in left 60% of canvas, otherwise left
     const contentOnRight = stemXCenter == null || stemXCenter <= 650;
     const originX = localX != null ? `${localX}px` : '50%';
+    const textStartX = (localX ?? 0) + CIRCLE_SIZE / 2 + 28;
+    const rightSideAvailable = Math.max(0, ENTRY_WIDTH - textStartX);
+    const emptyRightReserve = rightSideAvailable * RIGHT_EMPTY_MARGIN_RATIO;
+    const yearLineCount = yearText.split('\n').length;
+    const yearFontSize = 18;
+    const yearLineHeight = yearLineCount >= 3 ? 0.95 : 1;
+    const pointSpacing = descriptions.length >= 2 ? 14 : 8;
 
     return (
       <div
@@ -66,7 +89,7 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
           marginBottom: 54,
         }}
       >
-        {/* Inner wrapper — handles focus scale/dim (separate from GSAP stagger on outer div) */}
+        {/* Inner wrapper handles focus scale/dim (separate from GSAP stagger on outer div) */}
         <div
           style={{
             position: 'relative',
@@ -77,7 +100,7 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
             transformOrigin: `${originX} ${CIRCLE_SIZE / 2}px`,
           }}
         >
-          {/* Year circle — organic ring with white-filled center */}
+          {/* Year circle: organic ring with white-filled center */}
           <div
             style={{
               position: 'absolute',
@@ -89,16 +112,14 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
               zIndex: 10,
             }}
           >
-            {/* Opaque background disc — matches page bg so the stem line hides behind it */}
+            {/* Opaque background disc matches page bg so the stem line hides behind it */}
             <div
               style={{
                 position: 'absolute',
                 inset: BG_INSET,
                 borderRadius: '50%',
                 background: '#d1cece',
-                boxShadow: isFocused
-                  ? `0 0 20px ${color}88`
-                  : `0 0 14px ${color}55`,
+                boxShadow: isFocused ? `0 0 20px ${color}88` : `0 0 14px ${color}55`,
                 transition: 'box-shadow 0.35s ease',
               }}
             />
@@ -118,17 +139,20 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontFamily: "'Arial Black', 'Helvetica Neue', Arial, sans-serif",
-                fontSize: 18,
+                fontSize: yearFontSize,
                 fontWeight: 900,
                 color: '#2a2a2a',
                 letterSpacing: '-0.02em',
+                textAlign: 'center',
+                whiteSpace: 'pre-line',
+                lineHeight: yearLineHeight,
               }}
             >
-              {milestone.year}
+              {yearText}
             </span>
           </div>
 
-          {/* Content — positioned relative to the circle, vertically centered */}
+          {/* Content positioned relative to the circle and vertically centered */}
           {stemXCenter != null ? (
             <div
               style={{
@@ -139,30 +163,35 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
                 flexDirection: 'column',
                 justifyContent: 'center',
                 ...(contentOnRight
-                  ? { left: (localX ?? 0) + CIRCLE_SIZE / 2 + 28, right: ENTRY_WIDTH * 0.15 }
+                  ? { left: textStartX, right: emptyRightReserve }
                   : { right: (ENTRY_WIDTH - (localX ?? 0)) + CIRCLE_SIZE / 2 + 28 }),
-                maxWidth: 350,
                 textAlign: contentOnRight ? 'left' : 'right',
+                minWidth: 0,
               }}
             >
-              <p
-                style={{
-                  fontFamily: "'Georgia', 'Times New Roman', serif",
-                  fontSize: 13,
-                  fontWeight: 400,
-                  color: '#2a2a2a',
-                  margin: 0,
-                  lineHeight: 1.5,
-                  letterSpacing: '0.01em',
-                }}
-              >
-                {milestone.description}
-              </p>
+              {descriptions.map((description, index) => (
+                <p
+                  key={`${milestone.id}-desc-${index}`}
+                  style={{
+                    fontFamily: "'Georgia', 'Times New Roman', serif",
+                    fontSize: 13,
+                    fontWeight: 400,
+                    color: '#2a2a2a',
+                    margin: 0,
+                    marginBottom: index === descriptions.length - 1 ? 0 : pointSpacing,
+                    lineHeight: 1.5,
+                    letterSpacing: '0.01em',
+                  }}
+                >
+                  {description}
+                </p>
+              ))}
             </div>
           ) : (
             <div
               style={{
                 marginLeft: 'calc(50% + 76px)',
+                marginRight: '13%',
                 minHeight: CIRCLE_SIZE,
                 display: 'flex',
                 flexDirection: 'column',
@@ -170,19 +199,23 @@ const TimelineEntry = forwardRef<HTMLDivElement, TimelineEntryProps>(
                 textAlign: 'left',
               }}
             >
-              <p
-                style={{
-                  fontFamily: "'Georgia', 'Times New Roman', serif",
-                  fontSize: 13,
-                  fontWeight: 400,
-                  color: '#2a2a2a',
-                  margin: 0,
-                  lineHeight: 1.5,
-                  letterSpacing: '0.01em',
-                }}
-              >
-                {milestone.description}
-              </p>
+              {descriptions.map((description, index) => (
+                <p
+                  key={`${milestone.id}-fallback-desc-${index}`}
+                  style={{
+                    fontFamily: "'Georgia', 'Times New Roman', serif",
+                    fontSize: 13,
+                    fontWeight: 400,
+                    color: '#2a2a2a',
+                    margin: 0,
+                    marginBottom: index === descriptions.length - 1 ? 0 : pointSpacing,
+                    lineHeight: 1.5,
+                    letterSpacing: '0.01em',
+                  }}
+                >
+                  {description}
+                </p>
+              ))}
             </div>
           )}
         </div>

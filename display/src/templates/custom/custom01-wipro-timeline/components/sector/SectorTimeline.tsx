@@ -5,6 +5,7 @@ import { useTimelineData } from '../../context/TimelineDataContext';
 import { ANIMATION } from '../../constants/animation';
 import { Sector } from '../../types';
 import type { SectorConfig } from '../../types';
+import type { TimelineMilestone } from '../../types';
 import { SECTOR_CONFIGS } from '../../data/sectors';
 
 const SCROLL_PADDING = 60;
@@ -25,6 +26,24 @@ interface SectorTimelineProps {
   overrideCenterY?: number;
   initialDecade?: string | null;
   onDecadeChange?: (decade: string) => void;
+}
+
+interface RenderMilestoneGroup {
+  id: string;
+  milestone: TimelineMilestone;
+  yearText: string;
+  descriptions: string[];
+  decade: string;
+}
+
+function toRangeYearText(yearLabel: string): string {
+  const normalized = yearLabel.replace(/\s+/g, '');
+  const [startRaw, endRaw] = normalized.split('-');
+  if (!startRaw || !endRaw) return yearLabel;
+  const end = startRaw.length === 4 && endRaw.length === 2
+    ? `${startRaw.slice(0, 2)}${endRaw}`
+    : endRaw;
+  return `${startRaw}\n-\n${end}`;
 }
 
 export default function SectorTimeline({
@@ -65,6 +84,38 @@ export default function SectorTimeline({
     [data.milestones, sector.id, isViewAll, decadeRange, visibleSectorIds],
   );
 
+  const renderMilestones = useMemo<RenderMilestoneGroup[]>(() => {
+    const grouped: RenderMilestoneGroup[] = [];
+    const groupsByDisplayKey = new Map<string, RenderMilestoneGroup>();
+
+    for (const milestone of filteredMilestones) {
+      const label = milestone.yearLabel?.trim();
+      const displayKey = label || String(milestone.year);
+      const yearText = label
+        ? (label.includes('-') ? toRangeYearText(label) : label)
+        : String(milestone.year);
+      const key = `${milestone.sectorId}::${displayKey}`;
+      const existing = groupsByDisplayKey.get(key);
+
+      if (existing) {
+        existing.descriptions.push(milestone.description);
+        continue;
+      }
+
+      const group: RenderMilestoneGroup = {
+        id: `${milestone.id}-group`,
+        milestone,
+        yearText,
+        descriptions: [milestone.description],
+        decade: milestone.decade,
+      };
+      groupsByDisplayKey.set(key, group);
+      grouped.push(group);
+    }
+
+    return grouped;
+  }, [filteredMilestones]);
+
   const dandelionCenterY = overrideCenterY ??
     (ANIMATION.sectorTransition.dandelionMove.targetY + dandelionSize / 2);
 
@@ -87,10 +138,17 @@ export default function SectorTimeline({
   const CANVAS_H = 1920;
   const ZONE_TOP = Math.round(CANVAS_H * 0.2);    // 384px
   const ZONE_BOTTOM = Math.round(CANVAS_H * 0.2);  // 384px
+  const BOTTOM_FADE_HEIGHT = 220;
+  const STEM_EXTRA_LIFT_RATIO = 0.1;
+  const CONTENT_EXTRA_LIFT_RATIO = 0.12;
+  const CONTENT_BOTTOM_STRONG_FADE_HEIGHT = 120;
+  const contentBottomFadeOffset = BOTTOM_FADE_HEIGHT + Math.round(CANVAS_H * CONTENT_EXTRA_LIFT_RATIO);
+  const stemBottomOffset = BOTTOM_FADE_HEIGHT + Math.round(CANVAS_H * STEM_EXTRA_LIFT_RATIO);
   // Top fade: dandelion bottom edge is ~46px into container, fully opaque by +100px (half radius)
   const dandelionBottomEdge = dandelionCenterY + dandelionSize / 2 - ZONE_TOP;
   const fadeInEnd = dandelionBottomEdge + dandelionSize / 4; // 50% of radius below the edge
-  const maskGradient = `linear-gradient(to bottom, transparent ${dandelionBottomEdge}px, black ${fadeInEnd}px, black calc(100% - 60px), transparent 100%)`;
+  const maskGradient = `linear-gradient(to bottom, transparent ${dandelionBottomEdge}px, black ${fadeInEnd}px, black calc(100% - ${contentBottomFadeOffset}px), rgba(0, 0, 0, 0.25) calc(100% - ${CONTENT_BOTTOM_STRONG_FADE_HEIGHT}px), transparent 100%)`;
+  const stemBottomMask = `linear-gradient(to bottom, black 0%, black calc(100% - ${stemBottomOffset}px), transparent 100%)`;
 
   // Hide entries + stem immediately on sector change (before browser paints)
   useLayoutEffect(() => {
@@ -183,7 +241,7 @@ export default function SectorTimeline({
     requestAnimationFrame(() => {
       const container = contentRef.current;
       if (!container) return;
-      const idx = filteredMilestones.findIndex(m => m.decade === decade);
+      const idx = renderMilestones.findIndex((m) => m.decade === decade);
       if (idx <= 0) return;
       const entryEls = container.querySelectorAll('[data-milestone]');
       const target = entryEls[idx] as HTMLElement | undefined;
@@ -194,7 +252,7 @@ export default function SectorTimeline({
         container.scrollTop = target.offsetTop - paddingTop;
       }
     });
-  }, [sector.id, filteredMilestones]);
+  }, [sector.id, renderMilestones]);
 
   // Report current decade based on scroll position
   useEffect(() => {
@@ -327,12 +385,14 @@ export default function SectorTimeline({
             position: 'absolute',
             left: stem.xCenter,
             top: stem.topY ?? dandelionCenterY,
-            bottom: 0,
+            bottom: stemBottomOffset,
             width: 3,
             marginLeft: -1.5,
-            background: `linear-gradient(180deg, #ffffff 0%, #ffffff66 80%, transparent 100%)`,
+            background: `linear-gradient(180deg, #ffffff 0%, #ffffff66 72%, #ffffff22 88%, transparent 100%)`,
             opacity: 0.5,
             zIndex: 2,
+            maskImage: stemBottomMask,
+            WebkitMaskImage: stemBottomMask,
           }}
         />
       ))}
@@ -358,17 +418,20 @@ export default function SectorTimeline({
           WebkitMaskImage: maskGradient,
         }}
       >
-        {filteredMilestones.map((milestone, i) => {
+        {renderMilestones.map((group, i) => {
+          const milestone = group.milestone;
           const stem = stemBySector[milestone.sectorId];
           return (
             <div
-              key={milestone.id}
+              key={group.id}
               ref={(el) => { entryRefs.current[i] = el; }}
               data-milestone
-              data-decade={milestone.decade}
+              data-decade={group.decade}
             >
               <TimelineEntry
                 milestone={milestone}
+                yearText={group.yearText}
+                descriptions={group.descriptions}
                 color={sectorColorMap[milestone.sectorId] ?? sector.color}
                 isFocused={true}
                 stemXCenter={stem?.xCenter}
