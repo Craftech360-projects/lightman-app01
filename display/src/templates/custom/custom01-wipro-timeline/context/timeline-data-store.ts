@@ -3,6 +3,11 @@ import type { TimelineData, DandelionConfig, TimelineMilestone } from '../types/
 const STORAGE_KEY = 'wipro-timeline-data-v4';
 const CONSUMER_CARE_LABEL = 'Wipro\nConsumer Care\n& Lighting';
 
+interface TimelineStorageEnvelope {
+  baseSignature: string;
+  data: TimelineData;
+}
+
 /** Convert hex color (#rrggbb) to rgba glow string */
 export function hexToGlow(hex: string, alpha = 0.4): string {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -217,7 +222,7 @@ const MILESTONE_DESCRIPTION_OVERRIDES: Record<string, string> = {
   g18: 'Wipro Systems incorporated on 14 July, to manufacture packaged software for export market',
   g19: 'Wipro Products Ltd. renamed Wipro Ltd.',
   g22: 'Wipro Consumer Products division launches Santoor, a sandal-turmeric bath soap',
-  g42: 'First company globally to be assessed at PCMM level 5 in December 2001. This is the highest level of the People Capability Maturity Model.',
+  g42: 'First company globally to be assessed at PCMM level 5 in December. This is the highest level of the People Capability Maturity Model.',
   g57: 'Wipro Ltd. demerges to focus on IT services. Consumer, Infrastructure Engineering, Healthcare businesses grouped under privately held Wipro Enterprises Ltd.',
   g61: "Wipro Ltd. acquires Designit, the world's\nsecond-largest strategic design firm",
   g68: 'Azim Premji retires as Chairman and Managing Director of Wipro Ltd.',
@@ -225,7 +230,7 @@ const MILESTONE_DESCRIPTION_OVERRIDES: Record<string, string> = {
   g72: 'Launches Wipro Intelligence, a suite of AI platforms and solutions, in October. Wipro Innovation Network is an integral part.',
   w10: 'Enters LATAM via acquisition of R.K.M Equipamentos Hidraulicos in Brazil',
   w15: 'Invests in 75,000 sq ft aerospace facility in Devanahalli, Bangalore',
-  s10: "Launches Women of Wipro Program; first Global Reporting Initiative-based sustainability report; ranked India's top and among global top-5 green brands.",
+  s10: "Launches Women of Wipro Program; first Global Reporting Initiative-based sustainability report; ranked India's top and among global top-5 green brands",
   s19: 'Launch of Wipro Science Education Fellowship Program in UK; Azim Premji Foundation, Wipro Ltd. and WEL commit over \u20B92,125 crore toward tackling the COVID-19 pandemic',
   s20: 'Becomes founding member of Transform to Net-Zero initiative that aims to reach the goal of net zero emissions in the global economy by 2040',
   s23: 'Named DEI Lighthouse 2025 by World Economic Forum; ranked No. 3 most sustainable companies in India by Businessworld',
@@ -256,20 +261,30 @@ export function getDefaultData(): TimelineData {
   };
 }
 
+const DEFAULT_DATA_SIGNATURE = JSON.stringify(getDefaultData());
+
 export function loadData(): TimelineData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as TimelineData;
-      if (parsed.dandelions && parsed.milestones) {
+      const parsed = JSON.parse(raw) as TimelineData | TimelineStorageEnvelope | null;
+      if (
+        parsed
+        && typeof parsed === 'object'
+        && 'baseSignature' in parsed
+        && 'data' in parsed
+        && parsed.baseSignature === DEFAULT_DATA_SIGNATURE
+        && parsed.data.dandelions
+        && parsed.data.milestones
+      ) {
         return {
-          ...parsed,
-          dandelions: parsed.dandelions.map((d) =>
+          ...parsed.data,
+          dandelions: parsed.data.dandelions.map((d) =>
             d.sector.id === 'ConsumerCare'
               ? { ...d, sector: { ...d.sector, label: CONSUMER_CARE_LABEL } }
               : d,
           ),
-          milestones: normalizeMilestones(parsed.milestones),
+          milestones: normalizeMilestones(parsed.data.milestones),
         };
       }
     }
@@ -281,7 +296,11 @@ export function loadData(): TimelineData {
 
 export function saveData(data: TimelineData): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const envelope: TimelineStorageEnvelope = {
+      baseSignature: DEFAULT_DATA_SIGNATURE,
+      data,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
   } catch {
     // localStorage full or unavailable - silently fail
   }
