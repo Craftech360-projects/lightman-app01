@@ -20,6 +20,228 @@ $TempFile     = "$env:TEMP\lightman-update.tar.gz"
 $Password     = 'Light123'
 $PairingTimeoutSeconds = 900
 $PairingPollSeconds = 5
+$NodeMsiOfficialUrl = 'https://nodejs.org/dist/v20.18.0/node-v20.18.0-x64.msi'
+$ChromeMsiOfficialUrl64 = 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi'
+$ChromeMsiOfficialUrl32 = 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise.msi'
+$NssmZipUrls = @(
+    'https://nssm.cc/release/nssm-2.24.zip',
+    'https://nssm.cc/ci/nssm-2.24-101-g897c7ad.zip'
+)
+
+function Refresh-ProcessPathFromRegistry {
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+
+    if ($machinePath -and $userPath) {
+        $env:Path = "$machinePath;$userPath"
+    } elseif ($machinePath) {
+        $env:Path = $machinePath
+    } elseif ($userPath) {
+        $env:Path = $userPath
+    }
+}
+
+function Resolve-NodeExePath {
+    Refresh-ProcessPathFromRegistry
+
+    $cmd = Get-Command node -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) {
+        return $cmd.Source
+    }
+
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'nodejs\node.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'nodejs\node.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
+    ) | Where-Object { $_ }
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+function Get-NodeVersion {
+    param([Parameter(Mandatory = $false)][string]$NodeExePath)
+
+    if (-not $NodeExePath) {
+        return $null
+    }
+
+    try {
+        return ((& $NodeExePath -v) -replace '^v', '').Trim()
+    } catch {
+        return $null
+    }
+}
+
+function Test-MsiPackage {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $false)][long]$MinBytes = 1048576
+    )
+
+    if (-not (Test-Path $Path)) {
+        return $false
+    }
+
+    try {
+        $item = Get-Item $Path -ErrorAction Stop
+        if ($item.Length -lt $MinBytes) {
+            return $false
+        }
+
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $header = New-Object byte[] 8
+            $read = $stream.Read($header, 0, 8)
+            if ($read -lt 8) {
+                return $false
+            }
+            $sig = [System.BitConverter]::ToString($header)
+            return $sig -eq 'D0-CF-11-E0-A1-B1-1A-E1'
+        } finally {
+            $stream.Dispose()
+        }
+    } catch {
+        return $false
+    }
+}
+
+function Download-ValidMsi {
+    param(
+        [Parameter(Mandatory = $true)][string[]]$Sources,
+        [Parameter(Mandatory = $true)][string]$OutFile
+    )
+
+    foreach ($source in $Sources) {
+        try {
+            Invoke-WebRequest -Uri $source -OutFile $OutFile -UseBasicParsing -TimeoutSec 240 -ErrorAction Stop
+        } catch {
+            Write-Host "  Download failed from $source : $($_.Exception.Message)" -ForegroundColor DarkYellow
+            continue
+        }
+
+        if (Test-MsiPackage -Path $OutFile) {
+            return $source
+        }
+
+        Write-Host "  Download from $source is not a valid MSI package." -ForegroundColor DarkYellow
+        Remove-Item $OutFile -Force -ErrorAction SilentlyContinue
+    }
+
+    return $null
+}
+
+function Resolve-ChromeExePath {
+    $candidates = @(
+        'C:\Program Files\Google\Chrome\Application\chrome.exe',
+        'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+        (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
+    ) | Where-Object { $_ }
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+function Install-ChromeWithWinget {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        return $false
+    }
+
+    Write-Host '  Trying winget install for Google Chrome...' -ForegroundColor Yellow
+    & winget install --id Google.Chrome --exact --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-Host
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Ensure-Nssm {
+    if (Test-Path $NssmExe) {
+        return $true
+    }
+
+    New-Item -ItemType Directory -Force -Path $NssmDir -ErrorAction SilentlyContinue | Out-Null
+
+    $bundledInInstall = Join-Path $InstallDir 'nssm\nssm.exe'
+    if (Test-Path $bundledInInstall) {
+        Copy-Item $bundledInInstall $NssmExe -Force
+        if (Test-Path $NssmExe) {
+            Write-Host '  NSSM restored from extracted agent bundle.' -ForegroundColor Green
+            return $true
+        }
+    }
+
+    # First try server-hosted installers for offline/LAN setups.
+    $serverNssmExe = "$Server/installers/nssm.exe"
+    $tmpExe = Join-Path $env:TEMP 'nssm-direct.exe'
+    try {
+        Invoke-WebRequest -Uri $serverNssmExe -OutFile $tmpExe -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+        if ((Test-Path $tmpExe) -and (Get-Item $tmpExe).Length -gt 100000) {
+            Copy-Item $tmpExe $NssmExe -Force
+        }
+    } catch {
+        # try zip sources next
+    } finally {
+        Remove-Item $tmpExe -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path $NssmExe) {
+        Write-Host '  NSSM downloaded from server installer.' -ForegroundColor Green
+        return $true
+    }
+
+    $zipSources = @("$Server/installers/nssm.zip") + $NssmZipUrls
+    $zipPath = Join-Path $env:TEMP 'nssm.zip'
+    $extractPath = Join-Path $env:TEMP 'nssm-extract'
+    Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+    Remove-Item $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $downloaded = $false
+    foreach ($url in $zipSources) {
+        Write-Host "  Trying NSSM source: $url" -ForegroundColor DarkGray
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing -TimeoutSec 90 -ErrorAction Stop
+            if ((Test-Path $zipPath) -and (Get-Item $zipPath).Length -gt 10000) {
+                $downloaded = $true
+                break
+            }
+        } catch {}
+    }
+
+    if (-not $downloaded) {
+        return $false
+    }
+
+    try {
+        Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
+        $candidate = Get-ChildItem $extractPath -Recurse -Filter 'nssm.exe' | Where-Object { $_.DirectoryName -like '*win64*' } | Select-Object -First 1
+        if (-not $candidate) {
+            $candidate = Get-ChildItem $extractPath -Recurse -Filter 'nssm.exe' | Select-Object -First 1
+        }
+        if ($candidate) {
+            Copy-Item $candidate.FullName $NssmExe -Force
+        }
+    } catch {
+        return $false
+    } finally {
+        Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+        Remove-Item $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    if (Test-Path $NssmExe) {
+        Write-Host '  NSSM downloaded successfully.' -ForegroundColor Green
+        return $true
+    }
+
+    return $false
+}
 
 function Get-ActiveAdapterInfo {
     $adapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
@@ -276,11 +498,20 @@ try {
 # 0h. Check prerequisites availability
 $needsNode = $false
 $needsChrome = $false
-try { $nv = (node -v) -replace 'v',''; if ([int]($nv.Split('.')[0]) -lt 20) { $needsNode = $true } } catch { $needsNode = $true }
-$chromePath = $null
-foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Program Files (x86)\Google\Chrome\Application\chrome.exe')) {
-    if (Test-Path $p) { $chromePath = $p; break }
+$nodePath = Resolve-NodeExePath
+$nodeVersion = Get-NodeVersion -NodeExePath $nodePath
+if ($nodeVersion) {
+    try {
+        if ([int]($nodeVersion.Split('.')[0]) -lt 20) {
+            $needsNode = $true
+        }
+    } catch {
+        $needsNode = $true
+    }
+} else {
+    $needsNode = $true
 }
+$chromePath = Resolve-ChromeExePath
 if (-not $chromePath) { $needsChrome = $true }
 
 if ($needsNode -and -not $isUpdate) {
@@ -305,14 +536,8 @@ if ($needsChrome -and -not $isUpdate) {
         $r = Invoke-WebRequest "$Server/installers/chrome.msi" -Method Head -UseBasicParsing -TimeoutSec 5
         Write-Host ' OK' -ForegroundColor Green
     } catch {
-        Write-Host ' MISSING' -ForegroundColor Red
-        Write-Host ''
-        Write-Host '  Chrome is not installed and chrome.msi is not staged on the server.' -ForegroundColor Red
-        Write-Host '  Download on a machine with internet:' -ForegroundColor Yellow
-        Write-Host '    https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi' -ForegroundColor White
-        Write-Host '  Then copy to server:' -ForegroundColor Yellow
-        Write-Host '    scp chrome.msi wipro@100.124.40.69:/home/wipro/lightman-app01/server/installers/' -ForegroundColor White
-        exit 1
+        Write-Host ' MISSING' -ForegroundColor DarkYellow
+        Write-Host '  Server chrome.msi not found; setup will try official download/winget fallback.' -ForegroundColor DarkYellow
     }
 }
 
@@ -328,31 +553,117 @@ Write-Host '[1/9] Installing prerequisites...' -ForegroundColor Yellow
 if ($needsNode) {
     Write-Host '  Installing Node.js v20...' -ForegroundColor Yellow
     $msi = "$env:TEMP\node-setup.msi"
-    Invoke-WebRequest -Uri "$Server/installers/node.msi" -OutFile $msi -UseBasicParsing
-    Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow
-    Remove-Item $msi -Force -ErrorAction SilentlyContinue
-    $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-        Write-Host '  FATAL: Node.js install failed!' -ForegroundColor Red
+    $serverNodeMsi = "$Server/installers/node.msi"
+    $downloadedFrom = Download-ValidMsi -Sources @($serverNodeMsi, $NodeMsiOfficialUrl) -OutFile $msi
+    if (-not $downloadedFrom) {
+        Write-Host '  FATAL: Could not download a valid Node.js MSI package.' -ForegroundColor Red
+        Write-Host '  Fix server installer by replacing /server/installers/node.msi with official v20.18.0 MSI.' -ForegroundColor Yellow
         exit 1
     }
-    Write-Host "  Node.js $(node -v) installed" -ForegroundColor Green
+
+    $nodeInstall = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow -PassThru
+    if ($nodeInstall.ExitCode -in @(1619, 1620) -and $downloadedFrom -eq $serverNodeMsi) {
+        Write-Host "  Server node.msi appears invalid (msiexec $($nodeInstall.ExitCode)); retrying with official Node MSI..." -ForegroundColor Yellow
+        Remove-Item $msi -Force -ErrorAction SilentlyContinue
+        $downloadedFrom = Download-ValidMsi -Sources @($NodeMsiOfficialUrl) -OutFile $msi
+        if ($downloadedFrom) {
+            $nodeInstall = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow -PassThru
+        }
+    }
+    Remove-Item $msi -Force -ErrorAction SilentlyContinue
+
+    if ($nodeInstall.ExitCode -notin @(0, 3010)) {
+        Write-Host "  FATAL: Node.js installer exited with code $($nodeInstall.ExitCode)." -ForegroundColor Red
+        if ($nodeInstall.ExitCode -in @(1619, 1620)) {
+            Write-Host '  The installer package is invalid/corrupt. Re-stage server/installers/node.msi from the official Node download.' -ForegroundColor Yellow
+        }
+        exit 1
+    }
+
+    $nodePath = $null
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        $nodePath = Resolve-NodeExePath
+        if ($nodePath) {
+            break
+        }
+        Start-Sleep -Seconds 2
+    }
+
+    if (-not $nodePath) {
+        Write-Host '  FATAL: Node.js install completed but node.exe was not found.' -ForegroundColor Red
+        exit 1
+    }
+
+    $nodeVersion = Get-NodeVersion -NodeExePath $nodePath
+    if (-not $nodeVersion) {
+        Write-Host "  FATAL: Node.js found at $nodePath but version check failed." -ForegroundColor Red
+        exit 1
+    }
+
+    Write-Host "  Node.js v$nodeVersion installed" -ForegroundColor Green
 } else {
-    try { Write-Host "  Node.js $(node -v) already installed" -ForegroundColor Green } catch { Write-Host '  Node.js check skipped (update mode)' -ForegroundColor DarkGray }
+    if (-not $nodePath) { $nodePath = Resolve-NodeExePath }
+    if (-not $nodeVersion) { $nodeVersion = Get-NodeVersion -NodeExePath $nodePath }
+    if ($nodeVersion) {
+        Write-Host "  Node.js v$nodeVersion already installed" -ForegroundColor Green
+    } else {
+        Write-Host '  Node.js check skipped (update mode)' -ForegroundColor DarkGray
+    }
 }
 
 if ($needsChrome) {
     Write-Host '  Installing Chrome...' -ForegroundColor Yellow
     $msi = "$env:TEMP\chrome-setup.msi"
-    Invoke-WebRequest -Uri "$Server/installers/chrome.msi" -OutFile $msi -UseBasicParsing
-    Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow
+    $serverChromeMsi = "$Server/installers/chrome.msi"
+    $officialChromeMsi = if ([Environment]::Is64BitOperatingSystem) { $ChromeMsiOfficialUrl64 } else { $ChromeMsiOfficialUrl32 }
+    $downloadedFrom = Download-ValidMsi -Sources @($serverChromeMsi, $officialChromeMsi) -OutFile $msi
+    $chromeInstallOk = $false
+
+    if ($downloadedFrom) {
+        $chromeInstall = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow -PassThru
+        if ($chromeInstall.ExitCode -in @(1619, 1620) -and $downloadedFrom -eq $serverChromeMsi) {
+            Write-Host "  Server chrome.msi appears invalid (msiexec $($chromeInstall.ExitCode)); retrying with official Chrome MSI..." -ForegroundColor Yellow
+            Remove-Item $msi -Force -ErrorAction SilentlyContinue
+            $downloadedFrom = Download-ValidMsi -Sources @($officialChromeMsi) -OutFile $msi
+            if ($downloadedFrom) {
+                $chromeInstall = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -NoNewWindow -PassThru
+            }
+        }
+
+        if ($chromeInstall.ExitCode -in @(0, 3010)) {
+            $chromeInstallOk = $true
+        } else {
+            Write-Host "  Chrome MSI installer exited with code $($chromeInstall.ExitCode)." -ForegroundColor DarkYellow
+        }
+    } else {
+        Write-Host '  Could not download a valid Chrome MSI package.' -ForegroundColor DarkYellow
+    }
+
     Remove-Item $msi -Force -ErrorAction SilentlyContinue
-    $chromePath = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    if (-not (Test-Path $chromePath)) {
+
+    if (-not $chromeInstallOk) {
+        $chromeInstallOk = Install-ChromeWithWinget
+        if (-not $chromeInstallOk) {
+            Write-Host '  FATAL: Chrome installation failed using both MSI and winget.' -ForegroundColor Red
+            Write-Host '  Re-stage /server/installers/chrome.msi from official Chrome enterprise MSI and re-run setup.' -ForegroundColor Yellow
+            exit 1
+        }
+    }
+
+    $chromePath = $null
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        $chromePath = Resolve-ChromeExePath
+        if ($chromePath) {
+            break
+        }
+        Start-Sleep -Seconds 2
+    }
+
+    if (-not $chromePath -or -not (Test-Path $chromePath)) {
         Write-Host '  FATAL: Chrome install failed!' -ForegroundColor Red
         exit 1
     }
-    Write-Host "  Chrome installed" -ForegroundColor Green
+    Write-Host "  Chrome installed: $chromePath" -ForegroundColor Green
 } else {
     if ($chromePath) { Write-Host "  Chrome already installed" -ForegroundColor Green }
 }
@@ -395,7 +706,13 @@ if ($isUpdate) {
 
 # Extract
 Write-Host '  Extracting...' -ForegroundColor Yellow
-tar -xzf $TempFile -C $InstallDir
+try {
+    tar -xzf $TempFile -C $InstallDir
+} catch {
+    Write-Host '  FATAL: Could not extract agent tarball (archive may be corrupt).' -ForegroundColor Red
+    Write-Host "  Download URL: $dlUrl" -ForegroundColor Yellow
+    exit 1
+}
 Remove-Item $TempFile -Force -ErrorAction SilentlyContinue
 
 # Copy NSSM from bundled tarball
@@ -403,6 +720,16 @@ $bundledNssm = Join-Path $InstallDir 'nssm\nssm.exe'
 if (Test-Path $bundledNssm) {
     Copy-Item $bundledNssm $NssmExe -Force
     Write-Host '  NSSM copied' -ForegroundColor Green
+}
+
+if (-not (Test-Path (Join-Path $InstallDir 'dist\index.js'))) {
+    Write-Host '  FATAL: Agent package extracted but dist\\index.js is missing (tarball incomplete/corrupt).' -ForegroundColor Red
+    exit 1
+}
+
+if (-not (Test-Path $NssmExe)) {
+    Write-Host '  NSSM not bundled in tarball; attempting fallback download...' -ForegroundColor Yellow
+    [void](Ensure-Nssm)
 }
 
 # Copy shell bat
@@ -508,8 +835,7 @@ if (-not $isUpdate) {
     "shellMode": true
   },
   "powerSchedule": {
-    "shutdownCron": "0 19 * * *",
-    "startupCron": "0 8 * * *",
+    "enableLocalCron": false,
     "timezone": "Asia/Kolkata",
     "shutdownWarningSeconds": 60
   }
@@ -544,7 +870,12 @@ Write-Host ''
 Write-Host '[4/9] Installing Windows service...' -ForegroundColor Yellow
 
 if (-not (Test-Path $NssmExe)) {
-    Write-Host '  FATAL: NSSM not found! Agent tarball may be corrupt.' -ForegroundColor Red
+    Write-Host '  NSSM missing; attempting fallback installation...' -ForegroundColor Yellow
+    [void](Ensure-Nssm)
+}
+if (-not (Test-Path $NssmExe)) {
+    Write-Host '  FATAL: NSSM not found. Agent tarball is missing nssm and fallback download failed.' -ForegroundColor Red
+    Write-Host "  Manual fix: place nssm.exe at $NssmExe and re-run setup." -ForegroundColor Yellow
     exit 1
 }
 
@@ -557,7 +888,11 @@ Start-Sleep 2
 $ErrorActionPreference = 'Stop'
 
 # Install service
-$nodePath = (Get-Command node).Source
+$nodePath = Resolve-NodeExePath
+if (-not $nodePath) {
+    Write-Host '  FATAL: node.exe not found in PATH or standard install locations.' -ForegroundColor Red
+    exit 1
+}
 & $NssmExe install $ServiceName $nodePath 'dist\index.js'
 & $NssmExe set $ServiceName AppDirectory $InstallDir
 & $NssmExe set $ServiceName DisplayName 'LIGHTMAN Agent'

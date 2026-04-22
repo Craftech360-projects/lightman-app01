@@ -15,6 +15,10 @@ interface VideoPlayerProps {
 
 const MAX_RETRIES = 3;
 const CROSSFADE_MS = 500;
+const WATCHDOG_INTERVAL_MS = 2_000;
+const STALL_RECOVERY_MS = 8_000;
+const RECOVERY_COOLDOWN_MS = 10_000;
+const HAVE_CURRENT_DATA = 2;
 
 function getBackoffDelay(attempt: number): number {
   // 1s, 2s, 4s
@@ -50,6 +54,9 @@ export function VideoPlayer({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTransitioningRef = useRef(false);
   const mountedRef = useRef(true);
+  const lastPlaybackTimeRef = useRef(0);
+  const lastProgressAtRef = useRef(Date.now());
+  const lastRecoveryAtRef = useRef(0);
 
   // ─── Helpers ─────────────────────────────────────────────
 
@@ -127,6 +134,75 @@ export function VideoPlayer({
       }
     },
     [applyAudioSettings],
+  );
+
+  const recoverActiveVideo = useCallback(
+    (reason: string): void => {
+      const now = Date.now();
+      if (now - lastRecoveryAtRef.current < RECOVERY_COOLDOWN_MS) return;
+
+      const video = getActiveVideoEl();
+      const videoSrc = activeSrcRef.current || src;
+      if (!video || !videoSrc || isTransitioningRef.current) return;
+
+      lastRecoveryAtRef.current = now;
+
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const resumeTime = duration > 1
+        ? Math.min(Math.max(0, currentTime + 0.25), Math.max(0, duration - 0.5))
+        : 0;
+
+      let handleReady: (() => void) | null = null;
+      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const cleanup = () => {
+        if (handleReady) {
+          video.removeEventListener('canplay', handleReady);
+          video.removeEventListener('loadedmetadata', handleReady);
+        }
+        if (fallbackTimer !== null) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+      };
+
+      handleReady = () => {
+        cleanup();
+        if (!mountedRef.current) return;
+
+        if (resumeTime > 0) {
+          try {
+            video.currentTime = resumeTime;
+          } catch {
+            // If the seek is rejected during recovery, replaying from the start is still better than a frozen frame.
+          }
+        }
+
+        lastPlaybackTimeRef.current = video.currentTime;
+        lastProgressAtRef.current = Date.now();
+        safePlay(video);
+      };
+
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        video.addEventListener('loadedmetadata', handleReady, { once: true });
+        video.addEventListener('canplay', handleReady, { once: true });
+        video.preload = 'auto';
+        video.src = videoSrc;
+        video.load();
+
+        fallbackTimer = setTimeout(() => {
+          handleReady?.();
+        }, 3_000);
+      } catch (err) {
+        cleanup();
+        onError?.(err instanceof Error ? err : new Error(`Video recovery failed after ${reason}`));
+      }
+    },
+    [getActiveVideoEl, onError, safePlay, src],
   );
 
   // ─── Load video with retry logic ─────────────────────────
@@ -380,6 +456,48 @@ export function VideoPlayer({
     },
     [loop, onEnded, safePlay],
   );
+
+  // ─── Playback watchdog ──────────────────────────────────
+  // Kiosk Chrome can occasionally leave a video mounted but frozen. Recover by
+  // reloading only the active element after playback time stops advancing.
+
+  useEffect(() => {
+    if (!autoPlay || !src) return;
+
+    lastPlaybackTimeRef.current = 0;
+    lastProgressAtRef.current = Date.now();
+
+    const interval = setInterval(() => {
+      if (!mountedRef.current || isTransitioningRef.current) return;
+
+      const video = getActiveVideoEl();
+      if (!video || video.ended) return;
+
+      if (video.paused) {
+        if (video.readyState >= HAVE_CURRENT_DATA) {
+          safePlay(video);
+        }
+        return;
+      }
+
+      const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const progressed = Math.abs(currentTime - lastPlaybackTimeRef.current) > 0.05;
+
+      if (progressed) {
+        lastPlaybackTimeRef.current = currentTime;
+        lastProgressAtRef.current = Date.now();
+        return;
+      }
+
+      if (video.readyState >= HAVE_CURRENT_DATA && Date.now() - lastProgressAtRef.current > STALL_RECOVERY_MS) {
+        recoverActiveVideo('stalled playback');
+      }
+    }, WATCHDOG_INTERVAL_MS);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [autoPlay, activeVideo, getActiveVideoEl, recoverActiveVideo, safePlay, src]);
 
   // ─── Clean unmount ───────────────────────────────────────
 

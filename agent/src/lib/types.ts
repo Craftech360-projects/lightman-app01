@@ -159,6 +159,10 @@ export interface LogEntry {
 
 // --- Power Schedule ---
 export interface PowerScheduleConfig {
+  /** When true, agent enforces local cron shutdown checks from agent.config.json.
+   *  Requires LIGHTMAN_ENABLE_LOCAL_CRON=true in process env.
+   */
+  enableLocalCron?: boolean;
   /** Cron expression for shutdown (e.g., "0 19 * * *" = 7 PM daily) */
   shutdownCron?: string;
   /** Cron expression for startup prep — agent uses this only for logging; actual wake is via WOL */

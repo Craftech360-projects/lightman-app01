@@ -848,7 +848,7 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
     }
 
     // --- Agent-based power handling ---
-    if (existingDevice.agent_connected) {
+    if (existingDevice.agent_connected && (action === 'power_off' || action === 'restart')) {
       const agentCmd = action === 'power_off' ? 'system:shutdown' : 'system:reboot';
 
       // Import sendCommandToAgent dynamically to avoid circular deps

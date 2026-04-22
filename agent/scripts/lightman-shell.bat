@@ -140,6 +140,12 @@ REM ----------------------------------------------------------------
 REM Infinite Chrome loop
 REM ----------------------------------------------------------------
 :loop
+    REM Force Windows into extended display mode before detecting kiosk screens.
+    REM Use SetDisplayConfig directly to avoid the visible Win+P Project sidebar.
+    echo [%date% %time%] Requesting silent extended display mode >> "%LOG_FILE%"
+    powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class DisplayConfig { [DllImport(\"user32.dll\")] public static extern int SetDisplayConfig(uint numPathArrayElements, IntPtr pathArray, uint numModeInfoArrayElements, IntPtr modeInfoArray, uint flags); }'; [void][DisplayConfig]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x00000004 -bor 0x00000080)" >nul 2>&1
+    timeout /t 3 /nobreak >nul
+
     REM Prefer sidecar URL for auth params/device routing; fallback to slug URL.
     set SIDE_URL=
     if exist "%URL_SIDECAR%" (

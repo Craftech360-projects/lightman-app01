@@ -20,6 +20,7 @@ const screenshotSchema = z.object({
 });
 
 const powerScheduleSchema = z.object({
+  enableLocalCron: z.boolean().default(false),
   shutdownCron: z.string().optional(),
   startupCron: z.string().optional(),
   timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone),

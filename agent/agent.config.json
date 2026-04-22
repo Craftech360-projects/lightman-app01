@@ -14,8 +14,7 @@
     "crashWindowMs": 300000
   },
   "powerSchedule": {
-    "shutdownCron": "0 19 * * *",
-    "startupCron": "0 8 * * *",
+    "enableLocalCron": false,
     "timezone": "Asia/Kolkata",
     "shutdownWarningSeconds": 60
   }

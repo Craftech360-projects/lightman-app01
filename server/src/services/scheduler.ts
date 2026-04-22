@@ -1,9 +1,13 @@
 import cron from 'node-cron';
+import crypto from 'crypto';
 import { getDb } from '../lib/db.js';
-import { broadcastToDevices } from './displayWs.js';
+import { broadcastToDevices, sendToDevice } from './displayWs.js';
+import { sendCommandToAgent } from './agentWs.js';
 import { pushToAdmins } from './adminWs.js';
 import { createAuditLog } from './auditLog.js';
 import { sendWolPacket } from './wol.js';
+import { getPJLinkClient } from './pjlink.js';
+import { getSSSPClient } from './sssp.js';
 
 // --- Types ---
 
@@ -24,6 +28,15 @@ interface ExecuteResult {
   success: boolean;
   deviceCount: number;
   error?: string;
+}
+
+interface TargetDeviceRecord {
+  id: string;
+  display_name: string | null;
+  mac_address: string | null;
+  type: string;
+  config: Record<string, unknown> | string | null;
+  agent_connected: boolean;
 }
 
 // --- State ---
@@ -164,49 +177,24 @@ export async function executeSchedule(
       return { success: true, deviceCount: 0 };
     }
 
+    const targetDevices: TargetDeviceRecord[] = await db('devices')
+      .whereIn('id', deviceIds)
+      .select('id', 'display_name', 'mac_address', 'type', 'config', 'agent_connected');
+
     // Execute action
     switch (schedule.action) {
       case 'power_on': {
-        // Send WOL packets to all devices with MAC addresses
-        const devicesWithMac = await db('devices')
-          .whereIn('id', deviceIds)
-          .whereNotNull('mac_address')
-          .select('id', 'display_name', 'mac_address');
-
-        for (const device of devicesWithMac) {
-          try {
-            console.log(`[Scheduler] Sending WOL to ${device.display_name} (${device.mac_address})`);
-            await sendWolPacket(device.mac_address);
-          } catch (err) {
-            console.error(`[Scheduler] WOL failed for ${device.display_name}:`, err);
-          }
-        }
-
-        // Also send WebSocket activate command for devices already online
-        broadcastToDevices(deviceIds, {
-          type: 'command:activate',
-          payload: {
-            scheduleId: schedule.id,
-            scheduleName: schedule.name,
-          },
-          timestamp: Date.now(),
-        });
+        await executeScheduledPowerOn(targetDevices, schedule);
         break;
       }
 
-      case 'power_off':
+      case 'power_off': {
+        await executeScheduledPowerOff(targetDevices, schedule);
         await db('devices')
           .whereIn('id', deviceIds)
           .update({ status: 'offline', updated_at: db.fn.now() });
-        broadcastToDevices(deviceIds, {
-          type: 'command:idle',
-          payload: {
-            scheduleId: schedule.id,
-            scheduleName: schedule.name,
-          },
-          timestamp: Date.now(),
-        });
         break;
+      }
 
       case 'restart':
         broadcastToDevices(deviceIds, {
@@ -383,6 +371,150 @@ export function getActiveJobCount(): number {
 }
 
 // --- Helpers ---
+
+function toDeviceConfig(raw: TargetDeviceRecord['config']): Record<string, unknown> {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+  return raw;
+}
+
+function sendAgentCommand(
+  deviceId: string,
+  command: string,
+  args?: Record<string, unknown>
+): boolean {
+  const commandId = crypto.randomUUID();
+  return sendCommandToAgent(deviceId, {
+    type: 'command',
+    payload: { id: commandId, command, ...(args ? { args } : {}) },
+    timestamp: Date.now(),
+  });
+}
+
+async function executeScheduledPowerOn(
+  targetDevices: TargetDeviceRecord[],
+  schedule: ScheduleRecord
+): Promise<void> {
+  for (const device of targetDevices) {
+    const displayName = device.display_name || device.id;
+
+    if (device.mac_address) {
+      try {
+        console.log(`[Scheduler] Sending WOL to ${displayName} (${device.mac_address})`);
+        await sendWolPacket(device.mac_address);
+      } catch (err) {
+        console.error(`[Scheduler] WOL failed for ${displayName}:`, err);
+      }
+    }
+
+    // Hardware-specific power control
+    const config = toDeviceConfig(device.config);
+    if (device.type === 'projector') {
+      const pjlinkClient = getPJLinkClient(config);
+      if (!pjlinkClient) {
+        console.warn(`[Scheduler] Projector ${displayName} has no PJLink host configured`);
+        continue;
+      }
+      const result = await pjlinkClient.powerOn();
+      if (!result.success) {
+        console.warn(`[Scheduler] PJLink power_on failed for ${displayName}: ${result.error}`);
+      }
+      continue;
+    }
+    if (device.type === 'samsung_display') {
+      const ssspClient = getSSSPClient(config);
+      if (!ssspClient) {
+        console.warn(`[Scheduler] Samsung display ${displayName} has no SSSP host configured`);
+        continue;
+      }
+      const result = await ssspClient.powerOn();
+      if (!result.success) {
+        console.warn(`[Scheduler] SSSP power_on failed for ${displayName}: ${result.error}`);
+      }
+      continue;
+    }
+
+    const deliveredDisplay = sendToDevice(device.id, {
+      type: 'command:activate',
+      payload: {
+        scheduleId: schedule.id,
+        scheduleName: schedule.name,
+      },
+      timestamp: Date.now(),
+    });
+
+    // If display client is not connected but agent is online, ask agent to relaunch kiosk.
+    if (!deliveredDisplay && device.agent_connected) {
+      const deliveredAgent = sendAgentCommand(device.id, 'kiosk:launch', {
+        scheduleId: schedule.id,
+        scheduleName: schedule.name,
+      });
+      if (!deliveredAgent) {
+        console.warn(`[Scheduler] Could not deliver power_on command to ${displayName} (display+agent offline)`);
+      }
+    }
+  }
+}
+
+async function executeScheduledPowerOff(
+  targetDevices: TargetDeviceRecord[],
+  schedule: ScheduleRecord
+): Promise<void> {
+  for (const device of targetDevices) {
+    const displayName = device.display_name || device.id;
+    const config = toDeviceConfig(device.config);
+
+    // Hardware-specific power control
+    if (device.type === 'projector') {
+      const pjlinkClient = getPJLinkClient(config);
+      if (!pjlinkClient) {
+        console.warn(`[Scheduler] Projector ${displayName} has no PJLink host configured`);
+      } else {
+        const result = await pjlinkClient.powerOff();
+        if (!result.success) {
+          console.warn(`[Scheduler] PJLink power_off failed for ${displayName}: ${result.error}`);
+        }
+      }
+      continue;
+    }
+    if (device.type === 'samsung_display') {
+      const ssspClient = getSSSPClient(config);
+      if (!ssspClient) {
+        console.warn(`[Scheduler] Samsung display ${displayName} has no SSSP host configured`);
+      } else {
+        const result = await ssspClient.powerOff();
+        if (!result.success) {
+          console.warn(`[Scheduler] SSSP power_off failed for ${displayName}: ${result.error}`);
+        }
+      }
+      continue;
+    }
+
+    // Put display into idle immediately (visual feedback) when connected.
+    sendToDevice(device.id, {
+      type: 'command:idle',
+      payload: {
+        scheduleId: schedule.id,
+        scheduleName: schedule.name,
+      },
+      timestamp: Date.now(),
+    });
+
+    // Ask agent to shut down the OS for real power-off.
+    if (device.agent_connected) {
+      const deliveredAgent = sendAgentCommand(device.id, 'system:shutdown');
+      if (!deliveredAgent) {
+        console.warn(`[Scheduler] Could not deliver shutdown command to ${displayName}`);
+      }
+    }
+  }
+}
 
 async function resolveTargetDevices(
   db: ReturnType<typeof getDb>,

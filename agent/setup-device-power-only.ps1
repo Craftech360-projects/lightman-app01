@@ -337,6 +337,7 @@ function Write-PowerOnlyConfig {
         identityFile = '.lightman-identity.json'
         localServices = $false
         powerSchedule = @{
+            enableLocalCron = $false
             timezone = $Timezone
             shutdownWarningSeconds = 60
         }

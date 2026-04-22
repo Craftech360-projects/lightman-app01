@@ -4,11 +4,23 @@ import type { PowerScheduleConfig } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
 import type { WsClient } from './websocket.js';
 
+const ENABLE_LOCAL_CRON_ENV = 'LIGHTMAN_ENABLE_LOCAL_CRON';
+const ALLOW_REMOTE_SCHEDULE_UPDATES_ENV = 'LIGHTMAN_ALLOW_REMOTE_POWER_SCHEDULE_UPDATES';
+
+type ScheduleUpdateSource = 'remote' | 'local';
+
+function isEnabledEnvFlag(name: string): boolean {
+  const value = process.env[name];
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === '1' || normalized === 'true' || normalized === 'yes';
+}
+
 /**
  * PowerScheduler — handles local cron-based shutdown and server-pushed power commands.
  *
  * Shutdown flow:
- * 1. Every minute, check if current time matches shutdownCron
+ * 1. If enableLocalCron=true, periodically check if current time matches shutdownCron
  * 2. If match: send warning to server, wait shutdownWarningSeconds, then shut down
  * 3. Also listens for server-pushed "system:shutdown" via the command executor (separate)
  *
@@ -18,6 +30,8 @@ export class PowerScheduler {
   private config: PowerScheduleConfig;
   private logger: Logger;
   private wsClient: WsClient;
+  private readonly localCronAllowed: boolean;
+  private readonly remoteScheduleUpdatesAllowed: boolean;
   private timer: NodeJS.Timeout | null = null;
   private shutdownPending = false;
   private shutdownTimer: NodeJS.Timeout | null = null;
@@ -26,9 +40,26 @@ export class PowerScheduler {
     this.config = config;
     this.logger = logger;
     this.wsClient = wsClient;
+    this.localCronAllowed = isEnabledEnvFlag(ENABLE_LOCAL_CRON_ENV);
+    this.remoteScheduleUpdatesAllowed = isEnabledEnvFlag(ALLOW_REMOTE_SCHEDULE_UPDATES_ENV);
   }
 
   start(): void {
+    if (!this.localCronAllowed) {
+      if (this.config.enableLocalCron || this.config.shutdownCron || this.config.startupCron) {
+        this.logger.warn(
+          `PowerScheduler: local cron config ignored. Set ${ENABLE_LOCAL_CRON_ENV}=true to allow local cron`
+        );
+      }
+      this.logger.info('PowerScheduler: local cron scheduler disabled by policy');
+      return;
+    }
+
+    if (!this.config.enableLocalCron) {
+      this.logger.info('PowerScheduler: local cron scheduler disabled (enableLocalCron=false)');
+      return;
+    }
+
     if (!this.config.shutdownCron) {
       this.logger.info('PowerScheduler: no shutdownCron configured, skipping');
       return;
@@ -63,12 +94,30 @@ export class PowerScheduler {
   /**
    * Update the schedule at runtime (e.g., from server push).
    */
-  updateSchedule(newConfig: Partial<PowerScheduleConfig>): void {
+  updateSchedule(newConfig: Partial<PowerScheduleConfig>, source: ScheduleUpdateSource = 'remote'): void {
+    const blockedFields: string[] = [];
+    const blockCronFromRemote = source === 'remote' && !this.remoteScheduleUpdatesAllowed;
+
+    if (newConfig.enableLocalCron !== undefined) {
+      if (blockCronFromRemote) {
+        blockedFields.push('enableLocalCron');
+      } else {
+        this.config.enableLocalCron = newConfig.enableLocalCron;
+      }
+    }
     if (newConfig.shutdownCron !== undefined) {
-      this.config.shutdownCron = newConfig.shutdownCron;
+      if (blockCronFromRemote) {
+        blockedFields.push('shutdownCron');
+      } else {
+        this.config.shutdownCron = newConfig.shutdownCron;
+      }
     }
     if (newConfig.startupCron !== undefined) {
-      this.config.startupCron = newConfig.startupCron;
+      if (blockCronFromRemote) {
+        blockedFields.push('startupCron');
+      } else {
+        this.config.startupCron = newConfig.startupCron;
+      }
     }
     if (newConfig.timezone !== undefined) {
       this.config.timezone = newConfig.timezone;
@@ -76,7 +125,29 @@ export class PowerScheduler {
     if (newConfig.shutdownWarningSeconds !== undefined) {
       this.config.shutdownWarningSeconds = newConfig.shutdownWarningSeconds;
     }
-    this.logger.info(`PowerScheduler schedule updated: shutdown="${this.config.shutdownCron}"`);
+
+    if (blockedFields.length > 0) {
+      this.logger.warn(
+        `PowerScheduler: ignored remote schedule fields [${blockedFields.join(', ')}]. Set ${ALLOW_REMOTE_SCHEDULE_UPDATES_ENV}=true to allow`
+      );
+    }
+
+    // Reconcile interval state when schedule config changes at runtime.
+    if (!this.localCronAllowed || !this.config.enableLocalCron || !this.config.shutdownCron) {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+    } else if (!this.timer) {
+      this.timer = setInterval(() => {
+        this.checkSchedule();
+      }, 30_000);
+      this.checkSchedule();
+    }
+
+    this.logger.info(
+      `PowerScheduler schedule updated: localCron=${this.config.enableLocalCron ? 'on' : 'off'}, shutdown="${this.config.shutdownCron}"`
+    );
   }
 
   /**
@@ -135,6 +206,8 @@ export class PowerScheduler {
   // --- Private ---
 
   private checkSchedule(): void {
+    if (!this.localCronAllowed) return;
+    if (!this.config.enableLocalCron) return;
     if (!this.config.shutdownCron || this.shutdownPending) return;
 
     const now = this.getNowInTimezone();

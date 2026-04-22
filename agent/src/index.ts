@@ -468,6 +468,7 @@ async function main(): Promise<void> {
 
   // Create PowerScheduler for local cron-based shutdown + server-pushed power commands
   const powerScheduleConfig: PowerScheduleConfig = config.powerSchedule || {
+    enableLocalCron: false,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     shutdownWarningSeconds: 60,
   };
@@ -995,4 +996,3 @@ main().catch((err) => {
   console.error('Fatal error:', err);
   process.exit(1);
 });
-
