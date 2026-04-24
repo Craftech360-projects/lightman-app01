@@ -15,6 +15,9 @@ function getBuildMetadata(command: string, fallback: string) {
 
 const gitHash = process.env.GIT_HASH ?? getBuildMetadata('git rev-parse --short HEAD', 'unknown')
 const gitDate = process.env.BUILD_DATE ?? getBuildMetadata('git log -1 --format=%cd --date=short', new Date().toISOString().slice(0, 10))
+const proxyTarget = process.env.VITE_PROXY_TARGET ?? 'http://localhost:3401'
+const wsProxyTarget = proxyTarget.replace(/^http/i, 'ws')
+const port = Number.parseInt(process.env.VITE_PORT ?? '3402', 10)
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -24,13 +27,15 @@ export default defineConfig({
     __BUILD_DATE__: JSON.stringify(gitDate),
   },
   server: {
-    port: 3402,
+    host: process.env.VITE_HOST ?? '0.0.0.0',
+    port: Number.isNaN(port) ? 3402 : port,
+    strictPort: true,
     proxy: {
-      '/api': 'http://localhost:3401',
-      '/storage': 'http://localhost:3401',
-      '/display': 'http://localhost:3401',
+      '/api': proxyTarget,
+      '/storage': proxyTarget,
+      '/display': proxyTarget,
       '/ws': {
-        target: 'ws://localhost:3401',
+        target: wsProxyTarget,
         ws: true,
       },
     },
