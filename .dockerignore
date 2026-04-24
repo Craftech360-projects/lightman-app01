@@ -4,7 +4,9 @@ node_modules
 .env
 *.env.local
 .DS_Store
-agent/
+agent/*
+!agent/scripts/
+!agent/scripts/**
 *.log
 *.tgz
 server/storage

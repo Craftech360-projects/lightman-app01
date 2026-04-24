@@ -30,14 +30,19 @@ ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
 AGENT_DIR="$LIGHTMAN_DIR/agent"
 DEPLOY_STATE_FILE="$LIGHTMAN_DIR/.agent-deploy-hash"
 PLATFORMS="${PLATFORMS:-linux,windows}"
+FORCE_DEPLOY="${FORCE_DEPLOY:-0}"
+PULL_BRANCH="${PULL_BRANCH:-}"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
 cd "$LIGHTMAN_DIR"
+if [ -z "$PULL_BRANCH" ]; then
+  PULL_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)
+fi
 
 # 1. Pull latest from GitHub
 log "Pulling latest from GitHub..."
-git pull --ff-only origin main 2>/dev/null || {
+git pull --ff-only origin "$PULL_BRANCH" 2>/dev/null || {
   log "WARNING: git pull failed (maybe no internet or merge conflict). Skipping."
   exit 0
 }
@@ -55,7 +60,7 @@ if [ -f "$DEPLOY_STATE_FILE" ]; then
   LAST_HASH=$(cat "$DEPLOY_STATE_FILE")
 fi
 
-if [ "$CURRENT_HASH" = "$LAST_HASH" ]; then
+if [ "$FORCE_DEPLOY" != "1" ] && [ "$CURRENT_HASH" = "$LAST_HASH" ]; then
   log "Agent unchanged (hash: ${CURRENT_HASH:0:8}). Nothing to do."
   exit 0
 fi
@@ -83,8 +88,11 @@ tar -czf "$TARBALL" \
   dist/ \
   node_modules/ \
   package.json \
+  agent.config.template.json \
   scripts/ \
   bin/ \
+  nssm/ \
+  public/ \
   2>/dev/null || true
 
 TARBALL_SIZE=$(stat -f%z "$TARBALL" 2>/dev/null || stat -c%s "$TARBALL" 2>/dev/null)

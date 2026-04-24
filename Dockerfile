@@ -27,6 +27,7 @@ COPY server/ server/
 COPY admin/ admin/
 COPY display/ display/
 COPY demo-media/ demo-media/
+COPY agent/scripts/ agent/scripts/
 
 # Build server (TypeScript → dist/)
 RUN cd server \
@@ -65,6 +66,7 @@ COPY --from=builder /app/server/seeds server/seeds
 COPY --from=builder /app/admin/dist admin/dist
 COPY --from=builder /app/display/dist display/dist
 COPY --from=builder /app/demo-media demo-media
+COPY --from=builder /app/agent/scripts agent/scripts
 
 # Set ownership and switch to non-root user
 RUN chown -R lightman:lightman /app

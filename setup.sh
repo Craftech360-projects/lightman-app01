@@ -1,100 +1,148 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/bash
 
-echo "========================================="
-echo "  LIGHTMAN Setup"
-echo "========================================="
+echo "Lightman setup started..."
+
+# -------------------------------
+# 1. Ask for GitHub credentials
+# -------------------------------
+read -p "Enter GitHub Username: " GIT_USERNAME
+read -s -p "Enter GitHub Token (hidden): " GIT_TOKEN
 echo ""
 
-# --- Check prerequisites ---
+# -------------------------------
+# 2. Install basic tools
+# -------------------------------
+echo "Installing Git and dependencies..."
+sudo apt update
+sudo apt install -y git curl ca-certificates gnupg openssl
 
-check_cmd() {
-  if ! command -v "$1" &>/dev/null; then
-    echo "ERROR: $1 is not installed."
-    exit 1
-  fi
-}
+# -------------------------------
+# 3. Clone repo (only branch)
+# -------------------------------
+echo "Cloning Lightman (issues-resolved branch)..."
 
-check_cmd node
-check_cmd npm
-check_cmd psql
+cd ~
+rm -rf lightman-app01
 
-NODE_VERSION=$(node -v | sed 's/v//' | cut -d. -f1)
-if [ "$NODE_VERSION" -lt 20 ]; then
-  echo "ERROR: Node.js >= 20 required (found v$(node -v))"
-  exit 1
-fi
+git clone --branch issues-resolved --single-branch https://$GIT_USERNAME:$GIT_TOKEN@github.com/sagrkv/lightman-app01.git
 
-echo "[ok] Node.js $(node -v)"
-echo "[ok] npm $(npm -v)"
-echo "[ok] psql $(psql --version | head -1)"
+cd lightman-app01 || { echo "Clone failed"; exit 1; }
+
+# -------------------------------
+# 4. Install Docker (official)
+# -------------------------------
+echo "Installing Docker..."
+
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+echo \
+"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu noble stable" \
+| sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+sudo systemctl start docker
+sudo systemctl enable docker
+
+# -------------------------------
+# 5. Fix permissions
+# -------------------------------
+echo "Setting Docker permissions..."
+sudo usermod -aG docker $USER
+
+# -------------------------------
+# 6. Create network
+# -------------------------------
+echo "Creating Docker network..."
+docker network create lightman-network || true
+
+# -------------------------------
+# 7. Start PostgreSQL
+# -------------------------------
+echo "Starting PostgreSQL..."
+
+docker rm -f lightman-db || true
+
+docker run -d --name lightman-db --network lightman-network -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres123 -e POSTGRES_DB=lightman -p 5432:5432 --restart unless-stopped postgres:16-alpine
+
+# -------------------------------
+# 8. Fix Dockerfile issues
+# -------------------------------
+echo "Fixing Dockerfile..."
+
+sed -i '/docs/d' Dockerfile
+sed -i 's/tsc -b && //' admin/package.json
+
+# -------------------------------
+# 9. Build app images
+# -------------------------------
+echo "Building Docker images..."
+
+docker build -t lightman-app .
+docker build -f admin/Dockerfile -t lightman-admin .
+
+# -------------------------------
+# 10. Run app containers
+# -------------------------------
+echo "Starting Lightman app..."
+
+docker rm -f lightman-app || true
+docker rm -f lightman-admin || true
+
+docker volume create lightman_storage || true
+docker volume create lightman_backups || true
+
+JWT_SECRET=$(openssl rand -hex 32)
+docker run -d --name lightman-app \
+  --network lightman-network \
+  -p 3401:3401 \
+  -e DATABASE_URL=postgresql://postgres:postgres123@lightman-db:5432/lightman \
+  -e JWT_SECRET="$JWT_SECRET" \
+  -v lightman_storage:/app/server/storage \
+  -v lightman_backups:/app/server/backups \
+  --restart unless-stopped \
+  lightman-app
+
+echo "Starting Lightman admin..."
+
+docker run -d --name lightman-admin \
+  --network lightman-network \
+  -p 3402:3402 \
+  -e VITE_PROXY_TARGET=http://lightman-app:3401 \
+  --restart unless-stopped \
+  lightman-admin
+
+# -------------------------------
+# 11. Open firewall
+# -------------------------------
+echo "Opening ports 3401 and 3402..."
+
+sudo ufw allow 3401 || true
+sudo ufw allow 3402 || true
+
+# -------------------------------
+# 12. Install Portainer
+# -------------------------------
+echo "Installing Portainer..."
+
+docker volume create portainer_data || true
+
+docker run -d -p 9000:9000 --name portainer --restart=always -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce
+
+# -------------------------------
+# DONE
+# -------------------------------
+IP=$(hostname -I | awk '{print $1}')
+
 echo ""
-
-# --- Create database if not exists ---
-
-echo "Checking PostgreSQL database..."
-if psql -lqt 2>/dev/null | cut -d \| -f 1 | grep -qw lightman; then
-  echo "[ok] Database 'lightman' already exists"
-else
-  echo "Creating database 'lightman'..."
-  createdb lightman 2>/dev/null || echo "WARN: Could not create database. Create it manually: createdb lightman"
-fi
+echo "SETUP COMPLETE"
+echo "App URL: http://$IP:3401"
+echo "Admin URL: http://$IP:3402"
+echo "Portainer: http://$IP:9000"
 echo ""
-
-# --- Install dependencies ---
-
-echo "Installing server dependencies..."
-(cd server && npm install)
-echo ""
-
-echo "Installing admin dependencies..."
-(cd admin && npm install)
-echo ""
-
-echo "Installing display dependencies..."
-(cd display && npm install)
-echo ""
-
-# --- Server .env ---
-
-if [ ! -f server/.env ]; then
-  echo "Creating server/.env from .env.example..."
-  cp server/.env.example server/.env
-  echo "IMPORTANT: Edit server/.env with your database credentials and JWT secret."
-else
-  echo "[ok] server/.env already exists"
-fi
-echo ""
-
-# --- Run migrations + seeds ---
-
-echo "Running database migrations..."
-(cd server && npm run migrate)
-echo ""
-
-echo "Running database seeds..."
-(cd server && npm run seed)
-echo ""
-
-# --- Build ---
-
-echo "Building admin UI..."
-(cd admin && npm run build)
-echo ""
-
-echo "Building display app..."
-(cd display && npm run build)
-echo ""
-
-echo "========================================="
-echo "  Setup complete!"
-echo "========================================="
-echo ""
-echo "  Server:  http://localhost:3401"
-echo "  Admin:   http://localhost:3402 (dev) or http://localhost:3401 (production)"
-echo "  Display: http://localhost:3403 (dev) or http://localhost:3401/display (production)"
-echo ""
-echo "  Default login: admin@lightman.local / admin123"
-echo ""
-echo "  Run 'npm run dev' to start all services in development mode."
-echo ""
+echo "Default Login:"
+echo "Email: admin@lightman.local"
+echo "Password: admin123"

@@ -88,15 +88,16 @@ AGENT_HASH=$(get_hash "agent/")
 if [ -n "$AGENT_HASH" ] && [ "$AGENT_HASH" != "$(get_last agent)" ]; then
   log "Agent changed — building tarball for OTA..."
   cd "$LIGHTMAN_DIR/agent"
-  npm install --omit=dev --silent 2>/dev/null || npm install --production --silent 2>/dev/null
+  npm install --silent 2>/dev/null || npm install 2>/dev/null
   npm run build
+  npm prune --omit=dev --silent 2>/dev/null || npm prune --production --silent 2>/dev/null
 
   AGENT_VERSION=$(node -e "console.log(require('./package.json').version)")
   GIT_SHORT=$(cd "$LIGHTMAN_DIR" && git rev-parse --short HEAD)
   DEPLOY_VERSION="${AGENT_VERSION}+${GIT_SHORT}"
 
   TARBALL="/tmp/lightman-agent-${DEPLOY_VERSION}.tar.gz"
-  tar -czf "$TARBALL" dist/ node_modules/ scripts/ package.json 2>/dev/null || true
+  tar -czf "$TARBALL" dist/ node_modules/ package.json agent.config.template.json scripts/ bin/ nssm/ public/ 2>/dev/null || true
 
   # Get admin token
   TOKEN=$(curl -sf "$LIGHTMAN_URL/api/auth/login" \

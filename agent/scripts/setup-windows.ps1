@@ -17,7 +17,9 @@ $NssmExe      = "$NssmDir\nssm.exe"
 $ServiceName  = 'LightmanAgent'
 $GuardianTask = 'LIGHTMAN Guardian'
 $TempFile     = "$env:TEMP\lightman-update.tar.gz"
-$Password     = 'Light123'
+$KioskUsername = 'kiosk'
+$KioskPassword = 'Light123'
+$AutoLoginPassword = $KioskPassword
 $PairingTimeoutSeconds = 900
 $PairingPollSeconds = 5
 $NodeMsiOfficialUrl = 'https://nodejs.org/dist/v20.18.0/node-v20.18.0-x64.msi'
@@ -346,6 +348,197 @@ function Wait-ForServerProvisioning {
     throw "Pairing timed out after ${TimeoutSeconds}s. Approve the device in admin and re-run setup."
 }
 
+function Set-SshDefaultShell {
+    $openSshReg = 'HKLM:\SOFTWARE\OpenSSH'
+    if (-not (Test-Path $openSshReg)) {
+        New-Item -Path $openSshReg -Force | Out-Null
+    }
+
+    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Set-ItemProperty -Path $openSshReg -Name 'DefaultShell' -Value $powerShellPath -ErrorAction SilentlyContinue
+}
+
+function Ensure-SshFirewallRule {
+    $rule = Get-NetFirewallRule -DisplayName 'OpenSSH' -ErrorAction SilentlyContinue
+    if (-not $rule) {
+        New-NetFirewallRule -DisplayName 'OpenSSH' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 22 | Out-Null
+    }
+}
+
+function Set-SshdGlobalOption {
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Value
+    )
+
+    $configPath = 'C:\ProgramData\ssh\sshd_config'
+    if (-not (Test-Path $configPath)) {
+        return
+    }
+
+    $lines = @(Get-Content $configPath -ErrorAction SilentlyContinue)
+    $pattern = '^\s*#?\s*' + [regex]::Escape($Key) + '\s+'
+    $updated = $false
+    $next = New-Object System.Collections.Generic.List[string]
+
+    foreach ($line in $lines) {
+        if ($line -match $pattern) {
+            if (-not $updated) {
+                $next.Add("$Key $Value")
+                $updated = $true
+            }
+            continue
+        }
+
+        if (-not $updated -and $line -match '^\s*Match\s+') {
+            $next.Add("$Key $Value")
+            $updated = $true
+        }
+
+        $next.Add($line)
+    }
+
+    if (-not $updated) {
+        $next.Add("$Key $Value")
+    }
+
+    Set-Content -Path $configPath -Value $next -Encoding ASCII
+}
+
+function Ensure-SshPasswordAuth {
+    Set-SshdGlobalOption -Key 'PasswordAuthentication' -Value 'yes'
+    Set-SshdGlobalOption -Key 'PubkeyAuthentication' -Value 'yes'
+}
+
+function Ensure-SshdAdminKeyConfig {
+    $configPath = 'C:\ProgramData\ssh\sshd_config'
+    if (-not (Test-Path $configPath)) {
+        return
+    }
+
+    $raw = Get-Content $configPath -Raw -ErrorAction SilentlyContinue
+    if ($raw -notmatch 'administrators_authorized_keys') {
+        Add-Content -Path $configPath -Value ''
+        Add-Content -Path $configPath -Value 'Match Group administrators'
+        Add-Content -Path $configPath -Value '       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys'
+    }
+}
+
+function Install-ServerAuthorizedKeys {
+    param([Parameter(Mandatory = $true)][string]$ServerUrl)
+
+    $tmpKeys = Join-Path $env:TEMP 'lightman-authorized_keys'
+    $destDir = 'C:\ProgramData\ssh'
+    $destKeys = Join-Path $destDir 'administrators_authorized_keys'
+
+    Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
+    try {
+        Invoke-WebRequest "$ServerUrl/installers/authorized_keys" -OutFile $tmpKeys -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+    } catch {
+        return $false
+    }
+
+    if (-not (Test-Path $tmpKeys) -or (Get-Item $tmpKeys).Length -lt 20) {
+        Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    Copy-Item $tmpKeys $destKeys -Force
+    Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
+
+    & icacls $destKeys /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' 2>$null | Out-Null
+    Ensure-SshdAdminKeyConfig
+    return $true
+}
+
+function Install-OpenSshFromZip {
+    param([Parameter(Mandatory = $true)][string]$ServerUrl)
+
+    Write-Host '  Installing OpenSSH from bundled ZIP...' -ForegroundColor Yellow
+
+    $zipPath = Join-Path $env:TEMP 'OpenSSH-Win64.zip'
+    $extractRoot = Join-Path $env:TEMP ("OpenSSH-Win64-" + [guid]::NewGuid().ToString('N'))
+    $targetDir = 'C:\Program Files\OpenSSH-Win64'
+    $localZip = Join-Path $InstallDir 'scripts\OpenSSH-Win64.zip'
+
+    Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+    Remove-Item $extractRoot -Recurse -Force -ErrorAction SilentlyContinue
+
+    try {
+        if (Test-Path $localZip) {
+            Copy-Item $localZip $zipPath -Force
+        } else {
+            try {
+                Invoke-WebRequest "$ServerUrl/openssh.zip" -OutFile $zipPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+            } catch {
+                Invoke-WebRequest "$ServerUrl/installers/openssh.zip" -OutFile $zipPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+            }
+        }
+
+        if (-not (Test-Path $zipPath) -or (Get-Item $zipPath).Length -lt 1000000) {
+            Write-Host '  OpenSSH ZIP missing or too small.' -ForegroundColor Yellow
+            return $false
+        }
+
+        Expand-Archive -Path $zipPath -DestinationPath $extractRoot -Force
+        $sshdExe = Get-ChildItem $extractRoot -Recurse -Filter 'sshd.exe' | Select-Object -First 1
+        if (-not $sshdExe) {
+            Write-Host '  OpenSSH ZIP did not contain sshd.exe.' -ForegroundColor Yellow
+            return $false
+        }
+
+        $sourceDir = $sshdExe.Directory.FullName
+        $installScript = Join-Path $sourceDir 'install-sshd.ps1'
+        if (-not (Test-Path $installScript)) {
+            Write-Host '  OpenSSH ZIP did not contain install-sshd.ps1.' -ForegroundColor Yellow
+            return $false
+        }
+
+        $ErrorActionPreference = 'Continue'
+        Stop-Service sshd -Force -ErrorAction SilentlyContinue
+        Stop-Service ssh-agent -Force -ErrorAction SilentlyContinue
+        $ErrorActionPreference = 'Stop'
+
+        if (Test-Path $targetDir) {
+            Remove-Item $targetDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $targetDir) | Out-Null
+        Copy-Item $sourceDir $targetDir -Recurse -Force
+
+        Get-ChildItem $targetDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+
+        Push-Location $targetDir
+        try {
+            $install = Start-Process powershell.exe `
+                -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $targetDir 'install-sshd.ps1')) `
+                -Wait `
+                -PassThru `
+                -NoNewWindow
+            if ($install.ExitCode -ne 0) {
+                Write-Host "  install-sshd.ps1 exited with code $($install.ExitCode)." -ForegroundColor Yellow
+            }
+        } finally {
+            Pop-Location
+        }
+
+        $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+        if (-not $sshInstalled) {
+            Write-Host '  install-sshd.ps1 did not create sshd service; creating manually.' -ForegroundColor Yellow
+            New-Service -Name sshd -BinaryPathName "`"$targetDir\sshd.exe`" -D" -DisplayName 'OpenSSH SSH Server' -StartupType Automatic -ErrorAction SilentlyContinue | Out-Null
+            $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+        }
+
+        return [bool]$sshInstalled
+    } catch {
+        Write-Host "  OpenSSH ZIP install failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        return $false
+    } finally {
+        Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+        Remove-Item $extractRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # ================================================================
 #  PHASE 0: PRE-FLIGHT CHECKS
 # ================================================================
@@ -363,12 +556,20 @@ if (-not $isAdmin) {
     exit 1
 }
 
-# 0b. Detect fresh install vs update
-$isUpdate = Test-Path "$InstallDir\dist\index.js"
+# 0b. Detect fresh install vs update. A partial install must run fresh setup again.
 $idFile = Join-Path $InstallDir '.lightman-identity.json'
+$configFile = Join-Path $InstallDir 'agent.config.json'
+$setupCompleteFile = Join-Path $InstallDir '.lightman-setup-complete'
+$agentFilesPresent = (Test-Path "$InstallDir\dist\index.js") -and (Test-Path $configFile) -and (Test-Path $idFile)
+$isUpdate = $agentFilesPresent
+$needsFullSetup = -not (Test-Path $setupCompleteFile)
 
 if ($isUpdate) {
-    Write-Host 'MODE: Update (existing agent found)' -ForegroundColor Green
+    if ($needsFullSetup) {
+        Write-Host 'MODE: Repair/finish setup (agent files found, completion marker missing)' -ForegroundColor Yellow
+    } else {
+        Write-Host 'MODE: Update (existing completed agent found)' -ForegroundColor Green
+    }
     try {
         $cfg = Get-Content (Join-Path $InstallDir 'agent.config.json') -Raw | ConvertFrom-Json
         if (-not $Slug) { $Slug = $cfg.deviceSlug }
@@ -471,6 +672,7 @@ try {
 # 0g. Agent tarball available
 Write-Host '  Checking agent tarball...' -NoNewline
 $currentVer = '0.0.0'
+$skipAgentDownload = $false
 $dlHeaders = $authHeaders.Clone()
 if ($isUpdate -and (Test-Path $idFile)) {
     try {
@@ -481,13 +683,19 @@ if ($isUpdate -and (Test-Path $idFile)) {
 }
 try {
     $check = Invoke-RestMethod "$Server/api/agent/check-update?current_version=$currentVer&platform=windows" -Headers $dlHeaders -TimeoutSec 10
-    if (-not $check.data.update_available -and $isUpdate) {
-        Write-Host " Already on latest (v$currentVer)" -ForegroundColor Green
-        Write-Host ''
-        Write-Host 'No update needed. Exiting.' -ForegroundColor Green
-        exit 0
+    if (-not $check.data.update_available) {
+        if ($isUpdate) {
+            $skipAgentDownload = $true
+            Write-Host " Already on latest (v$currentVer); continuing setup verification" -ForegroundColor Green
+        } else {
+            Write-Host ' FAILED' -ForegroundColor Red
+            Write-Host '  No Windows agent package is available on the server.' -ForegroundColor Red
+            Write-Host '  Upload one first: POST /api/agent/upload with platform=windows' -ForegroundColor Yellow
+            exit 1
+        }
+    } else {
+        Write-Host " v$($check.data.version) available" -ForegroundColor Green
     }
-    Write-Host " v$($check.data.version) available" -ForegroundColor Green
 } catch {
     Write-Host ' FAILED' -ForegroundColor Red
     Write-Host '  No agent tarball uploaded for Windows. Upload one first:' -ForegroundColor Red
@@ -674,70 +882,91 @@ if ($needsChrome) {
 Write-Host ''
 Write-Host '[2/9] Downloading agent...' -ForegroundColor Yellow
 
-$ver = $check.data.version
-$dlUrl = "$Server$($check.data.download_url)"
-if (-not $ver -or -not $check.data.download_url) {
-    Write-Host '  FATAL: Server returned invalid update data.' -ForegroundColor Red
-    exit 1
+if ($skipAgentDownload) {
+    $ver = $currentVer
+    Write-Host "  Agent already installed at v$ver; skipping download" -ForegroundColor Green
+
+    if (-not (Test-Path (Join-Path $InstallDir 'dist\index.js'))) {
+        Write-Host '  FATAL: Existing agent install is missing dist\\index.js. Remove C:\\Program Files\\Lightman\\Agent and re-run setup.' -ForegroundColor Red
+        exit 1
+    }
+
+    if (-not (Test-Path $NssmExe)) {
+        $bundledNssm = Join-Path $InstallDir 'nssm\nssm.exe'
+        if (Test-Path $bundledNssm) {
+            Copy-Item $bundledNssm $NssmExe -Force
+            Write-Host '  NSSM restored from installed agent bundle' -ForegroundColor Green
+        } else {
+            Write-Host '  NSSM missing; attempting fallback download...' -ForegroundColor Yellow
+            [void](Ensure-Nssm)
+        }
+    }
+} else {
+    $ver = $check.data.version
+    $dlUrl = "$Server$($check.data.download_url)"
+    if (-not $ver -or -not $check.data.download_url) {
+        Write-Host '  FATAL: Server returned invalid update data.' -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  Version: $ver"
+    Invoke-WebRequest -Uri $dlUrl -OutFile $TempFile -Headers $dlHeaders -UseBasicParsing
+    Write-Host '  Downloaded' -ForegroundColor Green
+
+    # Stop existing service
+    $ErrorActionPreference = 'Continue'
+    Stop-Service $ServiceName -ErrorAction SilentlyContinue
+    if (Test-Path $NssmExe) { & $NssmExe stop $ServiceName 2>$null }
+    Start-Sleep 2
+    $ErrorActionPreference = 'Stop'
+
+    # Prepare directories
+    foreach ($d in @($InstallDir, $LogDir, $NssmDir, "$DataDir\chrome-kiosk")) {
+        New-Item -ItemType Directory -Force -Path $d -ErrorAction SilentlyContinue | Out-Null
+    }
+
+    # Backup on update
+    if ($isUpdate) {
+        $backup = "$InstallDir-backup"
+        if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
+        Copy-Item $InstallDir $backup -Recurse -Force
+        Write-Host '  Backup created'
+    }
+
+    # Extract
+    Write-Host '  Extracting...' -ForegroundColor Yellow
+    try {
+        tar -xzf $TempFile -C $InstallDir
+    } catch {
+        Write-Host '  FATAL: Could not extract agent tarball (archive may be corrupt).' -ForegroundColor Red
+        Write-Host "  Download URL: $dlUrl" -ForegroundColor Yellow
+        exit 1
+    }
+    Remove-Item $TempFile -Force -ErrorAction SilentlyContinue
+
+    # Copy NSSM from bundled tarball
+    $bundledNssm = Join-Path $InstallDir 'nssm\nssm.exe'
+    if (Test-Path $bundledNssm) {
+        Copy-Item $bundledNssm $NssmExe -Force
+        Write-Host '  NSSM copied' -ForegroundColor Green
+    }
+
+    if (-not (Test-Path (Join-Path $InstallDir 'dist\index.js'))) {
+        Write-Host '  FATAL: Agent package extracted but dist\\index.js is missing (tarball incomplete/corrupt).' -ForegroundColor Red
+        exit 1
+    }
+
+    if (-not (Test-Path $NssmExe)) {
+        Write-Host '  NSSM not bundled in tarball; attempting fallback download...' -ForegroundColor Yellow
+        [void](Ensure-Nssm)
+    }
+
+    # Copy shell bat
+    $shellSrc = Join-Path $InstallDir 'scripts\lightman-shell.bat'
+    $shellDst = Join-Path $InstallDir 'lightman-shell.bat'
+    if (Test-Path $shellSrc) { Copy-Item $shellSrc $shellDst -Force }
+
+    Write-Host '  Agent extracted' -ForegroundColor Green
 }
-Write-Host "  Version: $ver"
-Invoke-WebRequest -Uri $dlUrl -OutFile $TempFile -Headers $dlHeaders -UseBasicParsing
-Write-Host '  Downloaded' -ForegroundColor Green
-
-# Stop existing service
-$ErrorActionPreference = 'Continue'
-Stop-Service $ServiceName -ErrorAction SilentlyContinue
-if (Test-Path $NssmExe) { & $NssmExe stop $ServiceName 2>$null }
-Start-Sleep 2
-$ErrorActionPreference = 'Stop'
-
-# Prepare directories
-foreach ($d in @($InstallDir, $LogDir, $NssmDir, "$DataDir\chrome-kiosk")) {
-    New-Item -ItemType Directory -Force -Path $d -ErrorAction SilentlyContinue | Out-Null
-}
-
-# Backup on update
-if ($isUpdate) {
-    $backup = "$InstallDir-backup"
-    if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
-    Copy-Item $InstallDir $backup -Recurse -Force
-    Write-Host '  Backup created'
-}
-
-# Extract
-Write-Host '  Extracting...' -ForegroundColor Yellow
-try {
-    tar -xzf $TempFile -C $InstallDir
-} catch {
-    Write-Host '  FATAL: Could not extract agent tarball (archive may be corrupt).' -ForegroundColor Red
-    Write-Host "  Download URL: $dlUrl" -ForegroundColor Yellow
-    exit 1
-}
-Remove-Item $TempFile -Force -ErrorAction SilentlyContinue
-
-# Copy NSSM from bundled tarball
-$bundledNssm = Join-Path $InstallDir 'nssm\nssm.exe'
-if (Test-Path $bundledNssm) {
-    Copy-Item $bundledNssm $NssmExe -Force
-    Write-Host '  NSSM copied' -ForegroundColor Green
-}
-
-if (-not (Test-Path (Join-Path $InstallDir 'dist\index.js'))) {
-    Write-Host '  FATAL: Agent package extracted but dist\\index.js is missing (tarball incomplete/corrupt).' -ForegroundColor Red
-    exit 1
-}
-
-if (-not (Test-Path $NssmExe)) {
-    Write-Host '  NSSM not bundled in tarball; attempting fallback download...' -ForegroundColor Yellow
-    [void](Ensure-Nssm)
-}
-
-# Copy shell bat
-$shellSrc = Join-Path $InstallDir 'scripts\lightman-shell.bat'
-$shellDst = Join-Path $InstallDir 'lightman-shell.bat'
-if (Test-Path $shellSrc) { Copy-Item $shellSrc $shellDst -Force }
-
-Write-Host '  Agent extracted' -ForegroundColor Green
 
 # ================================================================
 #  PHASE 3: REGISTER DEVICE + WRITE CONFIG
@@ -944,35 +1173,34 @@ if ($env:COMPUTERNAME -ne $targetHostname) {
 Write-Host ''
 Write-Host '[6/9] Kiosk hardening...' -ForegroundColor Yellow
 
-if ($isUpdate) {
+if ($isUpdate -and -not $needsFullSetup) {
     Write-Host '  Skipped (update mode)' -ForegroundColor DarkGray
 } else {
     $ErrorActionPreference = 'Continue'
 
     # --- 6a. Auto-login ---
     Write-Host '  Auto-login...' -NoNewline
-    $Username = $env:USERNAME
+    $OriginalUsername = $env:USERNAME
+    $Username = $KioskUsername
     $RegPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 
-    # Detect Microsoft Account -> create local kiosk user
-    $targetUser = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
-    $isMsAccount = $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount'
-    if ($isMsAccount) {
-        $KioskUser = 'kiosk'
-        $existing = Get-LocalUser -Name $KioskUser -ErrorAction SilentlyContinue
-        if (-not $existing) {
-            net user $KioskUser $Password /add 2>$null
-            net localgroup Administrators $KioskUser /add 2>$null
-        } else {
-            net user $KioskUser $Password 2>$null
-        }
-        # Hide original MS account from login screen
+    # Always use a predictable local kiosk account for auto-login and SSH.
+    $existing = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
+    if (-not $existing) {
+        net user $Username $AutoLoginPassword /add 2>$null
+    } else {
+        net user $Username $AutoLoginPassword 2>$null
+    }
+    net user $Username /expires:never 2>$null
+    try { Set-LocalUser -Name $Username -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+    net localgroup Administrators $Username /add 2>$null
+
+    # Hide original Microsoft account from the login screen, if setup ran from one.
+    $targetUser = Get-LocalUser -Name $OriginalUsername -ErrorAction SilentlyContinue
+    if ($OriginalUsername -ne $Username -and $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount') {
         $HidePath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
         if (-not (Test-Path $HidePath)) { New-Item -Path $HidePath -Force | Out-Null }
-        Set-ItemProperty -Path $HidePath -Name $Username -Value 0
-        $Username = $KioskUser
-    } else {
-        net user $Username $Password 2>$null | Out-Null
+        Set-ItemProperty -Path $HidePath -Name $OriginalUsername -Value 0
     }
 
     # Disable passwordless sign-in requirement
@@ -985,7 +1213,7 @@ if ($isUpdate) {
     # Set auto-login registry
     Set-ItemProperty -Path $RegPath -Name 'AutoAdminLogon' -Value '1'
     Set-ItemProperty -Path $RegPath -Name 'DefaultUserName' -Value $Username
-    Set-ItemProperty -Path $RegPath -Name 'DefaultPassword' -Value $Password
+    Set-ItemProperty -Path $RegPath -Name 'DefaultPassword' -Value $AutoLoginPassword
     Set-ItemProperty -Path $RegPath -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
     Set-ItemProperty -Path $RegPath -Name 'DisableCAD' -Value 1
     Set-ItemProperty -Path $RegPath -Name 'AutoRestartShell' -Value 1
@@ -1158,21 +1386,51 @@ if ($isUpdate) {
 Write-Host ''
 Write-Host '[7/9] Installing SSH...' -ForegroundColor Yellow
 
+function Invoke-OpenSshInstallStep {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Command,
+        [int]$TimeoutSeconds = 90
+    )
+
+    Write-Host "  $Label (max ${TimeoutSeconds}s)..." -ForegroundColor DarkGray
+    try {
+        $process = Start-Process powershell.exe `
+            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $Command) `
+            -WindowStyle Hidden `
+            -PassThru
+
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Write-Host "  $Label timed out." -ForegroundColor Yellow
+            return $false
+        }
+
+        return $process.ExitCode -eq 0
+    } catch {
+        Write-Host "  $Label failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        return $false
+    }
+}
+
 $ErrorActionPreference = 'Continue'
 $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
 
 if (-not $sshInstalled) {
-    # Tier 1: Windows capability
-    $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' -ErrorAction SilentlyContinue
-    if ($cap -and $cap.State -ne 'Installed') {
-        Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' -ErrorAction SilentlyContinue | Out-Null
-    }
+    # Tier 1: Windows capability. This can hang on offline Windows Update, so it is timed.
+    [void](Invoke-OpenSshInstallStep `
+        -Label 'Windows OpenSSH capability install' `
+        -Command "Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' -ErrorAction SilentlyContinue | Out-Null" `
+        -TimeoutSeconds 90)
     $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
 }
 
 if (-not $sshInstalled) {
-    # Tier 2: DISM
-    dism /online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart 2>$null
+    # Tier 2: DISM fallback, also timed for offline machines.
+    [void](Invoke-OpenSshInstallStep `
+        -Label 'DISM OpenSSH fallback' `
+        -Command "dism /online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart | Out-Null" `
+        -TimeoutSeconds 90)
     $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
 }
 
@@ -1181,22 +1439,51 @@ if (-not $sshInstalled) {
     Write-Host '  Downloading OpenSSH from server...' -ForegroundColor Yellow
     $sshMsi = "$env:TEMP\openssh-setup.msi"
     try {
-        Invoke-WebRequest "$Server/installers/openssh.msi" -OutFile $sshMsi -UseBasicParsing -ErrorAction Stop
-        Start-Process msiexec.exe -ArgumentList "/i `"$sshMsi`" /qn /norestart" -Wait -NoNewWindow
+        Invoke-WebRequest "$Server/installers/openssh.msi" -OutFile $sshMsi -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
+        $msi = Start-Process msiexec.exe -ArgumentList "/i `"$sshMsi`" /qn /norestart" -PassThru -NoNewWindow
+        if (-not $msi.WaitForExit(120000)) {
+            Stop-Process -Id $msi.Id -Force -ErrorAction SilentlyContinue
+            Write-Host '  OpenSSH MSI install timed out.' -ForegroundColor Yellow
+        }
         Remove-Item $sshMsi -Force -ErrorAction SilentlyContinue
     } catch {
-        Write-Host '  WARNING: Could not install SSH. Remote access will not be available.' -ForegroundColor Yellow
+        Write-Host "  OpenSSH MSI install failed: $($_.Exception.Message)" -ForegroundColor Yellow
     }
     $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
 }
 
-if ($sshInstalled) {
-    Start-Service sshd -ErrorAction SilentlyContinue
-    Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
-    netsh advfirewall firewall add rule name='OpenSSH' dir=in action=allow protocol=TCP localport=22 2>$null | Out-Null
+if (-not $sshInstalled) {
+    # Tier 4: Bundled ZIP fallback, available from the agent package/server.
+    [void](Install-OpenSshFromZip -ServerUrl $Server)
+    $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+}
+
+if (-not $sshInstalled) {
+    Write-Host '  FATAL: OpenSSH Server could not be installed.' -ForegroundColor Red
+    Write-Host '  Fix Windows Optional Features or provide server/installers/openssh.msi/openssh.zip, then run setup.' -ForegroundColor Yellow
+    exit 1
+}
+
+Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+Set-SshDefaultShell
+Ensure-SshFirewallRule
+Ensure-SshPasswordAuth
+$keysInstalled = Install-ServerAuthorizedKeys -ServerUrl $Server
+Restart-Service sshd -Force -ErrorAction SilentlyContinue
+Start-Service sshd -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
+$sshService = Get-Service sshd -ErrorAction SilentlyContinue
+if ($sshService -and $sshService.Status -eq 'Running') {
     Write-Host '  SSH enabled' -ForegroundColor Green
 } else {
-    Write-Host '  SSH not available (non-critical)' -ForegroundColor Yellow
+    Write-Host '  FATAL: OpenSSH Server installed but sshd is not running.' -ForegroundColor Red
+    exit 1
+}
+
+if ($keysInstalled) {
+    Write-Host '  SSH authorized_keys installed from server' -ForegroundColor Green
+} else {
+    Write-Host '  No server authorized_keys found; SSH will use normal Windows auth' -ForegroundColor DarkYellow
 }
 $ErrorActionPreference = 'Stop'
 
@@ -1250,11 +1537,13 @@ if (-not $portReady) { $allOk = $false }
 $httpOk = $false
 try { Invoke-WebRequest 'http://127.0.0.1:3403/' -UseBasicParsing -TimeoutSec 5 | Out-Null; $httpOk = $true } catch {}
 Write-Host "  HTTP 200     : $(if($httpOk){'YES'}else{'NO'})" -ForegroundColor $(if($httpOk){'Green'}else{'Yellow'})
+if (-not $httpOk) { $allOk = $false }
 
 # Server connection
 $serverOk = $false
 try { Invoke-RestMethod "$Server/api/health" -TimeoutSec 5 | Out-Null; $serverOk = $true } catch {}
 Write-Host "  Server       : $(if($serverOk){'CONNECTED'}else{'UNREACHABLE'})" -ForegroundColor $(if($serverOk){'Green'}else{'Red'})
+if (-not $serverOk) { $allOk = $false }
 
 # Identity
 $idOk = $false
@@ -1263,6 +1552,7 @@ if (Test-Path $idPath) {
     try { $id = Get-Content $idPath -Raw | ConvertFrom-Json; if ($id.deviceId) { $idOk = $true } } catch {}
 }
 Write-Host "  Identity     : $(if($idOk){'VALID'}else{'MISSING'})" -ForegroundColor $(if($idOk){'Green'}else{'Red'})
+if (-not $idOk) { $allOk = $false }
 
 # Chrome
 $chromeOk = $false
@@ -1270,12 +1560,14 @@ foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Pro
     if (Test-Path $p) { $chromeOk = $true; break }
 }
 Write-Host "  Chrome       : $(if($chromeOk){'FOUND'}else{'MISSING'})" -ForegroundColor $(if($chromeOk){'Green'}else{'Red'})
+if (-not $chromeOk) { $allOk = $false }
 
 # SSH
 $sshOk = $false
 $sshSvc = Get-Service sshd -ErrorAction SilentlyContinue
 if ($sshSvc -and $sshSvc.Status -eq 'Running') { $sshOk = $true }
-Write-Host "  SSH          : $(if($sshOk){'RUNNING'}else{'NOT AVAILABLE'})" -ForegroundColor $(if($sshOk){'Green'}else{'Yellow'})
+Write-Host "  SSH          : $(if($sshOk){'RUNNING'}else{'NOT AVAILABLE'})" -ForegroundColor $(if($sshOk){'Green'}else{'Red'})
+if (-not $sshOk) { $allOk = $false }
 
 # Config slug
 $slugOk = $false
@@ -1284,6 +1576,7 @@ if (Test-Path $cfgPath) {
     try { $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json; if ($cfg.deviceSlug -eq $Slug) { $slugOk = $true } } catch {}
 }
 Write-Host "  Config slug  : $(if($slugOk){$Slug}else{'MISMATCH'})" -ForegroundColor $(if($slugOk){'Green'}else{'Red'})
+if (-not $slugOk) { $allOk = $false }
 
 # Hostname
 Write-Host "  Hostname     : $targetHostname" -ForegroundColor $(if($env:COMPUTERNAME -eq $targetHostname){'Green'}else{'Yellow'})
@@ -1291,13 +1584,28 @@ Write-Host "  Hostname     : $targetHostname" -ForegroundColor $(if($env:COMPUTE
 Write-Host '  ============================================' -ForegroundColor Cyan
 Write-Host ''
 
+if (-not $allOk) {
+    Write-Host '  FATAL: Setup verification failed. Fix the failed item above and re-run setup.' -ForegroundColor Red
+    exit 1
+}
+
+Set-Content -Path $setupCompleteFile -Value (Get-Date).ToString('o') -Encoding ASCII
+
 # Summary
-if ($isUpdate) {
+if ($isUpdate -and -not $needsFullSetup) {
     Write-Host "  UPDATED to v$ver" -ForegroundColor Green
+} elseif ($isUpdate -and $needsFullSetup) {
+    Write-Host "  COMPLETED setup for v$ver" -ForegroundColor Green
+    Write-Host "  Slug: $Slug" -ForegroundColor Green
+    Write-Host "  User: $KioskUsername" -ForegroundColor Green
+    Write-Host "  Password: $KioskPassword" -ForegroundColor Green
+    Write-Host "  Auto-login: enabled" -ForegroundColor Green
 } else {
     Write-Host "  INSTALLED v$ver" -ForegroundColor Green
     Write-Host "  Slug: $Slug" -ForegroundColor Green
-    Write-Host "  SSH : $Username / $Password" -ForegroundColor Green
+    Write-Host "  User: $Username" -ForegroundColor Green
+    Write-Host "  Password: $KioskPassword" -ForegroundColor Green
+    Write-Host "  Auto-login: enabled" -ForegroundColor Green
 }
 
 Write-Host ''
@@ -1309,7 +1617,7 @@ Write-Host ''
 # ================================================================
 #  PHASE 9: AUTO-REBOOT
 # ================================================================
-if (-not $isUpdate) {
+if ($needsFullSetup) {
     Write-Host '[9/9] Rebooting in 15 seconds... (Ctrl+C to cancel)' -ForegroundColor Yellow
     Start-Sleep 15
     Restart-Computer -Force

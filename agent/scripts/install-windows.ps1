@@ -29,6 +29,8 @@ $ServiceName   = "LightmanAgent"
 $GuardianTask  = "LIGHTMAN Guardian"
 $KioskTask     = "LIGHTMAN Kiosk Browser"
 $AgentTask     = "LIGHTMAN Agent"
+$KioskUsername = "kiosk"
+$KioskPassword = "Light123"
 $ScriptDir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $AgentDir      = Split-Path -Parent $ScriptDir
 
@@ -452,21 +454,21 @@ Write-Host ""
 # --- 13. Auto-login ---
 Write-Host "[13/19] Enabling auto-login..." -ForegroundColor Yellow
 $RegPath = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
-$targetUser = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
-$isMsAccount = $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount'
+$OriginalUsername = $Username
+$Username = $KioskUsername
 
-if ($isMsAccount) {
-    $KioskUser = "kiosk"
-    $existingKiosk = Get-LocalUser -Name $KioskUser -ErrorAction SilentlyContinue
-    if (-not $existingKiosk) { net user $KioskUser "" /add 2>$null; net localgroup Administrators $KioskUser /add 2>$null }
-    else { net user $KioskUser "" 2>$null }
+$existingKiosk = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
+if (-not $existingKiosk) { net user $Username $KioskPassword /add 2>$null }
+else { net user $Username $KioskPassword 2>$null }
+net user $Username /expires:never 2>$null
+try { Set-LocalUser -Name $Username -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+net localgroup Administrators $Username /add 2>$null
+
+$targetUser = Get-LocalUser -Name $OriginalUsername -ErrorAction SilentlyContinue
+if ($OriginalUsername -ne $Username -and $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount') {
     $HidePath = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"
     if (-not (Test-Path $HidePath)) { New-Item -Path $HidePath -Force | Out-Null }
-    Set-ItemProperty -Path $HidePath -Name $Username -Value 0
-    $Username = $KioskUser
-    Write-Host "  Created kiosk account, auto-login: $Username" -ForegroundColor Green
-} else {
-    net user $Username "" 2>$null
+    Set-ItemProperty -Path $HidePath -Name $OriginalUsername -Value 0
 }
 
 $PwdLess = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device"
@@ -478,8 +480,8 @@ Set-ItemProperty -Path $Passport -Name "Enabled" -Value 0
 
 Set-ItemProperty -Path $RegPath -Name "AutoAdminLogon" -Value "1"
 Set-ItemProperty -Path $RegPath -Name "DefaultUserName" -Value $Username
-Set-ItemProperty -Path $RegPath -Name "DefaultPassword" -Value ""
-Set-ItemProperty -Path $RegPath -Name "DefaultDomainName" -Value ""
+Set-ItemProperty -Path $RegPath -Name "DefaultPassword" -Value $KioskPassword
+Set-ItemProperty -Path $RegPath -Name "DefaultDomainName" -Value $env:COMPUTERNAME
 Set-ItemProperty -Path $RegPath -Name "DisableCAD" -Value 1
 Set-ItemProperty -Path $RegPath -Name "AutoRestartShell" -Value 1
 Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" -Name "DisableAutomaticRestartSignOn" -Value 0
@@ -662,6 +664,8 @@ Write-Host "  Server     : $Server"
 Write-Host "  Install    : $InstallDir"
 Write-Host "  Logs       : $LogDir"
 Write-Host "  User       : $Username"
+Write-Host "  Password   : $KioskPassword"
+Write-Host "  Auto-login : enabled"
 Write-Host ""
 Write-Host "  Service    : $svcStatus" -ForegroundColor $(if ($svcStatus -eq 'Running') { 'Green' } else { 'Red' })
 if ($cfgOk) {
