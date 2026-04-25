@@ -79,7 +79,7 @@ if (-not $adapters -or $adapters.Count -eq 0) {
         Write-Host "  Adapter: $name" -ForegroundColor DarkGray
 
         try {
-            powercfg -deviceenablewake "$name" | Out-Null
+            powercfg -deviceenablewake "$name" 2>$null | Out-Null
         } catch {
             # best effort
         }

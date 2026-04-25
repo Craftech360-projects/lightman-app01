@@ -26,7 +26,7 @@ COPY --from=deps /app .
 COPY server/ server/
 COPY admin/ admin/
 COPY display/ display/
-COPY demo-media/ demo-media/
+RUN mkdir -p demo-media
 COPY agent/scripts/ agent/scripts/
 
 # Build server (TypeScript → dist/)

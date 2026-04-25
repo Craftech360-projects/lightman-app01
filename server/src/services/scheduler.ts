@@ -8,6 +8,7 @@ import { createAuditLog } from './auditLog.js';
 import { sendWolPacket } from './wol.js';
 import { getPJLinkClient } from './pjlink.js';
 import { getSSSPClient } from './sssp.js';
+import { resolveWakeMac } from './deviceWake.js';
 
 // --- Types ---
 
@@ -34,6 +35,7 @@ interface TargetDeviceRecord {
   id: string;
   display_name: string | null;
   mac_address: string | null;
+  last_health: Record<string, unknown> | string | null;
   type: string;
   config: Record<string, unknown> | string | null;
   agent_connected: boolean;
@@ -179,7 +181,7 @@ export async function executeSchedule(
 
     const targetDevices: TargetDeviceRecord[] = await db('devices')
       .whereIn('id', deviceIds)
-      .select('id', 'display_name', 'mac_address', 'type', 'config', 'agent_connected');
+      .select('id', 'display_name', 'mac_address', 'last_health', 'type', 'config', 'agent_connected');
 
     // Execute action
     switch (schedule.action) {
@@ -404,10 +406,11 @@ async function executeScheduledPowerOn(
   for (const device of targetDevices) {
     const displayName = device.display_name || device.id;
 
-    if (device.mac_address) {
+    const wakeTarget = resolveWakeMac(device);
+    if (wakeTarget.mac) {
       try {
-        console.log(`[Scheduler] Sending WOL to ${displayName} (${device.mac_address})`);
-        await sendWolPacket(device.mac_address);
+        console.log(`[Scheduler] Sending WOL to ${displayName} (${wakeTarget.mac}, source=${wakeTarget.source})`);
+        await sendWolPacket(wakeTarget.mac);
       } catch (err) {
         console.error(`[Scheduler] WOL failed for ${displayName}:`, err);
       }

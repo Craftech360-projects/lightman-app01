@@ -12,6 +12,7 @@ import { getSSSPClient } from '../services/sssp.js';
 import { createAuditLog } from '../services/auditLog.js';
 import { sendToDevice } from '../services/displayWs.js';
 import { sendCommandToAgent } from '../services/agentWs.js';
+import { resolveWakeMac } from '../services/deviceWake.js';
 
 const router = Router();
 
@@ -716,9 +717,10 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
     console.log(`[Power] Device ${existingDevice.display_name} (${id}) - action: ${action}`);
 
     // --- Wake-on-LAN: send on power_on or wake if device has a MAC ---
-    if ((action === 'power_on' || action === 'wake') && existingDevice.mac_address) {
-      console.log(`[Power] Sending WOL packet for ${existingDevice.display_name} (${existingDevice.mac_address})`);
-      await sendWakeOnLan(existingDevice.mac_address);
+    const wakeTarget = resolveWakeMac(existingDevice);
+    if ((action === 'power_on' || action === 'wake') && wakeTarget.mac) {
+      console.log(`[Power] Sending WOL packet for ${existingDevice.display_name} (${wakeTarget.mac}, source=${wakeTarget.source})`);
+      await sendWakeOnLan(wakeTarget.mac);
 
       createAuditLog({
         userId: req.user?.id,
@@ -726,7 +728,7 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
         action: 'device.wake',
         entityType: 'device',
         entityId: id,
-        details: { mac_address: existingDevice.mac_address },
+        details: { mac_address: wakeTarget.mac, source: wakeTarget.source },
       });
 
       if (action === 'wake') {
@@ -734,10 +736,15 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
           message: 'Wake-on-LAN packet sent',
           device_id: id,
           action,
+          mac_address: wakeTarget.mac,
+          source: wakeTarget.source,
         });
         return;
       }
       // For power_on, continue to also send WebSocket/agent command
+    } else if (action === 'wake') {
+      sendError(res, 400, 'No usable MAC address found for Wake-on-LAN. Bring the device online once so the agent can report its wired MAC.', 'WOL_MAC_UNAVAILABLE');
+      return;
     }
 
     // --- PJLink projector handling ---
@@ -955,20 +962,14 @@ router.post(
         throw new NotFoundError('Device', id);
       }
 
-      // Get MAC from latest health snapshot
-      const healthSnapshot = await db('health_snapshots')
-        .where({ device_id: id })
-        .orderBy('created_at', 'desc')
-        .first();
-
-      const mac = healthSnapshot?.data?.network?.mac;
-      if (!mac) {
-        return sendError(res, 400, 'No MAC address found for device. Device must report health at least once.');
+      const wakeTarget = resolveWakeMac(device);
+      if (!wakeTarget.mac) {
+        return sendError(res, 400, 'No usable MAC address found for device. Bring it online once so the agent can report its wired MAC.');
       }
 
       // Send WOL packet
       const { sendWolPacket } = await import('../services/wol.js');
-      await sendWolPacket(mac);
+      await sendWolPacket(wakeTarget.mac);
 
       createAuditLog({
         siteId: device.site_id,
@@ -976,12 +977,13 @@ router.post(
         action: 'device.wake',
         entityType: 'device',
         entityId: id,
-        details: { mac },
+        details: { mac: wakeTarget.mac, source: wakeTarget.source },
       });
 
       sendSuccess(res, {
-        message: `Wake-on-LAN packet sent to ${device.name}`,
-        mac,
+        message: `Wake-on-LAN packet sent to ${device.display_name || device.mac_address || id}`,
+        mac: wakeTarget.mac,
+        source: wakeTarget.source,
       });
     } catch (err) {
       next(err);

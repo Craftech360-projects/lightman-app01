@@ -12,6 +12,8 @@ const envSchema = z.object({
   STORAGE_PATH: z.string().default('./storage'),
   MQTT_URL: z.string().optional(),
   CORS_ORIGIN: z.string().default('http://localhost:3402'),
+  WOL_BROADCASTS: z.string().optional(),
+  WOL_PORT: z.coerce.number().int().min(1).max(65535).default(9),
   // S3-compatible storage (optional — if S3_ENDPOINT is set, all S3 vars required)
   S3_ENDPOINT: z.string().url().optional(),
   S3_REGION: z.string().optional(),

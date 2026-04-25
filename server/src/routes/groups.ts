@@ -7,6 +7,8 @@ import { sendSuccess, sendCreated } from '../lib/response.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { broadcastToDevices } from '../services/displayWs.js';
+import { resolveWakeMac } from '../services/deviceWake.js';
+import { sendWolPacket } from '../services/wol.js';
 
 const router = Router();
 
@@ -357,6 +359,26 @@ router.post('/:id/actions', authUser, requireRole(['super_admin', 'site_admin', 
       });
       sendSuccess(res, { affected_devices: deviceIds.length, delivered, action });
       return;
+    }
+
+    if (action === 'power_on' && deviceIds.length > 0) {
+      const wakeDevices = await db('devices')
+        .whereIn('id', deviceIds)
+        .select('id', 'display_name', 'mac_address', 'last_health');
+
+      for (const device of wakeDevices) {
+        const wakeTarget = resolveWakeMac(device);
+        if (!wakeTarget.mac) {
+          continue;
+        }
+
+        try {
+          await sendWolPacket(wakeTarget.mac);
+        } catch (err) {
+          const displayName = device.display_name || device.id;
+          console.warn(`[Groups] WOL failed for ${displayName}:`, err);
+        }
+      }
     }
 
     // Power actions: update device statuses

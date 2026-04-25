@@ -7,6 +7,24 @@
 $ErrorActionPreference = 'Stop'
 $Server = 'http://192.168.10.100:3401'
 $Slug = ''
+$SetupDebugMarker = 'setup-windows.ps1 debug 2026-04-25b'
+
+trap {
+    $lineNumber = $_.InvocationInfo.ScriptLineNumber
+    $lineText = $_.InvocationInfo.Line
+
+    Write-Host ''
+    Write-Host "FATAL: $($_.Exception.Message)" -ForegroundColor Red
+    if ($lineNumber) {
+        Write-Host "  Line: $lineNumber" -ForegroundColor DarkYellow
+    }
+    if ($lineText) {
+        Write-Host "  Command: $($lineText.Trim())" -ForegroundColor DarkYellow
+    }
+    exit 1
+}
+
+Write-Host "LIGHTMAN setup marker: $SetupDebugMarker" -ForegroundColor DarkCyan
 
 # --- Constants ---
 $InstallDir   = 'C:\Program Files\Lightman\Agent'
@@ -162,6 +180,102 @@ function Install-ChromeWithWinget {
     Write-Host '  Trying winget install for Google Chrome...' -ForegroundColor Yellow
     & winget install --id Google.Chrome --exact --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-Host
     return ($LASTEXITCODE -eq 0)
+}
+
+function Try-SetRegistryDword {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][int]$Value
+    )
+
+    try {
+        if (-not (Test-Path $Path)) {
+            New-Item -Path $Path -Force | Out-Null
+        }
+        Set-ItemProperty -Path $Path -Name $Name -Value $Value -Type DWord
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Try-SetAdvancedProperty {
+    param(
+        [Parameter(Mandatory = $true)][string]$AdapterName,
+        [Parameter(Mandatory = $true)][string[]]$DisplayNames,
+        [Parameter(Mandatory = $true)][string[]]$Values
+    )
+
+    foreach ($propName in $DisplayNames) {
+        foreach ($propValue in $Values) {
+            try {
+                Set-NetAdapterAdvancedProperty -Name $AdapterName -DisplayName $propName -DisplayValue $propValue -NoRestart -ErrorAction Stop | Out-Null
+                return "$propName=$propValue"
+            } catch {
+                # try next combination
+            }
+        }
+    }
+
+    return $null
+}
+
+function Configure-WolSettings {
+    Write-Host '  Wake-on-LAN settings...' -ForegroundColor DarkGray
+
+    try {
+        powercfg /h off | Out-Null
+    } catch {
+        Write-Host '    WARNING: Could not disable hibernation' -ForegroundColor DarkYellow
+    }
+
+    $fastStartupOk = Try-SetRegistryDword -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name 'HiberbootEnabled' -Value 0
+    if (-not $fastStartupOk) {
+        Write-Host '    WARNING: Could not disable Fast Startup registry flag' -ForegroundColor DarkYellow
+    }
+
+    $adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' }
+    if (-not $adapters) {
+        Write-Host '    WARNING: No physical adapters found for WOL configuration.' -ForegroundColor DarkYellow
+        return
+    }
+
+    foreach ($adapter in $adapters) {
+        $name = $adapter.Name
+        try { powercfg -deviceenablewake "$name" 2>$null | Out-Null } catch {}
+
+        try {
+            Set-NetAdapterPowerManagement -Name $name -WakeOnMagicPacket Enabled -ErrorAction SilentlyContinue | Out-Null
+            Set-NetAdapterPowerManagement -Name $name -AllowComputerToTurnOffDevice Disabled -ErrorAction SilentlyContinue | Out-Null
+            Set-NetAdapterPowerManagement -Name $name -WakeOnPattern Enabled -ErrorAction SilentlyContinue | Out-Null
+        } catch {}
+
+        $null = Try-SetAdvancedProperty -AdapterName $name -DisplayNames @(
+            'Wake on Magic Packet',
+            'Wake on MagicPacket',
+            'Wake On Magic Packet',
+            'Shutdown Wake-On-Lan'
+        ) -Values @('Enabled', 'Enable', 'On')
+
+        $null = Try-SetAdvancedProperty -AdapterName $name -DisplayNames @(
+            'Energy Efficient Ethernet',
+            'EEE',
+            'Advanced EEE'
+        ) -Values @('Disabled', 'Disable', 'Off')
+    }
+
+    try {
+        $wakeDevices = @(powercfg -devicequery wake_armed 2>$null)
+        if ($wakeDevices.Count -gt 0) {
+            Write-Host '    Wake-armed devices:' -ForegroundColor Green
+            $wakeDevices | ForEach-Object { Write-Host "      $_" -ForegroundColor DarkGray }
+        } else {
+            Write-Host '    WARNING: Windows reports no wake-armed adapters yet.' -ForegroundColor DarkYellow
+        }
+    } catch {
+        Write-Host '    WARNING: Could not query wake-armed devices.' -ForegroundColor DarkYellow
+    }
 }
 
 function Ensure-Nssm {
@@ -365,6 +479,48 @@ function Ensure-SshFirewallRule {
     }
 }
 
+function Grant-SshPathAccess {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    if (-not (Test-Path $Path)) {
+        return $false
+    }
+
+    try {
+        $item = Get-Item -LiteralPath $Path -ErrorAction Stop
+        if ($item.PSIsContainer) {
+            & takeown.exe /F $item.FullName /A /R /D Y 2>$null | Out-Null
+            & icacls.exe $item.FullName /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' /grant '*S-1-5-32-544:(OI)(CI)F' 2>$null | Out-Null
+        } else {
+            try { attrib -R $item.FullName 2>$null | Out-Null } catch {}
+            & takeown.exe /F $item.FullName /A 2>$null | Out-Null
+            & icacls.exe $item.FullName /inheritance:r /grant '*S-1-5-18:F' /grant '*S-1-5-32-544:F' 2>$null | Out-Null
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Ensure-SshConfigWritable {
+    $programDataSsh = 'C:\ProgramData\ssh'
+    if (-not (Test-Path $programDataSsh)) {
+        New-Item -ItemType Directory -Force -Path $programDataSsh | Out-Null
+    }
+
+    $logsDir = Join-Path $programDataSsh 'logs'
+    if (-not (Test-Path $logsDir)) {
+        New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
+    }
+
+    [void](Grant-SshPathAccess -Path $programDataSsh)
+    [void](Grant-SshPathAccess -Path $logsDir)
+    [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'sshd_config'))
+    [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'administrators_authorized_keys'))
+
+    return $true
+}
+
 function Set-SshdGlobalOption {
     param(
         [Parameter(Mandatory = $true)][string]$Key,
@@ -375,6 +531,8 @@ function Set-SshdGlobalOption {
     if (-not (Test-Path $configPath)) {
         return
     }
+
+    [void](Ensure-SshConfigWritable)
 
     $lines = @(Get-Content $configPath -ErrorAction SilentlyContinue)
     $pattern = '^\s*#?\s*' + [regex]::Escape($Key) + '\s+'
@@ -402,6 +560,7 @@ function Set-SshdGlobalOption {
         $next.Add("$Key $Value")
     }
 
+    [void](Ensure-SshConfigWritable)
     Set-Content -Path $configPath -Value $next -Encoding ASCII
 }
 
@@ -410,12 +569,249 @@ function Ensure-SshPasswordAuth {
     Set-SshdGlobalOption -Key 'PubkeyAuthentication' -Value 'yes'
 }
 
+function Get-SshBinaryDirectory {
+    $candidates = @(
+        (Join-Path $env:SystemRoot 'System32\OpenSSH'),
+        'C:\Program Files\OpenSSH-Win64'
+    )
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path (Join-Path $candidate 'sshd.exe')) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+function Ensure-SshConfigAndKeys {
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) {
+        return $false
+    }
+
+    $programDataSsh = 'C:\ProgramData\ssh'
+    $configPath = Join-Path $programDataSsh 'sshd_config'
+    $defaultConfigPath = Join-Path $sshDir 'sshd_config_default'
+    $sshKeygen = Join-Path $sshDir 'ssh-keygen.exe'
+
+    if (-not (Test-Path $programDataSsh)) {
+        New-Item -ItemType Directory -Force -Path $programDataSsh | Out-Null
+    }
+
+    if (-not (Test-Path $configPath) -and (Test-Path $defaultConfigPath)) {
+        Copy-Item $defaultConfigPath $configPath -Force
+    }
+
+    if (Test-Path $sshKeygen) {
+        & $sshKeygen -A 2>&1 | Out-Null
+    }
+
+    [void](Ensure-SshConfigWritable)
+    return (Test-Path $configPath)
+}
+
+function Repair-SshFilePermissions {
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) {
+        return $false
+    }
+
+    $hostFixScript = Join-Path $sshDir 'FixHostFilePermissions.ps1'
+    if (Test-Path $hostFixScript) {
+        try {
+            & $hostFixScript -Confirm:$false 2>&1 | Out-Null
+        } catch {
+            Write-Host "  Host key permission repair failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        }
+    }
+
+    $programDataSsh = 'C:\ProgramData\ssh'
+    if (-not (Test-Path $programDataSsh)) {
+        return $false
+    }
+
+    try {
+        [void](Grant-SshPathAccess -Path $programDataSsh)
+        [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'sshd_config'))
+        [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'administrators_authorized_keys'))
+        Get-ChildItem $programDataSsh -Filter 'ssh_host_*_key*' -ErrorAction SilentlyContinue | ForEach-Object {
+            [void](Grant-SshPathAccess -Path $_.FullName)
+        }
+        return $true
+    } catch {
+        Write-Host "  Manual SSH permission repair failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        return $false
+    }
+}
+
+function Ensure-SshServiceRegistration {
+    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+    if ($sshd) {
+        return $true
+    }
+
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) {
+        return $false
+    }
+
+    $sshdExe = Join-Path $sshDir 'sshd.exe'
+    if (-not (Test-Path $sshdExe)) {
+        return $false
+    }
+
+    $serviceBinary = '"' + $sshdExe + '"'
+    New-Service -Name sshd -BinaryPathName $serviceBinary -DisplayName 'OpenSSH SSH Server' -StartupType Automatic -ErrorAction SilentlyContinue | Out-Null
+    [void](Set-SshServiceImagePath -SshdExePath $sshdExe)
+    return [bool](Get-Service sshd -ErrorAction SilentlyContinue)
+}
+
+function Set-SshServiceImagePath {
+    param([Parameter(Mandatory = $true)][string]$SshdExePath)
+
+    $serviceRegPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\sshd'
+    if (-not (Test-Path $serviceRegPath)) {
+        return $false
+    }
+
+    $serviceBinary = '"' + $SshdExePath + '"'
+    try {
+        New-ItemProperty -Path $serviceRegPath -Name 'ImagePath' -PropertyType ExpandString -Value $serviceBinary -Force | Out-Null
+        return $true
+    } catch {
+        try {
+            Set-ItemProperty -Path $serviceRegPath -Name 'ImagePath' -Value $serviceBinary -ErrorAction Stop
+            return $true
+        } catch {
+            Write-Host "  Failed to set sshd ImagePath: $($_.Exception.Message)" -ForegroundColor DarkYellow
+            return $false
+        }
+    }
+}
+
+function Ensure-SshServiceConfiguration {
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) {
+        return $false
+    }
+
+    $sshdExe = Join-Path $sshDir 'sshd.exe'
+    if (-not (Test-Path $sshdExe)) {
+        return $false
+    }
+
+    [void](Set-SshServiceImagePath -SshdExePath $sshdExe)
+    try { & sc.exe config sshd start= auto 2>&1 | Out-Null } catch {}
+    try {
+        & sc.exe privs sshd SeAssignPrimaryTokenPrivilege/SeTcbPrivilege/SeBackupPrivilege/SeRestorePrivilege/SeImpersonatePrivilege 2>&1 | Out-Null
+    } catch {}
+
+    return $true
+}
+
+function Write-SshDiagnostics {
+    Write-Host '  sshd diagnostics:' -ForegroundColor DarkYellow
+
+    $sshDir = Get-SshBinaryDirectory
+    if ($sshDir) {
+        $sshdExe = Join-Path $sshDir 'sshd.exe'
+        if (Test-Path $sshdExe) {
+            try {
+                $configTest = & $sshdExe -t 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host '    config test: OK' -ForegroundColor DarkGray
+                } else {
+                    Write-Host "    config test failed: $($configTest -join ' ')" -ForegroundColor DarkYellow
+                }
+            } catch {
+                Write-Host "    config test exception: $($_.Exception.Message)" -ForegroundColor DarkYellow
+            }
+        }
+    }
+
+    try {
+        $svcDetails = Get-CimInstance Win32_Service -Filter "Name='sshd'" -ErrorAction SilentlyContinue
+        if ($svcDetails) {
+            Write-Host "    service state: $($svcDetails.State)" -ForegroundColor DarkGray
+            Write-Host "    start mode: $($svcDetails.StartMode)" -ForegroundColor DarkGray
+            Write-Host "    start name: $($svcDetails.StartName)" -ForegroundColor DarkGray
+            Write-Host "    path: $($svcDetails.PathName)" -ForegroundColor DarkGray
+            Write-Host "    exit code: $($svcDetails.ExitCode)" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    service detail read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+
+    try {
+        $imagePath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\sshd' -Name 'ImagePath' -ErrorAction SilentlyContinue).ImagePath
+        if ($imagePath) {
+            Write-Host "    image path: $imagePath" -ForegroundColor DarkGray
+            $imagePathNormalized = $imagePath.Trim('"')
+            Write-Host "    image exists: $(Test-Path $imagePathNormalized)" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    image path read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+
+    try {
+        $systemEvents = Get-WinEvent -LogName System -MaxEvents 80 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -eq 'Service Control Manager' -and $_.Message -match 'OpenSSH SSH Server|sshd' } |
+            Select-Object -First 3
+        foreach ($event in $systemEvents) {
+            Write-Host "    system event: $($event.Message -replace '\r?\n', ' ')" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    system event read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+
+    try {
+        $events = Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 50 -ErrorAction SilentlyContinue |
+            Select-Object -First 5
+        foreach ($event in $events) {
+            Write-Host "    openssh event: $($event.Message -replace '\r?\n', ' ')" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    OpenSSH event read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+}
+
+function Repair-SshdService {
+    Write-Host '  Repairing sshd service...' -ForegroundColor Yellow
+
+    [void](Ensure-SshConfigAndKeys)
+    [void](Repair-SshFilePermissions)
+    [void](Ensure-SshServiceRegistration)
+    [void](Ensure-SshServiceConfiguration)
+
+    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+    if (-not $sshd) {
+        Write-Host '  sshd service is still missing after repair attempt.' -ForegroundColor Yellow
+        return $false
+    }
+
+    Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+    try { Restart-Service sshd -Force -ErrorAction SilentlyContinue } catch {}
+    try { Start-Service sshd -ErrorAction SilentlyContinue } catch {}
+    Start-Sleep -Seconds 3
+
+    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+    if ($sshd -and $sshd.Status -eq 'Running') {
+        Write-Host '  sshd repair succeeded.' -ForegroundColor Green
+        return $true
+    }
+
+    Write-SshDiagnostics
+    return $false
+}
+
 function Ensure-SshdAdminKeyConfig {
     $configPath = 'C:\ProgramData\ssh\sshd_config'
     if (-not (Test-Path $configPath)) {
         return
     }
 
+    [void](Ensure-SshConfigWritable)
     $raw = Get-Content $configPath -Raw -ErrorAction SilentlyContinue
     if ($raw -notmatch 'administrators_authorized_keys') {
         Add-Content -Path $configPath -Value ''
@@ -447,6 +843,7 @@ function Install-ServerAuthorizedKeys {
     Copy-Item $tmpKeys $destKeys -Force
     Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
 
+    [void](Ensure-SshConfigWritable)
     & icacls $destKeys /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' 2>$null | Out-Null
     Ensure-SshdAdminKeyConfig
     return $true
@@ -510,13 +907,10 @@ function Install-OpenSshFromZip {
 
         Push-Location $targetDir
         try {
-            $install = Start-Process powershell.exe `
-                -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $targetDir 'install-sshd.ps1')) `
-                -Wait `
-                -PassThru `
-                -NoNewWindow
-            if ($install.ExitCode -ne 0) {
-                Write-Host "  install-sshd.ps1 exited with code $($install.ExitCode)." -ForegroundColor Yellow
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installScript
+            $installExitCode = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
+            if ($installExitCode -ne 0) {
+                Write-Host "  install-sshd.ps1 exited with code $installExitCode." -ForegroundColor Yellow
             }
         } finally {
             Pop-Location
@@ -525,7 +919,12 @@ function Install-OpenSshFromZip {
         $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
         if (-not $sshInstalled) {
             Write-Host '  install-sshd.ps1 did not create sshd service; creating manually.' -ForegroundColor Yellow
-            New-Service -Name sshd -BinaryPathName "`"$targetDir\sshd.exe`" -D" -DisplayName 'OpenSSH SSH Server' -StartupType Automatic -ErrorAction SilentlyContinue | Out-Null
+            $serviceBinary = '"' + (Join-Path $targetDir 'sshd.exe') + '"'
+            New-Service -Name sshd -BinaryPathName $serviceBinary -DisplayName 'OpenSSH SSH Server' -StartupType Automatic -ErrorAction SilentlyContinue | Out-Null
+            [void](Set-SshServiceImagePath -SshdExePath (Join-Path $targetDir 'sshd.exe'))
+            try {
+                & sc.exe privs sshd SeAssignPrimaryTokenPrivilege/SeTcbPrivilege/SeBackupPrivilege/SeRestorePrivilege/SeImpersonatePrivilege 2>&1 | Out-Null
+            } catch {}
             $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
         }
 
@@ -1167,6 +1566,8 @@ if ($env:COMPUTERNAME -ne $targetHostname) {
     Write-Host "  Hostname: $targetHostname (already set)" -ForegroundColor Green
 }
 
+Configure-WolSettings
+
 # ================================================================
 #  PHASE 6: KIOSK HARDENING (fresh install only)
 # ================================================================
@@ -1178,162 +1579,188 @@ if ($isUpdate -and -not $needsFullSetup) {
 } else {
     $ErrorActionPreference = 'Continue'
 
+    function Invoke-Phase6Step {
+        param(
+            [Parameter(Mandatory = $true)][string]$Label,
+            [Parameter(Mandatory = $true)][scriptblock]$Action
+        )
+
+        Write-Host "  $Label..." -NoNewline
+        try {
+            $result = & $Action
+            if ($result -is [string] -and $result.StartsWith('skip:')) {
+                Write-Host " $($result.Substring(5))" -ForegroundColor Yellow
+            } else {
+                Write-Host ' done' -ForegroundColor Green
+            }
+        } catch {
+            Write-Host " failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
+
     # --- 6a. Auto-login ---
     Write-Host '  Auto-login...' -NoNewline
-    $OriginalUsername = $env:USERNAME
-    $Username = $KioskUsername
-    $RegPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    try {
+        $OriginalUsername = $env:USERNAME
+        $Username = $KioskUsername
+        $RegPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 
-    # Always use a predictable local kiosk account for auto-login and SSH.
-    $existing = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
-    if (-not $existing) {
-        net user $Username $AutoLoginPassword /add 2>$null
-    } else {
-        net user $Username $AutoLoginPassword 2>$null
+        # Always use a predictable local kiosk account for auto-login and SSH.
+        $existing = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
+        if (-not $existing) {
+            net user $Username $AutoLoginPassword /add 2>$null | Out-Null
+        } else {
+            net user $Username $AutoLoginPassword 2>$null | Out-Null
+        }
+        net user $Username /expires:never 2>$null | Out-Null
+        try { Set-LocalUser -Name $Username -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+        net localgroup Administrators $Username /add 2>$null | Out-Null
+
+        # Hide original Microsoft account from the login screen, if setup ran from one.
+        $targetUser = Get-LocalUser -Name $OriginalUsername -ErrorAction SilentlyContinue
+        if ($OriginalUsername -ne $Username -and $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount') {
+            $HidePath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
+            if (-not (Test-Path $HidePath)) { New-Item -Path $HidePath -Force | Out-Null }
+            Set-ItemProperty -Path $HidePath -Name $OriginalUsername -Value 0
+        }
+
+        # Disable passwordless sign-in requirement
+        $PwdLess = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
+        if (Test-Path $PwdLess) { Set-ItemProperty -Path $PwdLess -Name 'DevicePasswordLessBuildVersion' -Value 0 }
+        $Passport = 'HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork'
+        if (-not (Test-Path $Passport)) { New-Item -Path $Passport -Force | Out-Null }
+        Set-ItemProperty -Path $Passport -Name 'Enabled' -Value 0
+
+        # Set auto-login registry
+        Set-ItemProperty -Path $RegPath -Name 'AutoAdminLogon' -Value '1'
+        Set-ItemProperty -Path $RegPath -Name 'DefaultUserName' -Value $Username
+        Set-ItemProperty -Path $RegPath -Name 'DefaultPassword' -Value $AutoLoginPassword
+        Set-ItemProperty -Path $RegPath -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
+        Set-ItemProperty -Path $RegPath -Name 'DisableCAD' -Value 1
+        Set-ItemProperty -Path $RegPath -Name 'AutoRestartShell' -Value 1
+        Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'DisableAutomaticRestartSignOn' -Value 0
+        $OOBE = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+        if (-not (Test-Path $OOBE)) { New-Item -Path $OOBE -Force | Out-Null }
+        Set-ItemProperty -Path $OOBE -Name 'DisablePrivacyExperience' -Value 1
+        Write-Host ' done' -ForegroundColor Green
+    } catch {
+        Write-Host " failed: $($_.Exception.Message)" -ForegroundColor Yellow
     }
-    net user $Username /expires:never 2>$null
-    try { Set-LocalUser -Name $Username -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
-    net localgroup Administrators $Username /add 2>$null
-
-    # Hide original Microsoft account from the login screen, if setup ran from one.
-    $targetUser = Get-LocalUser -Name $OriginalUsername -ErrorAction SilentlyContinue
-    if ($OriginalUsername -ne $Username -and $targetUser -and $targetUser.PrincipalSource -eq 'MicrosoftAccount') {
-        $HidePath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
-        if (-not (Test-Path $HidePath)) { New-Item -Path $HidePath -Force | Out-Null }
-        Set-ItemProperty -Path $HidePath -Name $OriginalUsername -Value 0
-    }
-
-    # Disable passwordless sign-in requirement
-    $PwdLess = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
-    if (Test-Path $PwdLess) { Set-ItemProperty -Path $PwdLess -Name 'DevicePasswordLessBuildVersion' -Value 0 }
-    $Passport = 'HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork'
-    if (-not (Test-Path $Passport)) { New-Item -Path $Passport -Force | Out-Null }
-    Set-ItemProperty -Path $Passport -Name 'Enabled' -Value 0
-
-    # Set auto-login registry
-    Set-ItemProperty -Path $RegPath -Name 'AutoAdminLogon' -Value '1'
-    Set-ItemProperty -Path $RegPath -Name 'DefaultUserName' -Value $Username
-    Set-ItemProperty -Path $RegPath -Name 'DefaultPassword' -Value $AutoLoginPassword
-    Set-ItemProperty -Path $RegPath -Name 'DefaultDomainName' -Value $env:COMPUTERNAME
-    Set-ItemProperty -Path $RegPath -Name 'DisableCAD' -Value 1
-    Set-ItemProperty -Path $RegPath -Name 'AutoRestartShell' -Value 1
-    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'DisableAutomaticRestartSignOn' -Value 0
-    $OOBE = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
-    if (-not (Test-Path $OOBE)) { New-Item -Path $OOBE -Force | Out-Null }
-    Set-ItemProperty -Path $OOBE -Name 'DisablePrivacyExperience' -Value 1
-    Write-Host ' done' -ForegroundColor Green
 
     # --- 6b. Lock screen removal ---
-    Write-Host '  Lock screen...' -NoNewline
-    $LP = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization'
-    if (-not (Test-Path $LP)) { New-Item -Path $LP -Force | Out-Null }
-    Set-ItemProperty -Path $LP -Name 'NoLockScreen' -Value 1
+    Invoke-Phase6Step -Label 'Lock screen' -Action {
+        $LP = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization'
+        if (-not (Test-Path $LP)) { New-Item -Path $LP -Force | Out-Null }
+        Set-ItemProperty -Path $LP -Name 'NoLockScreen' -Value 1
 
-    $SD = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\SessionData'
-    if (Test-Path $SD) { Set-ItemProperty -Path $SD -Name 'AllowLockScreen' -Value 0 -ErrorAction SilentlyContinue }
+        $SD = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\SessionData'
+        if (Test-Path $SD) { Set-ItemProperty -Path $SD -Name 'AllowLockScreen' -Value 0 -ErrorAction SilentlyContinue }
 
-    $CC = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
-    if (-not (Test-Path $CC)) { New-Item -Path $CC -Force | Out-Null }
-    Set-ItemProperty -Path $CC -Name 'DisableWindowsConsumerFeatures' -Value 1
-    Set-ItemProperty -Path $CC -Name 'DisableCloudOptimizedContent' -Value 1
-    $CCU = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
-    if (-not (Test-Path $CCU)) { New-Item -Path $CCU -Force | Out-Null }
-    Set-ItemProperty -Path $CCU -Name 'DisableWindowsSpotlightFeatures' -Value 1
-    Set-ItemProperty -Path $CCU -Name 'DisableTailoredExperiencesWithDiagnosticData' -Value 1
+        $CC = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
+        if (-not (Test-Path $CC)) { New-Item -Path $CC -Force | Out-Null }
+        Set-ItemProperty -Path $CC -Name 'DisableWindowsConsumerFeatures' -Value 1
+        Set-ItemProperty -Path $CC -Name 'DisableCloudOptimizedContent' -Value 1
+        $CCU = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CloudContent'
+        if (-not (Test-Path $CCU)) { New-Item -Path $CCU -Force | Out-Null }
+        Set-ItemProperty -Path $CCU -Name 'DisableWindowsSpotlightFeatures' -Value 1
+        Set-ItemProperty -Path $CCU -Name 'DisableTailoredExperiencesWithDiagnosticData' -Value 1
 
-    Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'EnableFirstLogonAnimation' -Value 0
-    $SP = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-    Set-ItemProperty -Path $SP -Name 'DisableLockWorkstation' -Value 1
-    Set-ItemProperty -Path $SP -Name 'HideFastUserSwitching' -Value 1
+        Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'EnableFirstLogonAnimation' -Value 0
+        $SP = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        Set-ItemProperty -Path $SP -Name 'DisableLockWorkstation' -Value 1
+        Set-ItemProperty -Path $SP -Name 'HideFastUserSwitching' -Value 1
 
-    $DL = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-    if (-not (Test-Path $DL)) { New-Item -Path $DL -Force | Out-Null }
-    Set-ItemProperty -Path $DL -Name 'EnableGoodbye' -Value 0
+        $DL = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        if (-not (Test-Path $DL)) { New-Item -Path $DL -Force | Out-Null }
+        Set-ItemProperty -Path $DL -Name 'EnableGoodbye' -Value 0
 
-    # Console lock policy
-    $PS = 'HKLM:\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51'
-    if (-not (Test-Path $PS)) { New-Item -Path $PS -Force | Out-Null }
-    Set-ItemProperty -Path $PS -Name 'ACSettingIndex' -Value 0
-    Set-ItemProperty -Path $PS -Name 'DCSettingIndex' -Value 0
-    powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
-    powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
-    powercfg /SETACTIVE SCHEME_CURRENT 2>&1 | Out-Null
+        $PS = 'HKLM:\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51'
+        if (-not (Test-Path $PS)) { New-Item -Path $PS -Force | Out-Null }
+        Set-ItemProperty -Path $PS -Name 'ACSettingIndex' -Value 0
+        Set-ItemProperty -Path $PS -Name 'DCSettingIndex' -Value 0
+        powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
+        powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
+        powercfg /SETACTIVE SCHEME_CURRENT 2>&1 | Out-Null
 
-    # Screensaver off
-    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaverIsSecure' -Value '0'
-    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaveActive' -Value '0'
-    Set-ItemProperty -Path $SP -Name 'InactivityTimeoutSecs' -Value 0 -ErrorAction SilentlyContinue
-    try { Disable-ScheduledTask -TaskName '\Microsoft\Windows\Shell\CreateObjectTask' -ErrorAction SilentlyContinue | Out-Null } catch { }
-    Write-Host ' done' -ForegroundColor Green
+        Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaverIsSecure' -Value '0'
+        Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaveActive' -Value '0'
+        Set-ItemProperty -Path $SP -Name 'InactivityTimeoutSecs' -Value 0 -ErrorAction SilentlyContinue
+        try { Disable-ScheduledTask -TaskName '\Microsoft\Windows\Shell\CreateObjectTask' -ErrorAction SilentlyContinue | Out-Null } catch { }
+    }
 
     # --- 6c. Sleep / hibernate off ---
-    Write-Host '  Sleep/hibernate...' -NoNewline
-    powercfg /change monitor-timeout-ac 0 2>&1 | Out-Null
-    powercfg /change standby-timeout-ac 0 2>&1 | Out-Null
-    powercfg /change hibernate-timeout-ac 0 2>&1 | Out-Null
-    Write-Host ' done' -ForegroundColor Green
+    Invoke-Phase6Step -Label 'Sleep/hibernate' -Action {
+        powercfg /change monitor-timeout-ac 0 2>&1 | Out-Null
+        powercfg /change standby-timeout-ac 0 2>&1 | Out-Null
+        powercfg /change hibernate-timeout-ac 0 2>&1 | Out-Null
+    }
 
     # --- 6d. Display extend mode ---
-    Write-Host '  Display extend...' -NoNewline
-    if (Test-Path "$env:SystemRoot\System32\DisplaySwitch.exe") {
-        & "$env:SystemRoot\System32\DisplaySwitch.exe" /extend 2>&1 | Out-Null
-        Start-Sleep 2
+    Invoke-Phase6Step -Label 'Display extend' -Action {
+        if (Test-Path "$env:SystemRoot\System32\DisplaySwitch.exe") {
+            & "$env:SystemRoot\System32\DisplaySwitch.exe" /extend 2>&1 | Out-Null
+            Start-Sleep 2
+        } else {
+            return 'skip:skipped (DisplaySwitch.exe not found)'
+        }
     }
-    Write-Host ' done' -ForegroundColor Green
 
     # --- 6e. Windows Update suppression ---
-    Write-Host '  Windows Update...' -NoNewline
-    $WU = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
-    if (-not (Test-Path $WU)) { New-Item -Path $WU -Force | Out-Null }
-    Set-ItemProperty -Path $WU -Name 'NoAutoRebootWithLoggedOnUsers' -Value 1
-    Set-ItemProperty -Path $WU -Name 'AUOptions' -Value 2
-    $WUM = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
-    if (-not (Test-Path $WUM)) { New-Item -Path $WUM -Force | Out-Null }
-    Set-ItemProperty -Path $WUM -Name 'SetAutoRestartNotificationDisable' -Value 1
-    Set-ItemProperty -Path $WUM -Name 'SetActiveHours' -Value 1
-    Set-ItemProperty -Path $WUM -Name 'ActiveHoursStart' -Value 0
-    Set-ItemProperty -Path $WUM -Name 'ActiveHoursEnd' -Value 23
-    foreach ($task in @('\Microsoft\Windows\UpdateOrchestrator\Reboot','\Microsoft\Windows\UpdateOrchestrator\Schedule Retry Scan','\Microsoft\Windows\WindowsUpdate\Scheduled Start')) {
-        try { Disable-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null } catch { }
+    Invoke-Phase6Step -Label 'Windows Update' -Action {
+        $WU = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
+        if (-not (Test-Path $WU)) { New-Item -Path $WU -Force | Out-Null }
+        Set-ItemProperty -Path $WU -Name 'NoAutoRebootWithLoggedOnUsers' -Value 1
+        Set-ItemProperty -Path $WU -Name 'AUOptions' -Value 2
+        $WUM = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+        if (-not (Test-Path $WUM)) { New-Item -Path $WUM -Force | Out-Null }
+        Set-ItemProperty -Path $WUM -Name 'SetAutoRestartNotificationDisable' -Value 1
+        Set-ItemProperty -Path $WUM -Name 'SetActiveHours' -Value 1
+        Set-ItemProperty -Path $WUM -Name 'ActiveHoursStart' -Value 0
+        Set-ItemProperty -Path $WUM -Name 'ActiveHoursEnd' -Value 23
+        foreach ($task in @('\Microsoft\Windows\UpdateOrchestrator\Reboot','\Microsoft\Windows\UpdateOrchestrator\Schedule Retry Scan','\Microsoft\Windows\WindowsUpdate\Scheduled Start')) {
+            try { Disable-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null } catch { }
+        }
     }
-    Write-Host ' done' -ForegroundColor Green
 
     # --- 6f. Notifications off ---
-    Write-Host '  Notifications...' -NoNewline
-    $NP = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
-    if (-not (Test-Path $NP)) { New-Item -Path $NP -Force | Out-Null }
-    Set-ItemProperty -Path $NP -Name 'DisableNotificationCenter' -Value 1
-    $TP = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\PushNotifications'
-    if (-not (Test-Path $TP)) { New-Item -Path $TP -Force | Out-Null }
-    Set-ItemProperty -Path $TP -Name 'ToastEnabled' -Value 0
-    Write-Host ' done' -ForegroundColor Green
+    Invoke-Phase6Step -Label 'Notifications' -Action {
+        $NP = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+        if (-not (Test-Path $NP)) { New-Item -Path $NP -Force | Out-Null }
+        Set-ItemProperty -Path $NP -Name 'DisableNotificationCenter' -Value 1
+        $TP = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\PushNotifications'
+        if (-not (Test-Path $TP)) { New-Item -Path $TP -Force | Out-Null }
+        Set-ItemProperty -Path $TP -Name 'ToastEnabled' -Value 0
+    }
 
     # --- 6g. Error reporting off ---
-    Write-Host '  Error reporting...' -NoNewline
-    $WER = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
-    if (-not (Test-Path $WER)) { New-Item -Path $WER -Force | Out-Null }
-    Set-ItemProperty -Path $WER -Name 'DontShowUI' -Value 1
-    Set-ItemProperty -Path $WER -Name 'Disabled' -Value 1
-    Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Windows' -Name 'ErrorMode' -Value 2 -ErrorAction SilentlyContinue
-    Write-Host ' done' -ForegroundColor Green
+    Invoke-Phase6Step -Label 'Error reporting' -Action {
+        $WER = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+        if (-not (Test-Path $WER)) { New-Item -Path $WER -Force | Out-Null }
+        Set-ItemProperty -Path $WER -Name 'DontShowUI' -Value 1
+        Set-ItemProperty -Path $WER -Name 'Disabled' -Value 1
+        Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Windows' -Name 'ErrorMode' -Value 2 -ErrorAction SilentlyContinue
+    }
 
     # --- 6h. Cortana / Search off ---
-    Write-Host '  Cortana/Search...' -NoNewline
-    $SR = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
-    if (-not (Test-Path $SR)) { New-Item -Path $SR -Force | Out-Null }
-    Set-ItemProperty -Path $SR -Name 'AllowCortana' -Value 0
-    Write-Host ' done' -ForegroundColor Green
+    Invoke-Phase6Step -Label 'Cortana/Search' -Action {
+        $SR = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
+        if (-not (Test-Path $SR)) { New-Item -Path $SR -Force | Out-Null }
+        Set-ItemProperty -Path $SR -Name 'AllowCortana' -Value 0
+    }
 
     # --- 6i. DPI 100% ---
-    Write-Host '  DPI 100%...' -NoNewline
-    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name 'AppliedDPI' -Value 96
-    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'LogPixels' -Value 96 -Type DWord -Force -ErrorAction SilentlyContinue
-    Write-Host ' done' -ForegroundColor Green
+    Invoke-Phase6Step -Label 'DPI 100%' -Action {
+        Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name 'AppliedDPI' -Value 96
+        Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'LogPixels' -Value 96 -Type DWord -Force -ErrorAction SilentlyContinue
+    }
 
     # --- 6j. Shell replacement ---
-    Write-Host '  Shell replacement...' -NoNewline
-    $shellBat = Join-Path $InstallDir 'lightman-shell.bat'
-    if (Test-Path $shellBat) {
+    Invoke-Phase6Step -Label 'Shell replacement' -Action {
+        $shellBat = Join-Path $InstallDir 'lightman-shell.bat'
+        if (-not (Test-Path $shellBat)) {
+            return 'skip:skipped (shell bat not found)'
+        }
+
         $HKCUShell = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
         if (-not (Test-Path $HKCUShell)) { New-Item -Path $HKCUShell -Force | Out-Null }
         Set-ItemProperty -Path $HKCUShell -Name 'Shell' -Value "`"$shellBat`""
@@ -1344,18 +1771,17 @@ if ($isUpdate -and -not $needsFullSetup) {
             Set-ItemProperty -Path $HKLMShell -Name 'Shell_Original' -Value $origShell
         }
         Set-ItemProperty -Path $HKLMShell -Name 'Shell' -Value "`"$shellBat`""
-        Write-Host ' done' -ForegroundColor Green
-    } else {
-        Write-Host ' skipped (shell bat not found)' -ForegroundColor Yellow
     }
 
     # --- 6k. Guardian scheduled task ---
-    Write-Host '  Guardian task...' -NoNewline
-    $gSrc = Join-Path $InstallDir 'scripts\guardian.ps1'
-    $gDst = Join-Path $InstallDir 'guardian.ps1'
-    if (Test-Path $gSrc) { Copy-Item $gSrc $gDst -Force }
+    Invoke-Phase6Step -Label 'Guardian task' -Action {
+        $gSrc = Join-Path $InstallDir 'scripts\guardian.ps1'
+        $gDst = Join-Path $InstallDir 'guardian.ps1'
+        if (Test-Path $gSrc) { Copy-Item $gSrc $gDst -Force }
+        if (-not (Test-Path $gDst)) {
+            return 'skip:skipped (guardian.ps1 not found)'
+        }
 
-    if (Test-Path $gDst) {
         $gt = Get-ScheduledTask -TaskName $GuardianTask -ErrorAction SilentlyContinue
         if ($gt) { Unregister-ScheduledTask -TaskName $GuardianTask -Confirm:$false }
 
@@ -1364,17 +1790,14 @@ if ($isUpdate -and -not $needsFullSetup) {
         $gS = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
         $gP = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
         Register-ScheduledTask -TaskName $GuardianTask -Action $gA -Trigger $gT -Settings $gS -Principal $gP -Description 'LIGHTMAN health check every 5 min' -Force | Out-Null
-        Write-Host ' done' -ForegroundColor Green
-    } else {
-        Write-Host ' skipped (guardian.ps1 not found)' -ForegroundColor Yellow
     }
 
     # --- 6l. Firewall ---
-    Write-Host '  Firewall...' -NoNewline
-    if (-not (Get-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -ErrorAction SilentlyContinue)) {
-        New-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -Direction Outbound -Action Allow -Protocol TCP -RemotePort 3001 -Description 'LIGHTMAN Agent' | Out-Null
+    Invoke-Phase6Step -Label 'Firewall' -Action {
+        if (-not (Get-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -ErrorAction SilentlyContinue)) {
+            New-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -Direction Outbound -Action Allow -Protocol TCP -RemotePort 3001 -Description 'LIGHTMAN Agent' | Out-Null
+        }
     }
-    Write-Host ' done' -ForegroundColor Green
 
     $ErrorActionPreference = 'Stop'
     Write-Host '  All hardening applied' -ForegroundColor Green
@@ -1385,6 +1808,44 @@ if ($isUpdate -and -not $needsFullSetup) {
 # ================================================================
 Write-Host ''
 Write-Host '[7/9] Installing SSH...' -ForegroundColor Yellow
+
+function Invoke-RemotePowerShellScriptStep {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Url,
+        [int]$DownloadTimeoutSeconds = 30,
+        [int]$ExecutionTimeoutSeconds = 240
+    )
+
+    Write-Host "  $Label..." -ForegroundColor DarkGray
+
+    $tempScript = Join-Path $env:TEMP ("lightman-remote-" + [guid]::NewGuid().ToString('N') + '.ps1')
+    try {
+        Invoke-WebRequest $Url -OutFile $tempScript -UseBasicParsing -TimeoutSec $DownloadTimeoutSeconds -ErrorAction Stop
+        if (-not (Test-Path $tempScript) -or (Get-Item $tempScript).Length -lt 100) {
+            Write-Host "  $Label returned an invalid script." -ForegroundColor Yellow
+            return $false
+        }
+
+        $process = Start-Process powershell.exe `
+            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tempScript) `
+            -WindowStyle Hidden `
+            -PassThru
+
+        if (-not $process.WaitForExit($ExecutionTimeoutSeconds * 1000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Write-Host "  $Label timed out." -ForegroundColor Yellow
+            return $false
+        }
+
+        return $process.ExitCode -eq 0
+    } catch {
+        Write-Host "  $Label failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        return $false
+    } finally {
+        Remove-Item $tempScript -Force -ErrorAction SilentlyContinue
+    }
+}
 
 function Invoke-OpenSshInstallStep {
     param(
@@ -1459,6 +1920,16 @@ if (-not $sshInstalled) {
 }
 
 if (-not $sshInstalled) {
+    # Final fallback: the dedicated ssh.ps1 route, retained for older devices.
+    [void](Invoke-RemotePowerShellScriptStep `
+        -Label 'Legacy ssh.ps1 installer' `
+        -Url "$Server/ssh.ps1" `
+        -DownloadTimeoutSeconds 30 `
+        -ExecutionTimeoutSeconds 240)
+    $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+}
+
+if (-not $sshInstalled) {
     Write-Host '  FATAL: OpenSSH Server could not be installed.' -ForegroundColor Red
     Write-Host '  Fix Windows Optional Features or provide server/installers/openssh.msi/openssh.zip, then run setup.' -ForegroundColor Yellow
     exit 1
@@ -1473,10 +1944,30 @@ Restart-Service sshd -Force -ErrorAction SilentlyContinue
 Start-Service sshd -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 $sshService = Get-Service sshd -ErrorAction SilentlyContinue
+if (-not ($sshService -and $sshService.Status -eq 'Running')) {
+    if (Repair-SshdService) {
+        $sshService = Get-Service sshd -ErrorAction SilentlyContinue
+    }
+}
+if (-not ($sshService -and $sshService.Status -eq 'Running')) {
+    Write-Host '  sshd still not running; reinstalling from bundled ZIP...' -ForegroundColor Yellow
+    if (Install-OpenSshFromZip -ServerUrl $Server) {
+        Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+        Set-SshDefaultShell
+        Ensure-SshFirewallRule
+        Ensure-SshPasswordAuth
+        try { Restart-Service sshd -Force -ErrorAction SilentlyContinue } catch {}
+        try { Start-Service sshd -ErrorAction SilentlyContinue } catch {}
+        Start-Sleep -Seconds 2
+        if (Repair-SshdService) {
+            $sshService = Get-Service sshd -ErrorAction SilentlyContinue
+        }
+    }
+}
 if ($sshService -and $sshService.Status -eq 'Running') {
     Write-Host '  SSH enabled' -ForegroundColor Green
 } else {
-    Write-Host '  FATAL: OpenSSH Server installed but sshd is not running.' -ForegroundColor Red
+    Write-Host '  FATAL: OpenSSH Server installed but sshd is not running after repair.' -ForegroundColor Red
     exit 1
 }
 

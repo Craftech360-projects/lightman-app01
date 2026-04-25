@@ -13,6 +13,7 @@ param(
     [bool]$RemoveAllData = $true,
     [bool]$RemoveOpenSsh = $true,
     [bool]$ResetPowerSettings = $true,
+    [bool]$ResetNetworkSettings = $true,
     [bool]$AutoReboot = $true,
     [switch]$RemoveKioskUser,
     [string]$KioskUsername = 'kiosk',
@@ -104,11 +105,90 @@ function Set-Or-RemoveProperty {
     }
 }
 
+function Remove-PathEntry {
+    param(
+        [Parameter(Mandatory = $true)][string]$Entry,
+        [ValidateSet('Machine', 'User')][string]$Scope = 'Machine'
+    )
+
+    try {
+        $current = [Environment]::GetEnvironmentVariable('Path', $Scope)
+        if (-not $current) {
+            return
+        }
+
+        $parts = $current.Split(';') |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and $_ -ine $Entry }
+
+        [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), $Scope)
+    } catch {
+    }
+}
+
+function Try-SetAdapterAdvancedProperty {
+    param(
+        [Parameter(Mandatory = $true)][string]$AdapterName,
+        [Parameter(Mandatory = $true)][string[]]$DisplayNames,
+        [Parameter(Mandatory = $true)][string[]]$Values
+    )
+
+    foreach ($displayName in $DisplayNames) {
+        foreach ($value in $Values) {
+            try {
+                Set-NetAdapterAdvancedProperty -Name $AdapterName -DisplayName $displayName -DisplayValue $value -NoRestart -ErrorAction Stop | Out-Null
+                return $true
+            } catch {
+            }
+        }
+    }
+
+    return $false
+}
+
+function Reset-NetworkConfiguration {
+    $physicalAdapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' }
+    foreach ($adapter in $physicalAdapters) {
+        $ifIndex = $adapter.ifIndex
+        $adapterName = $adapter.Name
+
+        try {
+            Get-NetIPAddress -InterfaceIndex $ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                Where-Object { $_.PrefixOrigin -eq 'Manual' -or $_.SuffixOrigin -eq 'Manual' -or $_.IPAddress -like '169.254.*' } |
+                Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
+        } catch {
+        }
+
+        try { Set-NetIPInterface -InterfaceIndex $ifIndex -AddressFamily IPv4 -Dhcp Enabled -ErrorAction SilentlyContinue | Out-Null } catch {}
+        try { Set-DnsClientServerAddress -InterfaceIndex $ifIndex -ResetServerAddresses -ErrorAction SilentlyContinue | Out-Null } catch {}
+
+        try {
+            $nicConfig = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "InterfaceIndex = $ifIndex" -ErrorAction SilentlyContinue
+            if ($nicConfig) {
+                [void](Invoke-CimMethod -InputObject $nicConfig -MethodName EnableDHCP -ErrorAction SilentlyContinue)
+                [void](Invoke-CimMethod -InputObject $nicConfig -MethodName SetDNSServerSearchOrder -Arguments @{ DNSServerSearchOrder = @() } -ErrorAction SilentlyContinue)
+                [void](Invoke-CimMethod -InputObject $nicConfig -MethodName ReleaseDHCPLease -ErrorAction SilentlyContinue)
+                [void](Invoke-CimMethod -InputObject $nicConfig -MethodName RenewDHCPLease -ErrorAction SilentlyContinue)
+            }
+        } catch {
+        }
+
+        try { Set-NetAdapterPowerManagement -Name $adapterName -WakeOnMagicPacket Disabled -ErrorAction SilentlyContinue | Out-Null } catch {}
+        try { Set-NetAdapterPowerManagement -Name $adapterName -WakeOnPattern Disabled -ErrorAction SilentlyContinue | Out-Null } catch {}
+        try { Set-NetAdapterPowerManagement -Name $adapterName -AllowComputerToTurnOffDevice Enabled -ErrorAction SilentlyContinue | Out-Null } catch {}
+
+        [void](Try-SetAdapterAdvancedProperty -AdapterName $adapterName `
+            -DisplayNames @('Energy Efficient Ethernet', 'EEE', 'Advanced EEE') `
+            -Values @('Enabled', 'Enable', 'On'))
+    }
+}
+
 Write-Host ''
 Write-Host '=== LIGHTMAN - Windows Uninstall / Reset ===' -ForegroundColor Cyan
 Write-Host "  Remove data       : $RemoveAllData"
 Write-Host "  Remove OpenSSH    : $RemoveOpenSsh"
 Write-Host "  Reset power plan  : $ResetPowerSettings"
+Write-Host "  Reset network     : $ResetNetworkSettings"
 Write-Host "  Auto reboot       : $AutoReboot"
 Write-Host "  Remove kiosk user : $($RemoveKioskUser.IsPresent)"
 if ($RestoreComputerName) {
@@ -239,8 +319,18 @@ if ($ResetPowerSettings) {
     }
 }
 
+if ($ResetNetworkSettings) {
+    try { Reset-NetworkConfiguration } catch {}
+}
+
 Write-Step '[6/9] Removing LIGHTMAN firewall rules and SSH (optional)...'
 try { Remove-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -ErrorAction SilentlyContinue | Out-Null } catch {}
+try {
+    Get-NetFirewallRule -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -like 'LIGHTMAN*' } |
+        Remove-NetFirewallRule -ErrorAction SilentlyContinue | Out-Null
+} catch {
+}
 
 if ($RemoveOpenSsh) {
     foreach ($sshService in @('sshd', 'ssh-agent')) {
@@ -251,6 +341,8 @@ if ($RemoveOpenSsh) {
 
     try { Remove-NetFirewallRule -DisplayName 'OpenSSH' -ErrorAction SilentlyContinue | Out-Null } catch {}
     Remove-RegistryValue -Path 'HKLM:\SOFTWARE\OpenSSH' -Name 'DefaultShell'
+    Remove-PathEntry -Entry 'C:\Program Files\OpenSSH-Win64' -Scope 'Machine'
+    Remove-PathEntry -Entry 'C:\Program Files\OpenSSH-Win64' -Scope 'User'
 
     try {
         if (Test-Path 'C:\ProgramData\ssh') {
@@ -329,6 +421,7 @@ Write-Host "  Current computer name : $env:COMPUTERNAME"
 Write-Host "  LIGHTMAN install root : removed"
 Write-Host "  LIGHTMAN data         : $(if($RemoveAllData){'removed'}else{'kept'})"
 Write-Host "  OpenSSH               : $(if($RemoveOpenSsh){'removed'}else{'kept'})"
+Write-Host "  Network config        : $(if($ResetNetworkSettings){'reset to DHCP defaults'}else{'kept'})"
 Write-Host "  Kiosk user            : $(if($RemoveKioskUser.IsPresent){'remove requested'}else{'kept'})"
 Write-Host ''
 Write-Host 'Shared apps intentionally left alone:' -ForegroundColor DarkGray

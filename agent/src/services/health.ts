@@ -68,6 +68,30 @@ export class HealthMonitor {
     return this.systemInfo;
   }
 
+  private selectPrimaryInterface(interfaces: Array<si.Systeminformation.NetworkInterfacesData>): si.Systeminformation.NetworkInterfacesData | null {
+    const candidates = interfaces.filter((iface) => !iface.internal && !!iface.ip4);
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const wired = candidates.find((iface) =>
+      iface.type === 'wired' ||
+      /ethernet|lan|en\d|eth\d/i.test(iface.iface || '') ||
+      /ethernet|lan/i.test(iface.ifaceName || '')
+    );
+
+    if (wired) {
+      return wired;
+    }
+
+    const defaultRoute = candidates.find((iface) => iface.default);
+    if (defaultRoute) {
+      return defaultRoute;
+    }
+
+    return candidates[0] || null;
+  }
+
   start(): void {
     this.logger.info(`Health monitor started (interval: ${this.intervalMs}ms)`);
 
@@ -145,7 +169,7 @@ export class HealthMonitor {
     try {
       const ifaces = await si.networkInterfaces();
       const ifaceList = Array.isArray(ifaces) ? ifaces : [ifaces];
-      const primary = ifaceList.find((i) => !i.internal && i.ip4) || null;
+      const primary = this.selectPrimaryInterface(ifaceList);
 
       if (primary) {
         let serverLatencyMs: number | null = null;

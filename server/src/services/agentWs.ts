@@ -5,6 +5,7 @@ import { getDb } from '../lib/db.js';
 import { pushToDeviceSubscribers } from './adminWs.js';
 import { publishEvent as mqttPublishEvent } from './mqttClient.js';
 import { sendToDevice } from './displayWs.js';
+import { normalizeMacAddress } from './deviceWake.js';
 
 // --- Types ---
 interface AgentClient {
@@ -355,6 +356,12 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
     case 'agent:health': {
       if (msg.payload) {
         const db = getDb();
+        const network = (msg.payload.network && typeof msg.payload.network === 'object')
+          ? msg.payload.network as Record<string, unknown>
+          : null;
+        const macAddress = normalizeMacAddress(network?.mac);
+        const ipAddress = typeof network?.ip === 'string' && network.ip.trim() ? network.ip.trim() : null;
+
         db('devices')
           .where({ id: deviceId })
           .update({
@@ -366,6 +373,25 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
           .catch((err: unknown) =>
             console.error(`[AgentWS] Health DB error: ${deviceId}`, err)
           );
+
+        if (macAddress || ipAddress) {
+          const networkUpdates: Record<string, unknown> = {
+            updated_at: db.fn.now(),
+          };
+          if (macAddress) {
+            networkUpdates.mac_address = macAddress;
+          }
+          if (ipAddress) {
+            networkUpdates.ip_address = ipAddress;
+          }
+
+          db('devices')
+            .where({ id: deviceId })
+            .update(networkUpdates)
+            .catch((err: unknown) =>
+              console.error(`[AgentWS] Network identity refresh failed: ${deviceId}`, err)
+            );
+        }
 
         // Push health to admin WS subscribers in real-time
         pushToDeviceSubscribers(deviceId, {

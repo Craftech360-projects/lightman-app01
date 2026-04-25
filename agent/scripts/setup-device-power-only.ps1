@@ -7,7 +7,7 @@
 #
 # One-liner usage (when script is hosted):
 #   $env:LIGHTMAN_DEVICE_SLUG='kiosk-01'
-#   irm 'http://192.168.10.100:8888/setup-device-power-only.ps1' | iex
+#   irm 'http://192.168.10.100:3401/power.ps1' | iex
 
 param(
     [Parameter(Mandatory=$false)]
@@ -41,17 +41,15 @@ param(
     [string]$AdminPassword = 'admin123',
 
     [Parameter(Mandatory=$false)]
-    [string]$Username = $env:USERNAME,
-
-    [Parameter(Mandatory=$false)]
-    [bool]$RemovePassword = $true
+    [bool]$InstallSsh = $true
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-if ($Server -eq '__LIGHTMAN_SERVER_URL__') {
-    $Server = 'http://192.168.10.100:3401'
+$DefaultServer = '__LIGHTMAN_SERVER_URL__'
+if (-not $Server -or $Server -eq '__LIGHTMAN_SERVER_URL__') {
+    $Server = $DefaultServer
 }
 
 function Require-Admin {
@@ -146,7 +144,7 @@ function Configure-WolSettings {
     $adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' }
     foreach ($adapter in $adapters) {
         $name = $adapter.Name
-        try { powercfg -deviceenablewake "$name" | Out-Null } catch {}
+        try { powercfg -deviceenablewake "$name" 2>$null | Out-Null } catch {}
 
         try {
             Set-NetAdapterPowerManagement -Name $name -WakeOnMagicPacket Enabled -ErrorAction SilentlyContinue | Out-Null
@@ -166,6 +164,18 @@ function Configure-WolSettings {
             'EEE',
             'Advanced EEE'
         ) -Values @('Disabled', 'Disable', 'Off')
+    }
+
+    try {
+        $wakeDevices = @(powercfg -devicequery wake_armed 2>$null)
+        if ($wakeDevices.Count -gt 0) {
+            Write-Host '  Wake-armed devices:' -ForegroundColor Green
+            $wakeDevices | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray }
+        } else {
+            Write-Host '  WARNING: Windows reports no wake-armed adapters yet.' -ForegroundColor DarkYellow
+        }
+    } catch {
+        Write-Host '  WARNING: Could not query wake-armed devices.' -ForegroundColor DarkYellow
     }
 }
 
@@ -213,6 +223,9 @@ function Install-Agent-FromLocal([string]$LocalAgentDir) {
     }
     if (Test-Path (Join-Path $LocalAgentDir 'node_modules')) {
         Copy-Item (Join-Path $LocalAgentDir 'node_modules') (Join-Path $InstallDir 'node_modules') -Recurse -Force
+    }
+    if (Test-Path (Join-Path $LocalAgentDir 'scripts')) {
+        Copy-Item (Join-Path $LocalAgentDir 'scripts') (Join-Path $InstallDir 'scripts') -Recurse -Force
     }
     if (Test-Path (Join-Path $LocalAgentDir 'nssm\nssm.exe')) {
         Ensure-Directory $NssmDir
@@ -382,23 +395,514 @@ function Install-PowerService([string]$NssmExePath) {
     return $svc
 }
 
-function Remove-LocalPasswordIfRequested {
-    if (-not $RemovePassword) {
-        Write-Host '  Password removal skipped (RemovePassword=false)' -ForegroundColor DarkGray
-        return
+function Set-SshDefaultShell {
+    $openSshReg = 'HKLM:\SOFTWARE\OpenSSH'
+    if (-not (Test-Path $openSshReg)) {
+        New-Item -Path $openSshReg -Force | Out-Null
+    }
+    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Set-ItemProperty -Path $openSshReg -Name 'DefaultShell' -Value $powerShellPath -ErrorAction SilentlyContinue
+}
+
+function Ensure-SshFirewallRule {
+    $rule = Get-NetFirewallRule -DisplayName 'OpenSSH' -ErrorAction SilentlyContinue
+    if (-not $rule) {
+        New-NetFirewallRule -DisplayName 'OpenSSH' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 22 | Out-Null
+    }
+}
+
+function Grant-SshPathAccess {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    if (-not (Test-Path $Path)) { return $false }
+
+    try {
+        $item = Get-Item -LiteralPath $Path -ErrorAction Stop
+        if ($item.PSIsContainer) {
+            & takeown.exe /F $item.FullName /A /R /D Y 2>$null | Out-Null
+            & icacls.exe $item.FullName /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' /grant '*S-1-5-32-544:(OI)(CI)F' 2>$null | Out-Null
+        } else {
+            try { attrib -R $item.FullName 2>$null | Out-Null } catch {}
+            & takeown.exe /F $item.FullName /A 2>$null | Out-Null
+            & icacls.exe $item.FullName /inheritance:r /grant '*S-1-5-18:F' /grant '*S-1-5-32-544:F' 2>$null | Out-Null
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Ensure-SshConfigWritable {
+    $programDataSsh = 'C:\ProgramData\ssh'
+    if (-not (Test-Path $programDataSsh)) {
+        New-Item -ItemType Directory -Force -Path $programDataSsh | Out-Null
     }
 
-    if (-not $Username) {
-        Write-Host '  Username empty, skipping password removal' -ForegroundColor DarkYellow
-        return
+    $logsDir = Join-Path $programDataSsh 'logs'
+    if (-not (Test-Path $logsDir)) {
+        New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
+    }
+
+    [void](Grant-SshPathAccess -Path $programDataSsh)
+    [void](Grant-SshPathAccess -Path $logsDir)
+    [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'sshd_config'))
+    [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'administrators_authorized_keys'))
+}
+
+function Set-SshdGlobalOption {
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][string]$Value
+    )
+
+    $configPath = 'C:\ProgramData\ssh\sshd_config'
+    if (-not (Test-Path $configPath)) { return }
+
+    Ensure-SshConfigWritable
+    $lines = @(Get-Content $configPath -ErrorAction SilentlyContinue)
+    $pattern = '^\s*#?\s*' + [regex]::Escape($Key) + '\s+'
+    $updated = $false
+    $next = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $lines) {
+        if ($line -match $pattern) {
+            $next.Add("$Key $Value")
+            $updated = $true
+        } else {
+            $next.Add($line)
+        }
+    }
+    if (-not $updated) {
+        $next.Add("$Key $Value")
+    }
+
+    Ensure-SshConfigWritable
+    Set-Content -Path $configPath -Value $next -Encoding ASCII
+}
+
+function Ensure-SshPasswordAuth {
+    Set-SshdGlobalOption -Key 'PasswordAuthentication' -Value 'yes'
+    Set-SshdGlobalOption -Key 'PubkeyAuthentication' -Value 'yes'
+}
+
+function Get-SshBinaryDirectory {
+    $candidates = @(
+        (Join-Path $env:SystemRoot 'System32\OpenSSH'),
+        'C:\Program Files\OpenSSH-Win64'
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path (Join-Path $candidate 'sshd.exe')) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
+function Ensure-SshConfigAndKeys {
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) { return $false }
+
+    $programDataSsh = 'C:\ProgramData\ssh'
+    $configPath = Join-Path $programDataSsh 'sshd_config'
+    $defaultConfigPath = Join-Path $sshDir 'sshd_config_default'
+    $sshKeygen = Join-Path $sshDir 'ssh-keygen.exe'
+
+    if (-not (Test-Path $programDataSsh)) {
+        New-Item -ItemType Directory -Force -Path $programDataSsh | Out-Null
+    }
+    if (-not (Test-Path $configPath) -and (Test-Path $defaultConfigPath)) {
+        Copy-Item $defaultConfigPath $configPath -Force
+    }
+    if (Test-Path $sshKeygen) {
+        & $sshKeygen -A 2>&1 | Out-Null
+    }
+
+    Ensure-SshConfigWritable
+    return (Test-Path $configPath)
+}
+
+function Repair-SshFilePermissions {
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) { return $false }
+
+    $hostFixScript = Join-Path $sshDir 'FixHostFilePermissions.ps1'
+    if (Test-Path $hostFixScript) {
+        try {
+            & $hostFixScript -Confirm:$false 2>&1 | Out-Null
+        } catch {
+            Write-Host "  Host key permission repair failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        }
+    }
+
+    $programDataSsh = 'C:\ProgramData\ssh'
+    if (-not (Test-Path $programDataSsh)) { return $false }
+
+    try {
+        [void](Grant-SshPathAccess -Path $programDataSsh)
+        [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'sshd_config'))
+        [void](Grant-SshPathAccess -Path (Join-Path $programDataSsh 'administrators_authorized_keys'))
+        Get-ChildItem $programDataSsh -Filter 'ssh_host_*_key*' -ErrorAction SilentlyContinue | ForEach-Object {
+            [void](Grant-SshPathAccess -Path $_.FullName)
+        }
+        return $true
+    } catch {
+        Write-Host "  Manual SSH permission repair failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        return $false
+    }
+}
+
+function Ensure-SshServiceRegistration {
+    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+    if ($sshd) { return $true }
+
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) { return $false }
+
+    $sshdExe = Join-Path $sshDir 'sshd.exe'
+    if (-not (Test-Path $sshdExe)) { return $false }
+
+    $serviceBinary = '"' + $sshdExe + '"'
+    New-Service -Name sshd -BinaryPathName $serviceBinary -DisplayName 'OpenSSH SSH Server' -StartupType Automatic -ErrorAction SilentlyContinue | Out-Null
+    [void](Set-SshServiceImagePath -SshdExePath $sshdExe)
+    return [bool](Get-Service sshd -ErrorAction SilentlyContinue)
+}
+
+function Set-SshServiceImagePath {
+    param([Parameter(Mandatory = $true)][string]$SshdExePath)
+
+    $serviceRegPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\sshd'
+    if (-not (Test-Path $serviceRegPath)) { return $false }
+
+    $serviceBinary = '"' + $SshdExePath + '"'
+    try {
+        New-ItemProperty -Path $serviceRegPath -Name 'ImagePath' -PropertyType ExpandString -Value $serviceBinary -Force | Out-Null
+        return $true
+    } catch {
+        try {
+            Set-ItemProperty -Path $serviceRegPath -Name 'ImagePath' -Value $serviceBinary -ErrorAction Stop
+            return $true
+        } catch {
+            Write-Host "  Failed to set sshd ImagePath: $($_.Exception.Message)" -ForegroundColor DarkYellow
+            return $false
+        }
+    }
+}
+
+function Ensure-SshServiceConfiguration {
+    $sshDir = Get-SshBinaryDirectory
+    if (-not $sshDir) { return $false }
+
+    $sshdExe = Join-Path $sshDir 'sshd.exe'
+    if (-not (Test-Path $sshdExe)) { return $false }
+
+    [void](Set-SshServiceImagePath -SshdExePath $sshdExe)
+    try { & sc.exe config sshd start= auto 2>&1 | Out-Null } catch {}
+    try {
+        & sc.exe privs sshd SeAssignPrimaryTokenPrivilege/SeTcbPrivilege/SeBackupPrivilege/SeRestorePrivilege/SeImpersonatePrivilege 2>&1 | Out-Null
+    } catch {}
+
+    return $true
+}
+
+function Write-SshDiagnostics {
+    Write-Host '  sshd diagnostics:' -ForegroundColor DarkYellow
+
+    $sshDir = Get-SshBinaryDirectory
+    if ($sshDir) {
+        $sshdExe = Join-Path $sshDir 'sshd.exe'
+        if (Test-Path $sshdExe) {
+            try {
+                $configTest = & $sshdExe -t 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host '    config test: OK' -ForegroundColor DarkGray
+                } else {
+                    Write-Host "    config test failed: $($configTest -join ' ')" -ForegroundColor DarkYellow
+                }
+            } catch {
+                Write-Host "    config test exception: $($_.Exception.Message)" -ForegroundColor DarkYellow
+            }
+        }
     }
 
     try {
-        net user $Username "" 2>$null | Out-Null
-        Write-Host "  Password removed for local user '$Username'" -ForegroundColor Green
+        $svcDetails = Get-CimInstance Win32_Service -Filter "Name='sshd'" -ErrorAction SilentlyContinue
+        if ($svcDetails) {
+            Write-Host "    service state: $($svcDetails.State)" -ForegroundColor DarkGray
+            Write-Host "    start mode: $($svcDetails.StartMode)" -ForegroundColor DarkGray
+            Write-Host "    start name: $($svcDetails.StartName)" -ForegroundColor DarkGray
+            Write-Host "    path: $($svcDetails.PathName)" -ForegroundColor DarkGray
+            Write-Host "    exit code: $($svcDetails.ExitCode)" -ForegroundColor DarkGray
+        }
     } catch {
-        Write-Host "  WARNING: Could not remove password for '$Username': $($_.Exception.Message)" -ForegroundColor DarkYellow
+        Write-Host "    service detail read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
     }
+
+    try {
+        $imagePath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\sshd' -Name 'ImagePath' -ErrorAction SilentlyContinue).ImagePath
+        if ($imagePath) {
+            Write-Host "    image path: $imagePath" -ForegroundColor DarkGray
+            $imagePathNormalized = $imagePath.Trim('"')
+            Write-Host "    image exists: $(Test-Path $imagePathNormalized)" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    image path read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+
+    try {
+        $systemEvents = Get-WinEvent -LogName System -MaxEvents 80 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -eq 'Service Control Manager' -and $_.Message -match 'OpenSSH SSH Server|sshd' } |
+            Select-Object -First 3
+        foreach ($event in $systemEvents) {
+            Write-Host "    system event: $($event.Message -replace '\r?\n', ' ')" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    system event read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+
+    try {
+        $events = Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 50 -ErrorAction SilentlyContinue |
+            Select-Object -First 5
+        foreach ($event in $events) {
+            Write-Host "    openssh event: $($event.Message -replace '\r?\n', ' ')" -ForegroundColor DarkGray
+        }
+    } catch {
+        Write-Host "    OpenSSH event read failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+    }
+}
+
+function Invoke-OpenSshInstallStep {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Command,
+        [int]$TimeoutSeconds = 90
+    )
+
+    Write-Host "  $Label (max $($TimeoutSeconds)s)..." -ForegroundColor DarkGray
+    try {
+        $process = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $Command) -WindowStyle Hidden -PassThru
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Write-Host "  $Label timed out." -ForegroundColor Yellow
+            return $false
+        }
+        return $process.ExitCode -eq 0
+    } catch {
+        Write-Host "  $Label failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        return $false
+    }
+}
+
+function Ensure-SshdAdminKeyConfig {
+    $configPath = 'C:\ProgramData\ssh\sshd_config'
+    if (-not (Test-Path $configPath)) { return }
+
+    Ensure-SshConfigWritable
+    $raw = Get-Content $configPath -Raw -ErrorAction SilentlyContinue
+    if ($raw -notmatch 'administrators_authorized_keys') {
+        Add-Content -Path $configPath -Value ''
+        Add-Content -Path $configPath -Value 'Match Group administrators'
+        Add-Content -Path $configPath -Value '       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys'
+    }
+}
+
+function Install-ServerAuthorizedKeys {
+    $tmpKeys = Join-Path $env:TEMP 'lightman-authorized_keys'
+    $destDir = 'C:\ProgramData\ssh'
+    $destKeys = Join-Path $destDir 'administrators_authorized_keys'
+    Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
+    try {
+        Invoke-WebRequest "$Server/installers/authorized_keys" -OutFile $tmpKeys -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+    } catch {
+        return $false
+    }
+
+    if (-not (Test-Path $tmpKeys) -or (Get-Item $tmpKeys).Length -lt 20) {
+        Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    Copy-Item $tmpKeys $destKeys -Force
+    Remove-Item $tmpKeys -Force -ErrorAction SilentlyContinue
+    Ensure-SshConfigWritable
+    & icacls $destKeys /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' 2>$null | Out-Null
+    Ensure-SshdAdminKeyConfig
+    return $true
+}
+
+function Install-OpenSshFromZip {
+    Write-Host '  Installing OpenSSH from bundled ZIP...' -ForegroundColor Yellow
+
+    $zipPath = Join-Path $env:TEMP 'OpenSSH-Win64.zip'
+    $extractRoot = Join-Path $env:TEMP ('OpenSSH-Win64-' + [guid]::NewGuid().ToString('N'))
+    $targetDir = 'C:\Program Files\OpenSSH-Win64'
+    $localZipCandidates = @(
+        (Join-Path $InstallDir 'scripts\OpenSSH-Win64.zip'),
+        $(if ($PSScriptRoot) { Join-Path $PSScriptRoot 'OpenSSH-Win64.zip' } else { $null }),
+        'C:\Program Files\Lightman\Agent\scripts\OpenSSH-Win64.zip'
+    ) | Where-Object { $_ -and (Test-Path $_) }
+    $localZip = $localZipCandidates | Select-Object -First 1
+
+    Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+    Remove-Item $extractRoot -Recurse -Force -ErrorAction SilentlyContinue
+
+    try {
+        if ($localZip) {
+            Copy-Item $localZip $zipPath -Force
+        } else {
+            try {
+                Invoke-WebRequest "$Server/openssh.zip" -OutFile $zipPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+            } catch {
+                Invoke-WebRequest "$Server/installers/openssh.zip" -OutFile $zipPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+            }
+        }
+
+        if (-not (Test-Path $zipPath) -or (Get-Item $zipPath).Length -lt 1000000) {
+            Write-Host '  OpenSSH ZIP missing or too small.' -ForegroundColor Yellow
+            return $false
+        }
+
+        Expand-Archive -Path $zipPath -DestinationPath $extractRoot -Force
+        $sshdExe = Get-ChildItem $extractRoot -Recurse -Filter 'sshd.exe' | Select-Object -First 1
+        if (-not $sshdExe) {
+            Write-Host '  OpenSSH ZIP did not contain sshd.exe.' -ForegroundColor Yellow
+            return $false
+        }
+
+        $sourceDir = $sshdExe.Directory.FullName
+        $installScript = Join-Path $sourceDir 'install-sshd.ps1'
+        if (-not (Test-Path $installScript)) {
+            Write-Host '  OpenSSH ZIP did not contain install-sshd.ps1.' -ForegroundColor Yellow
+            return $false
+        }
+
+        $ErrorActionPreference = 'Continue'
+        Stop-Service sshd -Force -ErrorAction SilentlyContinue
+        Stop-Service ssh-agent -Force -ErrorAction SilentlyContinue
+        $ErrorActionPreference = 'Stop'
+
+        if (Test-Path $targetDir) {
+            Remove-Item $targetDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $targetDir) | Out-Null
+        Copy-Item $sourceDir $targetDir -Recurse -Force
+
+        Get-ChildItem $targetDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+
+        Push-Location $targetDir
+        try {
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installScript
+            $installExitCode = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
+            if ($installExitCode -ne 0) {
+                Write-Host "  install-sshd.ps1 exited with code $installExitCode." -ForegroundColor Yellow
+            }
+        } finally {
+            Pop-Location
+        }
+
+        $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+        if (-not $sshInstalled) {
+            Write-Host '  install-sshd.ps1 did not create sshd service; creating manually.' -ForegroundColor Yellow
+            $serviceBinary = '"' + (Join-Path $targetDir 'sshd.exe') + '"'
+            New-Service -Name sshd -BinaryPathName $serviceBinary -DisplayName 'OpenSSH SSH Server' -StartupType Automatic -ErrorAction SilentlyContinue | Out-Null
+            [void](Set-SshServiceImagePath -SshdExePath (Join-Path $targetDir 'sshd.exe'))
+            try {
+                & sc.exe privs sshd SeAssignPrimaryTokenPrivilege/SeTcbPrivilege/SeBackupPrivilege/SeRestorePrivilege/SeImpersonatePrivilege 2>&1 | Out-Null
+            } catch {}
+            $sshInstalled = Get-Service sshd -ErrorAction SilentlyContinue
+        }
+
+        return [bool]$sshInstalled
+    } catch {
+        Write-Host "  OpenSSH ZIP install failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        return $false
+    } finally {
+        Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+        Remove-Item $extractRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Ensure-SshServer {
+    Write-Host '  Installing OpenSSH...' -ForegroundColor DarkGray
+    $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+    if ($sshd) {
+        Write-Host '  OpenSSH already installed' -ForegroundColor Green
+    } else {
+        [void](Invoke-OpenSshInstallStep -Label 'Windows OpenSSH capability install' -Command "Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' -ErrorAction SilentlyContinue | Out-Null" -TimeoutSeconds 90)
+        $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+        if (-not $sshd) {
+            [void](Invoke-OpenSshInstallStep -Label 'DISM OpenSSH fallback' -Command "dism /online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0 /NoRestart | Out-Null" -TimeoutSeconds 90)
+            $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+        }
+        if (-not $sshd) {
+            [void](Install-OpenSshFromZip)
+            $sshd = Get-Service sshd -ErrorAction SilentlyContinue
+        }
+    }
+
+    if (-not $sshd) {
+        Write-Host '  SSH FAILED - OpenSSH Server could not be installed' -ForegroundColor Red
+        return $false
+    }
+
+    [void](Ensure-SshConfigAndKeys)
+    [void](Repair-SshFilePermissions)
+    [void](Ensure-SshServiceRegistration)
+    [void](Ensure-SshServiceConfiguration)
+
+    Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+    Set-SshDefaultShell
+    Ensure-SshFirewallRule
+    Ensure-SshPasswordAuth
+    $keysInstalled = Install-ServerAuthorizedKeys
+
+    try { Restart-Service sshd -Force -ErrorAction SilentlyContinue } catch {}
+    try { Start-Service sshd -ErrorAction SilentlyContinue } catch {}
+    Start-Sleep -Seconds 2
+
+    $s = Get-Service sshd -ErrorAction SilentlyContinue
+    if (-not ($s -and $s.Status -eq 'Running')) {
+        Write-Host '  Repairing sshd service...' -ForegroundColor Yellow
+        [void](Ensure-SshConfigAndKeys)
+        [void](Repair-SshFilePermissions)
+        [void](Ensure-SshServiceRegistration)
+        [void](Ensure-SshServiceConfiguration)
+        try { Restart-Service sshd -Force -ErrorAction SilentlyContinue } catch {}
+        try { Start-Service sshd -ErrorAction SilentlyContinue } catch {}
+        Start-Sleep -Seconds 3
+        $s = Get-Service sshd -ErrorAction SilentlyContinue
+    }
+
+    if (-not ($s -and $s.Status -eq 'Running')) {
+        Write-Host '  sshd still not running; reinstalling from bundled ZIP...' -ForegroundColor Yellow
+        if (Install-OpenSshFromZip) {
+            Set-Service sshd -StartupType Automatic -ErrorAction SilentlyContinue
+            Set-SshDefaultShell
+            Ensure-SshFirewallRule
+            Ensure-SshPasswordAuth
+            try { Restart-Service sshd -Force -ErrorAction SilentlyContinue } catch {}
+            try { Start-Service sshd -ErrorAction SilentlyContinue } catch {}
+            Start-Sleep -Seconds 2
+            [void](Ensure-SshConfigAndKeys)
+            [void](Repair-SshFilePermissions)
+            [void](Ensure-SshServiceConfiguration)
+            $s = Get-Service sshd -ErrorAction SilentlyContinue
+        }
+    }
+
+    if ($s -and $s.Status -eq 'Running') {
+        Write-Host '  SSH READY' -ForegroundColor Green
+        Write-Host '  SSH uses existing Windows accounts' -ForegroundColor Cyan
+        if ($keysInstalled) {
+            Write-Host '  authorized_keys installed for local Administrators' -ForegroundColor Green
+        } else {
+            Write-Host '  No server authorized_keys found; normal Windows auth remains in use' -ForegroundColor DarkYellow
+        }
+        return $true
+    }
+
+    Write-SshDiagnostics
+    Write-Host '  SSH FAILED - service not running after repair' -ForegroundColor Red
+    return $false
 }
 
 if (-not $DeviceSlug) {
@@ -416,6 +920,7 @@ Write-Host "  Device slug : $DeviceSlug"
 Write-Host "  Server URL  : $Server"
 Write-Host "  Install dir : $InstallDir"
 Write-Host "  Service     : $ServiceName"
+Write-Host "  SSH         : $(if ($InstallSsh) { 'enable' } else { 'skip' })"
 Write-Host ''
 
 Require-Admin
@@ -453,8 +958,16 @@ Write-PowerOnlyConfig
 Write-Host '[8/9] Installing and starting Windows service...' -ForegroundColor Yellow
 $svc = Install-PowerService -NssmExePath $nssmExe
 
-Write-Host '[9/9] Applying password preference...' -ForegroundColor Yellow
-Remove-LocalPasswordIfRequested
+Write-Host '[9/9] Enabling SSH access...' -ForegroundColor Yellow
+$sshReady = $true
+if ($InstallSsh) {
+    $sshReady = Ensure-SshServer
+    if (-not $sshReady) {
+        throw 'SSH setup failed.'
+    }
+} else {
+    Write-Host '  SSH setup skipped (InstallSsh=false)' -ForegroundColor DarkGray
+}
 
 Write-Host ''
 Write-Host '============================================' -ForegroundColor Green
@@ -463,16 +976,20 @@ Write-Host '============================================' -ForegroundColor Green
 Write-Host "  Device slug : $DeviceSlug"
 Write-Host "  Server URL  : $Server"
 Write-Host "  Service     : $($svc.Status)"
+Write-Host "  SSH         : $(if ($InstallSsh -and $sshReady) { 'READY' } elseif ($InstallSsh) { 'FAILED' } else { 'SKIPPED' })"
 Write-Host "  Logs        : $LogDir"
 Write-Host ''
 Write-Host 'What this script changed:' -ForegroundColor DarkGray
 Write-Host '  - Applied WOL-ready network/power settings' -ForegroundColor DarkGray
 Write-Host '  - Installed a separate LIGHTMAN power agent service' -ForegroundColor DarkGray
+Write-Host '  - Enabled OpenSSH for normal remote access' -ForegroundColor DarkGray
 Write-Host '  - Enabled provisioning/connection for power commands' -ForegroundColor DarkGray
 Write-Host '  - Did NOT enable kiosk mode or shell replacement' -ForegroundColor DarkGray
 Write-Host '  - Did NOT apply display hardening/lock-screen tweaks' -ForegroundColor DarkGray
+Write-Host '  - Did NOT change local login behavior or remove user passwords' -ForegroundColor DarkGray
 Write-Host ''
 Write-Host 'Next:' -ForegroundColor DarkGray
 Write-Host '  1) In LIGHTMAN admin, confirm device appears as connected.' -ForegroundColor DarkGray
 Write-Host '  2) Use Power On / Power Off / Restart from Device Detail.' -ForegroundColor DarkGray
+Write-Host '  3) Connect over SSH with an existing Windows admin account or installed admin key.' -ForegroundColor DarkGray
 Write-Host ''
