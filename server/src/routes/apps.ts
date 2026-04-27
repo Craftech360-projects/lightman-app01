@@ -1,5 +1,6 @@
 /// <reference path="../types/express.d.ts" />
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError } from '../lib/errors.js';
@@ -7,8 +8,8 @@ import { sendSuccess, sendCreated } from '../lib/response.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { createAuditLog } from '../services/auditLog.js';
-import { broadcastToApp } from '../services/displayWs.js';
 import { sendCommandToAgent } from '../services/agentWs.js';
+import { sendCacheRefreshToApps, sendCacheRefreshToDevices } from '../services/appRefresh.js';
 
 const router = Router();
 
@@ -247,6 +248,8 @@ router.put(
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const db = getDb();
+      let cacheRefreshRequestId: string | null = null;
+      let cacheRefreshDeviceIds: string[] = [];
 
       const existing = await db('apps').where({ id }).first();
       if (!existing) {
@@ -272,21 +275,11 @@ router.put(
         .update(updates)
         .returning('*');
 
-      // If config changed, broadcast to all assigned displays and push app-related agent config.
+      // If config changed, push app-related agent config and ask the device agent
+      // to stage+activate the new revision before the running display updates.
       if (req.body.config !== undefined) {
         const nextAppConfig = req.body.config as Record<string, unknown>;
-        const wsConfig = {
-          ...nextAppConfig,
-          templateType: updatedApp.template_type,
-          instanceId: updatedApp.id,
-        };
-
-        await broadcastToApp(id, {
-          type: 'config:updated',
-          payload: { config: wsConfig },
-          timestamp: Date.now(),
-        });
-
+        cacheRefreshRequestId = crypto.randomUUID();
         const assignedDevices = await db('devices')
           .where({ app_id: id })
           .select('id', 'config');
@@ -304,6 +297,15 @@ router.put(
             timestamp: Date.now(),
           });
         }
+
+        cacheRefreshDeviceIds = await sendCacheRefreshToApps(
+          [id],
+          'app-save',
+          {
+            appId: id,
+            requestId: cacheRefreshRequestId,
+          }
+        );
       }
 
       createAuditLog({
@@ -315,7 +317,11 @@ router.put(
         details: { changes: req.body },
       });
 
-      sendSuccess(res, updatedApp);
+      sendSuccess(res, {
+        ...updatedApp,
+        cache_refresh_device_ids: cacheRefreshDeviceIds,
+        cache_refresh_request_id: cacheRefreshRequestId,
+      });
     } catch (err) {
       next(err);
     }
@@ -343,8 +349,14 @@ router.delete(
 
       checkSiteAccess(req, existing.site_id);
 
-      // Unassign devices
+      const assignedDevices = await db('devices')
+        .where({ app_id: id })
+        .select('id');
+      const assignedDeviceIds = (assignedDevices as Array<{ id: string }>).map((device) => device.id);
+
+      // Unassign devices and clear their active cache so stale content does not linger.
       await db('devices').where({ app_id: id }).update({ app_id: null });
+      await sendCacheRefreshToDevices(assignedDeviceIds, 'app-trashed');
 
       const [updatedApp] = await db('apps')
         .where({ id })

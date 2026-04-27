@@ -3,6 +3,7 @@ import request from 'supertest';
 import { getTestApp } from '../helpers/testApp.js';
 import { getDb } from '../../lib/db.js';
 import { createMockKnex } from '../helpers/mockDb.js';
+import { sendCommandToAgent } from '../../services/agentWs.js';
 import {
   generateTestToken,
   SUPER_ADMIN,
@@ -218,6 +219,99 @@ describe('Routes: /api/devices', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data).toBeDefined();
+    });
+
+    it('pushes cache refresh after a screenMap update', async () => {
+      mockKnex._setTableData('users', [{ token_valid_after: null }]);
+      mockKnex._setTableData('devices', [{
+        ...MOCK_DEVICE,
+        app_id: 'app-1',
+        config: {},
+      }]);
+      mockKnex._setTableData('apps', [{
+        id: 'app-1',
+        config: {
+          screens: [{ screenIndex: 0 }, { screenIndex: 1 }, { screenIndex: 2 }],
+        },
+      }]);
+
+      const res = await request(app)
+        .put(`/api/devices/${TEST_DEVICE_ID}`)
+        .set('Authorization', `Bearer ${superToken}`)
+        .send({
+          config: {
+            screenMap: [
+              { hardwareId: '\\\\.\\DISPLAY1', url: '/display/lobby' },
+              { hardwareId: '\\\\.\\DISPLAY2', url: '/display/lobby' },
+              { hardwareId: '\\\\.\\DISPLAY3', url: '/display/lobby' },
+            ],
+          },
+        });
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(sendCommandToAgent)).toHaveBeenCalledWith(
+        TEST_DEVICE_ID,
+        expect.objectContaining({
+          type: 'agent:cache-refresh',
+          payload: { reason: 'device-screenmap-updated' },
+        })
+      );
+    });
+
+    it('pushes cache clear when an app is unassigned from a device', async () => {
+      mockKnex._setTableData('users', [{ token_valid_after: null }]);
+      mockKnex._setTableData('devices', [{
+        ...MOCK_DEVICE,
+        app_id: 'app-1',
+      }]);
+
+      const res = await request(app)
+        .put(`/api/devices/${TEST_DEVICE_ID}`)
+        .set('Authorization', `Bearer ${superToken}`)
+        .send({ app_id: null });
+
+      expect(res.status).toBe(200);
+      expect(vi.mocked(sendCommandToAgent)).toHaveBeenCalledWith(
+        TEST_DEVICE_ID,
+        expect.objectContaining({
+          type: 'agent:cache-refresh',
+          payload: { reason: 'device-app-unassigned' },
+        })
+      );
+    });
+  });
+
+  describe('GET /api/devices/:id/config', () => {
+    it('includes assigned app revision metadata for device clients', async () => {
+      mockKnex._setTableData('devices', [{
+        ...MOCK_DEVICE,
+        id: TEST_DEVICE_ID,
+        config: {
+          apiKey: 'device-api-key',
+          screenMap: [
+            { hardwareId: '\\\\.\\DISPLAY1', url: '/display/lobby' },
+            { hardwareId: '\\\\.\\DISPLAY2', url: '/display/lobby' },
+            { hardwareId: '\\\\.\\DISPLAY3', url: '/display/lobby' },
+          ],
+        },
+        linked_app_id: 'app-1',
+        app_template_type: 'custom06-reception-program',
+        app_config: {
+          screens: [{ screenIndex: 0 }, { screenIndex: 1 }, { screenIndex: 2 }],
+        },
+        app_updated_at_token: '2026-04-27T10:00:00.123456Z',
+        device_updated_at_token: '2026-04-27T10:00:00.654321Z',
+        app_updated_at: '2026-04-27T10:00:00.000Z',
+        updated_at: '2026-04-27T10:00:00.000Z',
+      }]);
+
+      const res = await request(app)
+        .get(`/api/devices/${TEST_DEVICE_ID}/config`)
+        .set('Authorization', 'Bearer device-api-key');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.assignedApp.revision).toBe('app-1:2026-04-27T10:00:00.123456Z');
+      expect(res.body.data.assignedApp.updatedAt).toBe('2026-04-27T10:00:00.000Z');
     });
   });
 

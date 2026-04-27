@@ -1354,6 +1354,12 @@ if ($skipAgentDownload) {
         exit 1
     }
 
+    if (-not (Test-Path (Join-Path $InstallDir 'public\index.html'))) {
+        Write-Host '  FATAL: Agent package extracted but public\\index.html is missing (display bundle missing from tarball).' -ForegroundColor Red
+        Write-Host '  Rebuild the display, run sync-display, and upload a new agent package.' -ForegroundColor Yellow
+        exit 1
+    }
+
     if (-not (Test-Path $NssmExe)) {
         Write-Host '  NSSM not bundled in tarball; attempting fallback download...' -ForegroundColor Yellow
         [void](Ensure-Nssm)
@@ -2052,6 +2058,11 @@ foreach ($p in @('C:\Program Files\Google\Chrome\Application\chrome.exe','C:\Pro
 }
 Write-Host "  Chrome       : $(if($chromeOk){'FOUND'}else{'MISSING'})" -ForegroundColor $(if($chromeOk){'Green'}else{'Red'})
 if (-not $chromeOk) { $allOk = $false }
+
+# Display bundle
+$displayBundleOk = Test-Path (Join-Path $InstallDir 'public\index.html')
+Write-Host "  Display app  : $(if($displayBundleOk){'FOUND'}else{'MISSING'})" -ForegroundColor $(if($displayBundleOk){'Green'}else{'Red'})
+if (-not $displayBundleOk) { $allOk = $false }
 
 # SSH
 $sshOk = $false

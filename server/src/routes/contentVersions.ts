@@ -7,8 +7,8 @@ import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js
 import { sendSuccess } from '../lib/response.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
-import { broadcastToDevices } from '../services/displayWs.js';
 import { pushToAdmins } from '../services/adminWs.js';
+import { touchAndRefreshAppsUsingContent } from '../services/appRefresh.js';
 
 const router = Router();
 
@@ -251,24 +251,14 @@ router.post(
         ip_address: req.ip,
       });
 
-      // Push content:updated WS event to affected devices
-      const affectedAssignments = await db('exhibition_assignments')
-        .where({ content_id: id })
-        .select('device_id');
-      const affectedDeviceIds = affectedAssignments.map((a: { device_id: string }) => a.device_id);
-      if (affectedDeviceIds.length > 0) {
-        broadcastToDevices(affectedDeviceIds, {
-          type: 'content:updated',
-          payload: { contentId: id, version: targetVersion.version_number },
-          timestamp: Date.now(),
-        });
-      }
       // Notify admins
       pushToAdmins({
         type: 'content:updated',
         payload: { contentId: id, action: 'rollback', version: targetVersion.version_number },
         timestamp: Date.now(),
       }, content.site_id);
+
+      await touchAndRefreshAppsUsingContent(content.site_id, id, 'content-version-rollback');
 
       sendSuccess(res, {
         content: {

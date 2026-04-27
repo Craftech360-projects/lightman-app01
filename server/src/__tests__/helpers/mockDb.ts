@@ -11,8 +11,12 @@ interface MockQueryBuilder {
   select: Mock;
   where: Mock;
   whereIn: Mock;
+  whereNot: Mock;
+  whereNull: Mock;
+  whereNotNull: Mock;
   whereRaw: Mock;
   whereILike: Mock;
+  distinct: Mock;
   first: Mock;
   insert: Mock;
   update: Mock;
@@ -22,6 +26,7 @@ interface MockQueryBuilder {
   max: Mock;
   join: Mock;
   leftJoin: Mock;
+  groupBy: Mock;
   orderBy: Mock;
   limit: Mock;
   offset: Mock;
@@ -52,8 +57,8 @@ export function createMockBuilder(resolveValue: any = []): MockQueryBuilder {
   const builder: any = {};
 
   const chainMethods = [
-    'select', 'where', 'whereIn', 'whereRaw', 'whereILike',
-    'join', 'leftJoin', 'orderBy', 'limit', 'offset',
+    'select', 'where', 'whereIn', 'whereNot', 'whereNull', 'whereNotNull', 'whereRaw', 'whereILike',
+    'distinct', 'join', 'leftJoin', 'groupBy', 'orderBy', 'limit', 'offset',
     'on', 'andOn',
   ];
 

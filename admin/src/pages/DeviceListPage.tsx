@@ -10,7 +10,10 @@ import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DeviceSyncBadge } from '../components/DeviceSyncBadge';
+import { useDeviceSyncTracking } from '../hooks/useDeviceSyncTracking';
 import type { Device } from '../lib/types';
+import { useDeviceSyncStore } from '../stores/deviceSync';
 import {
   Search,
   Monitor,
@@ -83,6 +86,9 @@ export function DeviceListPage() {
     queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
     enabled: !!activeSiteId,
   });
+  const deviceSyncStatuses = useDeviceSyncStore((state) => state.statuses);
+
+  useDeviceSyncTracking(devices.map((device) => device.id));
 
   // Real-time status updates via WebSocket
   useEffect(() => {
@@ -483,7 +489,14 @@ export function DeviceListPage() {
                     <StatusDot status={device.status} />
                   </td>
                   <td className="px-4 py-3.5">
-                    <div className="text-base font-semibold text-surface-900 group-hover:text-primary-600 transition-colors">{device.display_name}</div>
+                    <div className="text-base font-semibold text-surface-900 group-hover:text-primary-600 transition-colors">
+                      {device.display_name}
+                    </div>
+                    {device.app_id && (
+                      <div className="mt-1">
+                        <DeviceSyncBadge status={deviceSyncStatuses[device.id]} />
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
                     {device.app_id ? (

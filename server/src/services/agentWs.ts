@@ -432,6 +432,16 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
       });
       break;
     }
+    case 'agent:cache-refresh-result': {
+      if (msg.payload) {
+        pushToDeviceSubscribers(deviceId, {
+          type: 'agent:cache-refresh-result',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
     case 'agent:logs': {
       if (msg.payload && Array.isArray(msg.payload.entries)) {
         const entries = msg.payload.entries as Array<{

@@ -239,15 +239,23 @@ function getPowerBootstrapScript(
   options?: {
     slug?: string;
     installSsh?: boolean;
+    enableAutoLogin?: boolean;
+    disableSleep?: boolean;
+    autoLoginUsername?: string;
   },
 ): string {
   const parameterEntries = [
     `    Server = '${serverUrl.replace(/'/g, "''")}'`,
     `    InstallSsh = $${(options?.installSsh ?? true) ? 'true' : 'false'}`,
+    `    EnableAutoLogin = '${(options?.enableAutoLogin ?? true) ? 'true' : 'false'}'`,
+    `    DisableSleep = '${(options?.disableSleep ?? true) ? 'true' : 'false'}'`,
   ];
 
   if (options?.slug) {
     parameterEntries.push(`    DeviceSlug = '${options.slug.replace(/'/g, "''")}'`);
+  }
+  if (options?.autoLoginUsername) {
+    parameterEntries.push(`    AutoLoginUsername = '${options.autoLoginUsername.replace(/'/g, "''")}'`);
   }
 
   return `$ErrorActionPreference = 'Stop'
@@ -454,6 +462,9 @@ export function createApp(): express.Application {
       const script = getPowerBootstrapScript(serverUrl, {
         slug,
         installSsh: parseBooleanQuery(req.query.installSsh, true),
+        enableAutoLogin: parseBooleanQuery(req.query.autoLogin, true),
+        disableSleep: parseBooleanQuery(req.query.disableSleep, true),
+        autoLoginUsername: typeof req.query.autoLoginUsername === 'string' ? req.query.autoLoginUsername : undefined,
       });
       res.set('Content-Type', 'text/plain; charset=utf-8');
       res.send(script);

@@ -9,7 +9,10 @@ import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { AgentTab } from '../components/agent/AgentTab';
 import { AgentCommandDialog } from '../components/agent/AgentCommandDialog';
+import { DeviceSyncBadge } from '../components/DeviceSyncBadge';
+import { useDeviceSyncTracking } from '../hooks/useDeviceSyncTracking';
 import type { Device, Alert, App } from '../lib/types';
+import { useDeviceSyncStore } from '../stores/deviceSync';
 import {
   AppWindow,
   Calendar,
@@ -93,6 +96,7 @@ export function DeviceDetailPage() {
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [screenMap, setScreenMap] = useState<Array<{ hardwareId: string; url: string; label?: string }>>([]);
+  const deviceSyncStatus = useDeviceSyncStore((state) => (id ? state.statuses[id] : undefined));
 
   // Fetch device from list query
   const { data: devices = [], isLoading: devicesLoading } = useQuery({
@@ -107,6 +111,8 @@ export function DeviceDetailPage() {
   });
 
   const device = devices.find((d) => d.id === id) || null;
+
+  useDeviceSyncTracking(id ? [id] : []);
 
   // Fetch apps for the site (for the picker)
   const { data: apps = [] } = useQuery({
@@ -339,6 +345,7 @@ export function DeviceDetailPage() {
           <div className="flex items-center gap-3 mt-1">
             <h1 className="text-3xl font-bold text-surface-900 tracking-tight">{device.display_name}</h1>
             <StatusBadge status={device.status} />
+            {device.app_id && <DeviceSyncBadge status={deviceSyncStatus} />}
           </div>
         </div>
         {/* Power actions at top */}

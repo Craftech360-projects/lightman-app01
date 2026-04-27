@@ -89,11 +89,12 @@ function App() {
 
   // Provisioned - render AppShell with template router
   return React.createElement(AppShell, {
-    children: (appConfig, templateType, instanceId) => {
+    children: (appConfig, templateType, instanceId, revision) => {
       return React.createElement(TemplateRouter, {
         config: appConfig,
         templateType,
         instanceId,
+        revision,
       });
     },
   });

@@ -3,6 +3,7 @@ import request from 'supertest';
 import { getTestApp } from '../helpers/testApp.js';
 import { getDb } from '../../lib/db.js';
 import { createMockKnex } from '../helpers/mockDb.js';
+import { sendCommandToAgent } from '../../services/agentWs.js';
 import {
   generateTestToken,
   SUPER_ADMIN,
@@ -188,6 +189,13 @@ describe('Routes: /api/playlists', () => {
     it('returns 200 with updated playlist', async () => {
       mockKnex._setTableData('users', [{ token_valid_after: null }]);
       mockKnex._setTableData('playlists', [TEST_PLAYLIST]);
+      mockKnex._setTableData('apps', [{
+        id: 'app-1',
+        site_id: TEST_SITE_ID,
+        deleted_at: null,
+        config: { playlistId: TEST_PLAYLIST_ID },
+      }]);
+      mockKnex._setTableData('devices', [{ id: 'device-1', app_id: 'app-1' }]);
 
       const res = await request(app)
         .put(`/api/playlists/${TEST_PLAYLIST_ID}`)
@@ -197,6 +205,13 @@ describe('Routes: /api/playlists', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data).toBeDefined();
+      expect(vi.mocked(sendCommandToAgent)).toHaveBeenCalledWith(
+        'device-1',
+        expect.objectContaining({
+          type: 'agent:cache-refresh',
+          payload: { reason: 'playlist-updated' },
+        })
+      );
     });
   });
 

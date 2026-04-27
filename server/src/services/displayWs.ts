@@ -319,6 +319,16 @@ function handleClientMessage(deviceId: string, msg: WsMessage): void {
       }
       break;
     }
+    case 'display:revision-rendered': {
+      if (msg.payload) {
+        pushToDeviceSubscribers(deviceId, {
+          type: 'display:revision-rendered',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
     default:
       console.log(
         `[DisplayWS] Unknown message type from ${deviceId}: ${msg.type}`

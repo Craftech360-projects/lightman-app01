@@ -44,7 +44,7 @@ function InlineAudioUpload({ buttonId, siteId, appName, onUploaded }: {
 
       const result = await new Promise<{ url: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/content');
+        xhr.open('POST', '/api/content?skip_app_refresh=true');
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.addEventListener('load', () => {
           if (xhr.status >= 200 && xhr.status < 300) {
@@ -182,7 +182,7 @@ function WelcomeUpload({ siteId, contentItems, appName, config, onChange }: {
       formData.append('site_id', siteId);
       const result = await new Promise<{ url: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/content');
+        xhr.open('POST', '/api/content?skip_app_refresh=true');
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.addEventListener('load', () => {
           if (xhr.status >= 200 && xhr.status < 300) {

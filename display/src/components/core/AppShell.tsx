@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
-import type { AnyAppConfig, WSEvent, WSConfigUpdated } from '@/lib/types';
+import type { AnyAppConfig, DeviceConfig, WSEvent, WSConfigUpdated } from '@/lib/types';
 import type { ConnectionState } from '@/lib/ws';
 import { config } from '@/lib/config';
 import { getDeviceConfig } from '@/lib/api';
+import { localEventManager } from '@/lib/localEvents';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { useLogger } from '@/hooks/useLogger';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -15,7 +16,7 @@ import { ErrorScreen } from './ErrorScreen';
 // ==========================================
 
 interface AppShellProps {
-  children: (config: AnyAppConfig, templateType: string, instanceId: string) => React.ReactNode;
+  children: (config: AnyAppConfig, templateType: string, instanceId: string, revision: string) => React.ReactNode;
 }
 
 interface AppShellContextValue {
@@ -39,6 +40,13 @@ interface ErrorBoundaryState {
   errorCount: number;
   lastErrorTime: number;
   countdown: number;
+}
+
+interface PendingRenderAck {
+  instanceId: string;
+  requestId: string;
+  revision: string;
+  templateType: string;
 }
 
 // ==========================================
@@ -223,6 +231,74 @@ class AppErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundary
 const CONFIG_FETCH_MAX_RETRIES = 3;
 const CONFIG_FETCH_RETRY_DELAY = 5000;
 
+function waitForNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  });
+}
+
+function isVisibleMediaElement(element: HTMLImageElement | HTMLVideoElement): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const style = window.getComputedStyle(element);
+  return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+}
+
+function waitForMediaElement(element: HTMLImageElement | HTMLVideoElement): Promise<void> {
+  if (element instanceof HTMLImageElement) {
+    if (element.complete) {
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      const done = () => {
+        element.removeEventListener('load', done);
+        element.removeEventListener('error', done);
+        resolve();
+      };
+      element.addEventListener('load', done, { once: true });
+      element.addEventListener('error', done, { once: true });
+    });
+  }
+
+  if (element.readyState >= 2 || (!element.currentSrc && !element.src)) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    const done = () => {
+      element.removeEventListener('loadeddata', done);
+      element.removeEventListener('canplay', done);
+      element.removeEventListener('error', done);
+      resolve();
+    };
+    element.addEventListener('loadeddata', done, { once: true });
+    element.addEventListener('canplay', done, { once: true });
+    element.addEventListener('error', done, { once: true });
+  });
+}
+
+async function waitForVisibleMedia(timeoutMs = 12000): Promise<void> {
+  const media = Array.from(document.querySelectorAll('img, video'))
+    .filter((element): element is HTMLImageElement | HTMLVideoElement => {
+      return element instanceof HTMLImageElement || element instanceof HTMLVideoElement;
+    })
+    .filter((element) => isVisibleMediaElement(element));
+
+  if (media.length === 0) return;
+
+  await Promise.race([
+    Promise.all(media.map((element) => waitForMediaElement(element))).then(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, timeoutMs);
+    }),
+  ]);
+}
+
 function AppShellInner(props: AppShellProps) {
   const children = props.children;
   const cfg = config();
@@ -231,10 +307,12 @@ function AppShellInner(props: AppShellProps) {
   const [appConfig, setAppConfig] = useState<AnyAppConfig | null>(null);
   const [templateType, setTemplateType] = useState('');
   const [instanceId, setInstanceId] = useState('');
+  const [activeRevision, setActiveRevision] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isIdle, setIsIdle] = useState(false);
   const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  const [pendingRenderAck, setPendingRenderAck] = useState<PendingRenderAck | null>(null);
 
   const mountedRef = useRef(true);
   const fetchRetryCountRef = useRef(0);
@@ -261,6 +339,62 @@ function AppShellInner(props: AppShellProps) {
 
   useWatchdog({ enabled: true });
 
+  const applyDeviceConfigPayload = useCallback((deviceConfig: DeviceConfig) => {
+    const assignedApp = deviceConfig.assignedApp;
+    const hasAssignedApp = Boolean(
+      assignedApp
+      && typeof assignedApp.templateType === 'string'
+      && assignedApp.templateType.trim().length > 0
+      && typeof assignedApp.instanceId === 'string'
+      && assignedApp.instanceId.trim().length > 0
+    );
+
+    if (!hasAssignedApp || !assignedApp) {
+      setAppConfig(null);
+      setTemplateType('');
+      setInstanceId('');
+      setActiveRevision('');
+      setPendingRenderAck(null);
+      setLoadError(null);
+      setIsLoading(false);
+      log.warn('No app assigned to device', { deviceId: cfg.deviceId });
+      return;
+    }
+
+    let finalConfig = assignedApp.config;
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const screenIndexParam = urlParams.get('screenIndex');
+      if (screenIndexParam !== null) {
+        const parsedScreenIndex = parseInt(screenIndexParam, 10);
+        if (!Number.isNaN(parsedScreenIndex) && parsedScreenIndex >= 0) {
+          finalConfig = Object.assign({}, finalConfig, { screenIndex: parsedScreenIndex });
+        }
+      }
+    } catch (_e) {
+      // ignore URL parsing errors
+    }
+
+    if (deviceConfig.device?.orientation === 'portrait') {
+      setOrientation('portrait');
+    } else {
+      setOrientation('landscape');
+    }
+
+    setAppConfig(finalConfig);
+    setTemplateType(assignedApp.templateType);
+    setInstanceId(assignedApp.instanceId);
+    setActiveRevision(assignedApp.revision || '');
+    setIsLoading(false);
+    setLoadError(null);
+    fetchRetryCountRef.current = 0;
+    log.info('Config loaded successfully', {
+      instanceId: assignedApp.instanceId,
+      templateType: assignedApp.templateType,
+      revision: assignedApp.revision || 'none',
+    });
+  }, [cfg.deviceId, log]);
+
   // ---- Config Fetch ----
 
   const fetchConfig = useCallback(() => {
@@ -276,47 +410,7 @@ function AppShellInner(props: AppShellProps) {
     getDeviceConfig(cfg.deviceId).then(
       (deviceConfig) => {
         if (!mountedRef.current) return;
-
-        const assignedApp = deviceConfig.assignedApp;
-        if (!assignedApp) {
-          setLoadError('No app assigned to this device');
-          setIsLoading(false);
-          log.warn('No app assigned to device', { deviceId: cfg.deviceId });
-          return;
-        }
-
-        // Override screenIndex from URL query param if present (multi-screen kiosk)
-        let finalConfig = assignedApp.config;
-        try {
-          const urlParams = new URLSearchParams(window.location.search);
-          const screenIndexParam = urlParams.get('screenIndex');
-          if (screenIndexParam !== null) {
-            const parsedScreenIndex = parseInt(screenIndexParam, 10);
-            if (!Number.isNaN(parsedScreenIndex) && parsedScreenIndex >= 0) {
-              finalConfig = Object.assign({}, finalConfig, { screenIndex: parsedScreenIndex });
-            }
-          }
-        } catch (_e) {
-          // ignore URL parsing errors
-        }
-
-        // Read device orientation
-        if (deviceConfig.device?.orientation === 'portrait') {
-          setOrientation('portrait');
-        } else {
-          setOrientation('landscape');
-        }
-
-        setAppConfig(finalConfig);
-        setTemplateType(assignedApp.templateType);
-        setInstanceId(assignedApp.instanceId);
-        setIsLoading(false);
-        setLoadError(null);
-        fetchRetryCountRef.current = 0;
-        log.info('Config loaded successfully', {
-          instanceId: assignedApp.instanceId,
-          templateType: assignedApp.templateType,
-        });
+        applyDeviceConfigPayload(deviceConfig);
       },
       (error) => {
         if (!mountedRef.current) return;
@@ -344,7 +438,7 @@ function AppShellInner(props: AppShellProps) {
       }
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg.deviceId]);
+  }, [applyDeviceConfigPayload, cfg.deviceId]);
 
   // ---- Mount: fetch config ----
 
@@ -361,6 +455,13 @@ function AppShellInner(props: AppShellProps) {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchConfig]);
+
+  useEffect(() => {
+    localEventManager.connect();
+    return () => {
+      localEventManager.disconnect();
+    };
+  }, []);
 
   useEffect(function () {
     var handleResize = function () {
@@ -397,6 +498,8 @@ function AppShellInner(props: AppShellProps) {
       setAppConfig(null);
       setTemplateType('');
       setInstanceId('');
+      setActiveRevision('');
+      setPendingRenderAck(null);
       setIsLoading(true);
       setLoadError(null);
       setIsIdle(false);
@@ -436,6 +539,9 @@ function AppShellInner(props: AppShellProps) {
         if (nextInstanceId) {
           setInstanceId(nextInstanceId);
         }
+        if (typeof rawConfig.revision === 'string') {
+          setActiveRevision(rawConfig.revision);
+        }
       }
     };
 
@@ -456,6 +562,137 @@ function AppShellInner(props: AppShellProps) {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchConfig]);
+
+  useEffect(() => {
+    const handleLocalCacheActivated = (event: { type: string; payload: unknown; timestamp: number }) => {
+      const payload = (event.payload || {}) as {
+        appId?: string;
+        requestId?: string;
+        revision?: string;
+        templateType?: string;
+      };
+
+      if (payload.requestId && payload.revision && payload.templateType) {
+        setPendingRenderAck({
+          requestId: payload.requestId,
+          revision: payload.revision,
+          templateType: payload.templateType,
+          instanceId: payload.appId || '',
+        });
+      }
+
+      log.info('Received local cache activation event', {
+        requestId: payload.requestId || 'none',
+        revision: payload.revision || 'none',
+      });
+      fetchRetryCountRef.current = 0;
+      fetchConfig();
+    };
+
+    const handleLocalConfigUpdated = (event: { type: string; payload: unknown; timestamp: number }) => {
+      const payload = (event.payload || {}) as {
+        assignedApp?: DeviceConfig['assignedApp'];
+        device?: DeviceConfig['device'];
+        requestId?: string;
+        revision?: string;
+      };
+
+      if (!payload.device) {
+        return;
+      }
+
+      log.info('Received local config update', {
+        templateType: payload.assignedApp?.templateType || 'unassigned',
+        instanceId: payload.assignedApp?.instanceId || 'unassigned',
+        revision: payload.assignedApp?.revision || payload.revision || 'none',
+      });
+
+      if (
+        payload.requestId
+        && payload.assignedApp
+        && typeof payload.assignedApp.revision === 'string'
+        && payload.assignedApp.revision.trim().length > 0
+        && typeof payload.assignedApp.templateType === 'string'
+      ) {
+        setPendingRenderAck({
+          requestId: payload.requestId,
+          revision: payload.assignedApp.revision,
+          templateType: payload.assignedApp.templateType,
+          instanceId: payload.assignedApp.instanceId || '',
+        });
+      }
+
+      applyDeviceConfigPayload({
+        device: payload.device,
+        assignedApp: payload.assignedApp,
+      });
+    };
+
+    localEventManager.on('cache:activated', handleLocalCacheActivated);
+    localEventManager.on('config:updated', handleLocalConfigUpdated);
+
+    return () => {
+      localEventManager.off('cache:activated', handleLocalCacheActivated);
+      localEventManager.off('config:updated', handleLocalConfigUpdated);
+    };
+  }, [applyDeviceConfigPayload, fetchConfig, log]);
+
+  useEffect(() => {
+    if (!pendingRenderAck) return;
+    if (!appConfig || !templateType || !instanceId) return;
+    if (activeRevision !== pendingRenderAck.revision) return;
+
+    let cancelled = false;
+    const requestId = pendingRenderAck.requestId;
+
+    const notifyRendered = async () => {
+      await waitForNextPaint();
+
+      const documentWithFonts = document as Document & {
+        fonts?: { ready?: Promise<unknown> };
+      };
+      if (documentWithFonts.fonts?.ready) {
+        try {
+          await documentWithFonts.fonts.ready;
+        } catch {
+          // Ignore font readiness errors and continue to media readiness.
+        }
+      }
+
+      await waitForVisibleMedia();
+      await waitForNextPaint();
+
+      if (cancelled) return;
+
+      ws.send('display:revision-rendered', {
+        requestId,
+        revision: pendingRenderAck.revision,
+        templateType: pendingRenderAck.templateType,
+        instanceId: pendingRenderAck.instanceId || instanceId,
+      });
+
+      log.info('Reported rendered revision to server', {
+        requestId,
+        revision: pendingRenderAck.revision,
+        templateType: pendingRenderAck.templateType,
+      });
+
+      setPendingRenderAck((current) => {
+        return current?.requestId === requestId ? null : current;
+      });
+    };
+
+    notifyRendered().catch((error) => {
+      log.warn('Failed to report rendered revision', {
+        requestId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRevision, appConfig, instanceId, log, pendingRenderAck, templateType, ws]);
 
   // ---- Loading state ----
 
@@ -534,7 +771,7 @@ function AppShellInner(props: AppShellProps) {
     React.createElement(
       'div',
       { style: shellStyle, 'data-appshell': 'true', 'data-idle': isIdle ? 'true' : 'false' },
-      children(appConfig, templateType, instanceId)
+      children(appConfig, templateType, instanceId, activeRevision)
     )
   );
 }

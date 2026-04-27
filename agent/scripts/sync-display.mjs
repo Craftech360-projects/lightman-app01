@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const rootDir = resolve(import.meta.dirname, '..');
@@ -9,6 +9,11 @@ if (!existsSync(displayDistDir)) {
   console.error(`Display build not found: ${displayDistDir}`);
   process.exit(1);
 }
+
+rmSync(agentPublicDir, {
+  recursive: true,
+  force: true,
+});
 
 mkdirSync(agentPublicDir, { recursive: true });
 

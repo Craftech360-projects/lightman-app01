@@ -3,6 +3,7 @@ import { createReadStream, statSync, existsSync } from 'fs';
 import { resolve, extname, join } from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { Logger } from '../lib/logger.js';
+import type { DisplayRevisionCache } from './displayRevisionCache.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -25,18 +26,22 @@ export class StaticServer {
   private distPath: string;
   private serverUrl: string;
   private logger: Logger;
+  private cache: DisplayRevisionCache | null;
   private server: ReturnType<typeof createServer> | null = null;
 
-  constructor(port: number, distPath: string, serverUrl: string, logger: Logger) {
+  constructor(port: number, distPath: string, serverUrl: string, logger: Logger, cache?: DisplayRevisionCache | null) {
     this.port = port;
     this.distPath = distPath;
     this.serverUrl = serverUrl;
     this.logger = logger;
+    this.cache = cache || null;
   }
 
   start(): void {
     if (!existsSync(this.distPath)) {
-      this.logger.warn(`StaticServer: dist path not found: ${this.distPath}`);
+      this.logger.error(
+        `StaticServer: public path not found: ${this.distPath}. Local display cannot start on port ${this.port}.`
+      );
       return;
     }
 
@@ -104,7 +109,7 @@ export class StaticServer {
 
     // Proxy /api/* and /storage/* to the real server
     if (path.startsWith('/api/') || path.startsWith('/storage/')) {
-      this.proxyHttp(req, res);
+      this.proxyHttpWithFallback(req, res);
       return;
     }
 
@@ -119,27 +124,49 @@ export class StaticServer {
     this.serveStatic(req, res);
   }
 
-  private proxyHttp(req: IncomingMessage, res: ServerResponse): void {
+  private proxyHttpWithFallback(req: IncomingMessage, res: ServerResponse): void {
     const target = new URL(this.serverUrl);
+    let fell = false;
+    const fallback = () => {
+      if (fell || res.headersSent) return;
+      fell = true;
+      if (this.serveCachedResponse(req, res)) {
+        return;
+      }
+      if (!res.headersSent) {
+        res.writeHead(502);
+        res.end('Bad Gateway');
+      }
+    };
+
     const options = {
       hostname: target.hostname,
       port: target.port || 80,
       path: req.url,
       method: req.method,
       headers: { ...req.headers, host: target.host },
+      timeout: 3000,
     };
 
     const proxy = httpRequest(options, (upstreamRes) => {
+      const statusCode = upstreamRes.statusCode || 502;
+      if (statusCode >= 400 && this.canServeFromCache(req)) {
+        upstreamRes.resume();
+        fallback();
+        return;
+      }
+
       res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers);
       upstreamRes.pipe(res);
     });
 
     proxy.on('error', (err) => {
       this.logger.warn(`HTTP proxy error: ${err.message}`);
-      if (!res.headersSent) {
-        res.writeHead(502);
-        res.end('Bad Gateway');
-      }
+      fallback();
+    });
+    proxy.on('timeout', () => {
+      proxy.destroy();
+      fallback();
     });
 
     req.pipe(proxy);
@@ -222,5 +249,64 @@ export class StaticServer {
 
     res.writeHead(200, { 'Content-Type': mime });
     createReadStream(absPath).pipe(res);
+  }
+
+  private canServeFromCache(req: IncomingMessage): boolean {
+    const path = (req.url || '/').split('?')[0];
+    return (
+      /^\/api\/devices\/[^/]+\/config$/.test(path)
+      || /^\/api\/playlists\/[^/]+$/.test(path)
+      || path.startsWith('/storage/')
+    );
+  }
+
+  private serveCachedResponse(req: IncomingMessage, res: ServerResponse): boolean {
+    if (!this.cache) {
+      return false;
+    }
+
+    const path = (req.url || '/').split('?')[0];
+
+    const deviceConfigMatch = path.match(/^\/api\/devices\/([^/]+)\/config$/);
+    if (deviceConfigMatch) {
+      const payload = this.cache.getCachedDeviceConfig(deviceConfigMatch[1]);
+      if (!payload) return false;
+
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ success: true, data: payload }));
+      return true;
+    }
+
+    const playlistMatch = path.match(/^\/api\/playlists\/([^/]+)$/);
+    if (playlistMatch) {
+      const payload = this.cache.getCachedPlaylist(playlistMatch[1]);
+      if (!payload) return false;
+
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ success: true, data: payload }));
+      return true;
+    }
+
+    if (path.startsWith('/storage/')) {
+      const assetPath = this.cache.getCachedAssetFile(path);
+      if (!assetPath) return false;
+
+      const ext = extname(assetPath).toLowerCase();
+      const mime = MIME[ext] || 'application/octet-stream';
+      res.writeHead(200, {
+        'Content-Type': mime,
+        'Cache-Control': 'public, max-age=86400',
+      });
+      createReadStream(assetPath).pipe(res);
+      return true;
+    }
+
+    return false;
   }
 }

@@ -172,7 +172,7 @@ export function ContentPicker({ configKey, label, items, emptyLabel, config, onC
 
       const result = await new Promise<{ url: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/content');
+        xhr.open('POST', '/api/content?skip_app_refresh=true');
         if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.addEventListener('load', () => {
           if (xhr.status >= 200 && xhr.status < 300) {
@@ -630,7 +630,7 @@ export function SlideshowTimeline({ config, onChange, contentItems, siteId }: {
 
         const result = await new Promise<{ id: string; url: string; type: string; name: string }>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
-          xhr.open('POST', '/api/content');
+          xhr.open('POST', '/api/content?skip_app_refresh=true');
           if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
           xhr.addEventListener('load', () => {
             if (xhr.status >= 200 && xhr.status < 300) {

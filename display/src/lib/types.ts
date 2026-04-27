@@ -284,9 +284,11 @@ export interface DeviceConfig {
     appId?: string;
     templateType: string;
     instanceId: string;
+    revision?: string;
+    updatedAt?: string | null;
     url: string;
     config: AnyAppConfig;
-  };
+  } | null;
 }
 
 // ==========================================

@@ -12,7 +12,7 @@
     "build:display": "cd display && npm run build",
     "build:admin": "cd admin && npm run build",
     "build:server": "cd server && npm run build",
-    "build:agent": "cd agent && npm run build",
+    "build:agent": "cd agent && npm run build:package",
     "build:docs": "cd docs && npm run build",
     "build": "npm run build:display && npm run build:admin && npm run build:server && npm run build:agent && npm run build:docs",
     "docs:dev": "cd docs && npm run dev",

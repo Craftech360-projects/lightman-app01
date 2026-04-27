@@ -3,6 +3,8 @@ type MessageHandler = (event: string, data: unknown) => void;
 class AdminWebSocket {
   private ws: WebSocket | null = null;
   private handlers = new Map<string, Set<MessageHandler>>();
+  private messageQueue: Record<string, unknown>[] = [];
+  private deviceSubscriptions = new Set<string>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private maxDelay = 30000;
@@ -22,13 +24,15 @@ class AdminWebSocket {
 
     this.ws.onopen = () => {
       this.reconnectDelay = 1000;
+      this.resubscribeDevices();
+      this.flushQueue();
     };
 
     this.ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
         const eventName = msg.event || msg.type;
-        const data = msg.data || msg;
+        const data = msg.payload || msg.data || msg;
 
         // Notify specific handlers
         const specific = this.handlers.get(eventName);
@@ -66,6 +70,8 @@ class AdminWebSocket {
 
   disconnect(): void {
     this.token = null;
+    this.messageQueue = [];
+    this.deviceSubscriptions.clear();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -88,8 +94,49 @@ class AdminWebSocket {
   }
 
   send(data: Record<string, unknown>): void {
+    const type = typeof data.type === 'string' ? data.type : '';
+    const payload = data.payload;
+    const deviceId = payload && typeof payload === 'object'
+      ? (payload as Record<string, unknown>).deviceId
+      : undefined;
+
+    if (type === 'subscribe:device' && typeof deviceId === 'string' && deviceId) {
+      this.deviceSubscriptions.add(deviceId);
+    }
+    if (type === 'unsubscribe:device' && typeof deviceId === 'string' && deviceId) {
+      this.deviceSubscriptions.delete(deviceId);
+    }
+
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(data));
+      return;
+    }
+
+    this.messageQueue.push(data);
+    if (this.messageQueue.length > 100) {
+      this.messageQueue.shift();
+    }
+  }
+
+  private flushQueue(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+
+    while (this.messageQueue.length > 0) {
+      const nextMessage = this.messageQueue.shift();
+      if (nextMessage) {
+        this.ws.send(JSON.stringify(nextMessage));
+      }
+    }
+  }
+
+  private resubscribeDevices(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+
+    for (const deviceId of this.deviceSubscriptions) {
+      this.ws.send(JSON.stringify({
+        type: 'subscribe:device',
+        payload: { deviceId },
+      }));
     }
   }
 }

@@ -94,6 +94,7 @@ $Platforms = Resolve-Default $Platforms "PLATFORMS" "windows"
 $forceDeploy = $Force.IsPresent -or ([Environment]::GetEnvironmentVariable("FORCE_DEPLOY") -eq "1")
 
 $AgentDir = Join-Path $LightmanDir "agent"
+$DisplayDir = Join-Path $LightmanDir "display"
 $DeployStateFile = Join-Path $LightmanDir ".agent-deploy-hash"
 
 $git = Resolve-OptionalTool @("git.exe", "git")
@@ -160,11 +161,20 @@ $deployVersion = "$agentVersion+$versionSuffix"
 
 Write-Log "Building agent v$deployVersion..."
 
+Write-Log "Building display bundle for agent package..."
+Push-Location $DisplayDir
+try {
+    Invoke-Tool $npm @("install")
+    Invoke-Tool $npm @("run", "build")
+} finally {
+    Pop-Location
+}
+
 Push-Location $AgentDir
 try {
     Invoke-Tool $npm @("install")
     Remove-Item -LiteralPath (Join-Path $AgentDir "dist") -Recurse -Force -ErrorAction SilentlyContinue
-    Invoke-Tool $npm @("run", "build")
+    Invoke-Tool $npm @("run", "build:package")
     Invoke-Tool $npm @("prune", "--omit=dev", "--ignore-scripts")
 
     $required = @(

@@ -9,6 +9,7 @@ import { validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { createUploadMiddleware, getContentTypeFromMime } from '../middleware/upload.js';
 import { storeFile } from '../services/storage.js';
+import { touchAndRefreshAppsUsingContent } from '../services/appRefresh.js';
 
 const router = Router();
 const upload = createUploadMiddleware();
@@ -432,6 +433,8 @@ router.post(
         newVersion,
         filePath
       );
+
+      await touchAndRefreshAppsUsingContent(existing.site_id, id, 'content-version-uploaded');
 
       sendSuccess(res, {
         ...updated,

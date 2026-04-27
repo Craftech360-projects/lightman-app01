@@ -3,6 +3,12 @@ import type { ApiResponse } from './types';
 
 const BASE_URL = '/api';
 
+interface ApiErrorResponse {
+  success: false;
+  error?: string;
+  details?: string[];
+}
+
 class ApiClient {
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const token = useAuthStore.getState().token;
@@ -41,13 +47,17 @@ class ApiClient {
       throw new Error('Session expired');
     }
 
-    const json: ApiResponse<T> = await response.json();
+    const json = await response.json() as ApiResponse<T> | ApiErrorResponse;
 
     if (!response.ok || !json.success) {
-      throw new Error(json.error || `Request failed: ${response.status}`);
+      const detailMessage = Array.isArray((json as ApiErrorResponse).details)
+        ? (json as ApiErrorResponse).details!.join(', ')
+        : '';
+      const message = json.error || `Request failed: ${response.status}`;
+      throw new Error(detailMessage ? `${message}: ${detailMessage}` : message);
     }
 
-    return json.data;
+    return (json as ApiResponse<T>).data;
   }
 
   private refreshPromise: Promise<string | null> | null = null;

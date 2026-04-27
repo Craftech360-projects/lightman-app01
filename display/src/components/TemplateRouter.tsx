@@ -11,6 +11,7 @@ interface TemplateRouterProps {
   config: AnyAppConfig;
   templateType: string;
   instanceId: string;
+  revision: string;
 }
 
 const TOUCH_HOME_TIMEOUT_MS = 30000;
@@ -31,6 +32,9 @@ function TemplateRouter(props: TemplateRouterProps) {
   const Component = TEMPLATE_REGISTRY[resolved];
   const [homeResetKey, setHomeResetKey] = useState(0);
   const isTouchHomeTemplate = TOUCH_HOME_TEMPLATE_TYPES.has(resolved);
+  const screenIndex = typeof (props.config as { screenIndex?: unknown }).screenIndex === 'number'
+    ? String((props.config as { screenIndex?: number }).screenIndex)
+    : 'na';
 
   useEffect(() => {
     setHomeResetKey(0);
@@ -83,7 +87,7 @@ function TemplateRouter(props: TemplateRouterProps) {
   }
 
   return React.createElement(Component, {
-    key: `${props.instanceId}:${homeResetKey}`,
+    key: `${props.instanceId}:${props.revision}:${screenIndex}:${homeResetKey}`,
     config: props.config,
     instanceId: props.instanceId,
   });

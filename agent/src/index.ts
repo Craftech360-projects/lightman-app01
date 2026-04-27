@@ -32,6 +32,7 @@ import { SerialBridge } from './services/serialBridge.js';
 import { OscBridge } from './services/oscBridge.js';
 import { LocalEventServer } from './services/localEvents.js';
 import { PresenceSensor } from './services/presenceSensor.js';
+import { DisplayRevisionCache } from './services/displayRevisionCache.js';
 import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity, ScreenMapping } from './lib/types.js';
 
 function getAgentVersion(): string {
@@ -64,6 +65,12 @@ function syncShellBat(logger: Logger): void {
   }
 }
 
+interface DisplayCacheRefreshRequest {
+  appId?: string;
+  reason: string;
+  requestId?: string;
+}
+
 async function main(): Promise<void> {
   // 1. Load config
   const config = loadConfig();
@@ -76,12 +83,7 @@ async function main(): Promise<void> {
   logger.info(`Server: ${config.serverUrl}`);
   logger.info(`Device slug: ${config.deviceSlug}`);
 
-  // 1b. Start built-in display static server
-  const displayDistPath = resolve(process.cwd(), 'public');
-  const staticServer = new StaticServer(3403, displayDistPath, config.serverUrl, logger);
-  staticServer.start();
-
-  // 1c. Start local server & display services (dev mode only)
+  // 1b. Start local server & display services (dev mode only)
   let serviceLauncher: ServiceLauncher | null = null;
   if (config.localServices) {
     const projectRoot = resolve(process.cwd(), '..');
@@ -127,11 +129,163 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const displayCache = new DisplayRevisionCache(config.serverUrl, identity, logger);
+
+  // 2b. Start built-in display static server once identity is available so
+  // cache-backed API/storage fallbacks can serve the running Chrome instances.
+  const displayDistPath = resolve(process.cwd(), 'public');
+  const staticServer = new StaticServer(3403, displayDistPath, config.serverUrl, logger, displayCache);
+  staticServer.start();
+
+  const localEventServer = new LocalEventServer(config.localEventsPort || 3402, logger);
+  localEventServer.start();
+
+  let wsClient: WsClient | null = null;
+
+  const runSingleDisplayCacheRefresh = async (request: DisplayCacheRefreshRequest) => {
+    try {
+      const result = await displayCache.refreshFromServer(request.reason);
+      const activeManifest = result.manifest || displayCache.getCurrentManifest();
+      const activeDeviceConfig = result.deviceConfig || displayCache.getCurrentDeviceConfig();
+
+      if (result.changed && activeDeviceConfig) {
+        const assignedApp = activeDeviceConfig.assignedApp || null;
+        const device = activeDeviceConfig.device || {};
+        const revision = activeManifest?.revision || '';
+        const templateType = activeManifest?.templateType || '';
+        const appId = activeManifest?.appId || request.appId || '';
+        const timestamp = Date.now();
+
+        if (activeManifest) {
+          localEventServer.broadcast({
+            type: 'cache:activated',
+            payload: {
+              revision,
+              appId,
+              templateType,
+              requestId: request.requestId || '',
+            },
+            timestamp,
+          });
+        }
+
+        localEventServer.broadcast({
+          type: 'config:updated',
+          payload: {
+            revision,
+            assignedApp,
+            device,
+            requestId: request.requestId || '',
+          },
+          timestamp,
+        });
+
+        if (activeManifest) {
+          for (const playlistId of activeManifest.playlistIds) {
+            localEventServer.broadcast({
+              type: 'playlist:updated',
+              payload: { revision, playlistId },
+              timestamp,
+            });
+          }
+
+          for (const contentId of activeManifest.contentIds) {
+            localEventServer.broadcast({
+              type: 'content:updated',
+              payload: { revision, contentId },
+              timestamp,
+            });
+          }
+        }
+      }
+
+      if (wsClient) {
+        wsClient.send({
+          type: 'agent:cache-refresh-result',
+          payload: {
+            appId: activeManifest?.appId || request.appId || '',
+            changed: result.changed,
+            reason: request.reason,
+            requestId: request.requestId || '',
+            revision: activeManifest?.revision || '',
+            success: true,
+            templateType: activeManifest?.templateType || '',
+            updatedAt: activeManifest?.updatedAt || null,
+          },
+          timestamp: Date.now(),
+        });
+      }
+
+      if (!result.changed || !result.manifest || !result.deviceConfig) {
+        return result;
+      }
+
+      return result;
+    } catch (err) {
+      logger.error(`[DisplayCache] Refresh failed for reason=${request.reason}:`, err);
+      if (wsClient) {
+        wsClient.send({
+          type: 'agent:cache-refresh-result',
+          payload: {
+            appId: request.appId || '',
+            error: err instanceof Error ? err.message : String(err),
+            reason: request.reason,
+            requestId: request.requestId || '',
+            success: false,
+          },
+          timestamp: Date.now(),
+        });
+      }
+      return null;
+    }
+  };
+
+  let pendingDisplayCacheRequest: DisplayCacheRefreshRequest | null = null;
+  let displayCacheRefreshPromise: Promise<unknown> | null = null;
+
+  const refreshDisplayCache = async (requestOrReason: DisplayCacheRefreshRequest | string) => {
+    const request = typeof requestOrReason === 'string'
+      ? { reason: requestOrReason }
+      : requestOrReason;
+
+    pendingDisplayCacheRequest = request;
+
+    if (displayCacheRefreshPromise) {
+      return displayCacheRefreshPromise;
+    }
+
+    displayCacheRefreshPromise = (async () => {
+      let lastResult: unknown = null;
+
+      while (pendingDisplayCacheRequest) {
+        const currentRequest = pendingDisplayCacheRequest;
+        pendingDisplayCacheRequest = null;
+
+        // Coalesce rapid save bursts so the agent stages the final settled app state.
+        if (currentRequest.reason !== 'startup-sync') {
+          await new Promise((resolvePromise) => setTimeout(resolvePromise, 150));
+        }
+
+        lastResult = await runSingleDisplayCacheRefresh(currentRequest);
+      }
+
+      return lastResult;
+    })().finally(() => {
+      const trailingRequest = pendingDisplayCacheRequest;
+      displayCacheRefreshPromise = null;
+      if (trailingRequest) {
+        void refreshDisplayCache(trailingRequest);
+      }
+    });
+
+    return displayCacheRefreshPromise;
+  };
+
   // 3. Create WebSocket client
   let commandExecutor: CommandExecutor;
   let powerScheduler: PowerScheduler;
 
-  const wsClient = new WsClient({
+  const liveWsClient = new WsClient({
     serverUrl: config.serverUrl,
     identity,
     logger,
@@ -151,26 +305,28 @@ async function main(): Promise<void> {
         watchdog,
         startPresenceSensor,
         stopPresenceSensor,
-        () => lastKnownTotalScreens
+        () => lastKnownTotalScreens,
+        refreshDisplayCache
       );
     },
   });
+  wsClient = liveWsClient;
 
   // 4. Start health monitor
   const healthMonitor = new HealthMonitor(
-    wsClient,
+    liveWsClient,
     logger,
     config.healthIntervalMs,
     config.serverUrl
   );
 
   // 4b. Start log forwarder
-  const logForwarder = new LogForwarder(wsClient, logger);
+  const logForwarder = new LogForwarder(liveWsClient, logger);
   logger.onLog((entry) => logForwarder.onLog(entry));
   logForwarder.start();
 
   // 5. Create command executor and register built-in commands
-  commandExecutor = new CommandExecutor(wsClient, logger);
+  commandExecutor = new CommandExecutor(liveWsClient, logger);
 
   // Register Phase 15 system management commands
   registerPowerCommands(commandExecutor.register.bind(commandExecutor), logger);
@@ -234,7 +390,7 @@ async function main(): Promise<void> {
   );
 
   const sendAgentRegister = () => {
-    wsClient.send({
+      liveWsClient.send({
       type: 'agent:register',
       payload: {
         agentVersion: getAgentVersion(),
@@ -253,7 +409,7 @@ async function main(): Promise<void> {
     multiScreenKiosk.setDetectedScreens(detectedScreens);
     healthMonitor.setScreens(detectedScreens);
 
-    if (wsClient.isConnected()) {
+    if (liveWsClient.isConnected()) {
       sendAgentRegister();
     }
 
@@ -275,7 +431,7 @@ async function main(): Promise<void> {
   // Create Watchdog (Phase 20)
   const watchdog = new Watchdog(
     kioskManager,
-    wsClient,
+    liveWsClient,
     healthMonitor,
     logger,
     config.serverUrl,
@@ -290,13 +446,13 @@ async function main(): Promise<void> {
 
   // Create Updater and register OTA update commands (Phase 20)
   const updater = new Updater(logger);
-  registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, wsClient, logger, config.serverUrl, identity);
+  registerUpdateCommands(commandExecutor.register.bind(commandExecutor), updater, liveWsClient, logger, config.serverUrl, identity);
 
   // Auto-updater: polls server every 5 minutes for new agent versions
   const autoUpdater = new AutoUpdater({
     logger,
     updater,
-    wsClient,
+    wsClient: liveWsClient,
     serverUrl: config.serverUrl,
     identity,
     currentVersion: getAgentVersion(),
@@ -312,10 +468,6 @@ async function main(): Promise<void> {
   // Register serial/COM port commands (works on all platforms)
   registerSerialCommands(commandExecutor.register.bind(commandExecutor), logger);
 
-  // Local hardware event server â€” broadcasts directly to Chrome on this device
-  const localEventServer = new LocalEventServer(config.localEventsPort || 3402, logger);
-  localEventServer.start();
-
   // OSC bridge â€” listens on UDP for OSC messages and forwards triggers to display
   let oscBridge: OscBridge | null = null;
 
@@ -327,7 +479,7 @@ async function main(): Promise<void> {
     }
     logger.info(`[OSC] Starting bridge â€” UDP ${oscHost || '0.0.0.0'}:${oscPort} address: ${oscAddress}`);
     oscBridge = new OscBridge({
-      wsClient,
+      wsClient: liveWsClient,
       logger,
       port: oscPort,
       host: oscHost || '0.0.0.0',
@@ -354,7 +506,7 @@ async function main(): Promise<void> {
     const baud = baudRate || 115200;
     logger.info(`[SERIAL] Opening ${comPort} @ ${baud} baud (controllerId: ${controllerId})`);
     serialBridge = new SerialBridge({
-      wsClient,
+      wsClient: liveWsClient,
       logger,
       port: comPort,
       baudRate: baud,
@@ -386,7 +538,7 @@ async function main(): Promise<void> {
     }
     logger.info(`[Presence] Starting sensor (port: ${port || 'auto-detect'})`);
     presenceSensor = new PresenceSensor({
-      wsClient,
+      wsClient: liveWsClient,
       logger,
       port: port || 'auto',
       onEvent: (event) => localEventServer.broadcast({ type: 'hardware:event', payload: event }),
@@ -472,7 +624,7 @@ async function main(): Promise<void> {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     shutdownWarningSeconds: 60,
   };
-  powerScheduler = new PowerScheduler(powerScheduleConfig, logger, wsClient);
+  powerScheduler = new PowerScheduler(powerScheduleConfig, logger, liveWsClient);
 
   // Register power schedule commands (server can trigger/cancel shutdown and update schedule)
   commandExecutor.register('power:shutdown-now', async (args) => {
@@ -501,7 +653,7 @@ async function main(): Promise<void> {
   commandExecutor.register('status', async () => {
     const health = await healthMonitor.collect();
     return {
-      connected: wsClient.isConnected(),
+      connected: liveWsClient.isConnected(),
       health,
     };
   });
@@ -532,20 +684,52 @@ async function main(): Promise<void> {
     }
   }
 
+  const cachedDisplayManifest = displayCache.getCurrentManifest();
+  if (cachedDisplayManifest && cachedDisplayManifest.totalScreens > 1) {
+    const cachedTotalScreens = Math.max(cachedDisplayManifest.totalScreens, cachedDisplayManifest.screenMap.length);
+    const cachedScreenMap = normalizeScreenMapForTotalScreens(
+      cachedDisplayManifest.screenMap,
+      cachedTotalScreens
+    );
+
+    if (cachedTotalScreens > 1 && detectedScreens.length < cachedTotalScreens) {
+      logger.warn(
+        `[MultiKiosk] Cached revision expects ${cachedTotalScreens} screen(s) but agent detected ${detectedScreens.length}. ` +
+        'The agent will still resume the last good multi-screen layout from cache.'
+      );
+    }
+
+    if (cachedScreenMap.length > 0) {
+      lastKnownTotalScreens = cachedTotalScreens;
+      watchdog.setMultiScreenActive(true);
+      multiScreenKiosk.applyScreenMap(cachedScreenMap, identity).then(() => {
+        logger.info(
+          `[MultiKiosk] Resumed cached multi-screen revision ${cachedDisplayManifest.revision} ` +
+          `(${cachedDisplayManifest.templateType}) before server sync`
+        );
+      }).catch((err) => {
+        logger.error('[MultiKiosk] Failed to resume cached multi-screen revision:', err);
+        watchdog.setMultiScreenActive(false);
+      });
+    }
+  }
+
   // 6. Connect and start
-  wsClient.connect();
+  liveWsClient.connect();
   healthMonitor.start();
   watchdog.start();
   powerScheduler.start();
 
   // Send registration message once connected, then auto-launch kiosk
   const registerInterval = setInterval(() => {
-    if (wsClient.isConnected()) {
+    if (liveWsClient.isConnected()) {
       sendAgentRegister();
       clearInterval(registerInterval);
 
       // Fetch device config first to decide single vs multi-screen kiosk
       fetchDeviceConfig(config.serverUrl, identity, logger).then((deviceCfg) => {
+        refreshDisplayCache('startup-sync').catch(() => null);
+
         // Serial bridge
         if (deviceCfg && deviceCfg.comPort) {
           const comPort = deviceCfg.comPort;
@@ -630,7 +814,11 @@ async function main(): Promise<void> {
         }
       }).catch((err) => {
         logger.warn('Could not fetch device config:', err);
-        // Fallback: launch single kiosk if we can't reach server
+        if (displayCache.hasCurrentMultiScreenState()) {
+          logger.info('Keeping cached multi-screen revision active after config fetch failure');
+          return;
+        }
+        // Fallback: launch single kiosk if we can't reach server and no cached multi-screen exists
         if (config.kiosk && !config.kiosk.shellMode) {
           logger.info('Fallback: launching single kiosk browser...');
           kioskManager.launch().catch((e) => {
@@ -674,7 +862,8 @@ async function main(): Promise<void> {
     healthMonitor.stop();
     multiScreenKiosk.destroy();
     kioskManager.destroy();
-    wsClient.close();
+    liveWsClient.close();
+    localEventServer.stop();
     staticServer.stop();
     serviceLauncher?.stopAll();
     logger.info('Agent stopped.');
@@ -759,7 +948,8 @@ function handleServerMessage(
   watchdog?: Watchdog,
   startPresenceSensorFn?: (port?: string) => void,
   stopPresenceSensorFn?: () => void,
-  getTotalScreensHint?: () => number
+  getTotalScreensHint?: () => number,
+  refreshDisplayCacheFn?: (request: DisplayCacheRefreshRequest | string) => Promise<unknown>
 ): void {
   switch (msg.type) {
     case 'connected':
@@ -897,6 +1087,23 @@ function handleServerMessage(
       if (msg.payload && powerScheduler) {
         logger.info('Received power schedule update from server');
         powerScheduler.updateSchedule(msg.payload as Partial<PowerScheduleConfig>);
+      }
+      break;
+    case 'agent:cache-refresh':
+      if (refreshDisplayCacheFn) {
+        const reason = typeof msg.payload?.reason === 'string'
+          ? msg.payload.reason
+          : 'server-refresh';
+        const requestId = typeof msg.payload?.requestId === 'string'
+          ? msg.payload.requestId
+          : undefined;
+        const appId = typeof msg.payload?.appId === 'string'
+          ? msg.payload.appId
+          : undefined;
+        logger.info(`[DisplayCache] Received cache refresh request: ${reason}`);
+        refreshDisplayCacheFn({ reason, requestId, appId }).catch((err) => {
+          logger.error(`[DisplayCache] Cache refresh failed for reason=${reason}:`, err);
+        });
       }
       break;
     default:

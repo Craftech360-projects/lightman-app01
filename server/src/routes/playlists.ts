@@ -1,6 +1,7 @@
 /// <reference path="../types/express.d.ts" />
 import path from 'path';
 import { Router } from 'express';
+import type { Request as ExpressRequest } from 'express';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js';
@@ -8,6 +9,7 @@ import { sendSuccess, sendCreated } from '../lib/response.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, authUserOrDevice, requireRole } from '../middleware/auth.js';
 import { pushToAdmins } from '../services/adminWs.js';
+import { touchAndRefreshAppsUsingPlaylist } from '../services/appRefresh.js';
 
 const router = Router();
 
@@ -83,6 +85,14 @@ function buildStorageUrl(siteId: string, contentType: string, contentId: string,
   }
   const filename = path.basename(filePath);
   return `/storage/${siteId}/${contentType}/${contentId}/v${version}/${filename}`;
+}
+
+function shouldSkipAppRefresh(req: ExpressRequest): boolean {
+  const raw = req.query.skip_app_refresh;
+  if (Array.isArray(raw)) {
+    return raw.some((value) => value === 'true' || value === '1');
+  }
+  return raw === 'true' || raw === '1';
 }
 
 // --- Routes ---
@@ -269,6 +279,7 @@ router.put(
         .update(updates)
         .returning('*');
 
+      await touchAndRefreshAppsUsingPlaylist(existingPlaylist.site_id, id, 'playlist-updated');
       sendSuccess(res, updatedPlaylist);
     } catch (err) {
       next(err);
@@ -303,6 +314,7 @@ router.delete(
           updated_at: db.fn.now(),
         });
 
+      await touchAndRefreshAppsUsingPlaylist(existingPlaylist.site_id, id, 'playlist-deleted');
       sendSuccess(res, { message: 'Playlist deactivated successfully' });
     } catch (err) {
       next(err);
@@ -408,6 +420,9 @@ router.post(
         timestamp: Date.now(),
       }, playlist.site_id);
 
+      if (!shouldSkipAppRefresh(req)) {
+        await touchAndRefreshAppsUsingPlaylist(playlist.site_id, id, 'playlist-item-added');
+      }
       sendCreated(res, responseItem);
     } catch (err) {
       next(err);
@@ -459,6 +474,9 @@ router.put(
         timestamp: Date.now(),
       }, playlist.site_id);
 
+      if (!shouldSkipAppRefresh(req)) {
+        await touchAndRefreshAppsUsingPlaylist(playlist.site_id, id, 'playlist-reordered');
+      }
       sendSuccess(res, { message: 'Items reordered successfully' });
     } catch (err) {
       next(err);
@@ -529,6 +547,9 @@ router.put(
         timestamp: Date.now(),
       }, playlist.site_id);
 
+      if (!shouldSkipAppRefresh(req)) {
+        await touchAndRefreshAppsUsingPlaylist(playlist.site_id, id, 'playlist-item-updated');
+      }
       sendSuccess(res, updatedItem);
     } catch (err) {
       next(err);
@@ -578,6 +599,9 @@ router.delete(
         timestamp: Date.now(),
       }, playlist.site_id);
 
+      if (!shouldSkipAppRefresh(req)) {
+        await touchAndRefreshAppsUsingPlaylist(playlist.site_id, id, 'playlist-item-removed');
+      }
       sendSuccess(res, { message: 'Item removed from playlist' });
     } catch (err) {
       next(err);

@@ -13,6 +13,7 @@ import { createAuditLog } from '../services/auditLog.js';
 import { sendToDevice } from '../services/displayWs.js';
 import { sendCommandToAgent } from '../services/agentWs.js';
 import { resolveWakeMac } from '../services/deviceWake.js';
+import { sendCacheRefreshToDevices } from '../services/appRefresh.js';
 
 const router = Router();
 
@@ -107,6 +108,21 @@ function checkSiteAccess(req: Express.Request & { user?: { role: string; site_id
   if (!req.user?.site_ids || !req.user.site_ids.includes(siteId)) {
     throw new ForbiddenError('No access to this site');
   }
+}
+
+function asRevisionToken(value: unknown, fallback: unknown): string {
+  const primary = typeof value === 'string' && value.trim().length > 0
+    ? value.trim()
+    : '';
+  if (primary) return primary;
+
+  if (fallback instanceof Date) {
+    return fallback.toISOString();
+  }
+  if (typeof fallback === 'string' && fallback.trim().length > 0) {
+    return fallback.trim();
+  }
+  return new Date().toISOString();
 }
 
 // --- Routes ---
@@ -478,6 +494,7 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
             timestamp: Date.now(),
           });
         }
+        await sendCacheRefreshToDevices([id], 'device-app-reassigned');
       } else {
         // Unassigned — send to idle
         sendToDevice(id, {
@@ -485,6 +502,7 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
           payload: { action: 'unassigned' },
           timestamp: Date.now(),
         });
+        await sendCacheRefreshToDevices([id], 'device-app-unassigned');
       }
 
       createAuditLog({
@@ -553,6 +571,8 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
       console.log(
         `[Devices] screenMap update for ${id}: ${screenMap.length} mapping(s), totalScreens=${totalScreens} — agent push ${sent ? 'sent' : 'agent offline'}`
       );
+
+      await sendCacheRefreshToDevices([id], 'device-screenmap-updated');
     }
 
     // Notify display app of config change via WebSocket (legacy config path)
@@ -635,7 +655,10 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         'devices.*',
         'apps.id as linked_app_id',
         'apps.template_type as app_template_type',
-        'apps.config as app_config'
+        'apps.config as app_config',
+        'apps.updated_at as app_updated_at',
+        db.raw(`to_char(apps.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as app_updated_at_token`),
+        db.raw(`to_char(devices.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as device_updated_at_token`)
       )
       .where('devices.id', id)
       .first();
@@ -647,7 +670,7 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
     const config = device.config || {};
 
     // Build assignedApp from the linked apps table (preferred) or legacy config
-    let assignedApp;
+    let assignedApp: Record<string, unknown> | null = null;
     if (device.linked_app_id) {
       const appConfig = typeof device.app_config === 'string'
         ? JSON.parse(device.app_config)
@@ -663,14 +686,18 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         appId: device.linked_app_id,
         templateType: device.app_template_type,
         instanceId: device.linked_app_id,
+        revision: `${device.linked_app_id}:${asRevisionToken(device.app_updated_at_token, device.app_updated_at || device.updated_at)}`,
+        updatedAt: device.app_updated_at || null,
         url: `/apps/${device.app_template_type}/${device.linked_app_id}`,
         config: appConfig,
       };
-    } else {
+    } else if (config.templateType || config.instanceId || config.appUrl || config.appConfig) {
       // Legacy fallback
       assignedApp = {
         templateType: config.templateType || null,
         instanceId: config.instanceId || null,
+        revision: `${config.instanceId || 'legacy'}:${asRevisionToken(device.device_updated_at_token, device.updated_at)}`,
+        updatedAt: device.updated_at || null,
         url: config.appUrl || null,
         config: config.appConfig || {},
       };

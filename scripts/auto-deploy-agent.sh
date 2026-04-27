@@ -28,6 +28,7 @@ ADMIN_EMAIL="${ADMIN_EMAIL:-admin@lightman.local}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
 
 AGENT_DIR="$LIGHTMAN_DIR/agent"
+DISPLAY_DIR="$LIGHTMAN_DIR/display"
 DEPLOY_STATE_FILE="$LIGHTMAN_DIR/.agent-deploy-hash"
 PLATFORMS="${PLATFORMS:-linux,windows}"
 FORCE_DEPLOY="${FORCE_DEPLOY:-0}"
@@ -73,11 +74,16 @@ GIT_SHORT=$(git rev-parse --short HEAD)
 DEPLOY_VERSION="${AGENT_VERSION}+${GIT_SHORT}"
 log "Building agent v${DEPLOY_VERSION}..."
 
+log "Building display bundle for agent package..."
+cd "$DISPLAY_DIR"
+npm install --silent 2>/dev/null || npm install 2>/dev/null
+npm run build
+
 # 5. Install ALL dependencies (dev needed for tsc), clean build, then prune to production
 cd "$AGENT_DIR"
 npm install --silent 2>/dev/null || npm install 2>/dev/null
 rm -rf dist
-npm run build
+npm run build:package
 npm prune --omit=dev --silent 2>/dev/null || npm prune --production --silent 2>/dev/null
 
 # 6. Create tarball (dist/, node_modules/, package.json — NO agent.config.json,
@@ -92,8 +98,7 @@ tar -czf "$TARBALL" \
   scripts/ \
   bin/ \
   nssm/ \
-  public/ \
-  2>/dev/null || true
+  public/
 
 TARBALL_SIZE=$(stat -f%z "$TARBALL" 2>/dev/null || stat -c%s "$TARBALL" 2>/dev/null)
 log "Tarball created: ${TARBALL} ($(( TARBALL_SIZE / 1024 ))KB)"

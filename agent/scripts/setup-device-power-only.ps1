@@ -7,6 +7,9 @@
 #
 # One-liner usage (when script is hosted):
 #   $env:LIGHTMAN_DEVICE_SLUG='kiosk-01'
+#   # Optional overrides (defaults: kiosk / Light123)
+#   $env:LIGHTMAN_AUTOLOGIN_USERNAME='kiosk'
+#   $env:LIGHTMAN_AUTOLOGIN_PASSWORD='Light123'
 #   irm 'http://192.168.10.100:3401/power.ps1' | iex
 
 param(
@@ -41,7 +44,19 @@ param(
     [string]$AdminPassword = 'admin123',
 
     [Parameter(Mandatory=$false)]
-    [bool]$InstallSsh = $true
+    [bool]$InstallSsh = $true,
+
+    [Parameter(Mandatory=$false)]
+    [string]$EnableAutoLogin = $(if ($env:LIGHTMAN_ENABLE_AUTOLOGIN) { $env:LIGHTMAN_ENABLE_AUTOLOGIN } else { 'true' }),
+
+    [Parameter(Mandatory=$false)]
+    [string]$DisableSleep = $(if ($env:LIGHTMAN_DISABLE_SLEEP) { $env:LIGHTMAN_DISABLE_SLEEP } else { 'true' }),
+
+    [Parameter(Mandatory=$false)]
+    [string]$AutoLoginUsername = $(if ($env:LIGHTMAN_AUTOLOGIN_USERNAME) { $env:LIGHTMAN_AUTOLOGIN_USERNAME } else { 'kiosk' }),
+
+    [Parameter(Mandatory=$false)]
+    [string]$AutoLoginPassword = $(if ($env:LIGHTMAN_AUTOLOGIN_PASSWORD) { $env:LIGHTMAN_AUTOLOGIN_PASSWORD } else { 'Light123' })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,6 +73,47 @@ function Require-Admin {
     )
     if (-not $isAdmin) {
         throw 'Run this script as Administrator.'
+    }
+}
+
+function Convert-PreferenceStringToBool {
+    param(
+        [Parameter(Mandatory=$false)]
+        [string]$Value,
+
+        [Parameter(Mandatory=$true)]
+        [bool]$DefaultValue
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        return $DefaultValue
+    }
+
+    switch ($Value.Trim().ToLowerInvariant()) {
+        '1' { return $true }
+        'true' { return $true }
+        'yes' { return $true }
+        'y' { return $true }
+        'on' { return $true }
+        '0' { return $false }
+        'false' { return $false }
+        'no' { return $false }
+        'n' { return $false }
+        'off' { return $false }
+        default { return $DefaultValue }
+    }
+}
+
+function Convert-SecureStringToPlainText {
+    param([Parameter(Mandatory=$true)][Security.SecureString]$SecureString)
+
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureString)
+    try {
+        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    } finally {
+        if ($bstr -ne [IntPtr]::Zero) {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
     }
 }
 
@@ -91,6 +147,116 @@ function Ensure-Node20 {
 function Ensure-Directory([string]$PathValue) {
     if (-not (Test-Path $PathValue)) {
         New-Item -Path $PathValue -ItemType Directory -Force | Out-Null
+    }
+}
+
+function Get-AutoLoginConfiguration {
+    $rawUsername = $AutoLoginUsername
+    if ([string]::IsNullOrWhiteSpace($rawUsername)) {
+        $rawUsername = 'kiosk'
+    }
+    if ([string]::IsNullOrWhiteSpace($rawUsername)) {
+        throw 'Auto-login username is required.'
+    }
+
+    $rawUsername = $rawUsername.Trim()
+    $userName = $rawUsername
+    $domainName = $env:COMPUTERNAME
+    $localUserName = $null
+
+    if ($rawUsername.Contains('\')) {
+        $parts = $rawUsername.Split('\', 2)
+        $domainName = $parts[0]
+        $userName = $parts[1]
+        if ($domainName -eq '.' -or $domainName -ieq 'localhost' -or $domainName -ieq $env:COMPUTERNAME) {
+            $domainName = $env:COMPUTERNAME
+            $localUserName = $userName
+        }
+    } elseif ($rawUsername.Contains('@')) {
+        $domainName = 'MicrosoftAccount'
+        $userName = $rawUsername
+    } else {
+        $localUserName = $rawUsername
+    }
+
+    $password = $AutoLoginPassword
+    if ($null -eq $password -or $password -eq '') {
+        $password = 'Light123'
+    }
+
+    return @{
+        RawUsername = $rawUsername
+        UserName = $userName
+        DefaultDomainName = $domainName
+        LocalUserName = $localUserName
+        Password = [string]$password
+    }
+}
+
+function Ensure-AutoLogin {
+    Write-Host '  Auto-login...' -NoNewline
+
+    try {
+        $config = Get-AutoLoginConfiguration
+        $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+
+        if ($config.LocalUserName) {
+            $existing = Get-LocalUser -Name $config.LocalUserName -ErrorAction SilentlyContinue
+            if (-not $existing) {
+                net user $config.LocalUserName $config.Password /add 2>$null | Out-Null
+            }
+            else {
+                net user $config.LocalUserName $config.Password 2>$null | Out-Null
+            }
+            net user $config.LocalUserName /expires:never 2>$null | Out-Null
+            try { Set-LocalUser -Name $config.LocalUserName -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+        }
+
+        $pwdLess = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
+        if (Test-Path $pwdLess) {
+            Set-ItemProperty -Path $pwdLess -Name 'DevicePasswordLessBuildVersion' -Value 0
+        }
+
+        $passport = 'HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork'
+        if (-not (Test-Path $passport)) {
+            New-Item -Path $passport -Force | Out-Null
+        }
+        Set-ItemProperty -Path $passport -Name 'Enabled' -Value 0
+
+        Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '1'
+        Set-ItemProperty -Path $winlogon -Name 'DefaultUserName' -Value $config.UserName
+        Set-ItemProperty -Path $winlogon -Name 'DefaultPassword' -Value $config.Password
+        Set-ItemProperty -Path $winlogon -Name 'DefaultDomainName' -Value $config.DefaultDomainName
+        Set-ItemProperty -Path $winlogon -Name 'DisableCAD' -Value 1
+        Set-ItemProperty -Path $winlogon -Name 'AutoRestartShell' -Value 1
+        Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'DisableAutomaticRestartSignOn' -Value 0
+
+        $script:ConfiguredAutoLoginUser = $config.RawUsername
+        Write-Host " enabled for $($config.RawUsername)" -ForegroundColor Green
+    } catch {
+        Write-Host " failed: $($_.Exception.Message)" -ForegroundColor Red
+        throw
+    }
+}
+
+function Disable-SleepSettings {
+    Write-Host '  Sleep/hibernate...' -NoNewline
+
+    try {
+        powercfg /change monitor-timeout-ac 0 2>&1 | Out-Null
+        powercfg /change monitor-timeout-dc 0 2>&1 | Out-Null
+        powercfg /change standby-timeout-ac 0 2>&1 | Out-Null
+        powercfg /change standby-timeout-dc 0 2>&1 | Out-Null
+        powercfg /change hibernate-timeout-ac 0 2>&1 | Out-Null
+        powercfg /change hibernate-timeout-dc 0 2>&1 | Out-Null
+        powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
+        powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 2>&1 | Out-Null
+        powercfg /SETACTIVE SCHEME_CURRENT 2>&1 | Out-Null
+
+        Write-Host ' disabled' -ForegroundColor Green
+    } catch {
+        Write-Host " failed: $($_.Exception.Message)" -ForegroundColor Red
+        throw
     }
 }
 
@@ -912,6 +1078,15 @@ if (-not $DeviceSlug) {
     throw 'DeviceSlug is required.'
 }
 
+$EnableAutoLoginFlag = Convert-PreferenceStringToBool -Value $EnableAutoLogin -DefaultValue $true
+$DisableSleepFlag = Convert-PreferenceStringToBool -Value $DisableSleep -DefaultValue $true
+$script:ConfiguredAutoLoginUser = $null
+$autoLoginDisplay = if ($EnableAutoLoginFlag) {
+    if ($AutoLoginUsername) { "$AutoLoginUsername / Light123" } else { 'kiosk / Light123' }
+} else {
+    'skip'
+}
+
 Write-Host ''
 Write-Host '============================================' -ForegroundColor Cyan
 Write-Host '  LIGHTMAN Power-Only Device Setup' -ForegroundColor Cyan
@@ -921,26 +1096,42 @@ Write-Host "  Server URL  : $Server"
 Write-Host "  Install dir : $InstallDir"
 Write-Host "  Service     : $ServiceName"
 Write-Host "  SSH         : $(if ($InstallSsh) { 'enable' } else { 'skip' })"
+Write-Host "  Auto-login  : $autoLoginDisplay"
+Write-Host "  Sleep       : $(if ($DisableSleepFlag) { 'disable' } else { 'leave normal' })"
 Write-Host ''
 
 Require-Admin
 
-Write-Host '[1/9] Checking Node.js...' -ForegroundColor Yellow
+Write-Host '[1/11] Checking Node.js...' -ForegroundColor Yellow
 Ensure-Node20
 
-Write-Host '[2/9] Configuring Wake-on-LAN settings...' -ForegroundColor Yellow
+Write-Host '[2/11] Configuring Wake-on-LAN settings...' -ForegroundColor Yellow
 Configure-WolSettings
 
-Write-Host '[3/9] Preparing directories...' -ForegroundColor Yellow
+Write-Host '[3/11] Configuring auto-login...' -ForegroundColor Yellow
+if ($EnableAutoLoginFlag) {
+    Ensure-AutoLogin
+} else {
+    Write-Host '  Auto-login skipped' -ForegroundColor DarkGray
+}
+
+Write-Host '[4/11] Disabling sleep/hibernate...' -ForegroundColor Yellow
+if ($DisableSleepFlag) {
+    Disable-SleepSettings
+} else {
+    Write-Host '  Sleep changes skipped' -ForegroundColor DarkGray
+}
+
+Write-Host '[5/11] Preparing directories...' -ForegroundColor Yellow
 Ensure-Directory $InstallDir
 Ensure-Directory $LogDir
 Ensure-Directory $NssmDir
 
 $nssmExe = Join-Path $NssmDir 'nssm.exe'
-Write-Host '[4/9] Cleaning existing power-agent service (if any)...' -ForegroundColor Yellow
+Write-Host '[6/11] Cleaning existing power-agent service (if any)...' -ForegroundColor Yellow
 Stop-And-Remove-Service -Name $ServiceName -NssmExePath $nssmExe
 
-Write-Host '[5/9] Installing agent runtime...' -ForegroundColor Yellow
+Write-Host '[7/11] Installing agent runtime...' -ForegroundColor Yellow
 $localSource = Resolve-SourceAgentDir
 if ($localSource) {
     Install-Agent-FromLocal -LocalAgentDir $localSource
@@ -948,17 +1139,17 @@ if ($localSource) {
     Install-Agent-FromServer
 }
 
-Write-Host '[6/9] Ensuring dependencies and NSSM...' -ForegroundColor Yellow
+Write-Host '[8/11] Ensuring dependencies and NSSM...' -ForegroundColor Yellow
 Ensure-Dependencies
 $nssmExe = Ensure-Nssm
 
-Write-Host '[7/9] Writing power-only agent config...' -ForegroundColor Yellow
+Write-Host '[9/11] Writing power-only agent config...' -ForegroundColor Yellow
 Write-PowerOnlyConfig
 
-Write-Host '[8/9] Installing and starting Windows service...' -ForegroundColor Yellow
+Write-Host '[10/11] Installing and starting Windows service...' -ForegroundColor Yellow
 $svc = Install-PowerService -NssmExePath $nssmExe
 
-Write-Host '[9/9] Enabling SSH access...' -ForegroundColor Yellow
+Write-Host '[11/11] Enabling SSH access...' -ForegroundColor Yellow
 $sshReady = $true
 if ($InstallSsh) {
     $sshReady = Ensure-SshServer
@@ -977,19 +1168,23 @@ Write-Host "  Device slug : $DeviceSlug"
 Write-Host "  Server URL  : $Server"
 Write-Host "  Service     : $($svc.Status)"
 Write-Host "  SSH         : $(if ($InstallSsh -and $sshReady) { 'READY' } elseif ($InstallSsh) { 'FAILED' } else { 'SKIPPED' })"
+Write-Host "  Auto-login  : $(if ($EnableAutoLoginFlag) { "ENABLED ($script:ConfiguredAutoLoginUser)" } else { 'SKIPPED' })"
+Write-Host "  Sleep       : $(if ($DisableSleepFlag) { 'DISABLED' } else { 'UNCHANGED' })"
 Write-Host "  Logs        : $LogDir"
 Write-Host ''
 Write-Host 'What this script changed:' -ForegroundColor DarkGray
 Write-Host '  - Applied WOL-ready network/power settings' -ForegroundColor DarkGray
+Write-Host "  - Enabled Windows auto-login$(if ($EnableAutoLoginFlag -and $script:ConfiguredAutoLoginUser) { " for $script:ConfiguredAutoLoginUser" } elseif ($EnableAutoLoginFlag) { '' } else { ' (skipped)' })" -ForegroundColor DarkGray
+Write-Host "  - Disabled sleep/hibernate timeouts$(if ($DisableSleepFlag) { '' } else { ' (skipped)' })" -ForegroundColor DarkGray
 Write-Host '  - Installed a separate LIGHTMAN power agent service' -ForegroundColor DarkGray
 Write-Host '  - Enabled OpenSSH for normal remote access' -ForegroundColor DarkGray
 Write-Host '  - Enabled provisioning/connection for power commands' -ForegroundColor DarkGray
-Write-Host '  - Did NOT enable kiosk mode or shell replacement' -ForegroundColor DarkGray
-Write-Host '  - Did NOT apply display hardening/lock-screen tweaks' -ForegroundColor DarkGray
-Write-Host '  - Did NOT change local login behavior or remove user passwords' -ForegroundColor DarkGray
+Write-Host '  - Did NOT enable kiosk shell replacement or full hardening' -ForegroundColor DarkGray
+Write-Host '  - Did NOT remove passwords or lock down the desktop' -ForegroundColor DarkGray
 Write-Host ''
 Write-Host 'Next:' -ForegroundColor DarkGray
 Write-Host '  1) In LIGHTMAN admin, confirm device appears as connected.' -ForegroundColor DarkGray
 Write-Host '  2) Use Power On / Power Off / Restart from Device Detail.' -ForegroundColor DarkGray
 Write-Host '  3) Connect over SSH with an existing Windows admin account or installed admin key.' -ForegroundColor DarkGray
+Write-Host "  4) Reboot once to verify auto-login for $(if ($script:ConfiguredAutoLoginUser) { $script:ConfiguredAutoLoginUser } else { 'the selected account' })." -ForegroundColor DarkGray
 Write-Host ''

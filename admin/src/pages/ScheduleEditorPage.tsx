@@ -122,6 +122,40 @@ function buildCron(parts: CronParts): string {
   return `${parts.minute} ${parts.hour} ${parts.dom} ${parts.month} ${parts.dow}`;
 }
 
+function isConcreteCronNumber(value: string, min: number, max: number): boolean {
+  if (!/^\d+$/.test(value)) return false;
+  const num = parseInt(value, 10);
+  return num >= min && num <= max;
+}
+
+function hasConcreteTime(parts: CronParts): boolean {
+  return isConcreteCronNumber(parts.hour, 0, 23) && isConcreteCronNumber(parts.minute, 0, 59);
+}
+
+function cronPartsToTimeValue(parts: CronParts): string {
+  if (!hasConcreteTime(parts)) return '';
+  return `${parts.hour.padStart(2, '0')}:${parts.minute.padStart(2, '0')}`;
+}
+
+function formatTimeValue(time: string): string {
+  const [hourStr, minuteStr] = time.split(':');
+  if (hourStr === undefined || minuteStr === undefined) return 'Custom time';
+
+  const hour = parseInt(hourStr, 10);
+  const minute = parseInt(minuteStr, 10);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return 'Custom time';
+
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const normalizedHour = hour % 12 || 12;
+  return `${normalizedHour}:${minute.toString().padStart(2, '0')} ${period}`;
+}
+
+function presetMatchesPattern(parts: CronParts, presetParts: CronParts): boolean {
+  return parts.dom === presetParts.dom
+    && parts.month === presetParts.month
+    && parts.dow === presetParts.dow;
+}
+
 function parseDowToSet(dow: string): Set<string> {
   if (dow === '*') return new Set();
   const expanded: string[] = [];
@@ -229,29 +263,44 @@ interface CronBuilderProps {
 
 function CronBuilder({ value, onChange }: CronBuilderProps) {
   const [mode, setMode] = useState<'preset' | 'custom'>('preset');
-  const [rawEdit, setRawEdit] = useState(false);
 
   const parts = useMemo(() => parseCron(value), [value]);
   const dowSet = useMemo(() => parseDowToSet(parts.dow), [parts.dow]);
+  const timeValue = useMemo(() => cronPartsToTimeValue(parts), [parts]);
 
   const activePreset = useMemo(() => {
     for (const preset of CRON_PRESETS) {
-      if (buildCron(preset.parts) === value) return preset.key;
+      if (presetMatchesPattern(parts, preset.parts)) return preset.key;
     }
     return null;
-  }, [value]);
+  }, [parts]);
 
   const handlePreset = useCallback((presetKey: string) => {
     const preset = CRON_PRESETS.find((p) => p.key === presetKey);
     if (preset) {
-      onChange(buildCron(preset.parts));
+      onChange(buildCron({
+        ...preset.parts,
+        hour: hasConcreteTime(parts) ? parts.hour : preset.parts.hour,
+        minute: hasConcreteTime(parts) ? parts.minute : preset.parts.minute,
+      }));
       setMode('preset');
     }
-  }, [onChange]);
+  }, [onChange, parts]);
 
   const updatePart = useCallback((key: keyof CronParts, val: string) => {
     const updated: CronParts = { ...parts, [key]: val };
     onChange(buildCron(updated));
+  }, [parts, onChange]);
+
+  const handleTimeChange = useCallback((nextTime: string) => {
+    const [nextHour, nextMinute] = nextTime.split(':');
+    if (nextHour === undefined || nextMinute === undefined) return;
+
+    onChange(buildCron({
+      ...parts,
+      hour: String(parseInt(nextHour, 10)),
+      minute: String(parseInt(nextMinute, 10)),
+    }));
   }, [parts, onChange]);
 
   const toggleDow = useCallback((day: string) => {
@@ -269,6 +318,22 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
 
   return (
     <div className="space-y-3">
+      <div>
+        <label className="block text-sm font-semibold text-surface-600 mb-1.5">Time</label>
+        <input
+          type="time"
+          value={timeValue}
+          step={60}
+          onChange={(e) => handleTimeChange(e.target.value)}
+          className="h-10 w-full px-3 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        />
+        <p className="text-xs text-surface-400 mt-1">
+          {timeValue
+            ? 'Pick the exact time for this schedule.'
+            : 'This cron uses an advanced time pattern. Choose a time here to convert it to an exact hour and minute.'}
+        </p>
+      </div>
+
       {/* Mode tabs */}
       <div className="flex items-center gap-1">
         <button
@@ -318,39 +383,6 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
       {/* Custom builder */}
       {mode === 'custom' && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-surface-600 mb-1.5">Hour</label>
-              <select
-                value={parts.hour}
-                onChange={(e) => updatePart('hour', e.target.value)}
-                className="h-10 w-full px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
-              >
-                <option value="*">Every hour</option>
-                {Array.from({ length: 24 }, (_, i) => (
-                  <option key={i} value={String(i)}>
-                    {i === 0 ? '12 AM' : i < 12 ? `${i} AM` : i === 12 ? '12 PM' : `${i - 12} PM`}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-surface-600 mb-1.5">Minute</label>
-              <select
-                value={parts.minute}
-                onChange={(e) => updatePart('minute', e.target.value)}
-                className="h-10 w-full px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
-              >
-                <option value="*">Every minute</option>
-                {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
-                  <option key={m} value={String(m)}>
-                    :{m.toString().padStart(2, '0')}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
           <div>
             <label className="block text-sm font-semibold text-surface-600 mb-1.5">Day of Week</label>
             <div className="flex flex-wrap gap-1">
@@ -392,31 +424,13 @@ function CronBuilder({ value, onChange }: CronBuilderProps) {
         </div>
       )}
 
-      {/* Preview + raw */}
+      {/* Preview */}
       <div className="rounded-xl border border-[var(--glass-border)] bg-surface-50 p-3">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-xs font-medium text-surface-500">Preview</span>
-          <button
-            type="button"
-            onClick={() => setRawEdit(!rawEdit)}
-            className="text-xs text-primary-600 hover:text-primary-700"
-          >
-            {rawEdit ? 'Hide raw' : 'Edit raw'}
-          </button>
-        </div>
+        <span className="text-xs font-medium text-surface-500">Preview</span>
         <p className="text-base text-surface-900 font-medium">{humanReadable}</p>
-        {rawEdit && (
-          <input
-            type="text"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="mt-2 h-10 w-full px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 font-mono focus:outline-none focus:ring-1 focus:ring-primary-500"
-            placeholder="* * * * *"
-          />
-        )}
-        {!rawEdit && (
-          <p className="text-xs text-surface-400 font-mono mt-0.5">{value}</p>
-        )}
+        <p className="text-xs text-surface-400 mt-0.5">
+          {timeValue ? `Scheduled time: ${formatTimeValue(timeValue)}` : 'Select a time to schedule this action.'}
+        </p>
       </div>
     </div>
   );
@@ -833,8 +847,8 @@ export function ScheduleEditorPage() {
         target_ids: form.target_ids,
         action: form.action,
         cron_expression: form.cron,
-        payload: parsedPayload,
         is_enabled: form.enabled,
+        ...(parsedPayload ? { payload: parsedPayload } : {}),
       };
 
       if (isEdit) {

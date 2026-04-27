@@ -1,15 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
+import { useDeviceSyncStore } from '../stores/deviceSync';
 import { api } from '../lib/api';
+import { adminWs } from '../lib/ws';
 import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { TemplateConfigPanel } from '../components/TemplateConfigPanel';
-import type { App, PlaylistItem } from '../lib/types';
+import { DeviceSyncBadge } from '../components/DeviceSyncBadge';
+import { useDeviceSyncTracking } from '../hooks/useDeviceSyncTracking';
+import type { App, Device, PlaylistItem } from '../lib/types';
 import {
   AppWindow,
   ChevronRight,
@@ -266,6 +270,63 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'diagnostics': {},
 };
 
+type SaveStatePhase = 'idle' | 'dirty' | 'saving' | 'updating' | 'waiting' | 'updated' | 'failed';
+
+interface AppSaveResponse extends App {
+  cache_refresh_device_ids?: string[];
+  cache_refresh_request_id?: string | null;
+}
+
+interface SaveState {
+  ackedDeviceIds: string[];
+  message: string;
+  phase: SaveStatePhase;
+  requestId: string | null;
+  targetDeviceIds: string[];
+}
+
+interface BufferedAgentRefreshResult {
+  changed: boolean;
+  error?: string;
+  success: boolean;
+}
+
+function createIdleSaveState(): SaveState {
+  return {
+    ackedDeviceIds: [],
+    message: '',
+    phase: 'idle',
+    requestId: null,
+    targetDeviceIds: [],
+  };
+}
+
+function createEditorSnapshot(
+  name: string,
+  templateType: string,
+  appConfig: Record<string, unknown>
+): string {
+  return JSON.stringify({
+    name,
+    templateType,
+    appConfig,
+  });
+}
+
+function getSyncStatusMessage(targetCount: number): string {
+  return targetCount <= 1 ? 'Syncing device' : `Syncing devices (${targetCount})`;
+}
+
+function getRenderStatusMessage(ackedCount: number, targetCount: number): string {
+  return targetCount <= 1
+    ? 'Rendering screen'
+    : `Rendering screens (${ackedCount}/${targetCount})`;
+}
+
+function getLiveStatusMessage(targetCount: number): string {
+  return targetCount <= 1 ? 'Live on screen' : 'Live on screens';
+}
+
 // ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
@@ -281,12 +342,208 @@ export function AppEditorPage() {
   const [name, setName] = useState('');
   const [templateType, setTemplateType] = useState('');
   const [appConfig, setAppConfig] = useState<Record<string, unknown>>({});
+  const [saveState, setSaveState] = useState<SaveState>(createIdleSaveState);
+  const saveStateRef = useRef<SaveState>(createIdleSaveState());
+  const lastSavedSnapshotRef = useRef<string | null>(null);
+  const bufferedAgentResultsRef = useRef<Map<string, Map<string, BufferedAgentRefreshResult>>>(new Map());
+  const bufferedRenderedRef = useRef<Map<string, Set<string>>>(new Map());
+  const markDeviceSyncing = useDeviceSyncStore((state) => state.markSyncing);
+  const markDeviceAgentOffline = useDeviceSyncStore((state) => state.markAgentOffline);
+  const deviceSyncStatuses = useDeviceSyncStore((state) => state.statuses);
 
   const { data: app, isLoading: appLoading } = useQuery({
     queryKey: ['app', id],
     queryFn: () => api.get<App & { device_count: number }>(`/apps/${id}`),
     enabled: !!id,
   });
+
+  const { data: devices = [] } = useQuery({
+    queryKey: ['devices', activeSiteId],
+    queryFn: () => api.get<Device[]>(`/devices?site_id=${activeSiteId}`),
+    enabled: !!activeSiteId && !!id,
+  });
+
+  const assignedDevices = devices
+    .filter((device) => device.app_id === id)
+    .sort((a, b) => a.display_name.localeCompare(b.display_name));
+
+  const assignedDeviceIds = assignedDevices.map((device) => device.id);
+
+  useDeviceSyncTracking(assignedDeviceIds);
+
+  useEffect(() => {
+    saveStateRef.current = saveState;
+  }, [saveState]);
+
+  useEffect(() => {
+    const nextState = createIdleSaveState();
+    lastSavedSnapshotRef.current = null;
+    saveStateRef.current = nextState;
+    setSaveState(nextState);
+  }, [id]);
+
+  const clearBufferedRequest = (requestId: string | null) => {
+    if (!requestId) return;
+    bufferedAgentResultsRef.current.delete(requestId);
+    bufferedRenderedRef.current.delete(requestId);
+  };
+
+  const applyBufferedRequestState = (state: SaveState): SaveState => {
+    if (state.phase !== 'updating' || !state.requestId || state.targetDeviceIds.length === 0) {
+      return state;
+    }
+
+    const requestId = state.requestId;
+    const bufferedAgentResults = bufferedAgentResultsRef.current.get(requestId);
+    const bufferedRendered = bufferedRenderedRef.current.get(requestId) || new Set<string>();
+
+    for (const deviceId of state.targetDeviceIds) {
+      const agentResult = bufferedAgentResults?.get(deviceId);
+      if (agentResult && !agentResult.success) {
+        return {
+          ...state,
+          message: agentResult.error || 'Agent update failed',
+          phase: 'failed',
+        };
+      }
+    }
+
+    const ackedDeviceIds = state.targetDeviceIds.filter((deviceId) => {
+      if (bufferedRendered.has(deviceId)) return true;
+      const agentResult = bufferedAgentResults?.get(deviceId);
+      return Boolean(agentResult && agentResult.success && agentResult.changed === false);
+    });
+
+    const finished = ackedDeviceIds.length >= state.targetDeviceIds.length;
+    return {
+      ...state,
+      ackedDeviceIds,
+      message: finished
+        ? getLiveStatusMessage(state.targetDeviceIds.length)
+        : getRenderStatusMessage(ackedDeviceIds.length, state.targetDeviceIds.length),
+      phase: finished ? 'updated' : 'updating',
+    };
+  };
+
+  useEffect(() => {
+    const unsubAgent = adminWs.on('agent:cache-refresh-result', (_event, data) => {
+      const event = data as { payload?: Record<string, unknown> } & Record<string, unknown>;
+      const payload = event.payload && typeof event.payload === 'object'
+        ? event.payload
+        : event;
+
+      const deviceId = typeof payload.deviceId === 'string' ? payload.deviceId : '';
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId : '';
+      const success = payload.success !== false;
+      const changed = payload.changed !== false;
+
+      if (!deviceId || !requestId) return;
+
+      const bufferedAgentResults = bufferedAgentResultsRef.current.get(requestId) || new Map<string, BufferedAgentRefreshResult>();
+      bufferedAgentResults.set(deviceId, {
+        changed,
+        ...(typeof payload.error === 'string' && payload.error ? { error: payload.error } : {}),
+        success,
+      });
+      bufferedAgentResultsRef.current.set(requestId, bufferedAgentResults);
+
+      const current = saveStateRef.current;
+      if (current.phase !== 'updating' || current.requestId !== requestId) {
+        return;
+      }
+      if (!current.targetDeviceIds.includes(deviceId)) {
+        return;
+      }
+
+      if (!success) {
+        const message = typeof payload.error === 'string' && payload.error
+          ? payload.error
+          : 'Agent update failed';
+        const nextState: SaveState = {
+          ...current,
+          message,
+          phase: 'failed',
+        };
+        saveStateRef.current = nextState;
+        setSaveState(nextState);
+        addToast('error', message);
+        clearBufferedRequest(requestId);
+        return;
+      }
+
+      const nextState = applyBufferedRequestState({
+        ...current,
+        ackedDeviceIds: changed
+          ? current.ackedDeviceIds
+          : current.ackedDeviceIds.includes(deviceId)
+            ? current.ackedDeviceIds
+            : [...current.ackedDeviceIds, deviceId],
+        message: changed
+          ? getRenderStatusMessage(current.ackedDeviceIds.length, current.targetDeviceIds.length)
+          : getLiveStatusMessage(current.targetDeviceIds.length),
+        phase: 'updating',
+      });
+
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
+
+      if (nextState.phase === 'updated') {
+        addToast('success', 'Assigned device updated on screen');
+        clearBufferedRequest(requestId);
+      }
+    });
+
+    const unsubDisplay = adminWs.on('display:revision-rendered', (_event, data) => {
+      const event = data as { payload?: Record<string, unknown> } & Record<string, unknown>;
+      const payload = event.payload && typeof event.payload === 'object'
+        ? event.payload
+        : event;
+
+      const deviceId = typeof payload.deviceId === 'string' ? payload.deviceId : '';
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId : '';
+
+      if (!deviceId || !requestId) return;
+
+      const bufferedRendered = bufferedRenderedRef.current.get(requestId) || new Set<string>();
+      bufferedRendered.add(deviceId);
+      bufferedRenderedRef.current.set(requestId, bufferedRendered);
+
+      const current = saveStateRef.current;
+      if (current.phase !== 'updating' || current.requestId !== requestId) {
+        return;
+      }
+      if (!current.targetDeviceIds.includes(deviceId)) {
+        return;
+      }
+
+      const ackedDeviceIds = current.ackedDeviceIds.includes(deviceId)
+        ? current.ackedDeviceIds
+        : [...current.ackedDeviceIds, deviceId];
+      const finished = ackedDeviceIds.length >= current.targetDeviceIds.length;
+
+      const nextState: SaveState = {
+        ...current,
+        ackedDeviceIds,
+        message: finished
+          ? getLiveStatusMessage(current.targetDeviceIds.length)
+          : getRenderStatusMessage(ackedDeviceIds.length, current.targetDeviceIds.length),
+        phase: finished ? 'updated' : 'updating',
+      };
+
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
+
+      if (finished) {
+        addToast('success', 'Assigned device updated on screen');
+        clearBufferedRequest(requestId);
+      }
+    });
+
+    return () => {
+      unsubAgent();
+      unsubDisplay();
+    };
+  }, [addToast]);
 
   useEffect(() => {
     if (!app) return;
@@ -366,7 +623,9 @@ export function AppEditorPage() {
               sourceLabel: docGroups[dIdx].sourceLabel || '',
               pages: docGroups[dIdx].pages,
             }));
-            setAppConfig({ ...merged, _timelineItems: items, _documents: docs });
+            const nextConfig = { ...merged, _timelineItems: items, _documents: docs };
+            lastSavedSnapshotRef.current = createEditorSnapshot(app.name, app.template_type, nextConfig);
+            setAppConfig(nextConfig);
           } else if (app.template_type === 'touch-scroll') {
             interface TouchScrollDocGroup {
               index: number;
@@ -441,16 +700,26 @@ export function AppEditorPage() {
                   translationPages: translationGroup?.pages || [],
                 };
               });
-              setAppConfig({ ...merged, _timelineItems: items, _documents: docs, contentMode: 'documents' });
+              const nextConfig = { ...merged, _timelineItems: items, _documents: docs, contentMode: 'documents' };
+              lastSavedSnapshotRef.current = createEditorSnapshot(app.name, app.template_type, nextConfig);
+              setAppConfig(nextConfig);
             } else {
-              setAppConfig({ ...merged, _timelineItems: items });
+              const nextConfig = { ...merged, _timelineItems: items };
+              lastSavedSnapshotRef.current = createEditorSnapshot(app.name, app.template_type, nextConfig);
+              setAppConfig(nextConfig);
             }
           } else {
-            setAppConfig({ ...merged, _timelineItems: items });
+            const nextConfig = { ...merged, _timelineItems: items };
+            lastSavedSnapshotRef.current = createEditorSnapshot(app.name, app.template_type, nextConfig);
+            setAppConfig(nextConfig);
           }
         })
-        .catch(() => setAppConfig(merged));
+        .catch(() => {
+          lastSavedSnapshotRef.current = createEditorSnapshot(app.name, app.template_type, merged);
+          setAppConfig(merged);
+        });
     } else {
+      lastSavedSnapshotRef.current = createEditorSnapshot(app.name, app.template_type, merged);
       setAppConfig(merged);
     }
   }, [app?.id, app?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -476,12 +745,15 @@ export function AppEditorPage() {
       const timelineItems = finalConfig._timelineItems as TimelineItem[] | undefined;
 
       if ((templateType === 'slideshow' || templateType === 'app03-touch-carousel' || templateType === 'touch-scroll') && timelineItems && timelineItems.length > 0) {
+        const batchPlaylistQuery = '?skip_app_refresh=true';
         const existingPlaylistId = finalConfig.playlistId as string | undefined;
         let playlistId: string;
         if (existingPlaylistId) {
           try {
             const existing = await api.get<{ items: Array<{ id: string }> }>(`/playlists/${existingPlaylistId}`);
-            for (const item of existing.items) await api.delete(`/playlists/${existingPlaylistId}/items/${item.id}`);
+            for (const item of existing.items) {
+              await api.delete(`/playlists/${existingPlaylistId}/items/${item.id}${batchPlaylistQuery}`);
+            }
             playlistId = existingPlaylistId;
           } catch {
             const newPlaylist = await api.post<{ id: string }>('/playlists', { site_id: activeSiteId, name: `${name} - slideshow` });
@@ -519,7 +791,7 @@ export function AppEditorPage() {
               ...(item.translationForDocumentIndex !== undefined ? { translationForDocumentIndex: item.translationForDocumentIndex } : {}),
             };
           }
-          await api.post(`/playlists/${playlistId}/items`, itemPayload);
+          await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, itemPayload);
         }
         finalConfig = { ...finalConfig, playlistId };
         delete (finalConfig as Record<string, unknown>)._timelineItems;
@@ -527,12 +799,15 @@ export function AppEditorPage() {
 
       const selectedContentIds = finalConfig._selectedContentIds as string[] | undefined;
       if ((templateType === 'media-explorer' || templateType === 'app06-media-browser') && selectedContentIds && selectedContentIds.length > 0) {
+        const batchPlaylistQuery = '?skip_app_refresh=true';
         const existingPlaylistId = finalConfig.playlistId as string | undefined;
         let playlistId: string;
         if (existingPlaylistId) {
           try {
             const existing = await api.get<{ items: Array<{ id: string }> }>(`/playlists/${existingPlaylistId}`);
-            for (const item of existing.items) await api.delete(`/playlists/${existingPlaylistId}/items/${item.id}`);
+            for (const item of existing.items) {
+              await api.delete(`/playlists/${existingPlaylistId}/items/${item.id}${batchPlaylistQuery}`);
+            }
             playlistId = existingPlaylistId;
           } catch {
             const newPlaylist = await api.post<{ id: string }>('/playlists', { site_id: activeSiteId, name: `${name} - media-explorer` });
@@ -545,7 +820,7 @@ export function AppEditorPage() {
         const duration = (finalConfig.defaultDuration as number) || 8;
         const transition = (finalConfig.transition as string) || 'fade';
         for (let i = 0; i < selectedContentIds.length; i++) {
-          await api.post(`/playlists/${playlistId}/items`, { content_id: selectedContentIds[i], position: i, duration_sec: duration, transition });
+          await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, { content_id: selectedContentIds[i], position: i, duration_sec: duration, transition });
         }
         finalConfig = { ...finalConfig, playlistId };
         delete (finalConfig as Record<string, unknown>)._selectedContentIds;
@@ -557,20 +832,151 @@ export function AppEditorPage() {
       if (finalConfig.schedule === null) delete (finalConfig as Record<string, unknown>).schedule;
 
       if (isNew) {
-        return api.post<App>('/apps', { site_id: activeSiteId, name, template_type: templateType, config: finalConfig });
+        return api.post<AppSaveResponse>('/apps', { site_id: activeSiteId, name, template_type: templateType, config: finalConfig });
       }
-      return api.put<App>(`/apps/${id}`, { name, config: finalConfig });
+      return api.put<AppSaveResponse>(`/apps/${id}`, { name, config: finalConfig });
     },
-    onSuccess: () => {
-      addToast('success', isNew ? 'App created' : 'App saved');
+    onMutate: () => {
+      const submittedSnapshot = createEditorSnapshot(name, templateType, appConfig);
+      const nextState: SaveState = {
+        ackedDeviceIds: [],
+        message: 'Saving changes',
+        phase: 'saving',
+        requestId: null,
+        targetDeviceIds: [],
+      };
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
+      return { submittedSnapshot };
+    },
+    onSuccess: (savedApp, _variables, context) => {
       queryClient.invalidateQueries({ queryKey: ['apps', activeSiteId] });
       queryClient.invalidateQueries({ queryKey: ['app', id] });
-      navigate('/apps', { replace: true });
+      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
+
+      if (!isNew && context?.submittedSnapshot) {
+        lastSavedSnapshotRef.current = context.submittedSnapshot;
+      }
+
+      if (isNew) {
+        const nextState = createIdleSaveState();
+        saveStateRef.current = nextState;
+        setSaveState(nextState);
+        addToast('success', 'App created');
+        navigate('/apps', { replace: true });
+        return;
+      }
+
+      const targetDeviceIds = Array.isArray(savedApp.cache_refresh_device_ids)
+        ? savedApp.cache_refresh_device_ids.filter((deviceId): deviceId is string => Boolean(deviceId))
+        : [];
+      const requestId = typeof savedApp.cache_refresh_request_id === 'string'
+        ? savedApp.cache_refresh_request_id
+        : null;
+
+      if (targetDeviceIds.length > 0 && requestId) {
+        markDeviceSyncing(targetDeviceIds, requestId);
+
+        for (const deviceId of targetDeviceIds) {
+          adminWs.send({ type: 'subscribe:device', payload: { deviceId } });
+        }
+
+        const nextState = applyBufferedRequestState({
+          ackedDeviceIds: [],
+          message: getSyncStatusMessage(targetDeviceIds.length),
+          phase: 'updating',
+          requestId,
+          targetDeviceIds,
+        });
+        saveStateRef.current = nextState;
+        setSaveState(nextState);
+        if (nextState.phase === 'updated') {
+          addToast('success', 'Assigned device updated on screen');
+          clearBufferedRequest(requestId);
+        } else {
+          addToast('info', targetDeviceIds.length === 1
+            ? 'App saved. Updating assigned device...'
+            : 'App saved. Updating assigned devices...'
+          );
+        }
+        return;
+      }
+
+      if ((app?.device_count || 0) > 0 || assignedDeviceIds.length > 0) {
+        markDeviceAgentOffline(assignedDeviceIds);
+        const nextState: SaveState = {
+          ackedDeviceIds: [],
+          message: 'Agent offline',
+          phase: 'waiting',
+          requestId: null,
+          targetDeviceIds: [],
+        };
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
+      addToast('warning', 'App saved, but no connected agent is available to confirm the update yet');
+      return;
+      }
+
+      const nextState: SaveState = {
+        ackedDeviceIds: [],
+        message: 'No device assigned',
+        phase: 'updated',
+        requestId: null,
+        targetDeviceIds: [],
+      };
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
+      addToast('info', 'App saved, but no devices are currently assigned to this app');
     },
     onError: (err) => {
+      const nextState: SaveState = {
+        ackedDeviceIds: [],
+        message: err instanceof Error ? err.message : 'Failed to save app',
+        phase: 'failed',
+        requestId: null,
+        targetDeviceIds: [],
+      };
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
       addToast('error', err instanceof Error ? err.message : 'Failed to save app');
+      clearBufferedRequest(saveStateRef.current.requestId);
     },
   });
+
+  useEffect(() => {
+    if (isNew) return;
+    if (!lastSavedSnapshotRef.current) return;
+    if (saveMutation.isPending) return;
+
+    const currentSnapshot = createEditorSnapshot(name, templateType, appConfig);
+    const matchesSaved = currentSnapshot === lastSavedSnapshotRef.current;
+    const current = saveStateRef.current;
+
+    if (matchesSaved) {
+      if (current.phase === 'dirty') {
+        const nextState = createIdleSaveState();
+        saveStateRef.current = nextState;
+        setSaveState(nextState);
+      }
+      return;
+    }
+
+    if (current.phase === 'saving') {
+      return;
+    }
+
+    if (current.phase !== 'dirty') {
+      const nextState: SaveState = {
+        ackedDeviceIds: [],
+        message: 'Unsaved changes',
+        phase: 'dirty',
+        requestId: null,
+        targetDeviceIds: [],
+      };
+      saveStateRef.current = nextState;
+      setSaveState(nextState);
+    }
+  }, [appConfig, isNew, name, saveMutation.isPending, templateType]);
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const deleteMutation = useMutation({
@@ -619,6 +1025,49 @@ export function AppEditorPage() {
   const selectedMeta = templateType ? getTemplateMeta(templateType) : null;
   const showTemplatePicker = isNew && !templateType;
   const showConfigView = templateType && TEMPLATE_DEFAULTS[templateType] !== undefined;
+  const isSaving = saveMutation.isPending || saveState.phase === 'saving';
+  const hasUnsavedChanges = isNew || saveState.phase === 'dirty' || saveState.phase === 'failed';
+  const disableSaveButton = !canSave || isSaving || saveState.phase === 'updating' || saveState.phase === 'waiting' || (!isNew && !hasUnsavedChanges);
+
+  const renderSaveButtonContent = (idleLabel: string) => {
+    if (isSaving) {
+      return (
+        <>
+          <Spinner size="sm" />
+          Saving...
+        </>
+      );
+    }
+
+    return (
+      <>
+        <Save className="h-4 w-4" />
+        {idleLabel}
+      </>
+    );
+  };
+
+  const renderAssignedDeviceStatus = (device: Device) => {
+    const syncStatus = deviceSyncStatuses[device.id];
+
+    if (syncStatus) {
+      return <DeviceSyncBadge status={syncStatus} />;
+    }
+
+    if (!device.agent_connected) {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+          Agent offline
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-surface-200 bg-white px-2.5 py-1 text-xs font-medium text-surface-500">
+        Waiting for save
+      </span>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -662,12 +1111,10 @@ export function AppEditorPage() {
             )}
             <Button
               onClick={() => saveMutation.mutate()}
-              loading={saveMutation.isPending}
-              disabled={!canSave}
+              disabled={disableSaveButton}
               className="h-9 px-5 rounded-xl text-sm"
             >
-              <Save className="h-4 w-4" />
-              {isNew ? 'Create App' : 'Save'}
+              {renderSaveButtonContent(isNew ? 'Create App' : 'Save')}
             </Button>
           </div>
         )}
@@ -818,6 +1265,49 @@ export function AppEditorPage() {
               )}
             </div>
 
+            {!isNew && (
+              <div className="bryzos-card rounded-2xl border border-surface-200/80 px-4 py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-surface-900">Assigned devices</h2>
+                    <p className="mt-1 text-xs text-surface-500">
+                      Live rollout status stays here for each device assigned to this app.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-surface-100 px-2.5 py-1 text-xs font-medium text-surface-600">
+                    {assignedDevices.length} device{assignedDevices.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {assignedDevices.length === 0 ? (
+                  <div className="mt-4 rounded-xl border border-dashed border-surface-200 bg-surface-50 px-4 py-3 text-sm text-surface-500">
+                    No devices are currently assigned to this app.
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-2">
+                    {assignedDevices.map((device) => (
+                      <div
+                        key={device.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-100 bg-white px-3 py-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-surface-900">
+                            {device.display_name}
+                          </div>
+                          <div className="text-xs text-surface-500">
+                            {device.type}
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          {renderAssignedDeviceStatus(device)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Configuration panel */}
             <TemplateConfigPanel
               template={templateType}
@@ -827,15 +1317,13 @@ export function AppEditorPage() {
             />
 
             {/* Bottom save bar */}
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               <Button
                 onClick={() => saveMutation.mutate()}
-                loading={saveMutation.isPending}
-                disabled={!canSave}
+                disabled={disableSaveButton}
                 className="h-10 px-6 rounded-xl text-sm"
               >
-                <Save className="h-4 w-4" />
-                {isNew ? 'Create App' : 'Save Changes'}
+                {renderSaveButtonContent(isNew ? 'Create App' : 'Save Changes')}
               </Button>
             </div>
           </motion.div>

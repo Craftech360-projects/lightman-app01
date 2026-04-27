@@ -29,6 +29,7 @@
     "dev": "tsx watch src/index.ts",
     "cms-agent": "node ./bin/cms-agent.js",
     "sync-display": "node ./scripts/sync-display.mjs",
+    "build:package": "npm run sync-display && tsc",
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
