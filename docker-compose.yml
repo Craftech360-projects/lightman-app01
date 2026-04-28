@@ -37,22 +37,7 @@ services:
     volumes:
       - ${HOST_STORAGE_PATH:-./server/storage}:/app/server/storage
       - ${HOST_AGENT_PATH:-./agent}:/app/agent
-      - ${HOST_DISPLAY_DIST_PATH:-./display/dist}:/app/display/dist
       - backups:/app/server/backups
-
-  lightman-admin:
-    build:
-      context: .
-      dockerfile: admin/Dockerfile
-    container_name: lightman-admin
-    restart: unless-stopped
-    network_mode: host
-    depends_on:
-      - lightman-app
-    environment:
-      VITE_HOST: 0.0.0.0
-      VITE_PORT: ${ADMIN_PORT:-3402}
-      VITE_PROXY_TARGET: http://127.0.0.1:${PORT:-3401}
 
 volumes:
   pgdata:
