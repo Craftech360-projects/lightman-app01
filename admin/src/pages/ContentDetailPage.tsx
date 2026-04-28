@@ -86,13 +86,38 @@ function ContentPreview({ content }: { content: Content }) {
 // ---------------------------------------------------------------------------
 
 interface UploadVersionDialogProps {
+  contentType: string;
   open: boolean;
   contentId: string;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVersionDialogProps) {
+function getVersionUploadAccept(contentType: string): string {
+  if (contentType === 'video') return 'video/*,.mov';
+  if (contentType === 'image') return 'image/*';
+  if (contentType === 'audio') return 'audio/*';
+  if (contentType === 'document') return '.pdf';
+  if (contentType === 'app') return '.zip';
+  return 'video/*,.mov,image/*,audio/*,.pdf,.zip';
+}
+
+function getVersionUploadHint(contentType: string): string {
+  if (contentType === 'video') return 'Allowed: video files, including MOV.';
+  if (contentType === 'image') return 'Allowed: image files.';
+  if (contentType === 'audio') return 'Allowed: audio files.';
+  if (contentType === 'document') return 'Allowed: PDF files.';
+  if (contentType === 'app') return 'Allowed: ZIP files.';
+  return 'Allowed: video, image, audio, PDF, or ZIP files.';
+}
+
+function UploadVersionDialog({
+  open,
+  contentId,
+  contentType,
+  onClose,
+  onSuccess,
+}: UploadVersionDialogProps) {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -249,13 +274,16 @@ function UploadVersionDialog({ open, contentId, onClose, onSuccess }: UploadVers
                     browse
                   </button>
                 </p>
+                <p className="mt-1 text-xs text-surface-400">
+                  {getVersionUploadHint(contentType)}
+                </p>
               </>
             )}
             <input
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="video/*,image/*,audio/*,.pdf,.doc,.docx"
+              accept={getVersionUploadAccept(contentType)}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) setFile(f);
@@ -638,6 +666,7 @@ export function ContentDetailPage() {
       <UploadVersionDialog
         open={uploadVersionOpen}
         contentId={id ?? ''}
+        contentType={content.type}
         onClose={() => setUploadVersionOpen(false)}
         onSuccess={handleVersionUploadSuccess}
       />

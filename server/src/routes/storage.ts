@@ -5,6 +5,7 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
+import { getResponseContentType, isValidStorageFilename } from '../lib/contentFiles.js';
 import { NotFoundError } from '../lib/errors.js';
 import { getStorage } from '../services/storageBackend.js';
 
@@ -12,8 +13,6 @@ const router = Router();
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAFE_SEGMENT = /^[a-zA-Z0-9_-]+$/;
-// Allow common upload filenames, including spaces, while still blocking path separators.
-const SAFE_FILENAME = /^[a-zA-Z0-9._ -]+$/;
 
 /**
  * GET /storage/:siteId/:contentType/:contentId/v:version/:filename
@@ -35,7 +34,7 @@ router.get(
         !SAFE_SEGMENT.test(contentType) ||
         !UUID_RE.test(contentId) ||
         !/^\d+$/.test(version) ||
-        !SAFE_FILENAME.test(filename)
+        !isValidStorageFilename(filename)
       ) {
         res.status(400).json({ error: 'Invalid path parameters' });
         return;
@@ -67,8 +66,7 @@ router.get(
         return;
       }
 
-      const ext = path.extname(filename).toLowerCase();
-      const contentTypeHeader = getContentType(ext);
+      const contentTypeHeader = getResponseContentType(filename, contentType);
 
       res.setHeader('Content-Type', contentTypeHeader);
       res.setHeader('Accept-Ranges', 'bytes');
@@ -129,8 +127,7 @@ router.get(
         throw new NotFoundError('File', key);
       }
 
-      const ext = path.extname(filename).toLowerCase();
-      const contentTypeHeader = getContentType(ext);
+      const contentTypeHeader = getResponseContentType(filename);
 
       res.setHeader('Content-Type', contentTypeHeader);
       res.setHeader('Cache-Control', 'public, max-age=300');
@@ -142,23 +139,5 @@ router.get(
     }
   }
 );
-
-/**
- * Get Content-Type header from file extension
- */
-function getContentType(ext: string): string {
-  const types: Record<string, string> = {
-    '.mp4': 'video/mp4',
-    '.webm': 'video/webm',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-    '.pdf': 'application/pdf',
-    '.zip': 'application/zip',
-  };
-
-  return types[ext] || 'application/octet-stream';
-}
 
 export default router;

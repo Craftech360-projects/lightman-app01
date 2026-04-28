@@ -3,6 +3,7 @@ import request from 'supertest';
 import { getTestApp } from '../helpers/testApp.js';
 import { getDb } from '../../lib/db.js';
 import { createMockKnex } from '../helpers/mockDb.js';
+import { storeFile } from '../../services/storage.js';
 import {
   generateTestToken,
   SUPER_ADMIN,
@@ -29,6 +30,9 @@ const testContent = {
   hash: 'abc123',
   metadata: { originalName: 'test.mp4', mimeType: 'video/mp4' },
 };
+
+const SPECIAL_FILENAME = 'My Clip #1 (final)+é.mov';
+const ENCODED_SPECIAL_FILENAME = 'My%20Clip%20%231%20(final)%2B%C3%A9.mov';
 
 describe('routes/content', () => {
   let app: ReturnType<typeof getTestApp>;
@@ -74,6 +78,26 @@ describe('routes/content', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data)).toBe(true);
+    });
+
+    it('returns encoded URLs for symbol-heavy filenames', async () => {
+      const token = generateTestToken(SUPER_ADMIN);
+      mockKnex._setTableData('users', [{ ...SUPER_ADMIN, token_valid_after: null }]);
+      mockKnex._setTableData('content', [{
+        ...testContent,
+        file_path: `${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${SPECIAL_FILENAME}`,
+        metadata: { originalName: SPECIAL_FILENAME, mimeType: 'video/quicktime' },
+      }]);
+
+      const res = await request(app)
+        .get('/api/content')
+        .query({ site_id: TEST_SITE_ID })
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data[0].url).toBe(
+        `/storage/${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${ENCODED_SPECIAL_FILENAME}`
+      );
     });
 
     it('returns 403 for user without site access', async () => {
@@ -151,6 +175,51 @@ describe('routes/content', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data).toBeDefined();
     });
+
+    it('accepts MOV uploads via extension fallback and returns an encoded URL', async () => {
+      const token = generateTestToken(CONTENT_MANAGER);
+      vi.mocked(storeFile).mockResolvedValueOnce({
+        filePath: `${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${SPECIAL_FILENAME}`,
+        fileSize: 2048,
+        hash: 'mov-hash',
+      });
+      mockKnex._setTableData('users', [{ ...CONTENT_MANAGER, token_valid_after: null }]);
+      mockKnex._setTableData('content', [{
+        ...testContent,
+        name: 'My Clip',
+      }]);
+      mockKnex._setTableData('content_versions', [{
+        id: 'v-mov',
+        content_id: TEST_CONTENT_ID,
+        version_number: 1,
+        file_path: `${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${SPECIAL_FILENAME}`,
+        file_size: 2048,
+        hash: 'mov-hash',
+        metadata: { originalName: SPECIAL_FILENAME, mimeType: 'video/quicktime' },
+      }]);
+
+      const res = await request(app)
+        .post('/api/content')
+        .set('Authorization', `Bearer ${token}`)
+        .field('site_id', TEST_SITE_ID)
+        .field('name', 'My Clip')
+        .field('description', 'QuickTime upload')
+        .attach('file', Buffer.from('fake mov content'), {
+          filename: SPECIAL_FILENAME,
+          contentType: 'application/octet-stream',
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.type).toBe('video');
+      expect(res.body.data.metadata).toEqual({
+        originalName: SPECIAL_FILENAME,
+        mimeType: 'video/quicktime',
+      });
+      expect(res.body.data.url).toBe(
+        `/storage/${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${ENCODED_SPECIAL_FILENAME}`
+      );
+    });
   });
 
   describe('GET /api/content/:id', () => {
@@ -180,6 +249,25 @@ describe('routes/content', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data).toBeDefined();
       expect(res.body.data.id).toBe(TEST_CONTENT_ID);
+    });
+
+    it('returns encoded detail URLs for symbol-heavy filenames', async () => {
+      const token = generateTestToken(SUPER_ADMIN);
+      mockKnex._setTableData('users', [{ ...SUPER_ADMIN, token_valid_after: null }]);
+      mockKnex._setTableData('content', [{
+        ...testContent,
+        file_path: `${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${SPECIAL_FILENAME}`,
+        metadata: { originalName: SPECIAL_FILENAME, mimeType: 'video/quicktime' },
+      }]);
+
+      const res = await request(app)
+        .get(`/api/content/${TEST_CONTENT_ID}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.url).toBe(
+        `/storage/${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${ENCODED_SPECIAL_FILENAME}`
+      );
     });
   });
 

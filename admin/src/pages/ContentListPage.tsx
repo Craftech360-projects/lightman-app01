@@ -47,6 +47,9 @@ function ContentIcon({ type }: { type: string }) {
   return <FileText className="h-4 w-4" />;
 }
 
+const CONTENT_UPLOAD_ACCEPT = 'video/*,.mov,image/*,audio/*,.pdf,.zip';
+const CONTENT_UPLOAD_HINT = 'Video, MOV, image, audio, PDF, or ZIP files';
+
 // ---------------------------------------------------------------------------
 // Upload Dialog
 // ---------------------------------------------------------------------------
@@ -233,7 +236,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
                   </button>
                 </p>
                 <p className="text-xs text-surface-400 mt-1">
-                  Video, image, or document files
+                  {CONTENT_UPLOAD_HINT}
                 </p>
               </>
             )}
@@ -241,7 +244,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept="video/*,image/*,audio/*,.pdf,.doc,.docx"
+              accept={CONTENT_UPLOAD_ACCEPT}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleFileSelect(f);
@@ -671,7 +674,7 @@ export function ContentListPage() {
           description={
             hasActiveFilters
               ? 'Try adjusting your search or filters.'
-              : 'Upload images, videos, or PDFs to use in apps and playlists. Supported: MP4, JPG, PNG, PDF.'
+              : 'Upload videos, MOVs, images, audio, PDFs, or ZIPs to use in apps and playlists.'
           }
           action={
             hasActiveFilters ? (

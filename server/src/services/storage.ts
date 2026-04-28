@@ -1,6 +1,7 @@
 import path from 'path';
 import crypto from 'crypto';
 import type { Readable } from 'stream';
+import { normalizeStorageFilename } from '../lib/contentFiles.js';
 import { getStorage } from './storageBackend.js';
 
 /**
@@ -13,7 +14,8 @@ export function getStorageKey(
   version: number,
   filename: string
 ): string {
-  return path.posix.join(siteId, contentType, contentId, `v${version}`, filename);
+  const safeFilename = normalizeStorageFilename(filename);
+  return path.posix.join(siteId, contentType, contentId, `v${version}`, safeFilename);
 }
 
 /** @deprecated Use getStorageKey — kept for backward compat */

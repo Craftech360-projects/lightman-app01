@@ -39,7 +39,11 @@ export function preloadVideo(url: string): Promise<void> {
 
 function isVideoUrl(url: string): boolean {
   const lower = url.toLowerCase().split('?')[0];
-  return lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.ogv') || lower.endsWith('.ogg');
+  return lower.endsWith('.mp4')
+    || lower.endsWith('.mov')
+    || lower.endsWith('.webm')
+    || lower.endsWith('.ogv')
+    || lower.endsWith('.ogg');
 }
 
 /**

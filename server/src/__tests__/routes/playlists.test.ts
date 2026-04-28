@@ -44,6 +44,9 @@ const TEST_ITEM = {
   config: null,
 };
 
+const SPECIAL_FILENAME = 'My Clip #1 (final)+é.mov';
+const ENCODED_SPECIAL_FILENAME = 'My%20Clip%20%231%20(final)%2B%C3%A9.mov';
+
 describe('Routes: /api/playlists', () => {
   let app: ReturnType<typeof getTestApp>;
   let mockKnex: ReturnType<typeof createMockKnex>;
@@ -157,7 +160,18 @@ describe('Routes: /api/playlists', () => {
     it('returns 200 with playlist details and items', async () => {
       mockKnex._setTableData('users', [{ token_valid_after: null }]);
       mockKnex._setTableData('playlists', [TEST_PLAYLIST]);
-      mockKnex._setTableData('playlist_items', []);
+      mockKnex._setTableData('playlist_items', [{
+        id: TEST_ITEM.id,
+        content_id: TEST_CONTENT_ID,
+        content_name: 'My Clip',
+        content_type: 'video',
+        position: 0,
+        duration_sec: 30,
+        transition: 'fade',
+        config: null,
+        current_version: 1,
+        file_path: `${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${SPECIAL_FILENAME}`,
+      }]);
 
       const res = await request(app)
         .get(`/api/playlists/${TEST_PLAYLIST_ID}`)
@@ -167,6 +181,9 @@ describe('Routes: /api/playlists', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data).toBeDefined();
       expect(res.body.data.items).toBeDefined();
+      expect(res.body.data.items[0].url).toBe(
+        `/storage/${TEST_SITE_ID}/video/${TEST_CONTENT_ID}/v1/${ENCODED_SPECIAL_FILENAME}`
+      );
     });
   });
 

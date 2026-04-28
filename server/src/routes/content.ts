@@ -1,13 +1,13 @@
 /// <reference path="../types/express.d.ts" />
 import { Router } from 'express';
-import path from 'path';
 import { z } from 'zod';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js';
+import { buildContentUrl } from '../lib/contentFiles.js';
 import { sendSuccess, sendCreated } from '../lib/response.js';
 import { validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
-import { createUploadMiddleware, getContentTypeFromMime } from '../middleware/upload.js';
+import { createUploadMiddleware, resolveUploadType } from '../middleware/upload.js';
 import { storeFile } from '../services/storage.js';
 import { touchAndRefreshAppsUsingContent } from '../services/appRefresh.js';
 
@@ -17,7 +17,7 @@ const upload = createUploadMiddleware();
 // --- Schemas ---
 const listContentSchema = z.object({
   site_id: z.string().uuid(),
-  type: z.enum(['video', 'image', 'audio', 'pdf', 'app']).optional(),
+  type: z.enum(['video', 'image', 'audio', 'document', 'app']).optional(),
   search: z.string().optional(),
 });
 
@@ -26,25 +26,6 @@ const updateContentSchema = z.object({
   description: z.string().optional(),
   is_active: z.boolean().optional(),
 });
-
-// --- Helpers ---
-
-function getFilenameFromPath(filePath: string): string {
-  return path.basename(filePath);
-}
-
-function buildContentUrl(
-  siteId: string,
-  type: string,
-  contentId: string,
-  version: number,
-  filePath: string
-): string {
-  if (filePath.startsWith('/demo-media/')) {
-    return filePath;
-  }
-  return `/storage/${siteId}/${type}/${contentId}/v${version}/${getFilenameFromPath(filePath)}`;
-}
 
 function checkSiteAccess(req: import('express').Request, siteId: string): void {
   if (req.user?.role === 'super_admin') return;
@@ -159,6 +140,10 @@ router.post(
       if (!file) {
         throw new ValidationError('File is required');
       }
+      const resolvedUpload = resolveUploadType({
+        filename: file.originalname,
+        mimeType: file.mimetype,
+      });
 
       // Validate multipart body fields manually
       const siteId = z.string().uuid().parse(req.body.site_id);
@@ -171,8 +156,7 @@ router.post(
       // Check site access
       checkSiteAccess(req, siteId);
 
-      // Determine content type from MIME
-      const contentType = getContentTypeFromMime(file.mimetype);
+      const contentType = resolvedUpload.contentType;
 
       const db = getDb();
 
@@ -195,7 +179,7 @@ router.post(
         contentType,
         contentId: content.id,
         version: 1,
-        filename: file.originalname,
+        filename: resolvedUpload.filename,
         buffer: file.buffer,
       });
 
@@ -208,8 +192,8 @@ router.post(
           file_size: fileSize,
           hash,
           metadata: {
-            originalName: file.originalname,
-            mimeType: file.mimetype,
+            originalName: resolvedUpload.filename,
+            mimeType: resolvedUpload.mimeType,
           },
           created_by: req.user!.id,
         })
@@ -369,6 +353,10 @@ router.post(
       if (!file) {
         throw new ValidationError('File is required');
       }
+      const resolvedUpload = resolveUploadType({
+        filename: file.originalname,
+        mimeType: file.mimetype,
+      });
 
       const db = getDb();
 
@@ -381,8 +369,8 @@ router.post(
       // Check site access
       checkSiteAccess(req, existing.site_id);
 
-      // Validate MIME type matches content type
-      const uploadedContentType = getContentTypeFromMime(file.mimetype);
+      // Validate the uploaded file type matches the existing content type.
+      const uploadedContentType = resolvedUpload.contentType;
       if (uploadedContentType !== existing.type) {
         throw new ValidationError(
           `File type mismatch: expected ${existing.type}, got ${uploadedContentType}`
@@ -397,7 +385,7 @@ router.post(
         contentType: existing.type,
         contentId: id,
         version: newVersion,
-        filename: file.originalname,
+        filename: resolvedUpload.filename,
         buffer: file.buffer,
       });
 
@@ -410,8 +398,8 @@ router.post(
           file_size: fileSize,
           hash,
           metadata: {
-            originalName: file.originalname,
-            mimeType: file.mimetype,
+            originalName: resolvedUpload.filename,
+            mimeType: resolvedUpload.mimeType,
           },
           created_by: req.user!.id,
         })

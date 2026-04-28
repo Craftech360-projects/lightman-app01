@@ -1,7 +1,7 @@
 /// <reference path="../types/express.d.ts" />
 import { Router } from 'express';
-import path from 'path';
 import { z } from 'zod';
+import { buildContentUrl } from '../lib/contentFiles.js';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js';
 import { sendSuccess } from '../lib/response.js';
@@ -47,19 +47,6 @@ interface ContentVersionRow {
 
 // --- Helpers ---
 
-function buildVersionUrl(
-  siteId: string,
-  contentType: string,
-  contentId: string,
-  versionNumber: number,
-  filePath: string
-): string {
-  if (filePath.startsWith('/demo-media/')) {
-    return filePath;
-  }
-  return `/storage/${siteId}/${contentType}/${contentId}/v${versionNumber}/${path.basename(filePath)}`;
-}
-
 function checkSiteAccess(req: import('express').Request, siteId: string): void {
   if (req.user?.role === 'super_admin') return;
   if (!req.user?.site_ids || !req.user.site_ids.includes(siteId)) {
@@ -100,7 +87,7 @@ router.get('/:id/versions', authUser, validateQuery(listVersionsSchema), async (
       id: v.id,
       contentId: v.content_id,
       version: v.version_number,
-      url: buildVersionUrl(
+      url: buildContentUrl(
         content.site_id,
         content.type,
         content.id,
@@ -155,7 +142,7 @@ router.get('/:id/versions/:versionId', authUser, async (req, res, next) => {
       id: version.id,
       contentId: version.content_id,
       version: version.version_number,
-      url: buildVersionUrl(
+      url: buildContentUrl(
         content.site_id,
         content.type,
         content.id,
@@ -272,7 +259,7 @@ router.post(
           id: targetVersion.id,
           contentId: targetVersion.content_id,
           version: targetVersion.version_number,
-          url: buildVersionUrl(
+          url: buildContentUrl(
             content.site_id,
             content.type,
             content.id,

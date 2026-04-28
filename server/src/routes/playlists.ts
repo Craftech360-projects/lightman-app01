@@ -1,8 +1,8 @@
 /// <reference path="../types/express.d.ts" />
-import path from 'path';
 import { Router } from 'express';
 import type { Request as ExpressRequest } from 'express';
 import { z } from 'zod';
+import { buildContentUrl } from '../lib/contentFiles.js';
 import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js';
 import { sendSuccess, sendCreated } from '../lib/response.js';
@@ -74,17 +74,6 @@ function checkSiteAccess(req: Express.Request & { user?: { role: string; site_id
   if (!req.user?.site_ids || !req.user.site_ids.includes(siteId)) {
     throw new ForbiddenError('No access to this site');
   }
-}
-
-/**
- * Build a storage URL for a content version file.
- */
-function buildStorageUrl(siteId: string, contentType: string, contentId: string, version: number, filePath: string): string {
-  if (filePath.startsWith('/demo-media/')) {
-    return filePath;
-  }
-  const filename = path.basename(filePath);
-  return `/storage/${siteId}/${contentType}/${contentId}/v${version}/${filename}`;
 }
 
 function shouldSkipAppRefresh(req: ExpressRequest): boolean {
@@ -220,7 +209,7 @@ router.get('/:id', authUserOrDevice, async (req, res, next) => {
       position: item.position,
       duration: item.duration_sec,
       transition: item.transition,
-      url: buildStorageUrl(
+      url: buildContentUrl(
         playlist.site_id,
         item.content_type,
         item.content_id,
@@ -403,7 +392,7 @@ router.post(
         duration: createdItem.duration_sec,
         transition: createdItem.transition,
         url: contentVersion
-          ? buildStorageUrl(
+          ? buildContentUrl(
               playlist.site_id,
               content.type,
               content.id,
