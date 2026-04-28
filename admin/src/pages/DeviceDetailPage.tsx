@@ -5,6 +5,7 @@ import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
 import { api } from '../lib/api';
 import { adminWs } from '../lib/ws';
+import { cronToHuman } from './ScheduleListPage';
 import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { AgentTab } from '../components/agent/AgentTab';
@@ -779,13 +780,13 @@ export function DeviceDetailPage() {
                   {deviceSchedules.map((sched) => (
                     <button
                       key={sched.id}
-                      onClick={() => navigate(`/schedules/${sched.id}`)}
+                      onClick={() => navigate(`/schedules/${sched.id}/edit`)}
                       className="w-full px-5 py-3 flex items-center gap-3 hover:bg-surface-50 transition-colors text-left"
                     >
                       <span className={`h-2 w-2 rounded-full shrink-0 ${sched.is_enabled ? 'bg-emerald-400' : 'bg-surface-300'}`} />
                       <div className="flex-1 min-w-0">
                         <div className="text-base font-medium text-surface-800 truncate">{sched.name}</div>
-                        <div className="text-sm text-surface-400">{sched.schedule_type} &middot; {sched.cron_expression}</div>
+                        <div className="text-sm text-surface-400">{sched.schedule_type} &middot; {cronToHuman(sched.cron_expression)}</div>
                       </div>
                       <span className={`text-sm font-medium px-2 py-0.5 rounded ${sched.is_enabled ? 'bg-emerald-500/5 text-emerald-500' : 'bg-surface-100 text-surface-500'}`}>
                         {sched.is_enabled ? 'Active' : 'Disabled'}

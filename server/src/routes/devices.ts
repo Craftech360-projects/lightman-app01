@@ -125,6 +125,35 @@ function asRevisionToken(value: unknown, fallback: unknown): string {
   return new Date().toISOString();
 }
 
+function deriveHeartbeatFields(device: Record<string, unknown>): Record<string, unknown> {
+  let config: Record<string, unknown> = {};
+  try {
+    config = typeof device.config === 'string'
+      ? JSON.parse(device.config)
+      : (device.config as Record<string, unknown> || {});
+  } catch {
+    config = {};
+  }
+
+  const hb = (config.lastHeartbeat && typeof config.lastHeartbeat === 'object')
+    ? config.lastHeartbeat as Record<string, unknown>
+    : null;
+
+  const heartbeatStatus = hb && typeof hb.status === 'string'
+    ? hb.status
+    : null;
+
+  const heartbeatTimestamp = hb && typeof hb.timestamp === 'number' && Number.isFinite(hb.timestamp)
+    ? new Date(hb.timestamp).toISOString()
+    : null;
+
+  return {
+    ...device,
+    heartbeat_status: heartbeatStatus,
+    last_heartbeat: heartbeatTimestamp,
+  };
+}
+
 // --- Routes ---
 
 /**
@@ -164,7 +193,7 @@ router.get('/', authUser, validateQuery(listDevicesSchema), async (req, res, nex
 
     const devices = await query.orderBy('devices.display_name', 'asc');
 
-    sendSuccess(res, devices);
+    sendSuccess(res, devices.map((d: Record<string, unknown>) => deriveHeartbeatFields(d)));
   } catch (err) {
     next(err);
   }
@@ -420,7 +449,7 @@ router.get('/:id', authUser, async (req, res, next) => {
 
     checkSiteAccess(req, device.site_id);
 
-    sendSuccess(res, device);
+    sendSuccess(res, deriveHeartbeatFields(device));
   } catch (err) {
     next(err);
   }

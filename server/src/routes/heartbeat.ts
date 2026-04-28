@@ -67,7 +67,6 @@ router.post('/:id/heartbeat', authDevice, validateBody(heartbeatSchema), async (
 
     const heartbeatData = req.body as z.infer<typeof heartbeatSchema>;
     const deviceStatus = mapDeviceStatus(heartbeatData.status);
-
     const db = getDb();
 
     await db('devices')

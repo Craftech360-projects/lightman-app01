@@ -58,6 +58,16 @@ export function useDeviceSyncTracking(deviceIds: string[]): void {
   useEffect(() => retainBridge(), []);
 
   useEffect(() => {
+    const prune = () => {
+      useDeviceSyncStore.getState().pruneStale();
+    };
+
+    prune();
+    const timer = window.setInterval(prune, 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     const ids = deviceIdsKey ? deviceIdsKey.split('|') : [];
     if (ids.length === 0) return;
 
