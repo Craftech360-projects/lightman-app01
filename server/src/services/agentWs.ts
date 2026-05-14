@@ -42,7 +42,6 @@ let pingInterval: NodeJS.Timeout | null = null;
 
 export function initAgentWs(server: Server): void {
   wss = new WebSocketServer({ noServer: true });
-  resetStaleAgentConnections();
 
   server.on('upgrade', (request, socket, head) => {
     const pathname = new URL(
@@ -118,11 +117,6 @@ export function sendCommandToAgent(
   return true;
 }
 
-export function isAgentConnected(deviceId: string): boolean {
-  const client = clients.get(deviceId);
-  return !!client && client.ws.readyState === WebSocket.OPEN;
-}
-
 /**
  * Send a command and wait for the agent's response.
  * Returns a Promise that resolves with the command result or rejects on timeout.
@@ -163,7 +157,7 @@ export function getAgentConnectedDevices(): string[] {
 
 export function getAgentClient(deviceId: string): { agentVersion?: string; capabilities?: Record<string, unknown> } | null {
   const client = clients.get(deviceId);
-  if (!client || client.ws.readyState !== WebSocket.OPEN) return null;
+  if (!client) return null;
   return {
     agentVersion: client.agentVersion,
     capabilities: client.capabilities,
@@ -562,23 +556,5 @@ function markDisconnected(deviceId: string): void {
     })
     .catch((err: unknown) =>
       console.error(`[AgentWS] Disconnect DB error: ${deviceId}`, err)
-    );
-}
-
-function resetStaleAgentConnections(): void {
-  const db = getDb();
-  db('devices')
-    .where({ agent_connected: true })
-    .update({
-      agent_connected: false,
-      updated_at: db.fn.now(),
-    })
-    .then((count: number) => {
-      if (count > 0) {
-        console.log(`[AgentWS] Cleared ${count} stale agent connection flag(s) on startup`);
-      }
-    })
-    .catch((err: unknown) =>
-      console.error('[AgentWS] Startup connection reset failed:', err)
     );
 }
