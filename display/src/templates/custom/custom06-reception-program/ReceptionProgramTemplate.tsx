@@ -57,6 +57,7 @@ interface ReceptionProgramTemplateProps {
 }
 
 const MAX_GUEST_NAMES = 8;
+const GUEST_NAMES_TEXT_COLOR = '#351A55';
 
 // ==========================================
 // Clock
@@ -248,17 +249,16 @@ function InfoView({ slide, accentColor, textColor, disableOpacity }: { slide: In
 function GuestNamesPanel({
   guestNames,
   textColor,
-  disableOpacity,
 }: {
   guestNames: string[];
   textColor: string;
-  disableOpacity: boolean;
 }) {
   if (guestNames.length === 0) return null;
 
-  const leftColumn = guestNames.slice(0, 4);
-  const rightColumn = guestNames.slice(4, 8);
-  const columns = [leftColumn, rightColumn];
+  const rows = Array.from({ length: 4 }).map((_, rowIndex) => [
+    guestNames[rowIndex * 2],
+    guestNames[rowIndex * 2 + 1],
+  ]);
 
   return (
     <div style={{
@@ -266,9 +266,8 @@ function GuestNamesPanel({
       padding: '28px 32px',
       borderRadius: 28,
       border: 'none',
-      backgroundColor: disableOpacity ? 'transparent' : 'rgba(7, 12, 24, 0.52)',
-      backdropFilter: disableOpacity ? undefined : 'blur(10px)',
-      boxShadow: disableOpacity ? 'none' : '0 20px 60px rgba(0, 0, 0, 0.25)',
+      backgroundColor: 'transparent',
+      boxShadow: 'none',
     }}>
       <div style={{
         display: 'grid',
@@ -276,37 +275,30 @@ function GuestNamesPanel({
         columnGap: 96,
         rowGap: 18,
       }}>
-        {columns.map((column, columnIndex) => (
-          <div key={columnIndex} style={{ display: 'grid', gap: 18 }}>
-            {Array.from({ length: 4 }).map((_, rowIndex) => {
-              const name = column[rowIndex];
-              return (
-                <div
-                  key={`${columnIndex}-${rowIndex}`}
-                  style={{
-                    minHeight: 96,
-                    padding: '22px 24px',
-                    borderRadius: 18,
-                    border: 'none',
-                    backgroundColor: 'transparent',
-                    color: textColor,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'flex-start',
-                    textAlign: 'left',
-                    fontSize: '2.6rem',
-                    lineHeight: 1.1,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                    opacity: name ? 1 : 0.2,
-                  }}
-                >
-                  {name || '\u00A0'}
-                </div>
-              );
-            })}
+        {rows.flatMap((row, rowIndex) => row.map((name, columnIndex) => (
+          <div
+            key={`${rowIndex}-${columnIndex}`}
+            style={{
+              minHeight: 96,
+              padding: '22px 24px',
+              borderRadius: 18,
+              border: 'none',
+              backgroundColor: 'transparent',
+              color: textColor,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-start',
+              textAlign: 'left',
+              fontSize: '2.6rem',
+              lineHeight: 1.1,
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+              opacity: name ? 1 : 0.2,
+            }}
+          >
+            {name || '\u00A0'}
           </div>
-        ))}
+        )))}
       </div>
     </div>
   );
@@ -479,6 +471,27 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
   const safeIndex = slideIndex < currentSlides.length ? slideIndex : 0;
   const currentSlide = currentSlides[safeIndex];
 
+  if (showGuestNames) {
+    return (
+      <div style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        backgroundColor: '#ffffff',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+        <GuestNamesPanel
+          guestNames={guestNames}
+          textColor={GUEST_NAMES_TEXT_COLOR}
+        />
+      </div>
+    );
+  }
+
   return (
     <div style={{
       position: 'relative', width: '100%', height: '100%',
@@ -544,24 +557,6 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
             <StateIndicator currentState={currentState} accentColor={accentColor} textColor={textColor} />
           </div>
         </>
-      )}
-
-      {showGuestNames && (
-        <div style={{
-          position: 'absolute',
-          inset: hideHeader ? '40px' : '120px 40px 40px',
-          zIndex: 11,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          pointerEvents: 'none',
-        }}>
-          <GuestNamesPanel
-            guestNames={guestNames}
-            textColor={textColor}
-            disableOpacity={disableOpacity}
-          />
-        </div>
       )}
 
       {/* Idle overlay */}

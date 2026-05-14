@@ -461,6 +461,38 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
 // Main Config Panel
 // ==========================================
 
+function getReceptionScreens(config: Record<string, unknown>): ScreenContent[] {
+  return (config.screens as ScreenContent[]) || [
+    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+  ];
+}
+
+export function Custom06ReceptionContentConfig({ config, onChange, siteId }: ConfigPanelProps) {
+  const { images, videos } = useConfigData(siteId);
+
+  const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+  const screens = getReceptionScreens(config);
+
+  const updateScreen = (idx: number, updated: ScreenContent) => {
+    const newScreens = [...screens];
+    newScreens[idx] = updated;
+    set('screens', newScreens);
+  };
+
+  return (
+    <ConfigSection id="screens" title="Screen Content" accentColor="#7c3aed"
+      description="Configure each of the 3 reception screens as welcome content, visitor information, guest names, or full-screen video.">
+      <div className="space-y-5">
+        {screens.map((screen, idx) => (
+          <ScreenEditor key={idx} screen={screen} onChange={(updated) => updateScreen(idx, updated)} images={images} videos={videos} siteId={siteId} />
+        ))}
+      </div>
+    </ConfigSection>
+  );
+}
+
 export function Custom06ReceptionConfig({ config, onChange, siteId }: ConfigPanelProps) {
   const { numberField, selectField, checkboxField } = useFieldHelpers(config, onChange);
   const { images, videos } = useConfigData(siteId);
@@ -468,11 +500,7 @@ export function Custom06ReceptionConfig({ config, onChange, siteId }: ConfigPane
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
 
   // Ensure screens array exists with 3 entries
-  const screens: ScreenContent[] = (config.screens as ScreenContent[]) || [
-    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-  ];
+  const screens: ScreenContent[] = getReceptionScreens(config);
 
   const updateScreen = (idx: number, updated: ScreenContent) => {
     const newScreens = [...screens];

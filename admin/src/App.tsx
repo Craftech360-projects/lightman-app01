@@ -26,6 +26,7 @@ import { RecycleBinPage } from './pages/RecycleBinPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { InstallationGuidePage } from './pages/InstallationGuidePage';
+import { ReceptionEditorPage } from './pages/ReceptionEditorPage';
 import { ToastContainer } from './components/ui/Toast';
 
 const queryClient = new QueryClient({
@@ -56,6 +57,14 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/change-password" element={<ChangePasswordPage />} />
+          <Route
+            path="/reception/:deviceId"
+            element={
+              <ProtectedRoute>
+                <ReceptionEditorPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             element={
               <ProtectedRoute>
