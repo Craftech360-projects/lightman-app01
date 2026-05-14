@@ -8,6 +8,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "db:export:json": "tsx src/tools/dbJson.ts export",
+    "db:import:json": "tsx src/tools/dbJson.ts import",
     "migrate": "knex migrate:latest --knexfile src/lib/knexfile.ts",
     "migrate:rollback": "knex migrate:rollback --knexfile src/lib/knexfile.ts",
     "migrate:make": "knex migrate:make --knexfile src/lib/knexfile.ts",

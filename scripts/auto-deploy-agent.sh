@@ -16,7 +16,7 @@
 # Required env vars (or set defaults below):
 #   LIGHTMAN_DIR    — path to the App01 repo (default: script's parent dir)
 #   LIGHTMAN_URL    — server base URL (default: http://localhost:3401)
-#   ADMIN_EMAIL     — admin login email (default: admin@lightman.local)
+#   ADMIN_EMAIL     — admin login email (default: admin@hilight.local)
 #   ADMIN_PASSWORD  — admin login password (default: admin123)
 
 set -euo pipefail
@@ -24,7 +24,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LIGHTMAN_DIR="${LIGHTMAN_DIR:-$(dirname "$SCRIPT_DIR")}"
 LIGHTMAN_URL="${LIGHTMAN_URL:-http://localhost:3401}"
-ADMIN_EMAIL="${ADMIN_EMAIL:-admin@lightman.local}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@hilight.local}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
 
 AGENT_DIR="$LIGHTMAN_DIR/agent"

@@ -32,6 +32,7 @@ import screenshotsRoutes from './routes/screenshots.js';
 import agentCommandsRoutes from './routes/agentCommands.js';
 import deviceLogsRoutes from './routes/deviceLogs.js';
 import agentUpdatesRoutes from './routes/agentUpdates.js';
+import dbTransferRoutes from './routes/dbTransfer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -359,6 +360,7 @@ export function createApp(): express.Application {
 
   // --- Agent update management routes ---
   app.use('/api/agent', agentUpdatesRoutes);
+  app.use('/api/db-transfer', dbTransferRoutes);
 
   // --- Serve pre-staged installers (Node.js, Chrome MSIs) for air-gapped setup ---
   // openssh.msi is served from storage/ (registered before static to take priority)

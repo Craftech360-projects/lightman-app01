@@ -1058,7 +1058,7 @@ try {
 # 0f. Admin login
 Write-Host '  Logging in...' -NoNewline
 try {
-    $login = Invoke-RestMethod "$Server/api/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"admin@lightman.local","password":"admin123"}' -TimeoutSec 10
+    $login = Invoke-RestMethod "$Server/api/auth/login" -Method Post -ContentType 'application/json' -Body '{"email":"admin@hilight.local","password":"admin123"}' -TimeoutSec 10
     $jwt = $login.data.token
     $authHeaders = @{ 'Authorization' = "Bearer $jwt" }
     Write-Host ' OK' -ForegroundColor Green

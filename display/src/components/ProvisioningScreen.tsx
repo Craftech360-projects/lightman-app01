@@ -207,7 +207,7 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
 
   if (state === 'checking') {
     return React.createElement('div', { style: containerStyle },
-      React.createElement('div', { style: logoStyle }, 'LIGHTMAN'),
+      React.createElement('div', { style: logoStyle }, 'HiLight'),
       React.createElement('div', { style: statusStyle }, 'Connecting to server...'),
       React.createElement('div', { style: slugStyle }, slug)
     );
@@ -215,7 +215,7 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
 
   if (state === 'error') {
     return React.createElement('div', { style: containerStyle },
-      React.createElement('div', { style: logoStyle }, 'LIGHTMAN'),
+      React.createElement('div', { style: logoStyle }, 'HiLight'),
       React.createElement('div', { style: errorStyle }, errorMsg),
       React.createElement('button', {
         style: retryButtonStyle,
@@ -231,7 +231,7 @@ function ProvisioningScreen(props: ProvisioningScreenProps) {
   });
 
   return React.createElement('div', { style: containerStyle },
-    React.createElement('div', { style: logoStyle }, 'LIGHTMAN'),
+    React.createElement('div', { style: logoStyle }, 'HiLight'),
     React.createElement('div', { style: { fontSize: '18px', marginBottom: '24px', opacity: 0.8 } },
       'Enter this code in the admin panel'),
     React.createElement('div', { style: codeContainerStyle }, codeDigits),

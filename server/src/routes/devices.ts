@@ -11,7 +11,7 @@ import { getPJLinkClient } from '../services/pjlink.js';
 import { getSSSPClient } from '../services/sssp.js';
 import { createAuditLog } from '../services/auditLog.js';
 import { sendToDevice } from '../services/displayWs.js';
-import { sendCommandToAgent } from '../services/agentWs.js';
+import { isAgentConnected, sendCommandToAgent } from '../services/agentWs.js';
 import { resolveWakeMac } from '../services/deviceWake.js';
 import { sendCacheRefreshToDevices } from '../services/appRefresh.js';
 
@@ -911,7 +911,15 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
     }
 
     // --- Agent-based power handling ---
-    if (existingDevice.agent_connected && (action === 'power_off' || action === 'restart')) {
+    const liveAgentConnected = isAgentConnected(id);
+    if (existingDevice.agent_connected && !liveAgentConnected) {
+      await db('devices').where({ id }).update({
+        agent_connected: false,
+        updated_at: db.fn.now(),
+      });
+    }
+
+    if (liveAgentConnected && (action === 'power_off' || action === 'restart')) {
       const agentCmd = action === 'power_off' ? 'system:shutdown' : 'system:reboot';
 
       // Import sendCommandToAgent dynamically to avoid circular deps
@@ -953,28 +961,32 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
       return;
     }
 
+    if (action === 'power_off' || action === 'restart') {
+      createAuditLog({
+        userId: req.user?.id,
+        siteId: existingDevice.site_id,
+        action: `device.${action}`,
+        entityType: 'device',
+        entityId: id,
+        details: { method: 'agent', delivered: false, reason: 'agent_not_connected' },
+      });
+
+      sendError(res, 502, `Cannot ${action.replace('_', ' ')} device because the agent is not connected`, 'AGENT_NOT_CONNECTED');
+      return;
+    }
+
     // --- Default device handling (WebSocket-based) ---
     const updates: Record<string, any> = {
       updated_at: db.fn.now(),
     };
 
-    if (action === 'power_off') {
-      updates.status = 'offline';
-    } else if (action === 'restart') {
-      updates.status = 'restarting';
-    }
-
     if (Object.keys(updates).length > 1) {
       await db('devices').where({ id }).update(updates);
     }
 
-    // Dispatch WebSocket command to the device
-    const wsCommand = action === 'power_on' ? 'command:activate'
-      : action === 'power_off' ? 'command:idle'
-      : 'command:reload';
-
+    // Only power_on reaches this fallback. power_off/restart require a live agent.
     const delivered = sendToDevice(id, {
-      type: wsCommand,
+      type: 'command:activate',
       payload: { action },
       timestamp: Date.now(),
     });

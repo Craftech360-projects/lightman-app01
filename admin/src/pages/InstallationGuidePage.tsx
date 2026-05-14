@@ -109,7 +109,7 @@ npx knex migrate:latest --knexfile src/lib/knexfile.ts`} />
           <CopyBlock code="npx knex seed:run --knexfile src/lib/knexfile.ts" />
           <Info>
             Default admin credentials:<br />
-            Email: <strong>admin@lightman.local</strong><br />
+            Email: <strong>admin@hilight.local</strong><br />
             Password: <strong>admin123</strong>
           </Info>
         </Step>

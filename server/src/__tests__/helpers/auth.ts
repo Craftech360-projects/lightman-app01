@@ -20,7 +20,7 @@ export interface TestUser {
 
 export const SUPER_ADMIN: TestUser = {
   id: 'a0000000-0000-0000-0000-000000000001',
-  email: 'admin@lightman.local',
+  email: 'admin@hilight.local',
   name: 'Super Admin',
   role: 'super_admin',
   site_ids: null,

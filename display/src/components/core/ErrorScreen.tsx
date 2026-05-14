@@ -139,7 +139,7 @@ export function ErrorScreen(props: ErrorScreenProps) {
     <div style={containerStyle}>
       <style dangerouslySetInnerHTML={{ __html: keyframes }} />
       <div style={contentStyle}>
-        <div style={logoStyle}>LIGHTMAN</div>
+        <div style={logoStyle}>HiLight</div>
         <div style={iconContainerStyle}>
           <span style={iconStyle}>!</span>
         </div>

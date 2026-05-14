@@ -38,7 +38,7 @@ param(
     [string]$SourceAgentDir = $env:LIGHTMAN_AGENT_DIR,
 
     [Parameter(Mandatory=$false)]
-    [string]$AdminEmail = 'admin@lightman.local',
+    [string]$AdminEmail = 'admin@hilight.local',
 
     [Parameter(Mandatory=$false)]
     [string]$AdminPassword = 'admin123',

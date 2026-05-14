@@ -42,7 +42,7 @@ export async function seed(knex: Knex): Promise<void> {
 
   const [user] = await knex('users')
     .insert({
-      email: 'admin@lightman.local',
+      email: 'admin@hilight.local',
       password_hash: passwordHash,
       name: 'Admin',
       role: 'super_admin',

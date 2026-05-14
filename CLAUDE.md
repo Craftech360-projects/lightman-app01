@@ -40,6 +40,7 @@ docker run -d --name lightman-app --net=host \
   -e NODE_ENV=production \
   -e JWT_SECRET='CHANGE_ME_TO_A_STRONG_RANDOM_STRING_AT_LEAST_32_CHARS' \
   -e CORS_ORIGIN='*' \
+  --restart unless-stopped \
   lightman-app
 ```
 
@@ -206,7 +207,7 @@ sshpass -p '12345Six' ssh wipro@100.124.40.69 \
 ### Server
 - **SSH**: `sshpass -p '12345Six' ssh wipro@100.124.40.69` (via Tailscale)
 - **Admin UI**: `http://192.168.10.100:3401` (LAN) or `http://100.124.40.69:3401` (Tailscale)
-- **Admin Login**: `admin@lightman.local` / `admin123`
+- **Admin Login**: `admin@hilight.local` / `admin123`
 
 ### Kiosks (via server jump)
 - **User**: `kiosk` / **Password**: `Light123`

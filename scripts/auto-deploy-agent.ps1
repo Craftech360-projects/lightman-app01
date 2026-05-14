@@ -88,7 +88,7 @@ if (-not $LightmanDir) {
 }
 
 $LightmanUrl = Resolve-Default $LightmanUrl "LIGHTMAN_URL" "http://localhost:3401"
-$AdminEmail = Resolve-Default $AdminEmail "ADMIN_EMAIL" "admin@lightman.local"
+$AdminEmail = Resolve-Default $AdminEmail "ADMIN_EMAIL" "admin@hilight.local"
 $AdminPassword = Resolve-Default $AdminPassword "ADMIN_PASSWORD" "admin123"
 $Platforms = Resolve-Default $Platforms "PLATFORMS" "windows"
 $forceDeploy = $Force.IsPresent -or ([Environment]::GetEnvironmentVariable("FORCE_DEPLOY") -eq "1")

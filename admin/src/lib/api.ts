@@ -130,6 +130,28 @@ class ApiClient {
       body: formData,
     });
   }
+
+  async getBlob(path: string): Promise<Blob> {
+    const token = useAuthStore.getState().token;
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${BASE_URL}${path}`, { headers });
+    if (!response.ok) {
+      let message = `Request failed: ${response.status}`;
+      try {
+        const json = await response.json() as ApiErrorResponse;
+        if (json.error) message = json.error;
+      } catch {
+        // ignore parse failure
+      }
+      throw new Error(message);
+    }
+
+    return response.blob();
+  }
 }
 
 export const api = new ApiClient();

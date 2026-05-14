@@ -7,7 +7,7 @@ export async function up(knex: Knex): Promise<void> {
 
   // Set flag for the default admin user
   await knex('users')
-    .where({ email: 'admin@lightman.local' })
+    .where({ email: 'admin@hilight.local' })
     .update({ must_change_password: true });
 }
 

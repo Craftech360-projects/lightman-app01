@@ -87,7 +87,7 @@ export function LoadingScreen(props: LoadingScreenProps) {
   return (
     <div style={containerStyle}>
       <style dangerouslySetInnerHTML={{ __html: keyframes }} />
-      <div style={logoStyle}>LIGHTMAN</div>
+      <div style={logoStyle}>HiLight</div>
       <div style={spinnerContainerStyle}>
         <div style={spinnerStyle} />
         <div style={dotStyle} />

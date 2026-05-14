@@ -151,7 +151,7 @@ export function IdleScreen({ isIdle, idle, className }: IdleScreenProps) {
       )}
       <div style={scrimStyle} />
       <div style={contentStyle}>
-        <div style={titleStyle}>LIGHTMAN</div>
+        <div style={titleStyle}>HiLight</div>
         <div style={subtitleStyle}>Museum Experience</div>
       </div>
       <div style={hintStyle}>Touch to explore</div>

@@ -10,7 +10,7 @@ import { validateQuery, validateBody } from '../middleware/validate.js';
 import { getDb } from '../lib/db.js';
 import { getStorage } from '../services/storageBackend.js';
 import semver from 'semver';
-import { sendCommandToAgent } from '../services/agentWs.js';
+import { getAgentConnectedDevices, sendCommandToAgent } from '../services/agentWs.js';
 
 const router = Router();
 
@@ -291,6 +291,7 @@ router.get(
       }
       const devices = await query.orderBy('slug', 'asc');
 
+      const liveAgentIds = new Set(getAgentConnectedDevices());
       const result = devices.map((d: Record<string, unknown>) => {
         const health = typeof d.last_health === 'string' ? JSON.parse(d.last_health as string) : d.last_health;
         const platform = (health as Record<string, unknown>)?.platform as string || 'windows';
@@ -314,11 +315,13 @@ router.get(
             : (currentVersion === latestVersion ? 'up_to_date' : 'update_available');
         }
 
+        const liveConnected = liveAgentIds.has(d.id as string);
+
         return {
           id: d.id,
           slug: d.slug,
           display_name: d.display_name,
-          agent_connected: d.agent_connected,
+          agent_connected: liveConnected,
           status: d.status,
           platform,
           current_version: currentVersion,
@@ -327,6 +330,16 @@ router.get(
           last_seen: d.last_seen,
         };
       });
+
+      const staleConnectedIds = devices
+        .filter((d: Record<string, unknown>) => d.agent_connected && !liveAgentIds.has(d.id as string))
+        .map((d: Record<string, unknown>) => d.id as string);
+      if (staleConnectedIds.length > 0) {
+        db('devices')
+          .whereIn('id', staleConnectedIds)
+          .update({ agent_connected: false, updated_at: db.fn.now() })
+          .catch((err: unknown) => console.error('[AgentStatus] Failed to clear stale agent flags:', err));
+      }
 
       sendSuccess(res, {
         latest_versions: latestByPlatform,
@@ -378,6 +391,8 @@ router.post(
 
       const results: Array<{ id: string; slug: string; delivered: boolean; error?: string }> = [];
 
+      const liveAgentIds = new Set(getAgentConnectedDevices());
+
       for (const device of devices) {
         const deviceId = device.id as string;
         const slug = device.slug as string;
@@ -395,7 +410,13 @@ router.post(
           continue;
         }
 
-        if (!device.agent_connected) {
+        if (!liveAgentIds.has(deviceId)) {
+          if (device.agent_connected) {
+            db('devices')
+              .where({ id: deviceId })
+              .update({ agent_connected: false, updated_at: db.fn.now() })
+              .catch((err: unknown) => console.error('[AgentUpdate] Failed to clear stale agent flag:', err));
+          }
           results.push({ id: deviceId, slug, delivered: false, error: 'Agent not connected' });
           continue;
         }

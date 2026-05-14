@@ -7,6 +7,8 @@ import {
   Link2,
   Server,
   Shield,
+  Upload,
+  Download,
   Copy,
   Check,
   Building2,
@@ -19,10 +21,12 @@ import {
   Calendar,
   Activity,
   ChevronRight,
+  Database,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
+import { useAuthStore } from '../stores/auth';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Spinner } from '../components/ui/Spinner';
@@ -392,6 +396,118 @@ function SystemInfo({ site }: { site: Site }) {
   );
 }
 
+function DataTransferSection() {
+  const addToast = useToastStore((s) => s.addToast);
+  const userRole = useAuthStore((s) => s.user?.role);
+  const [importFile, setImportFile] = useState<File | null>(null);
+
+  const exportMutation = useMutation({
+    mutationFn: async () => {
+      const payload = await api.get<Record<string, unknown>>('/db-transfer/export');
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `lightman-db-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    },
+    onSuccess: () => addToast('success', 'Database JSON export downloaded'),
+    onError: (err: Error) => addToast('error', err.message),
+  });
+
+  const importMutation = useMutation({
+    mutationFn: async () => {
+      if (!importFile) {
+        throw new Error('Select a JSON file first');
+      }
+      const formData = new FormData();
+      formData.append('file', importFile);
+      return api.upload<{ imported: boolean; filename: string; size: number }>('/db-transfer/import', formData);
+    },
+    onSuccess: () => {
+      addToast('success', 'Database JSON imported');
+      setImportFile(null);
+    },
+    onError: (err: Error) => addToast('error', err.message),
+  });
+
+  const disabled = userRole !== 'super_admin';
+
+  return (
+    <Section
+      icon={Database}
+      title="Data Transfer"
+      subtitle="Export and import PostgreSQL metadata as JSON for server-to-server moves"
+    >
+      <div className="space-y-5 max-w-2xl">
+        <p className="text-sm text-surface-500">
+          This transfers application metadata like devices, apps, schedules, users, playlists, and content metadata.
+          Media files in <span className="font-mono">server/storage</span> still need to be copied separately.
+        </p>
+
+        {disabled && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            Only Super Admins can export or import database JSON.
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-surface-200 bg-surface-50 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-surface-800">Export JSON</h3>
+              <p className="text-xs text-surface-500 mt-1">
+                Download the current PostgreSQL application data as one JSON file.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              className="h-10 px-4 rounded-xl"
+              onClick={() => exportMutation.mutate()}
+              loading={exportMutation.isPending}
+              disabled={disabled}
+            >
+              <Download className="h-4 w-4" />
+              Export Database JSON
+            </Button>
+          </div>
+
+          <div className="rounded-2xl border border-surface-200 bg-surface-50 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-surface-800">Import JSON</h3>
+              <p className="text-xs text-surface-500 mt-1">
+                Replace current PostgreSQL application data with a previously exported JSON file.
+              </p>
+            </div>
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+              className={INPUT_CLASS}
+              disabled={disabled || importMutation.isPending}
+            />
+            <Button
+              variant="danger"
+              className="h-10 px-4 rounded-xl"
+              onClick={() => {
+                if (!window.confirm('Importing will replace the current database metadata. Continue?')) return;
+                importMutation.mutate();
+              }}
+              loading={importMutation.isPending}
+              disabled={disabled || !importFile}
+            >
+              <Upload className="h-4 w-4" />
+              Import Database JSON
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 // -- Danger Zone ------------------------------------------------------------
 
 function DangerZone() {
@@ -468,6 +584,7 @@ export function SettingsPage() {
       <SiteInfoForm site={site} />
       <IntegrationForm site={site} />
       <SystemInfo site={site} />
+      <DataTransferSection />
       <DangerZone />
     </div>
   );

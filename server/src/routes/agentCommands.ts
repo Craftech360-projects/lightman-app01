@@ -7,7 +7,7 @@ import { NotFoundError, ForbiddenError } from '../lib/errors.js';
 import { sendSuccess, sendError } from '../lib/response.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
-import { sendCommandToAgent, sendCommandToAgentWithResponse, getAgentClient } from '../services/agentWs.js';
+import { sendCommandToAgent, sendCommandToAgentWithResponse, getAgentClient, isAgentConnected } from '../services/agentWs.js';
 import { createAuditLog } from '../services/auditLog.js';
 
 const router = Router();
@@ -78,8 +78,14 @@ router.post(
       // Verify user has access to this device's site
       checkSiteAccess(req, device.site_id);
 
-      // Check agent is connected
-      if (!device.agent_connected) {
+      // Check the live WebSocket connection, not the possibly stale DB flag.
+      if (!isAgentConnected(id)) {
+        if (device.agent_connected) {
+          await db('devices').where({ id }).update({
+            agent_connected: false,
+            updated_at: db.fn.now(),
+          });
+        }
         sendError(res, 400, 'Agent is not connected to this device', 'AGENT_NOT_CONNECTED');
         return;
       }
@@ -156,6 +162,13 @@ router.get(
       checkSiteAccess(req, device.site_id);
 
       const agentClient = getAgentClient(id);
+      const liveConnected = isAgentConnected(id);
+      if (device.agent_connected && !liveConnected) {
+        await db('devices').where({ id }).update({
+          agent_connected: false,
+          updated_at: db.fn.now(),
+        });
+      }
       const lastHealth = typeof device.last_health === 'string'
         ? JSON.parse(device.last_health)
         : device.last_health;
@@ -164,7 +177,7 @@ router.get(
         || null;
 
       sendSuccess(res, {
-        agent_connected: device.agent_connected,
+        agent_connected: liveConnected,
         agent_version: device.agent_version || agentClient?.agentVersion || null,
         capabilities,
         last_health: lastHealth || null,

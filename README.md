@@ -74,7 +74,7 @@ cd display && npm run dev     # → http://localhost:3403
 
 ### 3. Login
 - URL: http://localhost:3402
-- Email: `admin@lightman.local`
+- Email: `admin@hilight.local`
 - Password: `admin123`
 
 ---

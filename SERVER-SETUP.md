@@ -59,7 +59,7 @@ npx knex seed:run --knexfile src/lib/knexfile.ts
 ```
 
 Default admin credentials:
-- Email: `admin@lightman.local`
+- Email: `admin@hilight.local`
 - Password: `admin123`
 
 ### Step 6: Start the Server

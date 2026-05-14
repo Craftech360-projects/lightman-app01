@@ -17,7 +17,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LIGHTMAN_DIR="${LIGHTMAN_DIR:-$(dirname "$SCRIPT_DIR")}"
 LIGHTMAN_URL="${LIGHTMAN_URL:-http://localhost:3401}"
-ADMIN_EMAIL="${ADMIN_EMAIL:-admin@lightman.local}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@hilight.local}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin123}"
 PLATFORM="${PLATFORM:-linux}"
 
