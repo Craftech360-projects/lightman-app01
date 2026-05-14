@@ -33,6 +33,7 @@ import agentCommandsRoutes from './routes/agentCommands.js';
 import deviceLogsRoutes from './routes/deviceLogs.js';
 import agentUpdatesRoutes from './routes/agentUpdates.js';
 import dbTransferRoutes from './routes/dbTransfer.js';
+import receptionRoutes from './routes/reception.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -357,6 +358,7 @@ export function createApp(): express.Application {
   app.use('/api/devices', screenshotsRoutes);
   app.use('/api/devices', agentCommandsRoutes);
   app.use('/api/devices', deviceLogsRoutes);
+  app.use(receptionRoutes);
 
   // --- Agent update management routes ---
   app.use('/api/agent', agentUpdatesRoutes);
