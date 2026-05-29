@@ -31,9 +31,33 @@ interface ReceptionAssignment {
 }
 
 const defaultScreens: ReceptionScreenConfig[] = [
-  { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-  { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-  { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+  {
+    screenIndex: 0,
+    screenLabel: 'Left Screen',
+    mode: 'slides',
+    videoUrl: '',
+    guestNames: [],
+    welcomeSlides: [],
+    infoSlides: [],
+  },
+  {
+    screenIndex: 1,
+    screenLabel: 'Center Screen',
+    mode: 'slides',
+    videoUrl: '',
+    guestNames: [],
+    welcomeSlides: [],
+    infoSlides: [],
+  },
+  {
+    screenIndex: 2,
+    screenLabel: 'Right Screen',
+    mode: 'slides',
+    videoUrl: '',
+    guestNames: [],
+    welcomeSlides: [],
+    infoSlides: [],
+  },
 ];
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -158,6 +182,11 @@ function renderReceptionPage(deviceId: string): string {
     .panel-head { padding: 26px 30px; border-bottom: 1px solid #eee7e2; background: #fbfaf8; }
     .panel-head h2 { margin: 0; font-size: 30px; }
     .panel-head p { margin: 10px 0 0; color: #756b65; font-size: 19px; }
+    .panel-tools { margin-top: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tool-btn { height: 52px; border-radius: 12px; border: 2px solid #ddd5ce; background: #fff; color: #251f1c; font-size: 18px; font-weight: 700; padding: 0 16px; cursor: pointer; }
+    .tool-btn:disabled { opacity: 0.5; cursor: default; }
+    .tool-btn-danger { border-color: #f0c7c7; background: #fff1f1; color: #a61f1f; }
+    .font-chip { height: 52px; display: inline-flex; align-items: center; border-radius: 12px; border: 2px solid #ddd5ce; padding: 0 16px; font-size: 18px; color: #5a4f49; background: #fff; }
     .list { display: grid; gap: 34px; padding: 38px 30px; }
     .row { display: flex; gap: 14px; align-items: center; margin-bottom: 22px; }
     .row:last-of-type { margin-bottom: 0; }
@@ -192,6 +221,9 @@ function renderReceptionPage(deviceId: string): string {
       <div class="panel-head">
         <h2>Guest Name List</h2>
         <p>Add up to 8 names for the right reception screen.</p>
+        <div class="panel-tools">
+          <button class="tool-btn tool-btn-danger" id="removeAllButton" type="button">Remove All</button>
+        </div>
       </div>
       <div class="list" id="nameList"></div>
     </section>
@@ -205,6 +237,7 @@ function renderReceptionPage(deviceId: string): string {
     const saveButton = document.getElementById('saveButton');
     const statusEl = document.getElementById('status');
     const deviceName = document.getElementById('deviceName');
+    const removeAllButton = document.getElementById('removeAllButton');
 
     function setStatus(message, isError) {
       statusEl.textContent = message || '';
@@ -218,6 +251,7 @@ function renderReceptionPage(deviceId: string): string {
     function render() {
       list.innerHTML = '';
       updateSaveButton();
+      removeAllButton.disabled = state.loading || state.names.length === 0;
 
       if (state.names.length === 0) {
         const empty = document.createElement('div');
@@ -317,6 +351,13 @@ function renderReceptionPage(deviceId: string): string {
         render();
       }
     }
+
+    removeAllButton.addEventListener('click', () => {
+      if (state.loading || state.names.length === 0) return;
+      state.names = [];
+      setStatus('');
+      render();
+    });
 
     saveButton.addEventListener('click', saveNames);
     loadNames();

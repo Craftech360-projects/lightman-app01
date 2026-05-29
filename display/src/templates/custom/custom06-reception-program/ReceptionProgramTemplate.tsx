@@ -58,6 +58,7 @@ interface ReceptionProgramTemplateProps {
 
 const MAX_GUEST_NAMES = 8;
 const GUEST_NAMES_TEXT_COLOR = '#351A55';
+const GUEST_NAMES_BASE_FONT_REM = 3.5;
 
 // ==========================================
 // Clock
@@ -254,6 +255,7 @@ function GuestNamesPanel({
   textColor: string;
 }) {
   if (guestNames.length === 0) return null;
+  const fontSizeRem = GUEST_NAMES_BASE_FONT_REM;
 
   const rows = Array.from({ length: 4 }).map((_, rowIndex) => [
     guestNames[rowIndex * 2],
@@ -289,7 +291,7 @@ function GuestNamesPanel({
               alignItems: 'center',
               justifyContent: 'flex-start',
               textAlign: 'left',
-              fontSize: '2.6rem',
+              fontSize: `${fontSizeRem}rem`,
               lineHeight: 1.1,
               fontWeight: 700,
               letterSpacing: '-0.02em',
