@@ -209,7 +209,6 @@ function renderReceptionPage(deviceId: string): string {
     .tool-btn-danger { border-color: #f0c7c7; background: #fff1f1; color: #a61f1f; }
     .font-chip { height: 52px; display: inline-flex; align-items: center; border-radius: 12px; border: 2px solid #ddd5ce; padding: 0 16px; font-size: 18px; color: #5a4f49; background: #fff; }
     .font-chip strong { color: #251f1c; margin-left: 8px; }
-    .font-range { width: min(260px, 60vw); accent-color: #351A55; }
     .list { display: grid; gap: 34px; padding: 38px 30px; }
     .row { display: flex; gap: 14px; align-items: center; margin-bottom: 22px; }
     .row:last-of-type { margin-bottom: 0; }
@@ -248,7 +247,6 @@ function renderReceptionPage(deviceId: string): string {
           <button class="tool-btn tool-btn-danger" id="removeAllButton" type="button">Remove All</button>
           <div class="tool-group" aria-label="Guest name font size">
             <button class="tool-btn" id="decreaseFontButton" type="button">A-</button>
-            <input class="font-range" id="fontSizeRange" type="range" min="${MIN_GUEST_NAME_FONT_SIZE_REM}" max="${MAX_GUEST_NAME_FONT_SIZE_REM}" step="0.1">
             <span class="font-chip">Font <strong id="fontSizeValue">${DEFAULT_GUEST_NAME_FONT_SIZE_REM.toFixed(1)}rem</strong></span>
             <button class="tool-btn" id="increaseFontButton" type="button">A+</button>
           </div>
@@ -263,7 +261,7 @@ function renderReceptionPage(deviceId: string): string {
     const minFontSize = ${MIN_GUEST_NAME_FONT_SIZE_REM};
     const maxFontSize = ${MAX_GUEST_NAME_FONT_SIZE_REM};
     const defaultFontSize = ${DEFAULT_GUEST_NAME_FONT_SIZE_REM};
-    const state = { names: [], saved: '', loading: true, fontSize: defaultFontSize, savedFontSize: defaultFontSize, fontSaveTimer: null, fontSaving: false };
+    const state = { names: [], saved: '', loading: true, fontSize: defaultFontSize };
     const list = document.getElementById('nameList');
     const saveButton = document.getElementById('saveButton');
     const statusEl = document.getElementById('status');
@@ -271,7 +269,6 @@ function renderReceptionPage(deviceId: string): string {
     const removeAllButton = document.getElementById('removeAllButton');
     const decreaseFontButton = document.getElementById('decreaseFontButton');
     const increaseFontButton = document.getElementById('increaseFontButton');
-    const fontSizeRange = document.getElementById('fontSizeRange');
     const fontSizeValue = document.getElementById('fontSizeValue');
 
     function setStatus(message, isError) {
@@ -280,7 +277,10 @@ function renderReceptionPage(deviceId: string): string {
     }
 
     function snapshot() {
-      return JSON.stringify(state.names.map((name) => String(name || '').trim()).filter(Boolean));
+      return JSON.stringify({
+        names: state.names.map((name) => String(name || '').trim()).filter(Boolean),
+        fontSize: clampFontSize(state.fontSize)
+      });
     }
 
     function clampFontSize(value) {
@@ -292,7 +292,6 @@ function renderReceptionPage(deviceId: string): string {
     function updateFontControls() {
       const value = clampFontSize(state.fontSize);
       state.fontSize = value;
-      fontSizeRange.value = String(value);
       fontSizeValue.textContent = value.toFixed(1) + 'rem';
       decreaseFontButton.disabled = state.loading || value <= minFontSize;
       increaseFontButton.disabled = state.loading || value >= maxFontSize;
@@ -301,37 +300,7 @@ function renderReceptionPage(deviceId: string): string {
     function setFontSize(value) {
       state.fontSize = clampFontSize(value);
       updateFontControls();
-      scheduleFontSizeSave();
-    }
-
-    function scheduleFontSizeSave() {
-      if (state.loading) return;
-      if (state.fontSaveTimer) clearTimeout(state.fontSaveTimer);
-      setStatus('Updating screen...');
-      state.fontSaveTimer = setTimeout(saveFontSize, 220);
-    }
-
-    async function saveFontSize() {
-      const guestNameFontSizeRem = clampFontSize(state.fontSize);
-      state.fontSaving = true;
-      try {
-        const res = await fetch('/api/reception/' + encodeURIComponent(deviceId) + '/names', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guestNameFontSizeRem })
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success) throw new Error(json.error || 'Failed to update font size');
-        state.fontSize = clampFontSize(json.data.guestNameFontSizeRem ?? guestNameFontSizeRem);
-        state.savedFontSize = state.fontSize;
-        updateFontControls();
-        setStatus('Screen updated');
-        setTimeout(() => { if (!state.fontSaving && snapshot() === state.saved) setStatus(''); }, 1200);
-      } catch (error) {
-        setStatus(error.message || 'Failed to update font size', true);
-      } finally {
-        state.fontSaving = false;
-      }
+      updateSaveButton();
     }
 
     function render() {
@@ -402,7 +371,6 @@ function renderReceptionPage(deviceId: string): string {
         if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load names');
         state.names = json.data.guestNames || [];
         state.fontSize = clampFontSize(json.data.guestNameFontSizeRem);
-        state.savedFontSize = state.fontSize;
         state.saved = snapshot();
         deviceName.textContent = json.data.device.display_name || 'Reception device';
         setStatus('');
@@ -429,7 +397,6 @@ function renderReceptionPage(deviceId: string): string {
         if (!res.ok || !json.success) throw new Error(json.error || 'Failed to save names');
         state.names = json.data.guestNames || [];
         state.fontSize = clampFontSize(json.data.guestNameFontSizeRem);
-        state.savedFontSize = state.fontSize;
         state.saved = snapshot();
         setStatus('Saved');
         setTimeout(() => { if (snapshot() === state.saved) setStatus(''); }, 1800);
@@ -451,7 +418,6 @@ function renderReceptionPage(deviceId: string): string {
     saveButton.addEventListener('click', saveNames);
     decreaseFontButton.addEventListener('click', () => setFontSize(state.fontSize - 0.2));
     increaseFontButton.addEventListener('click', () => setFontSize(state.fontSize + 0.2));
-    fontSizeRange.addEventListener('input', () => setFontSize(fontSizeRange.value));
     loadNames();
   </script>
 </body>
