@@ -97,7 +97,7 @@ if (-not (Test-Path $MultiConfigPath)) {
 
 $json = Get-Content -Raw $MultiConfigPath | ConvertFrom-Json
 $entries = @($json.entries)
-if ($entries.Count -le 1) {
+if ($entries.Count -le 0) {
     Write-Log "Multi config has $($entries.Count) entry. Launching fallback URL."
     $fallback = Start-Process -FilePath $BrowserPath -ArgumentList @(
         "--kiosk",

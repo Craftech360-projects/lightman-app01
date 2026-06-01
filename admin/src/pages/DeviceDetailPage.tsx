@@ -92,6 +92,7 @@ export function DeviceDetailPage() {
   // Tab + form state
   const [activeTab, setActiveTab] = useState<'overview' | 'agent'>('overview');
   const [editName, setEditName] = useState('');
+  const [editIpAddress, setEditIpAddress] = useState('');
   const [editComPort, setEditComPort] = useState('');
   const [editOrientation, setEditOrientation] = useState<'landscape' | 'portrait'>('landscape');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
@@ -128,6 +129,7 @@ export function DeviceDetailPage() {
   useEffect(() => {
     if (device) {
       setEditName(device.display_name);
+      setEditIpAddress(device.ip_address || '');
       setEditComPort((device.config as Record<string, unknown>)?.com_port as string || '');
       setEditOrientation(((device.config as Record<string, unknown>)?.orientation as string || 'landscape') as 'landscape' | 'portrait');
       setSelectedAppId(device.app_id);
@@ -202,6 +204,7 @@ export function DeviceDetailPage() {
     mutationFn: () =>
       api.put(`/devices/${id}`, {
         display_name: editName,
+        ip_address: editIpAddress.trim() || null,
         config: {
           com_port: editComPort.trim() || null,
           orientation: editOrientation,
@@ -493,7 +496,7 @@ export function DeviceDetailPage() {
               <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <h2 className="text-lg font-bold text-surface-900">Device Info</h2>
                 <div className="flex items-center gap-2">
-                  {(editName !== device.display_name || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '') || editOrientation !== ((device.config as Record<string, unknown>)?.orientation as string || 'landscape')) && (
+                  {(editName !== device.display_name || editIpAddress !== (device.ip_address || '') || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '') || editOrientation !== ((device.config as Record<string, unknown>)?.orientation as string || 'landscape')) && (
                     <Button
                       size="sm"
                       onClick={() => saveMutation.mutate()}
@@ -536,10 +539,6 @@ export function DeviceDetailPage() {
                     <div className="text-sm text-surface-500 mb-0.5">MAC Address</div>
                     <div className="text-base text-surface-700 font-mono">{device.mac_address || '--'}</div>
                   </div>
-                  <div>
-                    <div className="text-sm text-surface-500 mb-0.5">IP Address</div>
-                    <div className="text-base text-surface-700 font-mono">{device.ip_address || '--'}</div>
-                  </div>
                 </div>
                 {device.hostname && (
                   <div>
@@ -547,6 +546,20 @@ export function DeviceDetailPage() {
                     <div className="text-base text-surface-700">{device.hostname}</div>
                   </div>
                 )}
+                <div className="pt-3 border-t border-surface-100">
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
+                    <Wifi className="h-4 w-4 text-surface-400" />
+                    IP Address
+                  </label>
+                  <input
+                    type="text"
+                    value={editIpAddress}
+                    onChange={(e) => setEditIpAddress(e.target.value)}
+                    placeholder="e.g. 192.168.0.137"
+                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                  />
+                  <p className="text-xs text-surface-400 mt-1">Used for pairing, provisioning, and network commands. Leave blank if unknown.</p>
+                </div>
                 <div className="pt-3 border-t border-surface-100">
                   <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
                     <Usb className="h-4 w-4 text-surface-400" />
@@ -652,6 +665,26 @@ export function DeviceDetailPage() {
             const deviceCfg = (device.config as Record<string, unknown>) || {};
             const savedScreenMap = (deviceCfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
             const screenMapChanged = JSON.stringify(screenMap) !== JSON.stringify(savedScreenMap);
+            const detectedScreens = (deviceCfg.detectedScreens as Array<{
+              hardwareId?: string;
+              name?: string;
+              index?: number;
+              primary?: boolean;
+            }>) || [];
+            const displayOptions = detectedScreens.length > 0
+              ? detectedScreens.map((screen, i) => {
+                  const hardwareId = String(screen.hardwareId || screen.name || i + 1);
+                  const match = hardwareId.match(/DISPLAY(\d+)$/i);
+                  const displayNo = match?.[1] || String((screen.index ?? i) + 1);
+                  return {
+                    hardwareId,
+                    label: `Display ${displayNo}${screen.primary ? ' (primary)' : ''}`,
+                  };
+                })
+              : Array.from({ length: totalScreens }, (_, i) => ({
+                  hardwareId: String(i + 1),
+                  label: `Display ${i + 1}`,
+                }));
 
             // Build screen labels from app config
             const screenLabels: string[] = [];
@@ -662,7 +695,7 @@ export function DeviceDetailPage() {
 
             // Ensure screenMap has exactly totalScreens entries (fill missing ones)
             // Get display numbers already used in other rows
-            const usedDisplayNos = (excludeIndex: number) =>
+            const usedDisplayIds = (excludeIndex: number) =>
               screenMap.filter((_, i) => i !== excludeIndex).map(m => m.hardwareId).filter(Boolean);
 
             return (
@@ -693,7 +726,7 @@ export function DeviceDetailPage() {
                     {screenLabels.map((label, idx) => {
                       const mapping = screenMap[idx];
                       const currentDisplayNo = mapping?.hardwareId || '';
-                      const used = usedDisplayNos(idx);
+                      const used = usedDisplayIds(idx);
 
                       return (
                         <div key={idx} className="flex items-center gap-4 p-3 rounded-xl border border-surface-200 bg-surface-50/50">
@@ -732,13 +765,13 @@ export function DeviceDetailPage() {
                               className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-sm text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
                             >
                               <option value="">Not assigned</option>
-                              {Array.from({ length: totalScreens }, (_, i) => i + 1).map(displayNo => {
-                                const displayId = String(displayNo);
+                              {displayOptions.map((display) => {
+                                const displayId = display.hardwareId;
                                 const assignedTo = screenLabels[screenMap.findIndex(m => m.hardwareId === displayId)];
                                 const isOther = used.includes(displayId);
                                 return (
-                                  <option key={displayNo} value={displayId}>
-                                    Display {displayNo}{isOther ? ` (${assignedTo})` : ''}
+                                  <option key={displayId} value={displayId}>
+                                    {display.label}{isOther ? ` (${assignedTo})` : ''}
                                   </option>
                                 );
                               })}

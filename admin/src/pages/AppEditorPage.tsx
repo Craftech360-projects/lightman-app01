@@ -241,9 +241,9 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom06-reception-program': {
     screenIndex: 0,
     screens: [
-      { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [{ id: 'w-default-0', greeting: 'Welcome to Wipro Heritage Museum', subtitle: 'We are glad to have you' }], infoSlides: [] },
-      { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [{ id: 'w-default-1', greeting: 'Welcome', subtitle: '' }], infoSlides: [] },
-      { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [{ id: 'w-default-2', greeting: 'Welcome', subtitle: '' }], infoSlides: [] },
+      { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: 3.5, welcomeSlides: [{ id: 'w-default-0', greeting: 'Welcome to Wipro Heritage Museum', subtitle: 'We are glad to have you' }], infoSlides: [] },
+      { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: 3.5, welcomeSlides: [{ id: 'w-default-1', greeting: 'Welcome', subtitle: '' }], infoSlides: [] },
+      { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: 3.5, welcomeSlides: [{ id: 'w-default-2', greeting: 'Welcome', subtitle: '' }], infoSlides: [] },
     ],
     welcomeSlideDuration: 8,
     infoSlideDuration: 10,

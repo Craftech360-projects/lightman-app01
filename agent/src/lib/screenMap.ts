@@ -70,9 +70,8 @@ export function resolveScreenMap(input: ResolveScreenMapInput): ResolveScreenMap
       const fallbackPreferred = detected.find((s) => (
         !used.has(toKey(s.hardwareId)) && !reservedForExplicit.has(toKey(s.hardwareId))
       ));
-      const fallbackAny = fallbackPreferred || detected.find((s) => !used.has(toKey(s.hardwareId)));
-      if (fallbackAny) {
-        finalHardwareId = fallbackAny.hardwareId;
+      if (fallbackPreferred) {
+        finalHardwareId = fallbackPreferred.hardwareId;
         autofilledEntries++;
       } else {
         finalHardwareId = '';

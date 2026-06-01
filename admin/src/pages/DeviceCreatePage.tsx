@@ -45,6 +45,7 @@ export function DeviceCreatePage() {
   const [displayName, setDisplayName] = useState('');
   const [slug, setSlug] = useState('');
   const [type, setType] = useState('display');
+  const [ipAddress, setIpAddress] = useState('');
   const [macAddress, setMacAddress] = useState('');
   const [comPort, setComPort] = useState('');
 
@@ -75,6 +76,7 @@ export function DeviceCreatePage() {
         display_name: displayName.trim(),
         slug: slug || undefined,
         type,
+        ip_address: ipAddress.trim() || undefined,
         mac_address: macAddress.trim() || undefined,
         config: comPort.trim() ? { com_port: comPort.trim() } : undefined,
       }),
@@ -193,6 +195,19 @@ export function DeviceCreatePage() {
                 <option value="audio">Audio</option>
                 <option value="lighting">Lighting</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">IP Address</label>
+              <input
+                type="text"
+                value={ipAddress}
+                onChange={(e) => setIpAddress(e.target.value)}
+                placeholder="e.g. 192.168.0.137"
+                className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+              />
+              <p className="text-sm text-surface-400 mt-1.5">
+                Optional. Helps auto-provision the correct display on the network.
+              </p>
             </div>
             <div>
               <label className="block text-sm font-semibold text-surface-600 mb-1.5">MAC Address</label>

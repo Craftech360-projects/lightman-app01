@@ -243,14 +243,23 @@ export class MultiScreenKioskManager {
     screenMap: ScreenMapping[],
     identity: { deviceId: string; apiKey: string }
   ): void {
-    const entries = screenMap.map((mapping, index) => {
-      const resolvedHardwareId = String(mapping.hardwareId || '').trim() || String(index + 1);
+    const resolvedMap = resolveScreenMap({
+      requestedScreenMap: screenMap,
+      detectedScreens: this.detectedScreens,
+      totalScreens: screenMap.length,
+    });
+
+    const entries = resolvedMap.screenMap.flatMap((mapping, index) => {
+      const resolvedHardwareId = String(mapping.hardwareId || '').trim();
+      if (!resolvedHardwareId) {
+        return [];
+      }
       const basePath = mapping.url || this.config.defaultUrl;
-      return {
+      return [{
         hardwareId: resolvedHardwareId,
         screenIndex: index,
         url: this.buildUrl(basePath, identity, index),
-      };
+      }];
     });
 
     try {

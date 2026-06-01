@@ -23,6 +23,7 @@ export interface ScreenContent {
   mode?: 'slides' | 'video';              // slides workflow or full-screen video-only mode
   videoUrl?: string;                      // used when mode='video'
   guestNames?: string[];                  // optional right-screen guest list, capped at 8 names
+  guestNameFontSizeRem?: number;          // right-screen guest-name font size
   welcomeSlides: WelcomeSlide[];          // State 1: Branding & Welcome View slides
   infoSlides: InfoSlide[];                // State 2: Visitor Information View slides
 }

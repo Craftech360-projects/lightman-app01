@@ -79,6 +79,7 @@ const updateDeviceSchema = z.object({
   display_name: z.string().optional(),
   floor_id: z.string().uuid().nullable().optional(),
   type: z.enum(DEVICE_TYPES).optional(),
+  ip_address: z.string().trim().nullable().optional().transform(v => v === undefined ? undefined : v || null),
   x_position: z.number().int().nullable().optional(),
   y_position: z.number().int().nullable().optional(),
   config: z.record(z.unknown()).optional(),
@@ -457,7 +458,7 @@ router.get('/:id', authUser, async (req, res, next) => {
 
 /**
  * PUT /api/devices/:id
- * Update device fields (display_name, floor_id, type, position, config, status).
+ * Update device fields (display_name, floor_id, type, ip_address, position, config, status).
  */
 router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validateBody(updateDeviceSchema), async (req, res, next) => {
   try {
@@ -483,6 +484,9 @@ router.put('/:id', authUser, requireRole(['super_admin', 'site_admin']), validat
     }
     if (req.body.type !== undefined) {
       updates.type = req.body.type;
+    }
+    if (req.body.ip_address !== undefined) {
+      updates.ip_address = req.body.ip_address;
     }
     if (req.body.x_position !== undefined) {
       updates.x_position = req.body.x_position;

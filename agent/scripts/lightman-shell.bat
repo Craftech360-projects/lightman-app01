@@ -167,7 +167,7 @@ REM ----------------------------------------------------------------
         for /f "delims=" %%c in ('node -e "try{const fs=require('fs');const p=String.raw`%MULTI_SIDECAR%`;const j=JSON.parse(fs.readFileSync(p,'utf8'));const n=Array.isArray(j&&j.entries)?j.entries.length:0;console.log(n)}catch(e){console.log(0)}" 2^>nul') do set MULTI_COUNT=%%c
     )
 
-    if %MULTI_COUNT% gtr 1 if exist "%MULTI_LAUNCHER%" (
+    if %MULTI_COUNT% gtr 0 if exist "%MULTI_LAUNCHER%" (
         echo [%date% %time%] Launching multi-screen shell session (!MULTI_COUNT! screens) >> "%LOG_FILE%"
         powershell -ExecutionPolicy Bypass -NoProfile -File "%MULTI_LAUNCHER%" -BrowserPath "%BROWSER%" -MultiConfigPath "%MULTI_SIDECAR%" -FallbackUrl "!URL!" -LogFile "%LOG_FILE%"
         goto after_launch

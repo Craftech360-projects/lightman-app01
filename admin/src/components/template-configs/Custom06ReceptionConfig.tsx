@@ -5,7 +5,7 @@ import {
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
 import type { Content } from '../../lib/types';
-import { Plus, Trash2, GripVertical, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Minus, Trash2, GripVertical, ChevronDown, ChevronUp } from 'lucide-react';
 
 // ==========================================
 // Constants
@@ -28,7 +28,9 @@ const INFO_TYPE_OPTIONS = [
   { value: 'timeline', label: 'Journey Timeline' },
 ];
 
-const MAX_GUEST_NAMES = 8;
+const DEFAULT_GUEST_NAME_FONT_SIZE_REM = 3.5;
+const MIN_GUEST_NAME_FONT_SIZE_REM = 2;
+const MAX_GUEST_NAME_FONT_SIZE_REM = 12;
 
 const SECTIONS: SectionDef[] = [
   { id: 'general', title: 'General', color: '#2563eb' },
@@ -239,6 +241,7 @@ interface ScreenContent {
   mode?: 'slides' | 'video';
   videoUrl?: string;
   guestNames?: string[];
+  guestNameFontSizeRem?: number;
   welcomeSlides: WelcomeSlide[];
   infoSlides: InfoSlide[];
 }
@@ -253,6 +256,10 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
   const [tab, setTab] = useState<'welcome' | 'info'>('welcome');
   const mode = screen.mode === 'video' ? 'video' : 'slides';
   const guestNames = screen.guestNames || [];
+  const guestNameFontSizeRem = Math.round(Math.min(
+    MAX_GUEST_NAME_FONT_SIZE_REM,
+    Math.max(MIN_GUEST_NAME_FONT_SIZE_REM, Number(screen.guestNameFontSizeRem) || DEFAULT_GUEST_NAME_FONT_SIZE_REM)
+  ) * 10) / 10;
 
   const addWelcomeSlide = () => {
     const slides = [...screen.welcomeSlides];
@@ -279,11 +286,10 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
   const updateGuestName = (idx: number, value: string) => {
     const names = [...guestNames];
     names[idx] = value;
-    onChange({ ...screen, guestNames: names.slice(0, MAX_GUEST_NAMES) });
+    onChange({ ...screen, guestNames: names });
   };
 
   const addGuestName = () => {
-    if (guestNames.length >= MAX_GUEST_NAMES) return;
     onChange({ ...screen, guestNames: [...guestNames, ''] });
   };
 
@@ -291,6 +297,11 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
     const names = [...guestNames];
     names.splice(idx, 1);
     onChange({ ...screen, guestNames: names });
+  };
+
+  const updateGuestNameFontSize = (value: number) => {
+    const nextSize = Math.round(Math.min(MAX_GUEST_NAME_FONT_SIZE_REM, Math.max(MIN_GUEST_NAME_FONT_SIZE_REM, value)) * 10) / 10;
+    onChange({ ...screen, guestNameFontSizeRem: nextSize });
   };
 
   return (
@@ -324,8 +335,32 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
             <div>
               <div className="text-sm font-semibold text-surface-800">Right Screen Name List</div>
               <p className="mt-1 text-xs text-surface-500">
-                Add up to 8 names. The display shows them as 4 names in the left column and 4 in the right column.
+                Add names. The display centers one name, then expands into centered two-name rows.
               </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-200 bg-surface-50 px-3 py-2">
+              <div className="mr-auto text-xs font-semibold text-surface-700">Font size</div>
+              <button
+                type="button"
+                onClick={() => updateGuestNameFontSize(guestNameFontSizeRem - 0.2)}
+                disabled={guestNameFontSizeRem <= MIN_GUEST_NAME_FONT_SIZE_REM}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-surface-200 bg-white text-surface-600 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Decrease guest name font size"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <div className="min-w-[72px] rounded-lg border border-surface-200 bg-white px-2 py-1 text-center text-xs font-bold text-surface-800">
+                {guestNameFontSizeRem.toFixed(1)}rem
+              </div>
+              <button
+                type="button"
+                onClick={() => updateGuestNameFontSize(guestNameFontSizeRem + 0.2)}
+                disabled={guestNameFontSizeRem >= MAX_GUEST_NAME_FONT_SIZE_REM}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-surface-200 bg-white text-surface-600 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Increase guest name font size"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
             </div>
             <div className="space-y-2">
               {guestNames.map((name, idx) => (
@@ -348,8 +383,7 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
               ))}
               <button
                 onClick={addGuestName}
-                disabled={guestNames.length >= MAX_GUEST_NAMES}
-                className="flex items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 disabled:text-surface-300 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 text-sm font-medium text-primary-600 hover:text-primary-700"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Name
               </button>
@@ -463,9 +497,9 @@ function ScreenEditor({ screen, onChange, images, videos, siteId }: {
 
 function getReceptionScreens(config: Record<string, unknown>): ScreenContent[] {
   return (config.screens as ScreenContent[]) || [
-    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM, welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM, welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM, welcomeSlides: [], infoSlides: [] },
   ];
 }
 

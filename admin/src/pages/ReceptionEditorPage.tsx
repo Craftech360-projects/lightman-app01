@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Monitor, Plus, Save, Trash2 } from 'lucide-react';
+import { Minus, Monitor, Plus, Save, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { App, Device } from '../lib/types';
 import { useToastStore } from '../stores/toast';
@@ -19,17 +19,20 @@ interface ReceptionScreenConfig {
   mode?: string;
   videoUrl?: string;
   guestNames?: string[];
+  guestNameFontSizeRem?: number;
   welcomeSlides?: unknown[];
   infoSlides?: unknown[];
 }
 
-const MAX_GUEST_NAMES = 8;
+const DEFAULT_GUEST_NAME_FONT_SIZE_REM = 3.5;
+const MIN_GUEST_NAME_FONT_SIZE_REM = 2;
+const MAX_GUEST_NAME_FONT_SIZE_REM = 12;
 
 const DEFAULT_RECEPTION_CONFIG: Record<string, unknown> = {
   screens: [
-    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
-    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 0, screenLabel: 'Left Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM, welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 1, screenLabel: 'Center Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM, welcomeSlides: [], infoSlides: [] },
+    { screenIndex: 2, screenLabel: 'Right Screen', mode: 'slides', videoUrl: '', guestNames: [], guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM, welcomeSlides: [], infoSlides: [] },
   ],
 };
 
@@ -57,9 +60,16 @@ function getRightScreen(config: Record<string, unknown>): ReceptionScreenConfig 
     mode: 'slides',
     videoUrl: '',
     guestNames: [],
+    guestNameFontSizeRem: DEFAULT_GUEST_NAME_FONT_SIZE_REM,
     welcomeSlides: [],
     infoSlides: [],
   };
+}
+
+function clampGuestNameFontSizeRem(value: unknown): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_GUEST_NAME_FONT_SIZE_REM;
+  return Math.round(Math.min(MAX_GUEST_NAME_FONT_SIZE_REM, Math.max(MIN_GUEST_NAME_FONT_SIZE_REM, parsed)) * 10) / 10;
 }
 
 export function ReceptionEditorPage() {
@@ -94,15 +104,16 @@ export function ReceptionEditorPage() {
 
   const isReceptionApp = app?.template_type === 'custom06-reception-program';
   const rightScreen = getRightScreen(appConfig);
-  const guestNames = (rightScreen.guestNames || []).slice(0, MAX_GUEST_NAMES);
+  const guestNames = rightScreen.guestNames || [];
+  const guestNameFontSizeRem = clampGuestNameFontSizeRem(rightScreen.guestNameFontSizeRem);
 
-  const updateGuestNames = (names: string[]) => {
+  const updateRightScreen = (updates: Partial<ReceptionScreenConfig>) => {
     const screens = [...getReceptionScreens(appConfig)];
     const rightIndex = screens.findIndex((screen) => screen.screenIndex === 2);
     const nextRightScreen = {
       ...rightScreen,
       screenIndex: 2,
-      guestNames: names.slice(0, MAX_GUEST_NAMES),
+      ...updates,
     };
 
     if (rightIndex >= 0) {
@@ -112,7 +123,13 @@ export function ReceptionEditorPage() {
       screens.sort((a, b) => a.screenIndex - b.screenIndex);
     }
 
-    setAppConfig({ ...appConfig, screens });
+    const nextConfig = { ...appConfig, screens };
+    setAppConfig(nextConfig);
+    return nextConfig;
+  };
+
+  const updateGuestNames = (names: string[]) => {
+    updateRightScreen({ guestNames: names });
   };
 
   const updateGuestName = (idx: number, value: string) => {
@@ -122,7 +139,6 @@ export function ReceptionEditorPage() {
   };
 
   const addGuestName = () => {
-    if (guestNames.length >= MAX_GUEST_NAMES) return;
     updateGuestNames([...guestNames, '']);
   };
 
@@ -163,6 +179,44 @@ export function ReceptionEditorPage() {
       addToast('error', err instanceof Error ? err.message : 'Failed to save reception content');
     },
   });
+
+  const fontSizeMutation = useMutation({
+    mutationFn: async ({ nextSize, nextConfig, wasDirty }: { nextSize: number; nextConfig: Record<string, unknown>; wasDirty: boolean }) => {
+      if (!deviceId) throw new Error('Reception device is not loaded');
+      const result = await api.put<{
+        guestNames: string[];
+        guestNameFontSizeRem: number;
+        cache_refresh_device_ids?: string[];
+        cache_refresh_request_id?: string | null;
+      }>(`/reception/${deviceId}/names`, { guestNameFontSizeRem: nextSize });
+      return { result, nextConfig, wasDirty };
+    },
+    onSuccess: ({ result, nextConfig, wasDirty }) => {
+      const savedSize = clampGuestNameFontSizeRem(result.guestNameFontSizeRem);
+      const configWithSavedSize = (() => {
+        const screens = [...getReceptionScreens(nextConfig)];
+        const rightIndex = screens.findIndex((screen) => screen.screenIndex === 2);
+        if (rightIndex >= 0) {
+          screens[rightIndex] = { ...screens[rightIndex], guestNameFontSizeRem: savedSize };
+        }
+        return { ...nextConfig, screens };
+      })();
+      setAppConfig(configWithSavedSize);
+      if (!wasDirty) {
+        setSavedSnapshot(createSnapshot(configWithSavedSize));
+      }
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Failed to update name font size');
+    },
+  });
+
+  const updateGuestNameFontSize = (value: number) => {
+    const nextSize = clampGuestNameFontSizeRem(value);
+    const wasDirty = isDirty;
+    const nextConfig = updateRightScreen({ guestNameFontSizeRem: nextSize });
+    fontSizeMutation.mutate({ nextSize, nextConfig, wasDirty });
+  };
 
   const isLoading = deviceLoading || (!!device?.app_id && appLoading);
   const error = deviceError || appError;
@@ -242,11 +296,39 @@ export function ReceptionEditorPage() {
           <div className="border-b border-surface-100 bg-surface-50/60 px-7 py-6">
             <h2 className="text-2xl font-bold text-surface-900">Guest Name List</h2>
             <p className="mt-2 text-base text-surface-500">
-              Add up to 8 names for the right reception screen.
+              Add names for the right reception screen.
             </p>
           </div>
 
-          <div className="space-y-4 p-7">
+          <div className="space-y-6 p-7">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-surface-200 bg-surface-50 px-4 py-4">
+              <div className="mr-auto">
+                <div className="text-base font-bold text-surface-900">Name Font Size</div>
+                <div className="mt-1 text-sm text-surface-500">Auto-applies to the right screen.</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateGuestNameFontSize(guestNameFontSizeRem - 0.2)}
+                disabled={fontSizeMutation.isPending || guestNameFontSizeRem <= MIN_GUEST_NAME_FONT_SIZE_REM}
+                className="flex h-12 w-12 items-center justify-center rounded-xl border border-surface-200 bg-white text-surface-700 transition-colors hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Decrease name font size"
+              >
+                <Minus className="h-5 w-5" />
+              </button>
+              <div className="min-w-[104px] rounded-xl border border-surface-200 bg-white px-4 py-3 text-center text-lg font-bold text-surface-900">
+                {guestNameFontSizeRem.toFixed(1)}rem
+              </div>
+              <button
+                type="button"
+                onClick={() => updateGuestNameFontSize(guestNameFontSizeRem + 0.2)}
+                disabled={fontSizeMutation.isPending || guestNameFontSizeRem >= MAX_GUEST_NAME_FONT_SIZE_REM}
+                className="flex h-12 w-12 items-center justify-center rounded-xl border border-surface-200 bg-white text-surface-700 transition-colors hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Increase name font size"
+              >
+                <Plus className="h-5 w-5" />
+              </button>
+            </div>
+
             {guestNames.length === 0 && (
               <div className="rounded-xl border border-dashed border-surface-200 bg-surface-50 px-5 py-12 text-center text-lg text-surface-500">
                 No guest names added.
@@ -276,8 +358,7 @@ export function ReceptionEditorPage() {
             <button
               type="button"
               onClick={addGuestName}
-              disabled={guestNames.length >= MAX_GUEST_NAMES}
-              className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-surface-200 text-xl font-semibold text-surface-500 transition-colors hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:border-surface-100 disabled:text-surface-300"
+              className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-surface-200 text-xl font-semibold text-surface-500 transition-colors hover:border-primary-300 hover:text-primary-600"
             >
               <Plus className="h-6 w-6" />
               Add Name

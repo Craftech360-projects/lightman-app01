@@ -79,4 +79,25 @@ describe('resolveScreenMap', () => {
     expect(resolved.screenMap[1].hardwareId).toBe('');
     expect(resolved.screenMap[2].hardwareId).toBe('');
   });
+
+  it('does not auto-fill a display reserved for a later explicit row', () => {
+    const requested: ScreenMapping[] = [
+      { hardwareId: '', url: '' },
+      { hardwareId: '', url: '' },
+      { hardwareId: '1', url: '' },
+    ];
+    const oneScreen = [detectedScreens[0]];
+
+    const resolved = resolveScreenMap({
+      requestedScreenMap: requested,
+      detectedScreens: oneScreen,
+      totalScreens: 3,
+    });
+
+    expect(resolved.screenMap.map((m) => m.hardwareId)).toEqual([
+      '',
+      '',
+      '\\\\.\\DISPLAY1',
+    ]);
+  });
 });

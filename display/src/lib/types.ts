@@ -324,6 +324,7 @@ export interface ReceptionScreenContent {
   mode?: 'slides' | 'video';
   videoUrl?: string;
   guestNames?: string[];
+  guestNameFontSizeRem?: number;
   welcomeSlides: ReceptionWelcomeSlide[];
   infoSlides: ReceptionInfoSlide[];
 }

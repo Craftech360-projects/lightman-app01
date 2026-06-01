@@ -56,9 +56,10 @@ interface ReceptionProgramTemplateProps {
   instanceId: string;
 }
 
-const MAX_GUEST_NAMES = 8;
 const GUEST_NAMES_TEXT_COLOR = '#351A55';
 const GUEST_NAMES_BASE_FONT_REM = 3.5;
+const GUEST_NAMES_MIN_FONT_REM = 2;
+const GUEST_NAMES_MAX_FONT_REM = 12;
 
 // ==========================================
 // Clock
@@ -250,60 +251,79 @@ function InfoView({ slide, accentColor, textColor, disableOpacity }: { slide: In
 function GuestNamesPanel({
   guestNames,
   textColor,
+  fontSizeRem,
 }: {
   guestNames: string[];
   textColor: string;
+  fontSizeRem: number;
 }) {
   if (guestNames.length === 0) return null;
-  const fontSizeRem = GUEST_NAMES_BASE_FONT_REM;
 
-  const rows = Array.from({ length: 4 }).map((_, rowIndex) => [
-    guestNames[rowIndex * 2],
-    guestNames[rowIndex * 2 + 1],
-  ]);
+  const rows = Array.from({ length: Math.ceil(guestNames.length / 2) }, (_, rowIndex) => (
+    guestNames.slice(rowIndex * 2, rowIndex * 2 + 2)
+  ));
 
   return (
     <div style={{
-      width: 'min(88vw, 1040px)',
-      padding: '28px 32px',
-      borderRadius: 28,
-      border: 'none',
-      backgroundColor: 'transparent',
-      boxShadow: 'none',
+      width: 'min(96vw, 1280px)',
+      height: '100%',
+      padding: '64px 16px',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
     }}>
       <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-        columnGap: 96,
-        rowGap: 18,
+        width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        justifyContent: 'center',
+        gap: 18,
       }}>
-        {rows.flatMap((row, rowIndex) => row.map((name, columnIndex) => (
+        {rows.map((row, rowIndex) => (
           <div
-            key={`${rowIndex}-${columnIndex}`}
+            key={`guest-name-row-${rowIndex}`}
             style={{
-              minHeight: 96,
-              padding: '22px 24px',
-              borderRadius: 18,
-              border: 'none',
-              backgroundColor: 'transparent',
-              color: textColor,
+              width: '100%',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'flex-start',
-              textAlign: 'left',
-              fontSize: `${fontSizeRem}rem`,
-              lineHeight: 1.1,
-              fontWeight: 700,
-              letterSpacing: '-0.02em',
-              opacity: name ? 1 : 0.2,
+              justifyContent: 'center',
+              gap: 56,
             }}
           >
-            {name || '\u00A0'}
+            {row.map((name, columnIndex) => (
+              <div
+                key={`${rowIndex}-${columnIndex}`}
+                style={{
+                  width: row.length === 1 ? 'min(100%, 900px)' : 'calc((100% - 56px) / 2)',
+                  minHeight: 96,
+                  padding: '22px 12px',
+                  color: textColor,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textAlign: 'center',
+                  fontSize: `${fontSizeRem}rem`,
+                  lineHeight: 1.1,
+                  fontWeight: 700,
+                  letterSpacing: '-0.02em',
+                }}
+              >
+                {name}
+              </div>
+            ))}
           </div>
-        )))}
+        ))}
       </div>
     </div>
   );
+}
+
+function getGuestNameFontSizeRem(value: unknown): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return GUEST_NAMES_BASE_FONT_REM;
+  return Math.min(GUEST_NAMES_MAX_FONT_REM, Math.max(GUEST_NAMES_MIN_FONT_REM, parsed));
 }
 
 // ==========================================
@@ -340,7 +360,8 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
   const myScreen = screens.find((s) => s.screenIndex === screenIndex) || screens[0];
   const screenMode = myScreen?.mode === 'video' ? 'video' : 'slides';
   const screenVideoUrl = myScreen?.videoUrl ? myScreen.videoUrl : '';
-  const guestNames = (myScreen?.guestNames || []).map((name) => name.trim()).filter(Boolean).slice(0, MAX_GUEST_NAMES);
+  const guestNames = (myScreen?.guestNames || []).map((name) => name.trim()).filter(Boolean);
+  const guestNameFontSizeRem = getGuestNameFontSizeRem(myScreen?.guestNameFontSizeRem);
   const showGuestNames = screenIndex === 2 && guestNames.length > 0;
 
   const welcomeSlides = myScreen ? myScreen.welcomeSlides || [] : [];
@@ -489,6 +510,7 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
         <GuestNamesPanel
           guestNames={guestNames}
           textColor={GUEST_NAMES_TEXT_COLOR}
+          fontSizeRem={guestNameFontSizeRem}
         />
       </div>
     );
