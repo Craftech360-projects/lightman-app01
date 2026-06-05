@@ -24,6 +24,7 @@ services:
     build: .
     container_name: lightman-app
     restart: unless-stopped
+    network_mode: host
     ports:
       - "${PORT:-3401}:${PORT:-3401}"
     extra_hosts:
