@@ -1,4 +1,4 @@
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { z } from 'zod';
 import type { CommandHandler } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
@@ -13,6 +13,8 @@ export function registerShellCommands(
   logger: Logger
 ): void {
   // system:powershell — run a PowerShell command and return stdout/stderr (Windows only)
+  // Uses execFile directly (not exec/cmd.exe shell) so pipe chars in the command
+  // are passed verbatim to PowerShell instead of being intercepted by cmd.exe.
   register('system:powershell', async (args) => {
     if (process.platform !== 'win32') {
       return { success: false, error: 'Only available on Windows' };
@@ -27,20 +29,18 @@ export function registerShellCommands(
     logger.info(`[Shell] PowerShell: ${command}`);
 
     return new Promise((resolve) => {
-      const proc = exec(
-        `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "${command.replace(/"/g, '\\"')}"`,
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
         { timeout: timeoutMs, windowsHide: true },
         (err, stdout, stderr) => {
-          const exitCode = err?.code ?? 0;
+          const exitCode = (err as NodeJS.ErrnoException & { code?: number })?.code ?? 0;
           if (err && !stdout && !stderr) {
             logger.warn(`[Shell] PowerShell error: ${err.message}`);
           }
           resolve({ stdout: stdout.trim(), stderr: stderr.trim(), exitCode, success: !err || exitCode === 0 });
         }
       );
-      proc.on('error', (err) => {
-        resolve({ stdout: '', stderr: err.message, exitCode: -1, success: false });
-      });
     });
   });
 }
