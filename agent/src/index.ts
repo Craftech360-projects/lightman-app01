@@ -24,6 +24,7 @@ import { registerMaintenanceCommands } from './commands/maintenance.js';
 import { LogForwarder } from './services/logForwarder.js';
 import { registerRpiCommands } from './commands/rpi.js';
 import { registerSerialCommands } from './commands/serial.js';
+import { registerShellCommands } from './commands/shell.js';
 import { isRaspberryPi } from './lib/rpi.js';
 import { ServiceLauncher } from './services/serviceLauncher.js';
 import { StaticServer } from './services/staticServer.js';
@@ -467,6 +468,9 @@ async function main(): Promise<void> {
 
   // Register serial/COM port commands (works on all platforms)
   registerSerialCommands(commandExecutor.register.bind(commandExecutor), logger);
+
+  // Register shell commands (system:powershell — Windows only)
+  registerShellCommands(commandExecutor.register.bind(commandExecutor), logger);
 
   // OSC bridge â€” listens on UDP for OSC messages and forwards triggers to display
   let oscBridge: OscBridge | null = null;

@@ -41,6 +41,7 @@ const ALLOWED_COMMANDS = [
   'serial:close',
   'serial:bridge-start', 'serial:bridge-stop', 'serial:bridge-status',
   'sensor:status', 'sensor:enable', 'sensor:disable',
+  'system:powershell',
 ] as const;
 
 const healthQuerySchema = z.object({
