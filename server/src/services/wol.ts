@@ -121,5 +121,28 @@ export async function sendWolPacket(mac: string): Promise<void> {
     });
   };
 
-  await Promise.all(broadcastAddresses.map(sendToAddress));
+  // Send to every broadcast address independently. Under host networking some
+  // pseudo-broadcasts (255.255.255.255, tailscale, docker bridges) are unroutable
+  // and throw ENETUNREACH — that must NOT mask a successful send to the real LAN
+  // broadcast, which is what actually wakes the device.
+  const results = await Promise.allSettled(broadcastAddresses.map(sendToAddress));
+  const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+  const failures = results
+    .map((r, i) =>
+      r.status === 'rejected'
+        ? `${broadcastAddresses[i]} (${(r.reason as Error)?.message ?? 'error'})`
+        : null
+    )
+    .filter((v): v is string => v !== null);
+
+  if (failures.length > 0) {
+    console.warn(
+      `[WOL] ${succeeded}/${results.length} broadcast(s) delivered for ${mac}; unreachable: ${failures.join(', ')}`
+    );
+  }
+  if (succeeded === 0) {
+    throw new Error(
+      `WOL failed for ${mac}: no broadcast address was reachable (${failures.join(', ')})`
+    );
+  }
 }

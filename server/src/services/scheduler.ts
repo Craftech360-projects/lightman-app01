@@ -399,25 +399,146 @@ function sendAgentCommand(
   });
 }
 
+// Wake-on-LAN verify-and-retry tuning. A single magic packet after a long
+// overnight S5 is occasionally dropped, so we re-send until the agent reconnects
+// (proving the machine booted) or the window expires.
+const WAKE_MAX_ATTEMPTS = 8;
+const WAKE_RETRY_INTERVAL_MS = 90_000; // ~12 min total wake window
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Verify a device actually powered on by watching for a fresh agent connection.
+ * The agent sets agent_connected=true and bumps last_seen when its WebSocket
+ * connects after boot; requiring last_seen to be newer than the wake start guards
+ * against a stale agent_connected flag from before the scheduled shutdown.
+ */
+async function isDeviceOnlineSince(deviceId: string, sinceMs: number): Promise<boolean> {
+  try {
+    const db = getDb();
+    const row = await db('devices')
+      .where({ id: deviceId })
+      .select('agent_connected', 'last_seen')
+      .first();
+    if (!row || !row.agent_connected) return false;
+    const lastSeen = row.last_seen ? new Date(row.last_seen as string).getTime() : 0;
+    return lastSeen >= sinceMs - 5_000;
+  } catch (err) {
+    console.error('[Scheduler] isDeviceOnlineSince query failed:', err);
+    return false;
+  }
+}
+
+/** Once a device is up, nudge the display (or agent) to (re)launch the kiosk content. */
+function nudgeKiosk(device: TargetDeviceRecord, schedule: ScheduleRecord): void {
+  const deliveredDisplay = sendToDevice(device.id, {
+    type: 'command:activate',
+    payload: { scheduleId: schedule.id, scheduleName: schedule.name },
+    timestamp: Date.now(),
+  });
+  if (!deliveredDisplay) {
+    sendAgentCommand(device.id, 'kiosk:launch', {
+      scheduleId: schedule.id,
+      scheduleName: schedule.name,
+    });
+  }
+}
+
+async function raisePowerOnFailedAlert(
+  device: TargetDeviceRecord,
+  schedule: ScheduleRecord
+): Promise<void> {
+  const displayName = device.display_name || device.id;
+  try {
+    const db = getDb();
+    await db('alerts').insert({
+      site_id: schedule.site_id,
+      type: 'power_on_failed',
+      severity: 'high',
+      message: `Device "${displayName}" did not power on for schedule "${schedule.name}" after ${WAKE_MAX_ATTEMPTS} Wake-on-LAN attempts`,
+    });
+    pushToAdmins(
+      {
+        type: 'device:alert',
+        payload: {
+          type: 'power_on_failed',
+          severity: 'high',
+          deviceId: device.id,
+          deviceName: displayName,
+          scheduleId: schedule.id,
+          scheduleName: schedule.name,
+        },
+        timestamp: Date.now(),
+      },
+      schedule.site_id
+    );
+  } catch (err) {
+    console.error('[Scheduler] Failed to raise power_on_failed alert:', err);
+  }
+}
+
+/**
+ * Wake a PC/kiosk device via Wake-on-LAN, verifying it actually boots and
+ * re-sending the magic packet every WAKE_RETRY_INTERVAL_MS until the agent
+ * reconnects or the window expires. Runs detached so one slow device does not
+ * block the rest of the schedule.
+ */
+async function wakePcWithRetry(
+  device: TargetDeviceRecord,
+  schedule: ScheduleRecord
+): Promise<void> {
+  const displayName = device.display_name || device.id;
+  const wakeTarget = resolveWakeMac(device);
+  if (!wakeTarget.mac) {
+    console.warn(`[Scheduler] No MAC for ${displayName}; cannot Wake-on-LAN`);
+    return;
+  }
+
+  const startedAt = Date.now();
+
+  for (let attempt = 1; attempt <= WAKE_MAX_ATTEMPTS; attempt++) {
+    if (await isDeviceOnlineSince(device.id, startedAt)) {
+      console.log(`[Scheduler] ${displayName} online after ${attempt - 1} WOL attempt(s)`);
+      nudgeKiosk(device, schedule);
+      return;
+    }
+
+    try {
+      console.log(
+        `[Scheduler] WOL ${displayName} (${wakeTarget.mac}, source=${wakeTarget.source}) attempt ${attempt}/${WAKE_MAX_ATTEMPTS}`
+      );
+      await sendWolPacket(wakeTarget.mac);
+    } catch (err) {
+      console.error(
+        `[Scheduler] WOL send failed for ${displayName} (attempt ${attempt}):`,
+        err instanceof Error ? err.message : err
+      );
+    }
+
+    await delay(WAKE_RETRY_INTERVAL_MS);
+  }
+
+  if (await isDeviceOnlineSince(device.id, startedAt)) {
+    console.log(`[Scheduler] ${displayName} online after ${WAKE_MAX_ATTEMPTS} WOL attempt(s)`);
+    nudgeKiosk(device, schedule);
+    return;
+  }
+
+  console.error(`[Scheduler] ${displayName} did NOT power on after ${WAKE_MAX_ATTEMPTS} WOL attempts`);
+  await raisePowerOnFailedAlert(device, schedule);
+}
+
 async function executeScheduledPowerOn(
   targetDevices: TargetDeviceRecord[],
   schedule: ScheduleRecord
 ): Promise<void> {
   for (const device of targetDevices) {
     const displayName = device.display_name || device.id;
-
-    const wakeTarget = resolveWakeMac(device);
-    if (wakeTarget.mac) {
-      try {
-        console.log(`[Scheduler] Sending WOL to ${displayName} (${wakeTarget.mac}, source=${wakeTarget.source})`);
-        await sendWolPacket(wakeTarget.mac);
-      } catch (err) {
-        console.error(`[Scheduler] WOL failed for ${displayName}:`, err);
-      }
-    }
-
-    // Hardware-specific power control
     const config = toDeviceConfig(device.config);
+
+    // Hardware-specific power control (projectors / Samsung displays) — single shot.
     if (device.type === 'projector') {
       const pjlinkClient = getPJLinkClient(config);
       if (!pjlinkClient) {
@@ -443,25 +564,9 @@ async function executeScheduledPowerOn(
       continue;
     }
 
-    const deliveredDisplay = sendToDevice(device.id, {
-      type: 'command:activate',
-      payload: {
-        scheduleId: schedule.id,
-        scheduleName: schedule.name,
-      },
-      timestamp: Date.now(),
-    });
-
-    // If display client is not connected but agent is online, ask agent to relaunch kiosk.
-    if (!deliveredDisplay && device.agent_connected) {
-      const deliveredAgent = sendAgentCommand(device.id, 'kiosk:launch', {
-        scheduleId: schedule.id,
-        scheduleName: schedule.name,
-      });
-      if (!deliveredAgent) {
-        console.warn(`[Scheduler] Could not deliver power_on command to ${displayName} (display+agent offline)`);
-      }
-    }
+    // PC/kiosk devices: Wake-on-LAN with verification + retry, detached so a slow
+    // device doesn't hold up the others. This is the fix for missed overnight wakes.
+    void wakePcWithRetry(device, schedule);
   }
 }
 
