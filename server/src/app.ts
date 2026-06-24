@@ -332,7 +332,12 @@ export function createApp(): express.Application {
   }
 
   // --- Request Timeouts ---
-  app.use('/api/', requestTimeout(30 * 1000));        // 30s for API routes
+  // 10min for large uploads / DB transfers; 30s for everything else under /api.
+  app.use('/api/db-transfer', requestTimeout(10 * 60 * 1000));
+  app.use('/api/', (req, res, next) => {
+    if (req.originalUrl.startsWith('/api/db-transfer')) return next();
+    return requestTimeout(30 * 1000)(req, res, next);
+  });
   app.use('/storage/', requestTimeout(10 * 60 * 1000)); // 10min for uploads
 
   // --- Routes ---

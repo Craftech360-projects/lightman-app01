@@ -412,8 +412,12 @@ export function DeviceDetailPage() {
         </div>
       )}
 
-      {/* Pairing code banner */}
-      {device.pairing_code && device.status !== 'online' && (
+      {/* Pairing code banner — shown whenever the device has a pending pairing
+          code (it is actively displaying that code on its screen). Not gated on
+          status: a device can report 'online' from a prior session while still
+          waiting to be re-paired. The code is cleared on confirm, so the banner
+          disappears once pairing completes. */}
+      {device.pairing_code && (
         <div className="border border-amber-500/20 rounded-3xl bg-amber-500/5 px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Radio className="h-5 w-5 text-amber-500 shrink-0" />

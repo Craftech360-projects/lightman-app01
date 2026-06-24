@@ -42,3 +42,5 @@ server/installers/*.msi
 
 # production secrets (template .env.production is committed)
 .env.production.local
+# Local-only compose override (Windows Docker Desktop networking)
+docker-compose.override.yml

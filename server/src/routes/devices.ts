@@ -294,6 +294,14 @@ router.get('/provision/:slug', async (req: Request, res: Response) => {
             config: JSON.stringify(config),
           });
         }
+        // Auto-provisioned successfully — clear any pending pairing code so the
+        // device doesn't linger in a "needs pairing" state in the admin UI.
+        if (device.pairing_code) {
+          await db('devices').where('id', device.id).update({
+            pairing_code: null,
+            pairing_code_expires: null,
+          });
+        }
         return res.json({
           deviceId: device.id,
           apiKey: config.apiKey,

@@ -15,7 +15,9 @@ const router = Router();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  // Full-DB JSON exports can be large (media metadata, audit logs, etc.).
+  // Allow up to 1GB so imports are never rejected on size alone.
+  limits: { fileSize: 1024 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const isJsonMime = file.mimetype === 'application/json' || file.mimetype === 'text/json';
     const isJsonName = file.originalname.toLowerCase().endsWith('.json');
