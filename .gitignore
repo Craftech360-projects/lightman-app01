@@ -24,6 +24,9 @@ yarn-error.log*
 # storage
 server/storage/
 
+# local JSON DB backups (contain full data incl. password hashes — never commit)
+server/backups/
+
 # typescript
 *.tsbuildinfo
 

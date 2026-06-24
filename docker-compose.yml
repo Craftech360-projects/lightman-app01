@@ -37,12 +37,16 @@ services:
       JWT_EXPIRY: ${JWT_EXPIRY:-24h}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       STORAGE_PATH: /app/server/storage
+      # Local JSON backups — Postgres stays primary, these are a duplicate.
       BACKUP_DIR: /app/server/backups
+      BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
+      BACKUP_CRON: ${BACKUP_CRON:-0 */6 * * *}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
     volumes:
       - ${HOST_STORAGE_PATH:-./server/storage}:/app/server/storage
       - ${HOST_AGENT_PATH:-./agent}:/app/agent
-      - backups:/app/server/backups
+      # Bind-mount to a real host folder so the JSON backups are saved locally in the repo.
+      - ${HOST_BACKUP_PATH:-./server/backups}:/app/server/backups
 
 volumes:
   pgdata:
-  backups:
