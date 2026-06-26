@@ -146,6 +146,36 @@ REM ----------------------------------------------------------------
     powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class DisplayConfig { [DllImport(\"user32.dll\")] public static extern int SetDisplayConfig(uint numPathArrayElements, IntPtr pathArray, uint numModeInfoArrayElements, IntPtr modeInfoArray, uint flags); }'; [void][DisplayConfig]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x00000004 -bor 0x00000080)" >nul 2>&1
     timeout /t 3 /nobreak >nul
 
+    REM How many screens does this device expect? (multi sidecar entry count)
+    set MULTI_COUNT=0
+    if exist "%MULTI_SIDECAR%" (
+        for /f "delims=" %%c in ('node -e "try{const fs=require('fs');const p=String.raw`%MULTI_SIDECAR%`;const j=JSON.parse(fs.readFileSync(p,'utf8'));const n=Array.isArray(j&&j.entries)?j.entries.length:0;console.log(n)}catch(e){console.log(0)}" 2^>nul') do set MULTI_COUNT=%%c
+    )
+
+    REM ------------------------------------------------------------
+    REM Cold-boot race: on power-on the monitors can take longer than the 3s
+    REM above to signal over HDMI/DP. Mapping screens before all displays have
+    REM enumerated leaves a screen blank or a video on the wrong monitor (the
+    REM usual "morning" glitch). Wait until Windows reports every expected
+    REM display. Fail-open: launch anyway after the timeout.
+    REM ------------------------------------------------------------
+    if %MULTI_COUNT% leq 1 goto screens_ready
+    set SCREEN_WAIT=0
+    :wait_for_screens
+        set SCREEN_NOW=0
+        for /f "delims=" %%n in ('powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens.Count" 2^>nul') do set SCREEN_NOW=%%n
+        if !SCREEN_NOW! geq %MULTI_COUNT% goto screens_ready
+        set /a SCREEN_WAIT+=1
+        if !SCREEN_WAIT! geq 45 (
+            echo [%date% %time%] WARN: only !SCREEN_NOW!/%MULTI_COUNT% displays after 45s; launching anyway >> "%LOG_FILE%"
+            goto screens_ready
+        )
+        set /a SCREEN_MOD=!SCREEN_WAIT! %% 5
+        if !SCREEN_MOD!==0 echo [%date% %time%] Waiting for displays: !SCREEN_NOW!/%MULTI_COUNT% (!SCREEN_WAIT!s) >> "%LOG_FILE%"
+        timeout /t 1 /nobreak >nul
+        goto wait_for_screens
+    :screens_ready
+
     REM Prefer sidecar URL for auth params/device routing; fallback to slug URL.
     set SIDE_URL=
     if exist "%URL_SIDECAR%" (
@@ -160,11 +190,6 @@ REM ----------------------------------------------------------------
                 if not "%%a"=="" set URL=http://127.0.0.1:3403/display/%%a
             )
         )
-    )
-
-    set MULTI_COUNT=0
-    if exist "%MULTI_SIDECAR%" (
-        for /f "delims=" %%c in ('node -e "try{const fs=require('fs');const p=String.raw`%MULTI_SIDECAR%`;const j=JSON.parse(fs.readFileSync(p,'utf8'));const n=Array.isArray(j&&j.entries)?j.entries.length:0;console.log(n)}catch(e){console.log(0)}" 2^>nul') do set MULTI_COUNT=%%c
     )
 
     if %MULTI_COUNT% gtr 0 if exist "%MULTI_LAUNCHER%" (

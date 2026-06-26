@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAppShell } from '@/components/core/AppShell';
 import { VideoPlayer } from '@/components/core/VideoPlayer';
 import { ImageSlide } from '@/components/core/ImageSlide';
@@ -7,7 +7,16 @@ import { usePlaylist } from '@/hooks/usePlaylist';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
 import { useExhibitSync } from '@/hooks/useExhibitSync';
+import { requestSelfReload } from '@/lib/selfHeal';
 import type { MultiScreenConfig } from '@/lib/types';
+
+// Sync commands target the visible (active) video. The dual-video VideoPlayer
+// tags its currently-shown <video> with data-lightman-active; fall back to the
+// first <video> before the tag is applied on first mount.
+function getActiveVideoEl(): HTMLVideoElement | null {
+  return (document.querySelector('video[data-lightman-active]')
+    || document.querySelector('video')) as HTMLVideoElement | null;
+}
 
 // ==========================================
 // Types
@@ -53,6 +62,17 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
   const lastSyncTime = lastSyncTimeTuple[0];
   const setLastSyncTime = lastSyncTimeTuple[1];
 
+  // The VideoPlayer recovers a frozen/failed video in place first; if that fails
+  // it escalates here, where we reload the page (rate-limited) as the last
+  // in-display recovery step. Memoized so VideoPlayer's freeze detector doesn't
+  // re-subscribe on every render.
+  const handleVideoUnrecoverable = useCallback(() => {
+    requestSelfReload(`multi-screen video froze on screen ${screenIndex}`);
+  }, [screenIndex]);
+  const handleVideoError = useCallback((err: Error) => {
+    requestSelfReload(`multi-screen video error on screen ${screenIndex}: ${err.message}`);
+  }, [screenIndex]);
+
   const playlist = usePlaylist({
     playlistId,
     defaultDuration: 5,
@@ -96,7 +116,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
     if (!isLeader) return;
     const interval = setInterval(() => {
       if (contentType === 'video') {
-        const videoEl = document.querySelector('video');
+        const videoEl = getActiveVideoEl();
         if (videoEl) {
           sendSync('state-update', {
             isPlaying: !videoEl.paused,
@@ -123,7 +143,7 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
     const data = lastSync.data;
 
     if (contentType === 'video') {
-      const videoEl = document.querySelector('video');
+      const videoEl = getActiveVideoEl();
       if (!videoEl) return;
 
       if (action === 'play') {
@@ -204,6 +224,8 @@ export function MultiScreenTemplate(props: MultiScreenTemplateProps) {
           backgroundColor={backgroundColor}
           loop
           autoPlay
+          onError={handleVideoError}
+          onUnrecoverable={handleVideoUnrecoverable}
         />
       )}
 

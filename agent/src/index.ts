@@ -354,6 +354,29 @@ async function main(): Promise<void> {
   if (!normalizedExtraArgs.some((arg) => arg.startsWith('--proxy-bypass-list='))) {
     normalizedExtraArgs.push('--proxy-bypass-list=*');
   }
+  // Long-run stability for kiosk video (single- and multi-screen): stop Chrome
+  // from throttling/backgrounding windows that aren't focused — the usual cause
+  // of one screen freezing on a multi-monitor setup where each screen is its own
+  // Chrome window and only one can hold OS focus.
+  for (const flag of [
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-background-timer-throttling',
+  ]) {
+    if (!normalizedExtraArgs.includes(flag)) {
+      normalizedExtraArgs.push(flag);
+    }
+  }
+  // Disable native window-occlusion detection (Windows), which can pause
+  // rendering in non-foreground windows. Chrome honors only one --disable-features
+  // flag, so merge into any existing one rather than adding a second.
+  const occlusionFeature = 'CalculateNativeWinOcclusion';
+  const featuresIdx = normalizedExtraArgs.findIndex((arg) => arg.startsWith('--disable-features='));
+  if (featuresIdx === -1) {
+    normalizedExtraArgs.push(`--disable-features=${occlusionFeature}`);
+  } else if (!normalizedExtraArgs[featuresIdx].includes(occlusionFeature)) {
+    normalizedExtraArgs[featuresIdx] = `${normalizedExtraArgs[featuresIdx]},${occlusionFeature}`;
+  }
   // Inject credentials into the kiosk URL so Chrome auto-provisions without pairing
   const kioskUrl = new URL(baseKioskConfig.defaultUrl);
   kioskUrl.searchParams.set('deviceId', identity.deviceId);
@@ -405,7 +428,8 @@ async function main(): Promise<void> {
     const latest = detectScreens(logger);
     if (!haveScreensChanged(detectedScreens, latest)) return;
 
-    logger.info(`[Screens] Topology changed (${reason}): ${detectedScreens.length} -> ${latest.length}`);
+    const prevCount = detectedScreens.length;
+    logger.info(`[Screens] Topology changed (${reason}): ${prevCount} -> ${latest.length}`);
     detectedScreens = latest;
     multiScreenKiosk.setDetectedScreens(detectedScreens);
     healthMonitor.setScreens(detectedScreens);
@@ -416,7 +440,17 @@ async function main(): Promise<void> {
 
     if (multiScreenKiosk.hasDesiredScreenMap()) {
       try {
-        await multiScreenKiosk.reapplyDesiredMap(identity);
+        if (latest.length > prevCount) {
+          // Displays appeared — the classic cold-boot settle where monitors
+          // signal late. Do a full relaunch so every window is (re)positioned
+          // onto the now-complete topology; the incremental reapply skips
+          // windows whose URL is unchanged and would leave one stuck on the
+          // wrong monitor or showing the wrong screen's content.
+          logger.info('[MultiKiosk] Displays appeared — restarting all screens to re-map onto full topology');
+          await multiScreenKiosk.restartAll(identity);
+        } else {
+          await multiScreenKiosk.reapplyDesiredMap(identity);
+        }
       } catch (err) {
         logger.error('[MultiKiosk] Failed to reapply desired screen map after topology change:', err);
       }
@@ -428,6 +462,17 @@ async function main(): Promise<void> {
       logger.error('[Screens] Periodic refresh failed:', err);
     });
   }, 20_000);
+
+  // Cold-boot settle burst: monitors can signal several seconds after power-on,
+  // so re-check the topology a few times early (in addition to the 20s periodic
+  // refresh) to correct any screen that came up after the first launch sooner.
+  for (const delayMs of [5_000, 12_000, 25_000, 40_000]) {
+    setTimeout(() => {
+      refreshDetectedScreens('post-boot-settle').catch((err) => {
+        logger.error('[Screens] Post-boot settle refresh failed:', err instanceof Error ? err.message : String(err));
+      });
+    }, delayMs);
+  }
 
   // Create Watchdog (Phase 20)
   const watchdog = new Watchdog(

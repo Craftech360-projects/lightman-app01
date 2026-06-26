@@ -10,15 +10,41 @@ interface VideoPlayerProps {
   autoPlay?: boolean;
   onError?: (error: Error) => void;
   onEnded?: () => void;
+  /**
+   * Called when the video has frozen and in-place recovery (reloading the
+   * <video> element) has failed to restore frame presentation. The parent
+   * should escalate — typically a rate-limited full page reload.
+   */
+  onUnrecoverable?: () => void;
   className?: string;
 }
 
 const MAX_RETRIES = 3;
 const CROSSFADE_MS = 500;
-const WATCHDOG_INTERVAL_MS = 2_000;
-const STALL_RECOVERY_MS = 8_000;
+const STALL_RECOVERY_MS = 8_000;        // strike 1: reload the <video> element in place
+const STALL_UNRECOVERABLE_MS = 25_000;  // strike 2: escalate to a page reload
 const RECOVERY_COOLDOWN_MS = 10_000;
+const MAX_TRANSITION_MS = 20_000;       // force-end a crossfade that never completes
+const DEADLINE_MIN_MS = 1_000;          // floor for the self-rescheduling freeze timer
 const HAVE_CURRENT_DATA = 2;
+
+// requestVideoFrameCallback (Chrome 83+, Baseline 2024) fires only when a new
+// frame is presented to the compositor, so it stops the instant a video freezes
+// visually — a more precise freeze signal than currentTime (which can keep
+// advancing from the audio clock while the picture is frozen). Accessed through
+// an unknown cast so we don't depend on a particular TS lib.dom version.
+interface VideoFrameCapability {
+  requestVideoFrameCallback(cb: (now: number, metadata: { mediaTime: number }) => void): number;
+  cancelVideoFrameCallback(handle: number): void;
+}
+
+function getVideoFrameCapability(video: HTMLVideoElement): VideoFrameCapability | null {
+  const v = video as unknown as Partial<VideoFrameCapability>;
+  if (typeof v.requestVideoFrameCallback === 'function' && typeof v.cancelVideoFrameCallback === 'function') {
+    return v as VideoFrameCapability;
+  }
+  return null;
+}
 
 function getBackoffDelay(attempt: number): number {
   // 1s, 2s, 4s
@@ -35,6 +61,7 @@ export function VideoPlayer({
   autoPlay = true,
   onError,
   onEnded,
+  onUnrecoverable,
   className,
 }: VideoPlayerProps) {
   const videoARef = useRef<HTMLVideoElement>(null);
@@ -54,9 +81,14 @@ export function VideoPlayer({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTransitioningRef = useRef(false);
   const mountedRef = useRef(true);
-  const lastPlaybackTimeRef = useRef(0);
-  const lastProgressAtRef = useRef(Date.now());
   const lastRecoveryAtRef = useRef(0);
+
+  // Freeze detector (event-driven via requestVideoFrameCallback)
+  const lastFrameAtRef = useRef(0);
+  const lastMediaTimeRef = useRef(0);
+  const deadlineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rvfcHandleRef = useRef<number | null>(null);
+  const transitionSafetyRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ─── Helpers ─────────────────────────────────────────────
 
@@ -179,8 +211,8 @@ export function VideoPlayer({
           }
         }
 
-        lastPlaybackTimeRef.current = video.currentTime;
-        lastProgressAtRef.current = Date.now();
+        lastFrameAtRef.current = Date.now();
+        lastMediaTimeRef.current = video.currentTime;
         safePlay(video);
       };
 
@@ -271,8 +303,21 @@ export function VideoPlayer({
       isTransitioningRef.current = true;
       setIsTransitioning(true);
 
+      // Safety net: if the standby never fires canplaythrough/error (e.g. a
+      // network stall), force-end the transition so the freeze detector — which
+      // is disabled while transitioning — is not deadlocked forever.
+      if (transitionSafetyRef.current) clearTimeout(transitionSafetyRef.current);
+      transitionSafetyRef.current = setTimeout(() => {
+        transitionSafetyRef.current = null;
+        if (isTransitioningRef.current) {
+          isTransitioningRef.current = false;
+          setIsTransitioning(false);
+        }
+      }, MAX_TRANSITION_MS);
+
       const standby = getStandbyVideoEl();
       if (!standby) {
+        if (transitionSafetyRef.current) { clearTimeout(transitionSafetyRef.current); transitionSafetyRef.current = null; }
         isTransitioningRef.current = false;
         setIsTransitioning(false);
         return;
@@ -326,6 +371,7 @@ export function VideoPlayer({
 
             setActiveVideo(nextActive);
             activeSrcRef.current = newSrc;
+            if (transitionSafetyRef.current) { clearTimeout(transitionSafetyRef.current); transitionSafetyRef.current = null; }
             isTransitioningRef.current = false;
             setIsTransitioning(false);
           }, CROSSFADE_MS + 50);
@@ -342,6 +388,7 @@ export function VideoPlayer({
               attemptLoadStandby(attemptNum + 1);
             }, delay);
           } else {
+            if (transitionSafetyRef.current) { clearTimeout(transitionSafetyRef.current); transitionSafetyRef.current = null; }
             isTransitioningRef.current = false;
             setIsTransitioning(false);
             if (onError) {
@@ -457,47 +504,128 @@ export function VideoPlayer({
     [loop, onEnded, safePlay],
   );
 
-  // ─── Playback watchdog ──────────────────────────────────
-  // Kiosk Chrome can occasionally leave a video mounted but frozen. Recover by
-  // reloading only the active element after playback time stops advancing.
+  // ─── Freeze detector (event-driven) ─────────────────────
+  // Kiosk Chrome can leave a video mounted but visually frozen (wedged renderer,
+  // stalled decoder, throttled background window). requestVideoFrameCallback
+  // fires only when a NEW frame reaches the compositor, so it stops the instant
+  // the picture freezes. No setInterval: a single deadline timer reschedules
+  // itself and only wakes near a real stall — lower idle cost than polling.
 
   useEffect(() => {
     if (!autoPlay || !src) return;
 
-    lastPlaybackTimeRef.current = 0;
-    lastProgressAtRef.current = Date.now();
+    const initial = getActiveVideoEl();
+    if (!initial) return;
 
-    const interval = setInterval(() => {
-      if (!mountedRef.current || isTransitioningRef.current) return;
+    lastFrameAtRef.current = Date.now();
+    lastMediaTimeRef.current = Number.isFinite(initial.currentTime) ? initial.currentTime : 0;
+
+    const cap = getVideoFrameCapability(initial);
+
+    const clearDeadline = () => {
+      if (deadlineTimerRef.current !== null) {
+        clearTimeout(deadlineTimerRef.current);
+        deadlineTimerRef.current = null;
+      }
+    };
+
+    const scheduleDeadline = (ms: number) => {
+      clearDeadline();
+      deadlineTimerRef.current = setTimeout(runDeadline, Math.max(DEADLINE_MIN_MS, ms));
+    };
+
+    // Hoisted so scheduleDeadline (a const above) can reference it.
+    function runDeadline(): void {
+      deadlineTimerRef.current = null;
+      if (!mountedRef.current) return;
 
       const video = getActiveVideoEl();
-      if (!video || video.ended) return;
+      const shouldBePlaying =
+        !!video &&
+        !video.ended &&
+        !isTransitioningRef.current &&
+        (typeof document === 'undefined' || document.visibilityState === 'visible');
 
-      if (video.paused) {
-        if (video.readyState >= HAVE_CURRENT_DATA) {
-          safePlay(video);
-        }
+      if (!shouldBePlaying) {
+        scheduleDeadline(STALL_RECOVERY_MS);
         return;
       }
 
-      const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const progressed = Math.abs(currentTime - lastPlaybackTimeRef.current) > 0.05;
-
-      if (progressed) {
-        lastPlaybackTimeRef.current = currentTime;
-        lastProgressAtRef.current = Date.now();
+      // Unexpectedly paused while it should be playing — nudge it back.
+      if (video!.paused) {
+        if (video!.readyState >= HAVE_CURRENT_DATA) safePlay(video!);
+        scheduleDeadline(STALL_RECOVERY_MS);
         return;
       }
 
-      if (video.readyState >= HAVE_CURRENT_DATA && Date.now() - lastProgressAtRef.current > STALL_RECOVERY_MS) {
-        recoverActiveVideo('stalled playback');
+      const sinceFrame = Date.now() - lastFrameAtRef.current;
+
+      if (sinceFrame >= STALL_UNRECOVERABLE_MS) {
+        // Frames never came back despite in-place recovery — escalate.
+        onUnrecoverable?.();
+        scheduleDeadline(STALL_RECOVERY_MS);
+        return;
       }
-    }, WATCHDOG_INTERVAL_MS);
+
+      if (sinceFrame >= STALL_RECOVERY_MS) {
+        recoverActiveVideo('no presented frames');
+        scheduleDeadline(STALL_RECOVERY_MS);
+        return;
+      }
+
+      scheduleDeadline(STALL_RECOVERY_MS - sinceFrame);
+    }
+
+    // Primary signal: a frame was presented to the compositor.
+    let frameCb: ((now: number, metadata: { mediaTime: number }) => void) | null = null;
+    // Fallback signal when rVFC is unavailable: media clock advanced.
+    const onTimeUpdate = () => {
+      const t = Number.isFinite(initial.currentTime) ? initial.currentTime : 0;
+      if (t > lastMediaTimeRef.current + 0.01) {
+        lastMediaTimeRef.current = t;
+        lastFrameAtRef.current = Date.now();
+      }
+    };
+
+    if (cap) {
+      // Re-register on the SAME element we captured (cap), not the live active
+      // element: the effect re-subscribes when activeVideo changes, and keeping
+      // the handle tied to one element means cleanup cancels the right callback
+      // instead of leaking a chain across crossfades.
+      frameCb = () => {
+        lastFrameAtRef.current = Date.now();
+        if (!mountedRef.current) return;
+        rvfcHandleRef.current = cap.requestVideoFrameCallback(frameCb!);
+      };
+      rvfcHandleRef.current = cap.requestVideoFrameCallback(frameCb);
+    } else {
+      initial.addEventListener('timeupdate', onTimeUpdate);
+    }
+
+    // Don't count a hidden/backgrounded gap as a freeze; resume on return.
+    const onVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      lastFrameAtRef.current = Date.now();
+      const el = getActiveVideoEl();
+      if (el && el.paused && autoPlay) safePlay(el);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onVisible);
+
+    scheduleDeadline(STALL_RECOVERY_MS);
 
     return () => {
-      clearInterval(interval);
+      clearDeadline();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+      if (cap && rvfcHandleRef.current !== null) {
+        try { cap.cancelVideoFrameCallback(rvfcHandleRef.current); } catch { /* ignore */ }
+      } else {
+        initial.removeEventListener('timeupdate', onTimeUpdate);
+      }
+      rvfcHandleRef.current = null;
     };
-  }, [autoPlay, activeVideo, getActiveVideoEl, recoverActiveVideo, safePlay, src]);
+  }, [autoPlay, activeVideo, getActiveVideoEl, recoverActiveVideo, safePlay, src, onUnrecoverable]);
 
   // ─── Clean unmount ───────────────────────────────────────
 
@@ -505,6 +633,15 @@ export function VideoPlayer({
     return () => {
       mountedRef.current = false;
       clearRetryTimer();
+
+      if (deadlineTimerRef.current !== null) {
+        clearTimeout(deadlineTimerRef.current);
+        deadlineTimerRef.current = null;
+      }
+      if (transitionSafetyRef.current !== null) {
+        clearTimeout(transitionSafetyRef.current);
+        transitionSafetyRef.current = null;
+      }
 
       const videoA = videoARef.current;
       const videoB = videoBRef.current;
@@ -566,6 +703,7 @@ export function VideoPlayer({
         loop={loop}
         playsInline
         preload="auto"
+        data-lightman-active={activeVideo === 'a' ? 'true' : undefined}
       />
       <video
         ref={videoBRef}
@@ -574,6 +712,7 @@ export function VideoPlayer({
         loop={loop}
         playsInline
         preload="auto"
+        data-lightman-active={activeVideo === 'b' ? 'true' : undefined}
       />
     </div>
   );

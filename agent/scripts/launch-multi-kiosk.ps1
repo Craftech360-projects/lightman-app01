@@ -119,6 +119,24 @@ if ($entries.Count -le 0) {
     exit 0
 }
 
+# Cold-boot race: wait for all expected displays to enumerate before mapping,
+# otherwise a screen is skipped (blank) or a video lands on the wrong monitor.
+# Fail-open: map whatever is present after the timeout.
+$settleWait = 0
+while ($screens.Count -lt $entries.Count -and $settleWait -lt 45) {
+    Start-Sleep -Seconds 1
+    $settleWait++
+    $screens = [System.Windows.Forms.Screen]::AllScreens | Sort-Object { $_.DeviceName }
+    if (($settleWait % 5) -eq 0) {
+        Write-Log "Waiting for displays: $($screens.Count)/$($entries.Count) (${settleWait}s)"
+    }
+}
+if ($screens.Count -lt $entries.Count) {
+    Write-Log "WARN: only $($screens.Count)/$($entries.Count) displays after settle; mapping available screens"
+} else {
+    Write-Log "All $($entries.Count) expected display(s) present after ${settleWait}s"
+}
+
 $usedScreens = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 $processes = @()
 
