@@ -7,6 +7,7 @@ import { App03CarouselConfig } from './App03CarouselConfig';
 import { App04MediaLoopConfig } from './App04MediaLoopConfig';
 import { App05MapConfig } from './App05MapConfig';
 import { App06BrowserConfig } from './App06BrowserConfig';
+import { App08QuoteScrollConfig } from './App08QuoteScrollConfig';
 import { ProximityConfig, TouchScrollConfig, MultiScreenConfig, DiagnosticsConfig } from './SharedTemplateConfigs';
 import { Custom01TimelineConfig } from './Custom01TimelineConfig';
 import { Custom06ReceptionConfig } from './Custom06ReceptionConfig';
@@ -38,6 +39,9 @@ export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
 
   // APP 06 — Media Browser
   'app06-media-browser': App06BrowserConfig,
+
+  // APP 08 — Quote Scroll
+  'app08-quote-scroll': App08QuoteScrollConfig,
 
   // Shared / Utility
   'proximity': ProximityConfig,

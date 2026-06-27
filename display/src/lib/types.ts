@@ -161,6 +161,28 @@ export interface TouchScrollConfig extends AppConfig {
 }
 
 // ==========================================
+// APP 08 — Quote Scroll (auto-scrolling quotes + search)
+// ==========================================
+export interface QuoteItem {
+  id: string;
+  quote: string;
+  author: string;
+}
+
+export interface QuoteScrollConfig extends AppConfig {
+  templateType: 'app08-quote-scroll';
+  quotes: QuoteItem[];
+  scrollSpeed: number;          // pixels per second (default 40)
+  searchEnabled: boolean;       // show the search button (default true)
+  backgroundColor: string;      // default '#0f172a'
+  textColor: string;            // quote text color (default '#f8fafc')
+  accentColor: string;          // author / accent color (default '#c3b47d')
+  quoteFontSizeRem?: number;    // quote font size in rem (default 2.6)
+  fontFamily?: string;          // optional font family override
+  searchInactivityTimeout?: number; // seconds before search closes on idle (default 30)
+}
+
+// ==========================================
 // APP 06 — Media Browser (was Media Explorer / TPL-02)
 // ==========================================
 export interface MediaExplorerConfig extends AppConfig {
@@ -368,6 +390,7 @@ export type AnyAppConfig =
   | MediaExplorerConfig
   | ProximityConfig
   | MultiScreenConfig
+  | QuoteScrollConfig
   | ReceptionProgramConfig;
 
 // ==========================================

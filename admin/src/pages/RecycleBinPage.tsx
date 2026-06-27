@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { App } from '../lib/types';
 import {
   Trash2, RotateCcw, Search, X, AppWindow, Volume2, Video, Image,
-  PlayCircle, Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench,
+  PlayCircle, Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Quote,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -23,6 +23,7 @@ const TPL: Record<string, { name: string; icon: typeof AppWindow; color: string 
   'app04-media-loop':            { name: 'Media Loop',         icon: PlayCircle, color: '#e65100' },
   'app05-interactive-map':       { name: 'Interactive Map',    icon: Map,        color: '#00838f' },
   'app06-media-browser':         { name: 'Media Browser',      icon: FolderOpen, color: '#ad1457' },
+  'app08-quote-scroll':          { name: 'Quote Scroll',       icon: Quote,      color: '#0d9488' },
   proximity:                     { name: 'Proximity',          icon: Radio,      color: '#d84315' },
   'touch-scroll':                { name: 'Touch Scroll',       icon: Layers,     color: '#00695c' },
   'multi-screen':                { name: 'Multi-Screen',       icon: LayoutGrid, color: '#4527a0' },

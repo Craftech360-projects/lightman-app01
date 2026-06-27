@@ -10,6 +10,7 @@ import { TouchCarouselTemplate } from './app03-touch-carousel';
 import { MediaLoopTemplate } from './app04-media-loop';
 import { InteractiveMapTemplate } from './app05-interactive-map';
 import { MediaBrowserTemplate } from './app06-media-browser';
+import { QuoteScrollTemplate } from './app08-quote-scroll';
 
 // ==========================================
 // Template Imports — Shared / Utility
@@ -42,6 +43,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'app04-media-loop': MediaLoopTemplate,
   'app05-interactive-map': InteractiveMapTemplate,
   'app06-media-browser': MediaBrowserTemplate,
+  'app08-quote-scroll': QuoteScrollTemplate,
   // Shared / utility
   'proximity': ProximityTemplate,
   'touch-scroll': TouchScrollTemplate,

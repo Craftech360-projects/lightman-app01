@@ -33,6 +33,7 @@ import {
   Sparkles,
   Clock,
   Navigation,
+  Quote,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -111,6 +112,15 @@ const TEMPLATE_META: Record<string, {
     gradientFrom: 'from-pink-500',
     gradientTo: 'to-rose-500',
     description: 'Browsable PDFs, photos, and videos.',
+  },
+  'app08-quote-scroll': {
+    label: 'APP 08',
+    shortLabel: 'Quote Scroll',
+    icon: Quote,
+    color: '#0d9488',
+    gradientFrom: 'from-teal-500',
+    gradientTo: 'to-emerald-600',
+    description: 'Auto-scrolling quotes with author search.',
   },
   proximity: {
     label: 'PROX',
@@ -210,6 +220,7 @@ const TEMPLATE_GROUPS = [
       'app04-media-loop',
       'app05-interactive-map',
       'app06-media-browser',
+      'app08-quote-scroll',
     ],
   },
   {
@@ -235,6 +246,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'app04-media-loop': { videoUrl: '', mode: 'video-loop', muted: false, volume: 100, fit: 'cover', backgroundColor: '#000000', fadeType: 'fade-black', pauseDuration: 0, slideInterval: 8, audioOutput: 'screen', subtitlesEnabled: false, subtitlesUrl: '', idle: null, schedule: null },
   'app05-interactive-map': { mapImageUrl: '', inactivityTimeout: 60, hotspots: [], sections: [], showYouAreHere: true, youAreHereLabel: 'You Are Here', youAreHereX: 50, youAreHereY: 50, showTimeEstimates: true, showAnimatedPathways: false, idle: null },
   'app06-media-browser': { _selectedContentIds: [], inactivityTimeout: 30, layout: 'grid', searchEnabled: false, audioEnabled: false, pdfEnabled: false, videoEnabled: true, audioOutput: 'none', controllerId: '', idle: null },
+  'app08-quote-scroll': { quotes: [], scrollSpeed: 40, searchEnabled: true, searchInactivityTimeout: 30, backgroundColor: '#0f172a', textColor: '#f8fafc', accentColor: '#c3b47d', quoteFontSizeRem: 2.6 },
   'proximity': { controllerId: '', activationDistance: 100, deactivationDelay: 3000, contentType: 'video', videoUrl: '', imageUrl: '', fit: 'cover', backgroundColor: '#000000', triggerMode: 'touch', idle: null },
   'touch-scroll': { _timelineItems: [], autoScroll: true, autoScrollSpeed: 30, inactivityTimeout: 30, fit: 'contain', backgroundColor: '#000000', idle: null },
   'multi-screen': { exhibitId: '', screenIndex: 0, totalScreens: 2, contentType: 'video', videoUrl: '', fit: 'cover', backgroundColor: '#000000' },

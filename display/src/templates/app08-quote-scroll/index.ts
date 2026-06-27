@@ -1,0 +1,1 @@
+export { QuoteScrollTemplate } from './QuoteScrollTemplate';

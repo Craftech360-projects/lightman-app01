@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search, AppWindow, Plus, X, Volume2, Video, Image, PlayCircle,
   Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Sparkles,
-  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation,
+  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -27,6 +27,7 @@ const TPL: Record<string, { name: string; icon: typeof AppWindow; color: string 
   'app04-media-loop':            { name: 'Media Loop',         icon: PlayCircle, color: '#e65100' },
   'app05-interactive-map':       { name: 'Interactive Map',    icon: Map,        color: '#00838f' },
   'app06-media-browser':         { name: 'Media Browser',      icon: FolderOpen, color: '#ad1457' },
+  'app08-quote-scroll':          { name: 'Quote Scroll',       icon: Quote,      color: '#0d9488' },
   proximity:                     { name: 'Proximity',          icon: Radio,      color: '#d84315' },
   'touch-scroll':                { name: 'Touch Scroll',       icon: Layers,     color: '#00695c' },
   'multi-screen':                { name: 'Multi-Screen',       icon: LayoutGrid, color: '#4527a0' },
@@ -46,7 +47,7 @@ function groupKey(t: string) {
 
 const GROUP_ORDER = [
   'app01-monophone-audio', 'app02-monophone-video', 'app03-touch-carousel', 'app04-media-loop',
-  'app05-interactive-map', 'app06-media-browser', 'proximity', 'touch-scroll', 'multi-screen',
+  'app05-interactive-map', 'app06-media-browser', 'app08-quote-scroll', 'proximity', 'touch-scroll', 'multi-screen',
   'custom01-wipro-timeline', 'custom08-museum-kiosk', 'diagnostics',
 ];
 

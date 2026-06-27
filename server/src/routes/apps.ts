@@ -24,6 +24,7 @@ const TEMPLATE_TYPES = [
   'app04-media-loop',
   'app05-interactive-map',
   'app06-media-browser',
+  'app08-quote-scroll',
   // Shared / utility
   'proximity',
   'touch-scroll',
