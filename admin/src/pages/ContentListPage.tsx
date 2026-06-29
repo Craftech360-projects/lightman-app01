@@ -24,6 +24,7 @@ import { Badge } from '../components/ui/Badge';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
 import { AssignToDeviceDialog } from '../components/AssignToDeviceDialog';
+import { TiffImage, isTiffUrl } from '../components/TiffImage';
 import type { Content } from '../lib/types';
 
 type ViewMode = 'grid' | 'list';
@@ -47,8 +48,8 @@ function ContentIcon({ type }: { type: string }) {
   return <FileText className="h-4 w-4" />;
 }
 
-const CONTENT_UPLOAD_ACCEPT = 'video/*,.mov,image/*,audio/*,.pdf,.zip';
-const CONTENT_UPLOAD_HINT = 'Video, MOV, image, audio, PDF, or ZIP files';
+const CONTENT_UPLOAD_ACCEPT = 'video/*,.mov,image/*,.tif,.tiff,audio/*,.pdf,.zip';
+const CONTENT_UPLOAD_HINT = 'Video, MOV, image, TIFF, audio, PDF, or ZIP files';
 
 // ---------------------------------------------------------------------------
 // Upload Dialog
@@ -345,12 +346,21 @@ function ContentGridCard({
       {/* Thumbnail area */}
       <div className="aspect-video bg-surface-100 flex items-center justify-center relative overflow-hidden">
         {item.type === 'image' ? (
-          <img
-            src={item.url}
-            alt={item.name}
-            className="w-full h-full object-cover"
-            loading="lazy"
-          />
+          isTiffUrl(item.url) ? (
+            <TiffImage
+              url={item.url}
+              alt={item.name}
+              className="w-full h-full object-cover"
+              maxSize={480}
+            />
+          ) : (
+            <img
+              src={item.url}
+              alt={item.name}
+              className="w-full h-full object-cover"
+              loading="lazy"
+            />
+          )
         ) : item.type === 'video' ? (
           <Film className="h-8 w-8 text-surface-400" />
         ) : (

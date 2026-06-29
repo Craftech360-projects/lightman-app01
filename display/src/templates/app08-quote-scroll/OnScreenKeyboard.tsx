@@ -1,4 +1,5 @@
 import React from 'react';
+import { withAlpha } from '@/lib/color';
 
 // ==========================================
 // OnScreenKeyboard
@@ -10,6 +11,9 @@ interface OnScreenKeyboardProps {
   onBackspace: () => void;
   onClear: () => void;
   accentColor: string;
+  /** Text/key color — derived from the template's configured text color so the
+   *  keyboard stays readable on any background. */
+  textColor?: string;
 }
 
 const ROWS: string[][] = [
@@ -19,28 +23,29 @@ const ROWS: string[][] = [
   ['Z', 'X', 'C', 'V', 'B', 'N', 'M'],
 ];
 
-const keyBaseStyle: React.CSSProperties = {
-  minWidth: '64px',
-  height: '64px',
-  flex: '1 1 0',
-  border: 'none',
-  borderRadius: '12px',
-  backgroundColor: 'rgba(255,255,255,0.10)',
-  color: '#ffffff',
-  fontSize: '1.5rem',
-  fontWeight: 600,
-  fontFamily: 'inherit',
-  cursor: 'pointer',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  touchAction: 'manipulation',
-  WebkitTapHighlightColor: 'transparent',
-  userSelect: 'none',
-};
-
 export function OnScreenKeyboard(props: OnScreenKeyboardProps) {
   const { onKey, onBackspace, onClear, accentColor } = props;
+  const textColor = props.textColor || '#ffffff';
+
+  const keyBaseStyle: React.CSSProperties = {
+    minWidth: '64px',
+    height: '64px',
+    flex: '1 1 0',
+    border: 'none',
+    borderRadius: '12px',
+    backgroundColor: withAlpha(textColor, 0.1),
+    color: textColor,
+    fontSize: '1.5rem',
+    fontWeight: 600,
+    fontFamily: 'inherit',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    touchAction: 'manipulation',
+    WebkitTapHighlightColor: 'transparent',
+    userSelect: 'none',
+  };
 
   const handlePress = (fn: () => void) => (event: React.PointerEvent) => {
     event.preventDefault();
@@ -79,7 +84,7 @@ export function OnScreenKeyboard(props: OnScreenKeyboardProps) {
         <button
           type="button"
           onPointerDown={handlePress(onClear)}
-          style={{ ...keyBaseStyle, flex: '0 0 140px', fontSize: '1.1rem', backgroundColor: 'rgba(255,255,255,0.06)' }}
+          style={{ ...keyBaseStyle, flex: '0 0 140px', fontSize: '1.1rem', backgroundColor: withAlpha(textColor, 0.06) }}
         >
           Clear
         </button>

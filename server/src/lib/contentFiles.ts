@@ -10,6 +10,8 @@ export const MIME_TYPE_MAP: Record<string, string> = {
   'image/webp': 'image',
   'image/gif': 'image',
   'image/svg+xml': 'image',
+  'image/tiff': 'image',
+  'image/tif': 'image',
   'audio/mpeg': 'audio',
   'audio/mp3': 'audio',
   'audio/wav': 'audio',
@@ -32,6 +34,8 @@ const EXTENSION_UPLOAD_MAP: Record<string, { contentType: string; mimeType: stri
   '.webp': { contentType: 'image', mimeType: 'image/webp' },
   '.gif': { contentType: 'image', mimeType: 'image/gif' },
   '.svg': { contentType: 'image', mimeType: 'image/svg+xml' },
+  '.tif': { contentType: 'image', mimeType: 'image/tiff' },
+  '.tiff': { contentType: 'image', mimeType: 'image/tiff' },
   '.mp3': { contentType: 'audio', mimeType: 'audio/mpeg' },
   '.wav': { contentType: 'audio', mimeType: 'audio/wav' },
   '.ogg': { contentType: 'audio', mimeType: 'audio/ogg' },
@@ -178,6 +182,9 @@ export function getResponseContentType(
       return 'image/gif';
     case '.svg':
       return 'image/svg+xml';
+    case '.tif':
+    case '.tiff':
+      return 'image/tiff';
     case '.mp3':
       return 'audio/mpeg';
     case '.wav':

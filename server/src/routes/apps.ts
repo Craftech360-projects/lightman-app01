@@ -35,6 +35,7 @@ const TEMPLATE_TYPES = [
   'custom06-reception-program',
   'custom07-osc',
   'custom08-museum-kiosk',
+  'custom09-multi-trigger',
 ] as const;
 
 const createAppSchema = z.object({

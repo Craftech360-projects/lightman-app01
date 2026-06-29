@@ -9,7 +9,7 @@ import { validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { createUploadMiddleware, resolveUploadType } from '../middleware/upload.js';
 import { storeFile } from '../services/storage.js';
-import { touchAndRefreshAppsUsingContent } from '../services/appRefresh.js';
+import { touchAndRefreshAppsUsingContent, findAppIdsUsingContent, touchAndRefreshApps } from '../services/appRefresh.js';
 
 const router = Router();
 const upload = createUploadMiddleware();
@@ -459,6 +459,10 @@ router.delete(
       // Check site access
       checkSiteAccess(req, existing.site_id);
 
+      // Capture apps that reference this content (via playlists) BEFORE we unlink,
+      // so we can refresh their displays afterwards.
+      const affectedAppIds = await findAppIdsUsingContent(existing.site_id, id);
+
       // Soft delete
       await db('content')
         .where({ id })
@@ -466,6 +470,13 @@ router.delete(
           is_active: false,
           updated_at: db.fn.now(),
         });
+
+      // Remove the content from any playlists so it stops appearing on displays
+      // (deleting content previously left orphaned playlist_items behind).
+      await db('playlist_items').where({ content_id: id }).del();
+
+      // Refresh displays that were showing it.
+      await touchAndRefreshApps(affectedAppIds, 'content-deleted');
 
       sendSuccess(res, { message: 'Content deactivated successfully' });
     } catch (err) {

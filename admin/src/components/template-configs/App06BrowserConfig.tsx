@@ -20,6 +20,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'general', title: 'General', color: '#2563eb' },
   { id: 'content', title: 'Content', color: '#c2185b' },
   { id: 'media-types', title: 'Media Types', color: '#4f46e5' },
+  { id: 'appearance', title: 'Appearance', color: '#7c3aed' },
   { id: 'audio', title: 'Audio', color: '#059669' },
   { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
 ];
@@ -69,6 +70,34 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
           {checkboxField('pdfEnabled', 'Enable PDF Viewing')}
           {checkboxField('videoEnabled', 'Enable Video Playback')}
           {note('Videos and audio will play through the selected audio output below.')}
+        </div>
+      </ConfigSection>
+
+      {/* Appearance */}
+      <ConfigSection id="appearance" title="Appearance" accentColor="#7c3aed"
+        description="Background color and document auto-scroll">
+        <div className="space-y-4">
+          <div>
+            <label className={LABEL_CLS}>Background Color</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={(config.backgroundColor as string) || '#000000'}
+                onChange={(e) => set('backgroundColor', e.target.value)}
+                className="h-10 w-10 rounded-xl border border-surface-200 cursor-pointer p-0.5"
+              />
+              <input
+                type="text"
+                value={(config.backgroundColor as string) || '#000000'}
+                onChange={(e) => set('backgroundColor', e.target.value)}
+                className={`${INPUT_CLS} max-w-[140px] font-mono`}
+              />
+            </div>
+          </div>
+          <div className="max-w-[280px]">
+            {numberField('documentScrollSpeed', 'Document Auto-Scroll Speed (px/sec)', { min: 0, max: 300 })}
+          </div>
+          {note('PDFs and TIFF images preview in a tall scrollable view. They auto-scroll at the speed above (set 0 to disable) and visitors can also scroll manually by touch.')}
         </div>
       </ConfigSection>
 

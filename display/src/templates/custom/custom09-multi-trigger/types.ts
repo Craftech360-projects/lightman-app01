@@ -1,0 +1,51 @@
+/**
+ * CUSTOM 09 — Multi-Video Trigger App
+ *
+ * Plays one of N videos based on an incoming hardware signal. Each video is
+ * mapped to a signal value:
+ *   - OSC: a single address (e.g. "/play") whose integer argument selects the
+ *     video — value 1 plays the video mapped to signal "1", value 2 → "2", etc.
+ *   - COM (serial): a digit 1–9 from the controller selects the matching video.
+ *
+ * A new signal interrupts the current video and switches immediately.
+ * When a video ends, it returns to the idle image.
+ *
+ * Sibling of custom07-osc (single-video trigger).
+ */
+
+export interface MultiTriggerVideo {
+  id: string;
+  signal: string;     // OSC integer value or serial digit, as a string ("1", "2", …)
+  label?: string;     // optional human-readable label
+  videoUrl: string;
+}
+
+export interface MultiTriggerConfig {
+  instanceId: string;
+  templateType: 'custom09-multi-trigger';
+  deviceId: string;
+  name?: string;
+
+  // Input source
+  inputSource: 'com' | 'osc';
+
+  // OSC settings (single address + integer value selects the video)
+  oscAddress?: string;           // e.g. "/play"
+  oscPort?: number;              // UDP port the agent OSC bridge binds
+  oscHost?: string;              // bind host, default "0.0.0.0"
+
+  // Videos — each mapped to a signal
+  videos?: MultiTriggerVideo[];
+
+  // Display
+  idleImageUrl?: string;         // image shown when idle
+  fit?: 'cover' | 'contain';     // video fit (default 'cover')
+
+  // Idle screen fallback (when no idle image is set)
+  idle?: {
+    enabled: boolean;
+    imageUrl?: string;
+    videoUrl?: string;
+    timeout?: number;
+  };
+}

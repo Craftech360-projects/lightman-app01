@@ -186,6 +186,9 @@ router.get('/:id', authUserOrDevice, async (req, res, next) => {
         'content_versions.file_path'
       )
       .where('playlist_items.playlist_id', id)
+      // Never serve deleted/deactivated content, even if a stale playlist_items
+      // row still references it.
+      .andWhere('content.is_active', true)
       .orderBy('playlist_items.position', 'asc');
 
     const items = rawItems.map((item: {

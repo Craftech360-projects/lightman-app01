@@ -195,6 +195,8 @@ export interface MediaExplorerConfig extends AppConfig {
   videoEnabled?: boolean;           // Enable video playback
   audioOutput?: 'none' | 'monophone' | 'screen' | 'directional-speaker'; // where audio plays
   controllerId?: string;            // ESP32 controller ID (for monophone)
+  backgroundColor?: string;         // Background color for the browser layout (default #000)
+  documentScrollSpeed?: number;     // Auto-scroll speed (px/sec) for PDF/TIFF previews; 0 disables
   idle: IdleConfig;
   inactivityTimeout: number; // ms
 }

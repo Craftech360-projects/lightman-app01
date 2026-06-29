@@ -22,6 +22,7 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
+import { TiffImage, isTiffUrl } from '../components/TiffImage';
 import type { Content, ContentVersion } from '../lib/types';
 
 // ---------------------------------------------------------------------------
@@ -42,11 +43,19 @@ function ContentPreview({ content }: { content: Content }) {
   if (content.type === 'image') {
     return (
       <div className="bg-surface-100 rounded-xl overflow-hidden flex items-center justify-center">
-        <img
-          src={content.url}
-          alt={content.name}
-          className="max-h-[400px] w-auto object-contain"
-        />
+        {isTiffUrl(content.url) ? (
+          <TiffImage
+            url={content.url}
+            alt={content.name}
+            className="max-h-[400px] w-auto object-contain"
+          />
+        ) : (
+          <img
+            src={content.url}
+            alt={content.name}
+            className="max-h-[400px] w-auto object-contain"
+          />
+        )}
       </div>
     );
   }
@@ -95,11 +104,11 @@ interface UploadVersionDialogProps {
 
 function getVersionUploadAccept(contentType: string): string {
   if (contentType === 'video') return 'video/*,.mov';
-  if (contentType === 'image') return 'image/*';
+  if (contentType === 'image') return 'image/*,.tif,.tiff';
   if (contentType === 'audio') return 'audio/*';
   if (contentType === 'document') return '.pdf';
   if (contentType === 'app') return '.zip';
-  return 'video/*,.mov,image/*,audio/*,.pdf,.zip';
+  return 'video/*,.mov,image/*,.tif,.tiff,audio/*,.pdf,.zip';
 }
 
 function getVersionUploadHint(contentType: string): string {

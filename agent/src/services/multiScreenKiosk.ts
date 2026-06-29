@@ -249,17 +249,23 @@ export class MultiScreenKioskManager {
       totalScreens: screenMap.length,
     });
 
-    const entries = resolvedMap.screenMap.flatMap((mapping, index) => {
+    // Emit one entry per expected screen slot — including slots the agent could
+    // NOT resolve to a hardwareId. The agent runs as a Session-0 service and
+    // [System.Windows.Forms.Screen]::AllScreens there only sees the virtual
+    // "WinDisc" desktop, so on a machine driving N physical monitors it can
+    // resolve at most 1 hardwareId and would otherwise drop the other slots,
+    // collapsing a 3-screen reception app to a single window. The shell-session
+    // launcher (launch-multi-kiosk.ps1) runs in the interactive session where
+    // the real monitors ARE visible and maps empty-hardwareId entries onto them
+    // by screenIndex, so writing every slot lets multi-screen actually engage.
+    const entries = resolvedMap.screenMap.map((mapping, index) => {
       const resolvedHardwareId = String(mapping.hardwareId || '').trim();
-      if (!resolvedHardwareId) {
-        return [];
-      }
       const basePath = mapping.url || this.config.defaultUrl;
-      return [{
-        hardwareId: resolvedHardwareId,
+      return {
+        hardwareId: resolvedHardwareId, // may be '' — launcher resolves by screenIndex in the interactive session
         screenIndex: index,
         url: this.buildUrl(basePath, identity, index),
-      }];
+      };
     });
 
     try {

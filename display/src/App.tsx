@@ -4,6 +4,7 @@ import { AppShell } from '@/components/core/AppShell';
 import { ProvisioningScreen } from '@/components/ProvisioningScreen';
 import { TemplateRouter } from '@/components/TemplateRouter';
 import { ErrorScreen } from '@/components/core/ErrorScreen';
+import { QuotePreview } from '@/preview/QuotePreview';
 
 // ==========================================
 // URL Parsing
@@ -42,6 +43,12 @@ function getQueryParam(name: string): string {
 // ==========================================
 
 function App() {
+  // LOCAL REVIEW ONLY — `?preview=quote-scroll` renders the quote template with
+  // sample data, no server needed. Remove together with src/preview/ when done.
+  if (getQueryParam('preview') === 'quote-scroll') {
+    return React.createElement(QuotePreview);
+  }
+
   const slug = getSlugFromUrl();
   const normalizedSlug = slug.toLowerCase();
 

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { VideoPlayer } from '@/components/core/VideoPlayer';
 import type { PlaylistItem } from '@/lib/types';
+import { getMediaType } from '@/lib/mediaType';
 
 // ==========================================
 // Types
@@ -70,19 +71,6 @@ export function MediaViewer(props: MediaViewerProps) {
   }, [items, selectedItemId]);
 
   const currentItem = items[currentIndex];
-
-  // ─── Detect media type ────────────────────────────────────────
-
-  function getMediaType(item: PlaylistItem): 'image' | 'video' | 'pdf' {
-    if (item.type === 'video') return 'video';
-    if (item.type === 'image') {
-      const url = item.url.toLowerCase();
-      if (url.endsWith('.pdf')) return 'pdf';
-      if (item.metadata && item.metadata.type === 'pdf') return 'pdf';
-      return 'image';
-    }
-    return 'image';
-  }
 
   // ─── Navigation ───────────────────────────────────────────────
 
@@ -238,40 +226,35 @@ export function MediaViewer(props: MediaViewerProps) {
     }
 
     if (mediaType === 'pdf') {
-      // Simple PDF viewer - show message for now
-      const pdfStyle: React.CSSProperties = {
+      // Render the PDF inline using Chrome's built-in PDF viewer.
+      // Storage serves PDFs as Content-Type: application/pdf (inline, no
+      // attachment disposition), so an <iframe> pointed at the URL renders the
+      // document directly. The hash params hide the toolbar / nav panes and fit
+      // the page to width for a clean kiosk view. (The previous placeholder only
+      // showed an "Open PDF" link, which looked blank on a kiosk.)
+      const pdfWrapperStyle: React.CSSProperties = {
         width: '100%',
         height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexDirection: 'column',
-        gap: '16px',
-        color: '#fff',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
+        backgroundColor: '#fff',
+        overflow: 'hidden',
       };
 
-      const pdfLinkStyle: React.CSSProperties = {
-        color: '#fff',
-        textDecoration: 'underline',
-        fontSize: '16px',
-        cursor: 'pointer',
-      };
+      const sep = currentItem.url.indexOf('#') >= 0 ? '&' : '#';
+      const pdfSrc = currentItem.url + sep + 'toolbar=0&navpanes=0&view=FitH';
 
       return React.createElement(
         'div',
-        { style: pdfStyle },
-        React.createElement('div', null, 'PDF Document'),
-        React.createElement(
-          'a',
-          {
-            href: currentItem.url,
-            target: '_blank',
-            rel: 'noopener noreferrer',
-            style: pdfLinkStyle,
+        { style: pdfWrapperStyle },
+        React.createElement('iframe', {
+          src: pdfSrc,
+          title: 'PDF Document',
+          style: {
+            width: '100%',
+            height: '100%',
+            border: 'none',
+            display: 'block',
           },
-          'Open PDF'
-        )
+        })
       );
     }
 

@@ -60,6 +60,13 @@ export class OscBridge {
         // Match address
         if (parsed.address === this.address) {
           const firstArg = parsed.args[0];
+          // Forward the full message (address + value) so multi-video apps can
+          // route by value (value 1 → video "1", value 2 → video "2", …).
+          // Backward compatible: single-video apps ignore osc:message and use
+          // the osc:trigger event below.
+          if (firstArg !== undefined) {
+            this.emitMessage(firstArg);
+          }
           // Trigger on arg === 1 (int or float)
           if (firstArg === 1 || firstArg === 1.0) {
             this.emitTrigger();
@@ -108,6 +115,31 @@ export class OscBridge {
     };
 
     this.logger.info(`[OSC] Trigger event: ${this.address}`);
+
+    // Send to server
+    this.wsClient.send({
+      type: 'osc-bridge:event',
+      payload: event,
+      timestamp: Date.now(),
+    });
+
+    // Broadcast locally to Chrome display
+    this.onEvent?.(event);
+  }
+
+  /**
+   * Forward an OSC message carrying its argument value. Used by multi-video
+   * apps to select which video to play based on the integer value.
+   */
+  private emitMessage(value: number | string): void {
+    const event: Record<string, unknown> = {
+      type: 'osc:message',
+      address: this.address,
+      value,
+      timestamp: Date.now(),
+    };
+
+    this.logger.debug(`[OSC] Message event: ${this.address} value=${JSON.stringify(value)}`);
 
     // Send to server
     this.wsClient.send({

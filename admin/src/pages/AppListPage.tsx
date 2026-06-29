@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search, AppWindow, Plus, X, Volume2, Video, Image, PlayCircle,
   Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Sparkles,
-  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote,
+  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote, Film,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -33,6 +33,7 @@ const TPL: Record<string, { name: string; icon: typeof AppWindow; color: string 
   'multi-screen':                { name: 'Multi-Screen',       icon: LayoutGrid, color: '#4527a0' },
   diagnostics:                   { name: 'Diagnostics',        icon: Wrench,     color: '#546e7a' },
   'custom07-osc':                { name: 'OSC Trigger',         icon: Radio,      color: '#d97706' },
+  'custom09-multi-trigger':      { name: 'Multi-Video Trigger', icon: Film,       color: '#db2777' },
   'custom01-wipro-timeline':     { name: 'Wipro Timeline',      icon: Clock,      color: '#5072b6' },
   'custom08-museum-kiosk':       { name: 'Museum Kiosk',        icon: Navigation, color: '#059669' },
 };
@@ -48,7 +49,7 @@ function groupKey(t: string) {
 const GROUP_ORDER = [
   'app01-monophone-audio', 'app02-monophone-video', 'app03-touch-carousel', 'app04-media-loop',
   'app05-interactive-map', 'app06-media-browser', 'app08-quote-scroll', 'proximity', 'touch-scroll', 'multi-screen',
-  'custom01-wipro-timeline', 'custom08-museum-kiosk', 'diagnostics',
+  'custom01-wipro-timeline', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'diagnostics',
 ];
 
 function fmtDate(ts: string) {

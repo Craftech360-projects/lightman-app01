@@ -1,0 +1,1 @@
+export { MultiTriggerTemplate } from './MultiTriggerTemplate';
