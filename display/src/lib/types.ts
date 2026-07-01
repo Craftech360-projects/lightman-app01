@@ -174,9 +174,9 @@ export interface QuoteScrollConfig extends AppConfig {
   quotes: QuoteItem[];
   scrollSpeed: number;          // pixels per second (default 40)
   searchEnabled: boolean;       // show the search button (default true)
-  backgroundColor: string;      // default '#0f172a'
-  textColor: string;            // quote text color (default '#f8fafc')
-  accentColor: string;          // author / accent color (default '#c3b47d')
+  backgroundColor: string;      // Wipro brand: white '#ffffff'
+  textColor: string;            // quote text color — Wipro Gray '#4e4f4f'
+  accentColor: string;          // author / accent color — Strong Pink '#BE266A'
   quoteFontSizeRem?: number;    // quote font size in rem (default 2.6)
   fontFamily?: string;          // optional font family override
   searchInactivityTimeout?: number; // seconds before search closes on idle (default 30)

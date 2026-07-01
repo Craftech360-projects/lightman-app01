@@ -20,6 +20,26 @@ const DEFAULT_FONT_REM = 2.6;
 const DEFAULT_SEARCH_IDLE_MS = 30000;
 const MANUAL_RESUME_MS = 4000; // resume auto-scroll this long after a manual scroll
 
+// Typography: headings (author names, decorative marks, UI labels) use Cabinet
+// Grotesk; quote body + input text use General Sans. The display app sets a
+// global `* { font-family: ... !important }`, so per-element fonts have to be
+// pinned with !important via classes (higher specificity than `*`).
+const HEADING_FONT = "'Cabinet Grotesk', system-ui, -apple-system, sans-serif";
+const BODY_FONT = "'General Sans', system-ui, -apple-system, sans-serif";
+
+const STYLE_BLOCK = `
+@keyframes qsBlink { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }
+@keyframes qsFadeIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes qsCardIn { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+.qs-author, .qs-mark, .qs-ui { font-family: ${HEADING_FONT} !important; }
+.qs-quote, .qs-search-text, .qs-empty { font-family: ${BODY_FONT} !important; }
+.qs-kb-wrap button { font-family: ${HEADING_FONT} !important; }
+.qs-kb-wrap button:active { transform: translateY(1.5px); filter: brightness(1.3); }
+.qs-ui:active { filter: brightness(1.2); }
+.qs-results { animation: qsFadeIn 200ms ease both; }
+.qs-card { animation: qsCardIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+`;
+
 function normalizeSpeed(value: number | undefined): number {
   if (!Number.isFinite(value)) return DEFAULT_SCROLL_SPEED;
   const raw = Number(value);
@@ -52,14 +72,19 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
 
   const speed = normalizeSpeed(cfg.scrollSpeed);
   const searchEnabled = cfg.searchEnabled !== false;
-  const backgroundColor = cfg.backgroundColor || '#0f172a';
-  const textColor = cfg.textColor || '#f8fafc';
-  const accentColor = cfg.accentColor || '#c3b47d';
+  // Defaults are drawn from the Wipro brand palette (brand guide 2022):
+  // white background, Wipro Blue body text, Strong Pink (ADA) accent.
+  const backgroundColor = cfg.backgroundColor || '#ffffff';
+  const textColor = cfg.textColor || '#4e4f4f';   // Wipro Gray (soft, eye-friendly — not the logo blue)
+  const accentColor = cfg.accentColor || '#BE266A'; // Strong Pink (ADA)
   const quoteFontRem = Number.isFinite(cfg.quoteFontSizeRem) && Number(cfg.quoteFontSizeRem) > 0
     ? Number(cfg.quoteFontSizeRem)
     : DEFAULT_FONT_REM;
-  const fontFamily = cfg.fontFamily || 'system-ui, -apple-system, sans-serif';
   const searchIdleMs = normalizeIdleMs(cfg.searchInactivityTimeout);
+
+  // Author name size — enlarged so the attribution reads as a highlighted
+  // nameplate (the focal accent of each quote).
+  const authorFontRem = Math.max(1.6, quoteFontRem * 0.72);
 
   const { setStatus } = useHeartbeat({
     deviceId: config().deviceId,
@@ -85,6 +110,9 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
   const dragStartYRef = useRef(0);
   const dragStartOffsetRef = useRef(0);
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Tap-to-dismiss: where a pointer went down inside the quote/results area
+  // while searching, so a tap (no drag) can close search without the Close btn.
+  const searchTapStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -231,95 +259,149 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
     setQuery('');
   };
 
+  // Reworked attribution: a short accent rule + the author name set as a
+  // museum-style nameplate (Cabinet Grotesk, bold, uppercase, tracked out).
+  // The two sit as one tight unit so the name reads as part of the quote
+  // rather than a tiny detached afterthought.
+  const renderAttribution = (author: string, opts?: { color?: string; ruleOpacity?: number }) => (
+    <div
+      style={{
+        marginTop: '1.6rem',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+      }}
+    >
+      <span
+        style={{
+          width: '54px',
+          height: '2px',
+          borderRadius: '2px',
+          backgroundColor: accentColor,
+          opacity: opts?.ruleOpacity ?? 0.6,
+          marginBottom: '0.85rem',
+        }}
+      />
+      <span
+        className="qs-author"
+        style={{
+          fontSize: `${authorFontRem}rem`,
+          lineHeight: 1.15,
+          fontWeight: 700,
+          letterSpacing: '0.01em',
+          color: opts?.color ?? accentColor,
+        }}
+      >
+        {author}
+      </span>
+    </div>
+  );
+
   const renderQuoteBlock = (item: QuoteItem, key: string) => (
     <div
       key={key}
       style={{
-        padding: '4.5vh 8vw',
+        padding: '2.8vh 9vw',
         textAlign: 'center',
         boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
       }}
     >
       {item.quote && (
         <p
+          className="qs-quote"
           style={{
             margin: 0,
+            maxWidth: '1100px',
             fontSize: `${quoteFontRem}rem`,
-            lineHeight: 1.4,
+            lineHeight: 1.45,
+            letterSpacing: '-0.01em',
             color: textColor,
-            fontStyle: 'italic',
             fontWeight: 400,
           }}
         >
-          {'“'}{item.quote}{'”'}
+          {item.quote}
         </p>
       )}
-      {item.author && (
-        <p
-          style={{
-            margin: '1.4rem 0 0',
-            fontSize: `${Math.max(1, quoteFontRem * 0.5)}rem`,
-            color: accentColor,
-            fontWeight: 600,
-            letterSpacing: '0.02em',
-          }}
-        >
-          {'— '}{item.author}
-        </p>
-      )}
+      {item.author && renderAttribution(item.author)}
     </div>
   );
 
   // A search match is shown distinctly from the normal scrolling quotes:
-  // accent-colored text inside an accent-tinted, bordered card so the result
-  // clearly stands apart from the plain quotes underneath.
-  const renderResultCard = (item: QuoteItem, key: string) => (
+  // the same nameplate treatment inside an accent-tinted, bordered card so the
+  // result clearly stands apart from the plain quotes underneath.
+  // Minimal search result: a light, clean white card (no heavy tint), compact
+  // padding, smaller quote text, and a small understated attribution. Reads as
+  // a calm, scannable list rather than big bold blocks.
+  const renderResultCard = (item: QuoteItem, key: string, index: number) => (
     <div
       key={key}
+      className="qs-card"
       style={{
         width: '100%',
-        maxWidth: '1100px',
-        padding: '5vh 5vw',
-        borderRadius: '24px',
-        backgroundColor: withAlpha(accentColor, 0.14),
-        border: `1.5px solid ${withAlpha(accentColor, 0.5)}`,
-        boxShadow: `0 12px 40px ${withAlpha('#000000', 0.35)}`,
+        maxWidth: '860px',
+        padding: '3.4vh 5vw',
+        borderRadius: '18px',
+        backgroundColor: '#ffffff',
+        border: `1px solid ${withAlpha('#000000', 0.07)}`,
+        boxShadow: `0 4px 20px ${withAlpha('#000000', 0.05)}`,
         textAlign: 'center',
         boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        animationDelay: `${Math.min(index * 0.04, 0.28)}s`,
       }}
     >
       {item.quote && (
         <p
+          className="qs-quote"
           style={{
             margin: 0,
-            fontSize: `${quoteFontRem}rem`,
-            lineHeight: 1.4,
-            color: accentColor,
-            fontStyle: 'italic',
-            fontWeight: 500,
+            maxWidth: '720px',
+            fontSize: `${quoteFontRem * 0.72}rem`,
+            lineHeight: 1.5,
+            color: textColor,
+            fontWeight: 400,
           }}
         >
-          {'“'}{item.quote}{'”'}
+          {item.quote}
         </p>
       )}
       {item.author && (
-        <p
-          style={{
-            margin: '1.4rem 0 0',
-            fontSize: `${Math.max(1, quoteFontRem * 0.5)}rem`,
-            color: withAlpha(textColor, 0.8),
-            fontWeight: 600,
-            letterSpacing: '0.02em',
-          }}
-        >
-          {'— '}{item.author}
-        </p>
+        <div style={{ marginTop: '1.3rem', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <span
+            style={{
+              width: '38px',
+              height: '2px',
+              borderRadius: '2px',
+              backgroundColor: accentColor,
+              opacity: 0.55,
+              marginBottom: '0.75rem',
+            }}
+          />
+          <span
+            className="qs-author"
+            style={{
+              fontSize: `${Math.max(1.15, quoteFontRem * 0.46)}rem`,
+              lineHeight: 1.2,
+              fontWeight: 700,
+              letterSpacing: '0.01em',
+              color: accentColor,
+            }}
+          >
+            {item.author}
+          </span>
+        </div>
       )}
     </div>
   );
 
-  // Full-width search bar pinned at the top. Tap anywhere on it to start
-  // searching; while searching it shows the typed query + a Close button.
+  // Full-width search region pinned at the top. Tap the pill to start
+  // searching; while searching it shows the typed query, an accent focus ring,
+  // and a Close button.
   const caret = (
     <span
       style={{
@@ -344,49 +426,73 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
         gap: '16px',
         width: '100%',
         boxSizing: 'border-box',
-        minHeight: '74px',
-        padding: '14px 28px',
-        borderBottom: `1.5px solid ${withAlpha(accentColor, searchOpen ? 0.6 : 0.3)}`,
-        backgroundColor: withAlpha(textColor, 0.06),
+        padding: '20px 5vw',
+        borderBottom: `1px solid ${withAlpha(accentColor, searchOpen ? 0.5 : 0.16)}`,
+        backgroundColor: withAlpha(textColor, 0.04),
         backdropFilter: 'blur(6px)',
         cursor: searchOpen ? 'default' : 'pointer',
         touchAction: 'manipulation',
         WebkitTapHighlightColor: 'transparent',
       }}
     >
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
-        <circle cx="11" cy="11" r="7" stroke={accentColor} strokeWidth="2" />
-        <path d="M21 21L16.65 16.65" stroke={accentColor} strokeWidth="2" strokeLinecap="round" />
-      </svg>
       <div
         style={{
           flex: 1,
           minWidth: 0,
-          fontSize: '1.5rem',
-          color: query ? textColor : withAlpha(textColor, 0.45),
-          whiteSpace: 'nowrap',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '18px',
+          height: '68px',
+          padding: '0 30px',
+          borderRadius: '999px',
+          backgroundColor: withAlpha(textColor, searchOpen ? 0.1 : 0.06),
+          border: `1.5px solid ${withAlpha(accentColor, searchOpen ? 0.7 : 0.22)}`,
+          boxShadow: searchOpen ? `0 0 0 4px ${withAlpha(accentColor, 0.12)}` : 'none',
+          transition: 'border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease',
         }}
       >
-        {query || 'Search by author or keyword…'}
-        {searchOpen && caret}
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
+          <circle cx="11" cy="11" r="7" stroke={accentColor} strokeWidth="2" />
+          <path d="M21 21L16.65 16.65" stroke={accentColor} strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <div
+          className="qs-search-text"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: '1.5rem',
+            color: query ? textColor : withAlpha(textColor, 0.42),
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {query ? (
+            <>{query}{searchOpen && caret}</>
+          ) : (
+            // Empty: caret sits at the START (where typing begins), with the
+            // placeholder to its right — like a real text field.
+            <>{searchOpen && caret}Search by author or keyword</>
+          )}
+        </div>
       </div>
       {searchOpen && (
         <button
           type="button"
+          className="qs-ui"
           onPointerDown={(e) => { e.preventDefault(); closeSearch(); }}
           style={{
             flexShrink: 0,
-            height: '52px',
-            padding: '0 22px',
-            borderRadius: '14px',
-            border: `1px solid ${withAlpha(textColor, 0.2)}`,
-            backgroundColor: withAlpha(textColor, 0.12),
-            color: textColor,
-            fontFamily,
+            height: '68px',
+            padding: '0 30px',
+            borderRadius: '999px',
+            border: `1.5px solid ${withAlpha(accentColor, 0.4)}`,
+            backgroundColor: withAlpha(accentColor, 0.12),
+            color: accentColor,
             fontSize: '1.05rem',
-            fontWeight: 600,
+            fontWeight: 700,
+            letterSpacing: '0.1em',
+            textTransform: 'uppercase',
             cursor: 'pointer',
             WebkitTapHighlightColor: 'transparent',
             touchAction: 'manipulation',
@@ -406,12 +512,11 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
         position: 'relative',
         overflow: 'hidden',
         backgroundColor,
-        fontFamily,
         display: 'flex',
         flexDirection: 'column',
       }}
     >
-      <style>{'@keyframes qsBlink { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }'}</style>
+      <style>{STYLE_BLOCK}</style>
 
       {searchBar}
 
@@ -419,6 +524,17 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
           where it was, and a results overlay shows the match(es) as you type. */}
       <div
         ref={viewportRef}
+        onPointerDown={searchOpen ? (e) => { searchTapStartRef.current = { x: e.clientX, y: e.clientY }; } : undefined}
+        onPointerUp={searchOpen ? (e) => {
+          const start = searchTapStartRef.current;
+          searchTapStartRef.current = null;
+          // A tap (not a drag/scroll) anywhere in the quote/results area
+          // dismisses search and returns to the auto-scroll view — no need to
+          // hit Close. A drag still scrolls a long results list.
+          if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 14) {
+            closeSearch();
+          }
+        } : undefined}
         style={{
           flex: 1,
           minHeight: 0,
@@ -431,6 +547,7 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
       >
         {quotes.length === 0 ? (
           <div
+            className="qs-empty"
             style={{
               width: '100%',
               height: '100%',
@@ -439,10 +556,10 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
               justifyContent: 'center',
               color: textColor,
               opacity: 0.5,
-              fontSize: '1.5rem',
+              fontSize: '1.6rem',
             }}
           >
-            No quotes configured.
+            No quotes yet.
           </div>
         ) : (
           // Always-mounted scroll track. Auto-scrolls when idle; frozen at its
@@ -463,24 +580,25 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
             leaves the frozen quotes visible underneath (scroll "stops there"). */}
         {searchOpen && quotes.length > 0 && query.trim() !== '' && (
           <div
+            className="qs-results"
             style={{
               position: 'absolute',
               inset: 0,
               zIndex: 5,
-              backgroundColor: withAlpha(backgroundColor, 0.96),
-              backdropFilter: 'blur(2px)',
+              backgroundColor,
               overflowY: 'auto',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: filteredQuotes.length <= 1 ? 'center' : 'flex-start',
-              padding: '5vh 6vw',
-              gap: '3vh',
+              padding: '4vh 6vw',
+              gap: '2vh',
               boxSizing: 'border-box',
             }}
           >
             {filteredQuotes.length === 0 ? (
               <div
+                className="qs-empty"
                 style={{
                   margin: 'auto',
                   textAlign: 'center',
@@ -488,10 +606,27 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
                   fontSize: '1.6rem',
                 }}
               >
-                No quotes match “{query}”.
+                No quotes match &ldquo;{query}&rdquo;.
               </div>
             ) : (
-              filteredQuotes.map((item, i) => renderResultCard(item, `search-${item.id || i}`))
+              <>
+                {filteredQuotes.length > 1 && (
+                  <div
+                    className="qs-author"
+                    style={{
+                      fontSize: '0.9rem',
+                      fontWeight: 600,
+                      letterSpacing: '0.16em',
+                      textTransform: 'uppercase',
+                      color: withAlpha(textColor, 0.5),
+                      marginBottom: '0.6vh',
+                    }}
+                  >
+                    {filteredQuotes.length} matches
+                  </div>
+                )}
+                {filteredQuotes.map((item, i) => renderResultCard(item, `search-${item.id || i}`, i))}
+              </>
             )}
           </div>
         )}
@@ -499,7 +634,7 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
 
       {/* On-screen keyboard slides in below while searching */}
       {searchOpen && (
-        <div style={{ flexShrink: 0, borderTop: `1px solid ${withAlpha(textColor, 0.15)}`, paddingBottom: '12px' }}>
+        <div className="qs-kb-wrap" style={{ flexShrink: 0, borderTop: `1px solid ${withAlpha(textColor, 0.15)}`, paddingBottom: '12px' }}>
           <OnScreenKeyboard
             accentColor={accentColor}
             textColor={textColor}

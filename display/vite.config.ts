@@ -29,6 +29,10 @@ export default defineConfig({
       '/api': 'http://localhost:3401',
       '/storage': 'http://localhost:3401',
       '/demo-media': 'http://localhost:3401',
+      // Short device URL: proxy /d/:slug to the server so it injects the
+      // deviceId+apiKey, then its root-relative 302 lands back here on the dev
+      // server (live source). Regex-scoped so it doesn't also catch /display/.
+      '^/d/': 'http://localhost:3401',
       '/ws': {
         target: 'ws://localhost:3401',
         ws: true,

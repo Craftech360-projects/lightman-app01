@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
-  useFieldHelpers, useConfigData, ContentMultiSelect, IdleScreenToggle,
+  useFieldHelpers, useConfigData, ContentMultiSelect, ContentMultiUpload, IdleScreenToggle,
   LABEL_CLS, INPUT_CLS, ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
 
@@ -29,19 +29,39 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
   const { numberField, selectField, checkboxField, note } = useFieldHelpers(config, onChange);
   const { contentItems, images, videos, playlistDetail } = useConfigData(siteId, 'app06-media-browser', config);
 
-  // One-time sync: seed _selectedContentIds from existing playlist
+  // One-time sync: seed _selectedContentIds (and existing captions) from the playlist
   const seededRef = useRef(false);
   useEffect(() => {
     if (playlistDetail && !seededRef.current && !(config._selectedContentIds as string[] | undefined)?.length) {
-      const ids = playlistDetail.items.map((item: { contentId: string }) => item.contentId);
+      const ids = playlistDetail.items.map((item) => item.contentId);
+      const caps: Record<string, string> = {};
+      playlistDetail.items.forEach((item) => {
+        const cap = (item.config as Record<string, unknown> | null | undefined)?.caption;
+        if (typeof cap === 'string' && cap) caps[item.contentId] = cap;
+      });
       if (ids.length > 0) {
-        onChange({ ...config, _selectedContentIds: ids });
+        onChange({ ...config, _selectedContentIds: ids, _captions: caps });
         seededRef.current = true;
       }
     }
   }, [playlistDetail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+
+  // Per-file captions (keyed by content id) shown under each item on the display.
+  const selectedIds = (config._selectedContentIds as string[]) || [];
+  const captions = (config._captions as Record<string, string>) || {};
+  const selectedContent = selectedIds
+    .map((cid) => contentItems.find((c) => c.id === cid))
+    .filter((c): c is (typeof contentItems)[number] => Boolean(c));
+  const setCaption = (contentId: string, text: string) =>
+    onChange({ ...config, _captions: { ...captions, [contentId]: text } });
+
+  // Newly uploaded files are auto-added to the selection so they can be captioned.
+  const handleUploaded = (ids: string[]) => {
+    const merged = [...selectedIds, ...ids.filter((id) => !selectedIds.includes(id))];
+    onChange({ ...config, _selectedContentIds: merged });
+  };
 
   return (
     <ConfigPageLayout sections={SECTIONS}>
@@ -57,8 +77,43 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
 
       {/* Content */}
       <ConfigSection id="content" title="Content" accentColor="#c2185b"
-        description="Select the media items available for browsing">
+        description="Upload or select the media items available for browsing">
+        <div className="flex items-center justify-between mb-3 gap-3">
+          <span className="text-sm text-surface-500">
+            Upload new media (image, video, PDF, TIFF) or pick from the library — then add a caption below.
+          </span>
+          <ContentMultiUpload
+            siteId={siteId}
+            appName={config._appName as string | undefined}
+            onUploaded={handleUploaded}
+          />
+        </div>
         <ContentMultiSelect label="Content" contentItems={contentItems} config={config} onChange={onChange} />
+
+        {selectedContent.length > 0 && (
+          <div className="mt-5 pt-4 border-t border-surface-100">
+            <label className={LABEL_CLS}>Captions</label>
+            <p className="text-xs text-surface-400 mb-3 -mt-1">
+              Shown under each item on the display. Leave blank to show no caption.
+            </p>
+            <div className="space-y-2">
+              {selectedContent.map((c) => (
+                <div key={c.id} className="flex items-center gap-3">
+                  <span className="text-sm text-surface-600 w-40 shrink-0 truncate" title={c.name}>
+                    {c.name}
+                  </span>
+                  <input
+                    type="text"
+                    value={captions[c.id] || ''}
+                    onChange={(e) => setCaption(c.id, e.target.value)}
+                    placeholder="Caption…"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </ConfigSection>
 
       {/* Media Types */}

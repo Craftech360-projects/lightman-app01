@@ -135,6 +135,7 @@ export function DocThumbnail(props: DocThumbnailProps) {
 
   if (!src) return fallback as React.ReactElement;
 
+  // Just the rendered first page — no PDF/TIFF text badge overlay.
   const imageStyle: React.CSSProperties = {
     width: '100%',
     height: '100%',
@@ -144,25 +145,6 @@ export function DocThumbnail(props: DocThumbnailProps) {
     backgroundRepeat: 'no-repeat',
     backgroundColor: '#18181b',
   };
-  const badgeStyle: React.CSSProperties = {
-    position: 'absolute',
-    top: '6px',
-    left: '6px',
-    padding: '2px 7px',
-    borderRadius: '5px',
-    fontSize: '10px',
-    fontWeight: 700,
-    letterSpacing: '0.5px',
-    color: '#fff',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    fontFamily: "'Inter', system-ui, sans-serif",
-    pointerEvents: 'none',
-  };
 
-  return React.createElement(
-    'div',
-    { style: { width: '100%', height: '100%', position: 'relative' } },
-    React.createElement('div', { style: imageStyle }),
-    React.createElement('div', { style: badgeStyle }, kind.toUpperCase())
-  );
+  return React.createElement('div', { style: imageStyle });
 }

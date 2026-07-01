@@ -40,7 +40,7 @@ export function useConfigData(siteId: string, template?: string, config?: Record
   const existingPlaylistId = (config?.playlistId as string) || '';
   const { data: playlistDetail } = useQuery({
     queryKey: ['playlist-detail', existingPlaylistId],
-    queryFn: () => api.get<{ items: Array<{ contentId: string }> }>(`/playlists/${existingPlaylistId}`),
+    queryFn: () => api.get<{ items: Array<{ contentId: string; config?: Record<string, unknown> | null }> }>(`/playlists/${existingPlaylistId}`),
     enabled: !!existingPlaylistId && !!template && ['media-explorer', 'app06-media-browser'].includes(template),
   });
 
@@ -281,6 +281,96 @@ export function ContentMultiSelect({ label, contentItems, config, onChange }: {
       selectedIds={selectedIds}
       onChange={(ids) => onChange({ ...config, _selectedContentIds: ids })}
     />
+  );
+}
+
+// Upload one or more media files straight into the content library (same
+// endpoint/flow the Content page and other config panels use), then hand back
+// the new content ids so the caller can select them.
+export function ContentMultiUpload({ siteId, appName, accept, onUploaded }: {
+  siteId?: string;
+  appName?: string;
+  accept?: string;
+  onUploaded: (contentIds: string[]) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const token = useAuthStore((s) => s.token);
+  const queryClient = useQueryClient();
+
+  const uploadOne = (file: File) =>
+    new Promise<{ id: string }>((resolve, reject) => {
+      const baseName = file.name.replace(/\.[^.]+$/, '');
+      const prefix = appName ? `${appName}-` : '';
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('name', `${prefix}${baseName}`);
+      formData.append('site_id', siteId as string);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/content?skip_app_refresh=true');
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try { resolve(JSON.parse(xhr.responseText).data); }
+          catch { reject(new Error('Upload failed')); }
+        } else {
+          try { reject(new Error(JSON.parse(xhr.responseText).error || 'Upload failed')); }
+          catch { reject(new Error('Upload failed')); }
+        }
+      });
+      xhr.addEventListener('error', () => reject(new Error('Network error')));
+      xhr.send(formData);
+    });
+
+  const handleFiles = async (files: FileList) => {
+    if (!siteId || files.length === 0) return;
+    const list = Array.from(files);
+    setUploading(true);
+    const ids: string[] = [];
+    try {
+      for (let i = 0; i < list.length; i++) {
+        setProgress({ done: i, total: list.length });
+        const rec = await uploadOne(list[i]);
+        if (rec?.id) ids.push(rec.id);
+      }
+      queryClient.invalidateQueries({ queryKey: ['content', siteId] });
+      if (ids.length) onUploaded(ids);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+      setProgress(null);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  if (!siteId) return null;
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={uploading}
+        onClick={() => fileRef.current?.click()}
+        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 border border-primary-200 rounded-lg hover:border-primary-300 transition-colors disabled:opacity-50"
+      >
+        {uploading ? (
+          <><Loader2 className="h-4 w-4 animate-spin" /> Uploading{progress ? ` ${progress.done + 1}/${progress.total}` : '…'}</>
+        ) : (
+          <><Upload className="h-4 w-4" /> Upload media</>
+        )}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        multiple
+        className="hidden"
+        accept={accept || 'video/*,.mov,image/*,.tif,.tiff,audio/*,.pdf'}
+        onChange={(e) => { if (e.target.files) handleFiles(e.target.files); }}
+      />
+    </>
   );
 }
 

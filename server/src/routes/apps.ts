@@ -91,9 +91,23 @@ function buildAgentConfigPayload(
   const payload: Record<string, unknown> = {};
 
   if (appConfig.inputSource !== undefined) payload.inputSource = appConfig.inputSource;
-  if (appConfig.oscPort !== undefined) payload.oscPort = appConfig.oscPort;
-  if (appConfig.oscAddress !== undefined) payload.oscAddress = appConfig.oscAddress;
-  if (appConfig.oscHost !== undefined) payload.oscHost = appConfig.oscHost;
+
+  // OSC bridge serves whichever channel uses OSC — the video triggers
+  // (inputSource === 'osc') OR the custom09 master start/stop gate, which may
+  // run on OSC while videos use COM. Surface an effective OSC config + flag so
+  // the agent runs the bridge regardless of the video inputSource.
+  const master = asRecord(appConfig.masterTrigger);
+  const masterUsesOsc = master.enabled === true && master.inputSource === 'osc';
+  const videoUsesOsc = appConfig.inputSource === 'osc';
+
+  const effOscPort = videoUsesOsc ? appConfig.oscPort : (masterUsesOsc ? master.oscPort : undefined);
+  const effOscAddress = videoUsesOsc ? appConfig.oscAddress : (masterUsesOsc ? master.oscAddress : undefined);
+  const effOscHost = (videoUsesOsc ? appConfig.oscHost : (masterUsesOsc ? master.oscHost : undefined)) ?? appConfig.oscHost;
+
+  if (effOscPort !== undefined) payload.oscPort = effOscPort;
+  if (effOscAddress !== undefined) payload.oscAddress = effOscAddress;
+  if (effOscHost !== undefined) payload.oscHost = effOscHost;
+  payload.oscEnabled = Boolean((videoUsesOsc || masterUsesOsc) && effOscPort && effOscAddress);
 
   const rawComPort = deviceConfig.com_port;
   const comPort = typeof rawComPort === 'string' ? rawComPort.trim() : '';

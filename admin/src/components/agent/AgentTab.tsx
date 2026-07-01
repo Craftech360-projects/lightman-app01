@@ -4,12 +4,14 @@ import { useToastStore } from '../../stores/toast';
 import { useSiteStore } from '../../stores/site';
 import { useAgentHealth } from '../../hooks/useAgentHealth';
 import { sendAgentCommand, fetchAgentStatus, pushAgentUpdate } from '../../lib/agentApi';
+import { api } from '../../lib/api';
 import { adminWs } from '../../lib/ws';
 import { HealthGauges } from './HealthGauges';
 import { ScreenshotViewer } from './ScreenshotViewer';
 import { Spinner } from '../ui/Spinner';
 import {
   RotateCcw,
+  RefreshCcw,
   Power,
   PowerOff,
   RefreshCw,
@@ -55,6 +57,7 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
   const addToast = useToastStore((s) => s.addToast);
   const queryClient = useQueryClient();
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updatePushed, setUpdatePushed] = useState(false);
   const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -113,6 +116,24 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       addToast('error', err instanceof Error ? err.message : `${action.label} failed`);
     } finally {
       setRunningCmd(null);
+    }
+  };
+
+  // Reload the display in-place (page refresh to pick up the latest app build).
+  // Goes over the display WebSocket (command:reload) — no Chrome relaunch, no reboot.
+  const handleReloadApp = async () => {
+    setReloading(true);
+    try {
+      const res = await api.post<{ delivered?: boolean }>(`/devices/${deviceId}/power`, { action: 'reload' });
+      if (res?.delivered === false) {
+        addToast('warning', 'Reload sent, but the display is not connected');
+      } else {
+        addToast('success', 'Reload command sent to display');
+      }
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Reload failed');
+    } finally {
+      setReloading(false);
     }
   };
 
@@ -315,6 +336,16 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
           Quick Actions
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Reload App — light page refresh via display WS; no Chrome relaunch / reboot */}
+          <button
+            onClick={handleReloadApp}
+            disabled={reloading}
+            title="Reload the display in-place to pick up the latest app version (no restart)"
+            className="h-9 px-3 inline-flex items-center justify-center gap-2 rounded-xl text-[12px] font-medium transition-colors disabled:opacity-50 border border-surface-200 text-surface-700 hover:bg-surface-50"
+          >
+            {reloading ? <Spinner size="sm" /> : <RefreshCcw className="h-3.5 w-3.5" />}
+            Reload App
+          </button>
           {QUICK_ACTIONS.map((action) => {
             const Icon = action.icon;
             const isRunning = runningCmd === action.command;

@@ -1,18 +1,20 @@
 import { useEffect, useRef } from 'react';
 
+export type SignalSource = 'osc' | 'com';
+
 /**
  * Listens for hardware signals from the local agent bridge (ws://127.0.0.1:3402)
- * and reports a normalized signal string for each trigger.
+ * and reports a normalized signal string + its source for each trigger.
  *
- *   OSC  → payload { type: 'osc:message', value }      → signal = String(value)
- *   COM  → payload { type: 'button:press', buttonId }  → signal = String(buttonId)
+ *   OSC  → payload { type: 'osc:message', value }      → signal = String(value),    source = 'osc'
+ *   COM  → payload { type: 'button:press', buttonId }  → signal = String(buttonId), source = 'com'
  *
- * Mirrors the reconnect behaviour of useOscTrigger, but forwards the signal
- * identity so callers can route to a specific video.
+ * The source lets callers route signals from different mediums independently
+ * (e.g. OSC start/stop with COM video selection).
  */
 export function useSignalTrigger(opts: {
   enabled: boolean;
-  onSignal: (signal: string) => void;
+  onSignal: (signal: string, source: SignalSource) => void;
 }) {
   const onSignalRef = useRef(opts.onSignal);
   onSignalRef.current = opts.onSignal;
@@ -35,9 +37,9 @@ export function useSignalTrigger(opts: {
             if (msg.type !== 'hardware:event' || !msg.payload) return;
             const p = msg.payload;
             if (p.type === 'osc:message' && p.value !== undefined && p.value !== null) {
-              onSignalRef.current(String(p.value));
+              onSignalRef.current(String(p.value), 'osc');
             } else if (p.type === 'button:press' && p.buttonId !== undefined && p.buttonId !== null) {
-              onSignalRef.current(String(p.buttonId));
+              onSignalRef.current(String(p.buttonId), 'com');
             }
           } catch { /* ignore */ }
         };

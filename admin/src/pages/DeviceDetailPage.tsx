@@ -207,7 +207,6 @@ export function DeviceDetailPage() {
         ip_address: editIpAddress.trim() || null,
         config: {
           com_port: editComPort.trim() || null,
-          orientation: editOrientation,
         },
       }),
     onSuccess: () => {
@@ -225,6 +224,28 @@ export function DeviceDetailPage() {
     },
     onError: (err) => {
       addToast('error', err instanceof Error ? err.message : 'Failed to save');
+    },
+  });
+
+  // Orientation apply mutation — always pushes the selected orientation to the
+  // agent (even when unchanged) so the operator can force a rotate on demand.
+  // The server relays it to the agent, which rotates the Windows display and
+  // restarts the kiosk immediately (no app reassign required).
+  const orientationMutation = useMutation({
+    mutationFn: () =>
+      api.put(`/devices/${id}`, {
+        config: { orientation: editOrientation },
+      }),
+    onSuccess: () => {
+      const agentOnline = device?.agent_connected;
+      addToast('success', agentOnline
+        ? `Rotating display to ${editOrientation}. Kiosk will restart to apply.`
+        : `Orientation "${editOrientation}" saved. Agent is offline; it will apply when the agent reconnects.`
+      );
+      queryClient.invalidateQueries({ queryKey: ['devices', activeSiteId] });
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Failed to apply orientation');
     },
   });
 
@@ -500,7 +521,7 @@ export function DeviceDetailPage() {
               <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <h2 className="text-lg font-bold text-surface-900">Device Info</h2>
                 <div className="flex items-center gap-2">
-                  {(editName !== device.display_name || editIpAddress !== (device.ip_address || '') || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '') || editOrientation !== ((device.config as Record<string, unknown>)?.orientation as string || 'landscape')) && (
+                  {(editName !== device.display_name || editIpAddress !== (device.ip_address || '') || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '')) && (
                     <Button
                       size="sm"
                       onClick={() => saveMutation.mutate()}
@@ -583,15 +604,25 @@ export function DeviceDetailPage() {
                     <Monitor className="h-4 w-4 text-surface-400" />
                     Display Orientation
                   </label>
-                  <select
-                    value={editOrientation}
-                    onChange={(e) => setEditOrientation(e.target.value as 'landscape' | 'portrait')}
-                    className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
-                  >
-                    <option value="landscape">Landscape</option>
-                    <option value="portrait">Portrait</option>
-                  </select>
-                  <p className="text-xs text-surface-400 mt-1">Set to Portrait if the monitor is physically rotated. Agent will rotate Windows display automatically.</p>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={editOrientation}
+                      onChange={(e) => setEditOrientation(e.target.value as 'landscape' | 'portrait')}
+                      className="h-10 flex-1 px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
+                    >
+                      <option value="landscape">Landscape</option>
+                      <option value="portrait">Portrait</option>
+                    </select>
+                    <Button
+                      size="sm"
+                      onClick={() => orientationMutation.mutate()}
+                      loading={orientationMutation.isPending}
+                      className="h-10 px-4 text-sm shrink-0"
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                  <p className="text-xs text-surface-400 mt-1">Pick the orientation and press <span className="font-semibold">Apply</span>. The agent rotates the Windows display and restarts the kiosk immediately — no need to reassign the app. Press Apply again any time to re-sync a display that's out of orientation.</p>
                 </div>
               </div>
             </div>

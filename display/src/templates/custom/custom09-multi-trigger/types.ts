@@ -10,6 +10,10 @@
  * A new signal interrupts the current video and switches immediately.
  * When a video ends, it returns to the idle image.
  *
+ * Optional master gate: a "start" signal arms the per-video triggers and a
+ * "hang" (stop) signal interrupts playback and disarms again — letting an
+ * external controller switch the whole app on/off via the same input source.
+ *
  * Sibling of custom07-osc (single-video trigger).
  */
 
@@ -18,6 +22,20 @@ export interface MultiTriggerVideo {
   signal: string;     // OSC integer value or serial digit, as a string ("1", "2", …)
   label?: string;     // optional human-readable label
   videoUrl: string;
+}
+
+export interface MultiTriggerMaster {
+  enabled: boolean;       // when true, videos only play after a start signal
+  startSignal: string;    // signal value that arms the per-video triggers
+  stopSignal: string;     // "hang" signal value that stops playback & disarms
+
+  // Optional independent input source for start/stop, so the master gate can
+  // use a different medium than the video triggers (e.g. OSC start/stop with
+  // COM video selection). Defaults to the app's inputSource when unset.
+  inputSource?: 'com' | 'osc';
+  oscAddress?: string;    // master OSC address (when master uses OSC + videos use COM)
+  oscPort?: number;       // master OSC UDP port
+  oscHost?: string;       // master OSC bind host (default "0.0.0.0")
 }
 
 export interface MultiTriggerConfig {
@@ -34,11 +52,17 @@ export interface MultiTriggerConfig {
   oscPort?: number;              // UDP port the agent OSC bridge binds
   oscHost?: string;              // bind host, default "0.0.0.0"
 
+  // Master start/hang gate — a "main trigger" arms the per-video triggers;
+  // a "hang" signal stops playback and disarms until the next start signal.
+  // When disabled (or no start signal set), the app is always armed.
+  masterTrigger?: MultiTriggerMaster;
+
   // Videos — each mapped to a signal
   videos?: MultiTriggerVideo[];
 
   // Display
-  idleImageUrl?: string;         // image shown when idle
+  idleImageUrl?: string;         // image shown when idle (disarmed / not gated)
+  readyMediaUrl?: string;        // image or video shown after a start signal, until a video triggers (gated mode)
   fit?: 'cover' | 'contain';     // video fit (default 'cover')
 
   // Idle screen fallback (when no idle image is set)

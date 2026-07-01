@@ -1,5 +1,5 @@
 import {
-  useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig,
+  useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig, SegmentedControl,
   LABEL_CLS, INPUT_CLS,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
@@ -12,8 +12,19 @@ interface MultiTriggerVideo {
   videoUrl: string;
 }
 
+interface MultiTriggerMaster {
+  enabled?: boolean;
+  startSignal?: string;
+  stopSignal?: string;
+  inputSource?: 'com' | 'osc';
+  oscAddress?: string;
+  oscPort?: number;
+  oscHost?: string;
+}
+
 const SECTIONS: SectionDef[] = [
   { id: 'input', title: 'Input Source', color: '#d97706' },
+  { id: 'master', title: 'Start / Hang Control', color: '#7c3aed' },
   { id: 'videos', title: 'Videos & Signals', color: '#c2185b' },
   { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
 ];
@@ -30,6 +41,12 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
 
   const inputSource = (config.inputSource as string) || 'osc';
   const videos: MultiTriggerVideo[] = Array.isArray(config.videos) ? (config.videos as MultiTriggerVideo[]) : [];
+
+  const master: MultiTriggerMaster = (config.masterTrigger as MultiTriggerMaster) || {};
+  const setMaster = (patch: Partial<MultiTriggerMaster>) => set('masterTrigger', { ...master, ...patch });
+  const masterSource = master.inputSource || inputSource;
+  const masterNeedsOwnOsc = masterSource === 'osc' && inputSource !== 'osc';
+  const mixedChannels = !!master.enabled && masterSource !== inputSource;
 
   const setVideos = (next: MultiTriggerVideo[]) => set('videos', next);
 
@@ -72,6 +89,128 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
               ? 'OSC mode: send to a single address (set above). The integer value selects the video — value 1 plays the video whose signal is "1", value 2 plays "2", and so on.'
               : 'COM mode: the controller sends a digit (1–9) over serial; that digit selects the matching video.'}
           </p>
+        </div>
+      </ConfigSection>
+
+      {/* Start / Hang Control */}
+      <ConfigSection id="master" title="Start / Hang Control" accentColor="#7c3aed"
+        description="Optional master gate — a start signal arms the app, a hang signal stops it. Both arrive on the same input source as the videos.">
+        <div className="space-y-3">
+          <label className="flex items-center gap-3 cursor-pointer group">
+            <div className={`h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all ${master.enabled ? 'bg-primary-600 border-primary-600' : 'border-surface-300 group-hover:border-primary-400'}`}>
+              <input
+                type="checkbox"
+                checked={!!master.enabled}
+                onChange={(e) => setMaster({ enabled: e.target.checked })}
+                className="sr-only"
+              />
+              {master.enabled && (
+                <svg className="h-3 w-3 text-white" viewBox="0 0 12 12" fill="none">
+                  <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </div>
+            <span className="text-sm font-semibold text-surface-700 group-hover:text-surface-900 transition-colors">Require a start signal (gated mode)</span>
+          </label>
+
+          {master.enabled && (
+            <>
+              <SegmentedControl
+                label="Start / Hang Input"
+                value={masterSource}
+                options={[{ value: 'com', label: 'COM (Serial)' }, { value: 'osc', label: 'OSC' }]}
+                onChange={(v) => setMaster({ inputSource: v as 'com' | 'osc' })}
+              />
+
+              {masterNeedsOwnOsc && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className={LABEL_CLS}>OSC Address</label>
+                    <input
+                      type="text"
+                      value={master.oscAddress || ''}
+                      onChange={(e) => setMaster({ oscAddress: e.target.value })}
+                      placeholder="e.g. /start"
+                      className={`${INPUT_CLS} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>OSC Port (UDP)</label>
+                    <input
+                      type="number"
+                      value={master.oscPort ?? ''}
+                      onChange={(e) => setMaster({ oscPort: e.target.value === '' ? undefined : Number(e.target.value) })}
+                      placeholder="e.g. 9100"
+                      min={1}
+                      max={65535}
+                      className={`${INPUT_CLS} max-w-[220px]`}
+                    />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>Listen Host</label>
+                    <input
+                      type="text"
+                      value={master.oscHost || ''}
+                      onChange={(e) => setMaster({ oscHost: e.target.value })}
+                      placeholder="0.0.0.0 (all interfaces)"
+                      className={`${INPUT_CLS} font-mono`}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={LABEL_CLS}>Start Signal</label>
+                  <input
+                    type="text"
+                    value={master.startSignal || ''}
+                    onChange={(e) => setMaster({ startSignal: e.target.value })}
+                    placeholder="e.g. 10"
+                    className={`${INPUT_CLS} font-mono`}
+                    title="Signal value that arms the app and lets videos play"
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLS}>Hang (Stop) Signal</label>
+                  <input
+                    type="text"
+                    value={master.stopSignal || ''}
+                    onChange={(e) => setMaster({ stopSignal: e.target.value })}
+                    placeholder="e.g. 11"
+                    className={`${INPUT_CLS} font-mono`}
+                    title="Signal value that stops the current video and disarms the app"
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+                When gated, videos stay off until the <span className="font-mono">Start</span> signal arrives. The{' '}
+                <span className="font-mono">Hang</span> signal immediately stops the playing video, returns to idle, and
+                ignores video triggers until the next start.
+                {mixedChannels ? (
+                  <span className="block mt-1">
+                    Start/Hang use <span className="font-mono uppercase">{masterSource}</span> while videos use{' '}
+                    <span className="font-mono uppercase">{inputSource}</span> — they&apos;re routed by channel, so the start/hang values can overlap with video signals.
+                  </span>
+                ) : (
+                  <span className="block mt-1">Same channel as videos — use values that aren&apos;t assigned to any video below.</span>
+                )}
+                {!String(master.startSignal || '').trim() && (
+                  <span className="block mt-1 text-amber-600 font-medium">Set a start signal — until then gating stays off and videos play normally.</span>
+                )}
+              </p>
+
+              <div className="pt-2 border-t border-surface-100">
+                {contentPicker('readyMediaUrl', 'Default media after start', [...images, ...videoContent], 'Select an image or video shown until a trigger...', config, onChange, siteId, 'image/*,video/*')}
+                <p className="mt-1.5 text-xs text-surface-400 leading-relaxed">
+                  Shown right after the start signal. Video loops (restarts on each start); image stays. If left empty, the idle screen is shown instead.
+                  {videos.length === 0 && (
+                    <span className="block mt-1 text-surface-500">No trigger videos added below — the app runs in <span className="font-medium">pick &amp; hang</span> mode: start plays this media, hang returns to idle.</span>
+                  )}
+                </p>
+              </div>
+            </>
+          )}
         </div>
       </ConfigSection>
 

@@ -35,6 +35,35 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
     return m;
   }, [videos]);
 
+  // ---- Master start/hang gate ----
+  // When gated, the per-video triggers stay disarmed until a "start" signal
+  // arrives; a "hang"/stop signal interrupts playback and disarms again.
+  // A missing start value disables gating so the screen can't get stuck idle.
+  const master = cfg.masterTrigger;
+  const startSignal = String(master?.startSignal ?? '').trim();
+  const stopSignal = String(master?.stopSignal ?? '').trim();
+  const gated = !!master?.enabled && startSignal !== '';
+
+  // Channels: videos come from cfg.inputSource; start/stop can use an
+  // independent source. When they differ ("mixed"), route by source instead of
+  // by value — e.g. OSC start/stop with COM video selection.
+  const videoSource: 'com' | 'osc' = cfg.inputSource === 'osc' ? 'osc' : 'com';
+  const masterSource: 'com' | 'osc' =
+    master?.inputSource === 'osc' || master?.inputSource === 'com' ? master.inputSource : videoSource;
+  const mixed = gated && masterSource !== videoSource;
+
+  // armedRef drives race-free signal handling; isArmed drives rendering
+  // (the "ready" default media shown after a start signal, before a trigger).
+  const [isArmed, setIsArmed] = useState(!gated);
+  const armedRef = useRef(!gated);
+  const setArmed = useCallback((v: boolean) => {
+    armedRef.current = v;
+    setIsArmed(v);
+  }, []);
+  useEffect(() => {
+    setArmed(!gated);
+  }, [gated, setArmed]);
+
   const { setStatus } = useHeartbeat({
     deviceId: config().deviceId,
     templateType: 'custom09-multi-trigger',
@@ -61,12 +90,43 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
     });
   }, [setStatus]);
 
-  // ---- Signal handler — map signal → video, interrupt current playback ----
-  const handleSignal = useCallback((signal: string) => {
-    const url = signalMap.get(String(signal).trim());
+  // ---- Stop playback and return to idle ----
+  const stopPlayback = useCallback(() => {
+    const video = videoRef.current;
+    if (video) video.pause();
+    setIsPlaying(false);
+    setStatus('idle');
+  }, [setStatus]);
+
+  // ---- Signal handler ----
+  // Master start arms the triggers; master hang stops & disarms; otherwise
+  // map signal → video (only while armed).
+  const handleSignal = useCallback((raw: string, source: 'osc' | 'com') => {
+    const signal = String(raw).trim();
+
+    if (mixed) {
+      // Master and videos on different sources — route by source.
+      if (source === masterSource) {
+        if (signal === startSignal) setArmed(true);
+        else if (stopSignal && signal === stopSignal) { setArmed(false); stopPlayback(); }
+        return;                        // master channel never plays videos
+      }
+      if (!armedRef.current) return;   // video channel — wait for start
+    } else if (gated) {
+      // Same source — disambiguate start/hang by value (don't reuse as videos).
+      if (signal === startSignal) { setArmed(true); return; }
+      if (stopSignal && signal === stopSignal) {
+        setArmed(false);
+        stopPlayback();
+        return;
+      }
+      if (!armedRef.current) return;   // not started yet — wait for start signal
+    }
+
+    const url = signalMap.get(signal);
     if (!url) return;            // no video mapped to this signal — ignore
     playUrl(url);
-  }, [signalMap, playUrl]);
+  }, [mixed, gated, masterSource, startSignal, stopSignal, setArmed, signalMap, playUrl, stopPlayback]);
 
   useSignalTrigger({
     enabled: cfg.inputSource === 'osc' || cfg.inputSource === 'com',
@@ -105,6 +165,13 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
         : undefined)
     : undefined;
 
+  // "Ready" default media — shown after a start signal ("pick"), before any
+  // video triggers. Falls back to the idle screen if not configured.
+  const readyMediaUrl = String(cfg.readyMediaUrl ?? '').trim();
+  const readyIsVideo = /\.(mp4|webm|mov|m4v)$/i.test(readyMediaUrl);
+  const showReady = gated && isArmed && !isPlaying && readyMediaUrl !== '';
+  const showIdle = !isPlaying && !showReady;
+
   return (
     <div style={{
       width: '100vw',
@@ -114,8 +181,43 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
       cursor: 'none',
       position: 'relative',
     }}>
-      {/* Idle image — shown when not playing */}
-      {idleImage && !isPlaying && (
+      {/* Ready default media — shown after start ("pick"), until a trigger */}
+      {showReady && (
+        readyIsVideo ? (
+          <video
+            key={readyMediaUrl}
+            src={readyMediaUrl}
+            autoPlay
+            loop
+            muted
+            playsInline
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: fit,
+              position: 'absolute',
+              top: 0,
+              left: 0,
+            }}
+          />
+        ) : (
+          <img
+            src={readyMediaUrl}
+            alt=""
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+            }}
+          />
+        )
+      )}
+
+      {/* Idle image — shown when idle (disarmed / not gated) */}
+      {idleImage && showIdle && (
         <img
           src={idleImage}
           alt=""
@@ -131,7 +233,7 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
       )}
 
       {/* Idle screen fallback */}
-      {!idleImage && !isPlaying && idleFallback && (
+      {!idleImage && showIdle && idleFallback && (
         <IdleScreen isIdle={true} idle={idleFallback} />
       )}
 

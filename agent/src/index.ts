@@ -799,13 +799,19 @@ async function main(): Promise<void> {
           logger.info('[OSC] No OSC config on this device â€” OSC bridge not started');
         }
 
-        // Display orientation — rotate if device is configured as portrait
-        if (deviceCfg && deviceCfg.orientation === 'portrait') {
-          logger.info('[Display] Device configured as portrait — rotating display');
-          commandExecutor.execute('display:rotate', { rotation: 'left' }).then(() => {
-            logger.info('[Display] Portrait rotation applied');
+        // Display orientation — enforce the configured orientation (defaults to
+        // landscape). This runs on every config load so the agent self-heals to
+        // the admin-configured orientation, and — crucially — can rotate BACK to
+        // landscape, not only into portrait. display:rotate is idempotent, so
+        // re-applying the current orientation is a harmless no-op.
+        {
+          const orientation = (deviceCfg?.orientation as string) || 'landscape';
+          const rotation = orientation === 'portrait' ? 'left' : 'normal';
+          logger.info(`[Display] Enforcing configured orientation "${orientation}" — rotating to ${rotation}`);
+          commandExecutor.execute('display:rotate', { rotation }).then(() => {
+            logger.info(`[Display] Orientation "${orientation}" applied (${rotation})`);
           }).catch((err: unknown) => {
-            logger.warn('[Display] Failed to apply portrait rotation:', err);
+            logger.warn('[Display] Failed to apply orientation:', err);
           });
         }
 
@@ -1051,16 +1057,21 @@ function handleServerMessage(
           });
         }
 
-        // Admin pushed OSC config via app config save
+        // Admin pushed OSC config via app config save.
+        // oscEnabled is authoritative (covers master start/stop on OSC while
+        // videos use COM). Fall back to the legacy inputSource check for older
+        // servers that don't send oscEnabled.
         const oscPort = msg.payload.oscPort as number | undefined;
         const oscAddress = msg.payload.oscAddress as string | undefined;
         const inputSource = msg.payload.inputSource as string | undefined;
-        if (inputSource === 'osc' && oscPort && oscAddress && startOscBridgeFn) {
+        const oscEnabled = msg.payload.oscEnabled as boolean | undefined;
+        const wantOsc = oscEnabled !== undefined ? oscEnabled : (inputSource === 'osc');
+        if (wantOsc && oscPort && oscAddress && startOscBridgeFn) {
           const oscHost = (msg.payload.oscHost as string) || '0.0.0.0';
           logger.info(`[OSC] Admin updated OSC config â†’ port=${oscPort} address=${oscAddress} â€” restarting bridge...`);
           startOscBridgeFn(oscPort, oscAddress, oscHost);
-        } else if (inputSource === 'com' && stopOscBridgeFn) {
-          logger.info('[OSC] Admin switched to COM input â€” stopping OSC bridge');
+        } else if (!wantOsc && stopOscBridgeFn) {
+          logger.info('[OSC] No OSC channel configured â€” stopping OSC bridge');
           stopOscBridgeFn();
         }
 
@@ -1230,11 +1241,20 @@ async function fetchDeviceConfig(
       ? appScreens.length
       : ((appConfig.totalScreens as number) || 0);
 
-    // OSC settings from app config (custom07-osc template)
+    // OSC settings. The OSC bridge serves whichever channel uses OSC — the
+    // video triggers (inputSource === 'osc', custom07/custom09) OR the custom09
+    // master start/stop gate, which may run on OSC while videos use COM.
     const inputSource = appConfig.inputSource as string;
-    const oscPort = inputSource === 'osc' ? ((appConfig.oscPort as number) || 0) : 0;
-    const oscAddress = inputSource === 'osc' ? ((appConfig.oscAddress as string) || '') : '';
-    const oscHost = (appConfig.oscHost as string) || '0.0.0.0';
+    const master = (appConfig.masterTrigger as Record<string, unknown>) || {};
+    const masterUsesOsc = master.enabled === true && master.inputSource === 'osc';
+    const videoUsesOsc = inputSource === 'osc';
+    const oscPort = (videoUsesOsc ? (appConfig.oscPort as number) : 0)
+      || (masterUsesOsc ? (master.oscPort as number) : 0) || 0;
+    const oscAddress = (videoUsesOsc ? (appConfig.oscAddress as string) : '')
+      || (masterUsesOsc ? (master.oscAddress as string) : '') || '';
+    const oscHost = (videoUsesOsc ? (appConfig.oscHost as string) : '')
+      || (masterUsesOsc ? (master.oscHost as string) : '')
+      || (appConfig.oscHost as string) || '0.0.0.0';
 
     const templateType = (assignedApp?.templateType as string) || '';
     const orientation = (device?.orientation as string) || 'landscape';

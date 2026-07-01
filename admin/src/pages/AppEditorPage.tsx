@@ -842,11 +842,17 @@ export function AppEditorPage() {
         }
         const duration = (finalConfig.defaultDuration as number) || 8;
         const transition = (finalConfig.transition as string) || 'fade';
+        const captions = (finalConfig._captions as Record<string, string> | undefined) || {};
         for (let i = 0; i < selectedContentIds.length; i++) {
-          await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, { content_id: selectedContentIds[i], position: i, duration_sec: duration, transition });
+          const cid = selectedContentIds[i];
+          const itemPayload: Record<string, unknown> = { content_id: cid, position: i, duration_sec: duration, transition };
+          const cap = captions[cid];
+          if (typeof cap === 'string' && cap.trim()) itemPayload.config = { caption: cap.trim() };
+          await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, itemPayload);
         }
         finalConfig = { ...finalConfig, playlistId };
         delete (finalConfig as Record<string, unknown>)._selectedContentIds;
+        delete (finalConfig as Record<string, unknown>)._captions;
       }
 
       delete (finalConfig as Record<string, unknown>)._appName;

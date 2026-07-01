@@ -88,7 +88,7 @@ const updateDeviceSchema = z.object({
 });
 
 const powerSchema = z.object({
-  action: z.enum(['power_on', 'power_off', 'restart', 'wake']),
+  action: z.enum(['power_on', 'power_off', 'restart', 'wake', 'reload']),
 });
 
 const listDevicesSchema = z.object({
@@ -781,7 +781,7 @@ router.post('/:id/power', authUser, requireRole(['super_admin', 'site_admin', 'o
 
     checkSiteAccess(req, existingDevice.site_id);
 
-    const { action } = req.body as { action: 'power_on' | 'power_off' | 'restart' | 'wake' };
+    const { action } = req.body as { action: 'power_on' | 'power_off' | 'restart' | 'wake' | 'reload' };
     console.log(`[Power] Device ${existingDevice.display_name} (${id}) - action: ${action}`);
 
     // --- Wake-on-LAN: send on power_on or wake if device has a MAC ---
