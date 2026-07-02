@@ -64,7 +64,7 @@ docker run -d --name lightman-app --net=host \
 4. Touch templates have 30-second inactivity timeout before resetting to home
 
 ### Available Templates
-app01-monophone-audio, app02-monophone-video, app03-touch-carousel, app04-media-loop, app05-interactive-map, app06-media-browser, touch-scroll, proximity, multi-screen, custom01-wipro-timeline, custom06-reception-program, custom07-osc, custom08-museum-kiosk
+app01-monophone-audio, app02-monophone-video, app03-touch-carousel, app04-media-loop, app05-interactive-map, app06-media-browser, app08-quote-scroll, touch-scroll, proximity, multi-screen, custom01-wipro-timeline, custom06-reception-program, custom07-osc, custom08-museum-kiosk, custom09-multi-trigger, custom10-wipro-global-map
 
 ### Display Dev Server
 ```bash

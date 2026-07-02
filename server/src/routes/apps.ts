@@ -36,6 +36,7 @@ const TEMPLATE_TYPES = [
   'custom07-osc',
   'custom08-museum-kiosk',
   'custom09-multi-trigger',
+  'custom10-wipro-global-map',
 ] as const;
 
 const createAppSchema = z.object({

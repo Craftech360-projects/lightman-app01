@@ -29,6 +29,7 @@ import { ReceptionProgramTemplate } from './custom/custom06-reception-program';
 import { OscTriggerTemplate } from './custom/custom07-osc';
 import { MuseumKioskTemplate } from './custom/custom08-museum-kiosk';
 import { MultiTriggerTemplate } from './custom/custom09-multi-trigger';
+import { Custom10GlobalMapTemplate } from './custom/custom10-wipro-global-map';
 
 // ==========================================
 // Template Registry
@@ -55,6 +56,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'custom07-osc': OscTriggerTemplate,
   'custom08-museum-kiosk': MuseumKioskTemplate,
   'custom09-multi-trigger': MultiTriggerTemplate,
+  'custom10-wipro-global-map': Custom10GlobalMapTemplate,
 };
 
 // ==========================================

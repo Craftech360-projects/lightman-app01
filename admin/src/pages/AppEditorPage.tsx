@@ -35,6 +35,7 @@ import {
   Navigation,
   Quote,
   Film,
+  Globe,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -204,6 +205,15 @@ const TEMPLATE_META: Record<string, {
     gradientTo: 'to-teal-600',
     description: 'Interactive SVG map navigation with categories & galleries.',
   },
+  'custom10-wipro-global-map': {
+    label: 'GLOBAL MAP',
+    shortLabel: 'Wipro Global Map',
+    icon: Globe,
+    color: '#0369a1',
+    gradientFrom: 'from-sky-600',
+    gradientTo: 'to-blue-700',
+    description: 'Wipro global presence map — press-and-hold a pin to reveal its companies.',
+  },
 };
 
 function getTemplateMeta(type: string) {
@@ -239,7 +249,7 @@ const TEMPLATE_GROUPS = [
   },
   {
     group: 'Custom',
-    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger'],
+    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map'],
   },
   {
     group: 'System',
@@ -290,6 +300,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], idleImageUrl: '', fit: 'cover', idle: null },
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
+  'custom10-wipro-global-map': {},
   'diagnostics': {},
 };
 

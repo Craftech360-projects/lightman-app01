@@ -5,6 +5,7 @@ import { ProvisioningScreen } from '@/components/ProvisioningScreen';
 import { TemplateRouter } from '@/components/TemplateRouter';
 import { ErrorScreen } from '@/components/core/ErrorScreen';
 import { QuotePreview } from '@/preview/QuotePreview';
+import { GlobalMapPreview } from '@/preview/GlobalMapPreview';
 
 // ==========================================
 // URL Parsing
@@ -47,6 +48,11 @@ function App() {
   // sample data, no server needed. Remove together with src/preview/ when done.
   if (getQueryParam('preview') === 'quote-scroll') {
     return React.createElement(QuotePreview);
+  }
+  // LOCAL REVIEW ONLY — `?preview=global-map` renders custom10-wipro-global-map
+  // with no server needed. Remove together with src/preview/ when done.
+  if (getQueryParam('preview') === 'global-map') {
+    return React.createElement(GlobalMapPreview);
   }
 
   const slug = getSlugFromUrl();
