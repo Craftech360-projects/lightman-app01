@@ -36,6 +36,7 @@ import {
   Quote,
   Film,
   Globe,
+  Monitor,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -214,6 +215,15 @@ const TEMPLATE_META: Record<string, {
     gradientTo: 'to-blue-700',
     description: 'Wipro global presence map — press-and-hold a pin to reveal its companies.',
   },
+  'custom11-computers': {
+    label: 'COMPUTERS',
+    shortLabel: 'Computers Banner',
+    icon: Monitor,
+    color: '#606AA5',
+    gradientFrom: 'from-indigo-500',
+    gradientTo: 'to-slate-600',
+    description: 'Fit-to-height SVG banner that auto-scrolls horizontally in a seamless loop.',
+  },
 };
 
 function getTemplateMeta(type: string) {
@@ -249,7 +259,7 @@ const TEMPLATE_GROUPS = [
   },
   {
     group: 'Custom',
-    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map'],
+    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers'],
   },
   {
     group: 'System',
@@ -301,6 +311,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
   'custom10-wipro-global-map': {},
+  'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, hotspots: [] },
   'diagnostics': {},
 };
 

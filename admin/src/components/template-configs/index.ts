@@ -14,6 +14,7 @@ import { Custom06ReceptionConfig } from './Custom06ReceptionConfig';
 import { Custom07OscConfig } from './Custom07OscConfig';
 import { Custom08MuseumKioskConfig } from './Custom08MuseumKioskConfig';
 import { Custom09MultiTriggerConfig } from './Custom09MultiTriggerConfig';
+import { Custom11ComputersConfig } from './Custom11ComputersConfig';
 
 // ==========================================
 // Config Panel Registry
@@ -56,6 +57,7 @@ export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
   'custom07-osc': Custom07OscConfig,
   'custom08-museum-kiosk': Custom08MuseumKioskConfig,
   'custom09-multi-trigger': Custom09MultiTriggerConfig,
+  'custom11-computers': Custom11ComputersConfig,
 };
 
 // Re-export shared types

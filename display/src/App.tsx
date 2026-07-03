@@ -6,6 +6,7 @@ import { TemplateRouter } from '@/components/TemplateRouter';
 import { ErrorScreen } from '@/components/core/ErrorScreen';
 import { QuotePreview } from '@/preview/QuotePreview';
 import { GlobalMapPreview } from '@/preview/GlobalMapPreview';
+import { ComputersPreview } from '@/preview/ComputersPreview';
 
 // ==========================================
 // URL Parsing
@@ -53,6 +54,11 @@ function App() {
   // with no server needed. Remove together with src/preview/ when done.
   if (getQueryParam('preview') === 'global-map') {
     return React.createElement(GlobalMapPreview);
+  }
+  // LOCAL REVIEW ONLY — `?preview=computers` renders custom11-computers
+  // (auto-scrolling SVG banner) with no server needed.
+  if (getQueryParam('preview') === 'computers') {
+    return React.createElement(ComputersPreview);
   }
 
   const slug = getSlugFromUrl();

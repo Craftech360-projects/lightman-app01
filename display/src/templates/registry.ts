@@ -30,6 +30,7 @@ import { OscTriggerTemplate } from './custom/custom07-osc';
 import { MuseumKioskTemplate } from './custom/custom08-museum-kiosk';
 import { MultiTriggerTemplate } from './custom/custom09-multi-trigger';
 import { Custom10GlobalMapTemplate } from './custom/custom10-wipro-global-map';
+import { ComputersTemplate } from './custom/custom11-computers';
 
 // ==========================================
 // Template Registry
@@ -57,6 +58,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'custom08-museum-kiosk': MuseumKioskTemplate,
   'custom09-multi-trigger': MultiTriggerTemplate,
   'custom10-wipro-global-map': Custom10GlobalMapTemplate,
+  'custom11-computers': ComputersTemplate,
 };
 
 // ==========================================
