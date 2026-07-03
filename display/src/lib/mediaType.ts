@@ -25,5 +25,11 @@ export function getMediaType(item: PlaylistItem): MediaKind {
   if (url.endsWith('.pdf') || t === 'pdf' || t === 'document' || metaType === 'pdf' || mime === 'application/pdf') {
     return 'pdf';
   }
+  if (
+    t === 'video' || metaType === 'video' || (mime && mime.startsWith('video/')) ||
+    /\.(mp4|m4v|mov|webm|mpe?g|m2v|avi|mkv|ogv|3gp|ts|wmv|flv)$/.test(url)
+  ) {
+    return 'video';
+  }
   return 'image';
 }

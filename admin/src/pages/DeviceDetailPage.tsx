@@ -10,6 +10,7 @@ import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { AgentTab } from '../components/agent/AgentTab';
 import { AgentCommandDialog } from '../components/agent/AgentCommandDialog';
+import { sendAgentCommand } from '../lib/agentApi';
 import { DeviceSyncBadge } from '../components/DeviceSyncBadge';
 import { useDeviceSyncTracking } from '../hooks/useDeviceSyncTracking';
 import type { Device, Alert, App } from '../lib/types';
@@ -26,6 +27,7 @@ import {
   Power,
   PowerOff,
   Radio,
+  RefreshCcw,
   RotateCcw,
   Save,
   Wifi,
@@ -262,6 +264,21 @@ export function DeviceDetailPage() {
     },
   });
 
+  // Reload the kiosk browser (hard reload — relaunch Chrome) via the device agent.
+  const reloadBrowserMutation = useMutation({
+    mutationFn: () => sendAgentCommand(id!, 'kiosk:restart'),
+    onSuccess: (result) => {
+      if (result?.delivered === false) {
+        addToast('warning', 'Reload sent, but the agent is not connected');
+      } else {
+        addToast('success', 'Reload Browser command sent');
+      }
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Reload Browser failed');
+    },
+  });
+
   // Assign/unassign app mutation
   const appAssignMutation = useMutation({
     mutationFn: (appId: string | null) =>
@@ -375,6 +392,18 @@ export function DeviceDetailPage() {
         </div>
         {/* Power actions at top */}
         <div className="flex items-center gap-2 shrink-0 pt-1">
+          <button
+            onClick={() => reloadBrowserMutation.mutate()}
+            disabled={reloadBrowserMutation.isPending}
+            className="h-10 px-4 inline-flex items-center gap-2 rounded-xl border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-all disabled:opacity-50"
+          >
+            {reloadBrowserMutation.isPending ? (
+              <Spinner size="sm" />
+            ) : (
+              <RefreshCcw className="h-4 w-4 text-blue-500" />
+            )}
+            Reload Browser
+          </button>
           <button
             onClick={() => powerMutation.mutate('power_on')}
             disabled={powerMutation.isPending}

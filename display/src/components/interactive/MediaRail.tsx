@@ -148,28 +148,23 @@ export function MediaRail(props: MediaRailProps) {
       boxShadow: isActive
         ? `0 0 0 3px ${wipro.indigo}, 0 10px 22px rgba(53,26,85,0.24)`
         : '0 1px 5px rgba(0,0,0,0.10)',
-      opacity: isActive ? 1 : 0.6,
       transform: isActive ? 'scale(1)' : 'scale(0.95)',
-      transition: reducedMotion ? 'none' : 'box-shadow 220ms ease, opacity 220ms ease, transform 220ms ease',
+      transition: reducedMotion ? 'none' : 'box-shadow 220ms ease, transform 220ms ease',
       WebkitTapHighlightColor: 'transparent', transformOrigin: 'center',
     };
 
     let inner: React.ReactNode;
     if (mt === 'video') {
+      // Show an actual frame of the video as the preview (media fragment seeks to
+      // ~0.5s). No play-icon overlay.
       inner = (
-        <div style={{
-          width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: 'linear-gradient(135deg, #f3f0f8 0%, #e6e0f0 100%)',
-        }}>
-          <div style={{
-            width: 40, height: 40, borderRadius: '50%', backgroundColor: wipro.indigo,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(53,26,85,0.35)',
-          }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </div>
-        </div>
+        <video
+          src={item.url + '#t=0.5'}
+          muted
+          playsInline
+          preload="metadata"
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }}
+        />
       );
     } else if (mt === 'pdf' || mt === 'tiff') {
       inner = <DocThumbnail url={item.url} kind={mt} fallback={<DocFallback />} />;

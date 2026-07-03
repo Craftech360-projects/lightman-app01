@@ -367,7 +367,7 @@ export function ContentMultiUpload({ siteId, appName, accept, onUploaded }: {
         type="file"
         multiple
         className="hidden"
-        accept={accept || 'video/*,.mov,image/*,.tif,.tiff,audio/*,.pdf'}
+        accept={accept || 'video/*,.mp4,.mov,.m4v,.webm,.mpg,.mpeg,.m2v,.avi,.mkv,.ogv,.3gp,.ts,.wmv,.flv,image/*,.tif,.tiff,audio/*,.pdf'}
         onChange={(e) => { if (e.target.files) handleFiles(e.target.files); }}
       />
     </>

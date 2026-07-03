@@ -6,14 +6,13 @@ import { ScrollableDocument } from './ScrollableDocument';
 
 // ==========================================
 // MediaStage — c-av02 carousel look
-//   White stage, media shown 'contain' with a 34px inset, and the item's
-//   caption below it (black, 22px). Progress + video transport are kept (app06
-//   functionality) but styled minimal/dark to suit the white stage. PDFs/TIFFs
-//   render scrollable in the media area with a small dark dot scroller.
+//   White stage, media shown 'contain' with a small inset, and the item's admin
+//   caption below it. No progress bar, no video transport, no time readouts:
+//   images auto-advance in attract (long images auto-scroll to the end first),
+//   videos autoplay (loop in browse, advance on end in attract), PDFs/TIFFs
+//   render scrollable in the media area.
 // ==========================================
 
-const INK = wipro.indigo;
-const TRACK = 'rgba(0,0,0,0.14)';
 const INSET = 16;
 
 // Body = General Sans, heading (caption title) = Cabinet Grotesk. Applied via
@@ -38,17 +37,6 @@ interface MediaStageProps {
   onComplete: () => void;
 }
 
-function fmtTime(s: number): string {
-  if (!isFinite(s) || s < 0) s = 0;
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return m + ':' + (sec < 10 ? '0' : '') + sec;
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
 // Caption is the admin-entered per-item caption only (config.caption). No
 // filename fallback — items without a caption simply show none.
 function captionFromItem(item: PlaylistItem): string {
@@ -61,12 +49,6 @@ export function MediaStage(props: MediaStageProps) {
   const mediaType = item ? getMediaType(item) : 'image';
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const fillRef = useRef<HTMLDivElement | null>(null);
-  const curTimeRef = useRef<HTMLSpanElement | null>(null);
-  const remTimeRef = useRef<HTMLSpanElement | null>(null);
-  const durTimeRef = useRef<HTMLSpanElement | null>(null);
-  const scrubTrackRef = useRef<HTMLDivElement | null>(null);
-  const scrubbingRef = useRef(false);
 
   // Image auto-scroll (attract): tall images pan top→bottom before advancing.
   const imgScrollRef = useRef<HTMLDivElement | null>(null);
@@ -76,8 +58,6 @@ export function MediaStage(props: MediaStageProps) {
 
   const onCompleteRef = useRef(props.onComplete);
   onCompleteRef.current = props.onComplete;
-
-  const [isPlaying, setIsPlaying] = useState(true);
 
   // Decide fit-vs-scroll once the image's natural size is known. An image that
   // is meaningfully taller than the stage (e.g. a document scan, a long strip)
@@ -110,13 +90,9 @@ export function MediaStage(props: MediaStageProps) {
     const el = imgScrollRef.current;
     if (!el) return;
     el.scrollTop = 0;
-    if (fillRef.current) fillRef.current.style.width = '0%';
 
     const dur = Math.max(0.5, imageDurationSec) * 1000;
     const speed = props.documentScrollSpeed && props.documentScrollSpeed > 0 ? props.documentScrollSpeed : 48;
-    const setFill = (p: number) => {
-      if (fillRef.current) fillRef.current.style.width = (clamp(p, 0, 1) * 100).toFixed(2) + '%';
-    };
 
     let raf = 0;
     let last: number | null = null;
@@ -138,13 +114,10 @@ export function MediaStage(props: MediaStageProps) {
           else { cancelAnimationFrame(raf); onCompleteRef.current(); return; }
         }
         el.scrollTop = next;
-        setFill(next / max);
       } else {
-        // Fits on screen → timed progress, then advance.
+        // Fits on screen → hold for the duration, then advance.
         if (startFit === null) startFit = t;
-        const p = (t - startFit) / dur;
-        setFill(p);
-        if (p >= 1) { cancelAnimationFrame(raf); onCompleteRef.current(); return; }
+        if (t - startFit >= dur) { cancelAnimationFrame(raf); onCompleteRef.current(); return; }
       }
     };
     raf = requestAnimationFrame(tick);
@@ -152,63 +125,57 @@ export function MediaStage(props: MediaStageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, mediaType, mode, imageDurationSec, imgScroll]);
 
-  // ─── Video: progress fill + time labels ──────────────────────────────────
+  // Video playback + attract auto-advance.
+  //   - Muted in attract (so autoplay is allowed); respects audioEnabled in browse.
+  //   - In attract, when the clip finishes we move to the next item. Kiosk Chrome
+  //     can drop the muted-autoplay 'ended' event, so we detect the end three ways:
+  //     the 'ended' event, a 'timeupdate' near-the-end check, and a hard-cap timer
+  //     (using the duration when known, else 30s) so the loop never stalls.
   useEffect(() => {
     if (!item || mediaType !== 'video') return;
-    let raf = 0;
-    const tick = () => {
-      const v = videoRef.current;
-      if (v && v.duration > 0) {
-        const p = v.currentTime / v.duration;
-        if (fillRef.current) fillRef.current.style.width = (p * 100).toFixed(2) + '%';
-        if (curTimeRef.current) curTimeRef.current.textContent = fmtTime(v.currentTime);
-        if (remTimeRef.current) remTimeRef.current.textContent = '-' + fmtTime(v.duration - v.currentTime);
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [item?.id, mediaType]);
-
-  useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+
     v.muted = mode === 'attract' ? true : !audioEnabled;
-  }, [mode, audioEnabled, item?.id]);
+    if (mode !== 'attract') return; // browse: loops, no auto-advance
 
-  const handleLoadedData = () => {
-    const v = videoRef.current;
-    if (durTimeRef.current && v && v.duration > 0) durTimeRef.current.textContent = fmtTime(v.duration);
-  };
+    // Nudge playback in case the autoplay attribute was blocked at mount.
+    v.play?.().catch(() => {});
 
-  const handleEnded = () => {
-    if (mode === 'attract') onCompleteRef.current();
-    else setIsPlaying(false);
-  };
+    let done = false;
+    let cap: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (cap) clearTimeout(cap);
+      onCompleteRef.current();
+    };
+    const onTime = () => {
+      if (v.duration && isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.25) finish();
+    };
+    const armCap = () => {
+      if (cap) clearTimeout(cap);
+      const secs = v.duration && isFinite(v.duration) && v.duration > 0 ? v.duration : 30;
+      cap = setTimeout(finish, secs * 1000 + 1000);
+    };
 
-  const togglePlay = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
-  };
+    v.addEventListener('ended', finish);
+    v.addEventListener('timeupdate', onTime);
+    v.addEventListener('loadedmetadata', armCap);
+    v.addEventListener('durationchange', armCap);
+    v.addEventListener('playing', armCap);
+    armCap();
 
-  const seekToPointer = (clientX: number) => {
-    const v = videoRef.current;
-    const track = scrubTrackRef.current;
-    if (!v || !track || !(v.duration > 0)) return;
-    const rect = track.getBoundingClientRect();
-    const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
-    v.currentTime = ratio * v.duration;
-    if (fillRef.current) fillRef.current.style.width = (ratio * 100).toFixed(2) + '%';
-  };
-  const onScrubDown = (e: React.PointerEvent) => {
-    scrubbingRef.current = true;
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    seekToPointer(e.clientX);
-  };
-  const onScrubMove = (e: React.PointerEvent) => { if (scrubbingRef.current) seekToPointer(e.clientX); };
-  const onScrubUp = () => { scrubbingRef.current = false; };
+    return () => {
+      v.removeEventListener('ended', finish);
+      v.removeEventListener('timeupdate', onTime);
+      v.removeEventListener('loadedmetadata', armCap);
+      v.removeEventListener('durationchange', armCap);
+      v.removeEventListener('playing', armCap);
+      if (cap) clearTimeout(cap);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id, mediaType, mode, audioEnabled]);
 
   // ─── Styles ──────────────────────────────────────────────────────────────
   const colStyle: React.CSSProperties = {
@@ -249,54 +216,13 @@ export function MediaStage(props: MediaStageProps) {
     letterSpacing: '-0.01em', textAlign: 'left', overflowWrap: 'anywhere', wordBreak: 'break-word',
     overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
   };
+
   if (!item) {
     return <div style={{ ...colStyle, alignItems: 'center', justifyContent: 'center', color: '#666' }}>No media available</div>;
   }
 
   const caption = captionFromItem(item);
   const eyebrow = categoryFromItem(item);
-
-  // Attract: thin dark progress bar at the bottom of the media area.
-  const attractBar = mode === 'attract' && (mediaType === 'image' || mediaType === 'video') && (
-    <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4, pointerEvents: 'none' }}>
-      {mediaType === 'video' && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 4px 6px', fontSize: '13px', fontWeight: 600, color: '#3f3f46', fontVariantNumeric: 'tabular-nums' }}>
-          <span ref={remTimeRef}>-0:00</span>
-        </div>
-      )}
-      <div style={{ height: '3px', width: '100%', backgroundColor: TRACK, borderRadius: '999px', overflow: 'hidden' }}>
-        <div ref={fillRef} style={{ height: '100%', width: '0%', backgroundColor: INK }} />
-      </div>
-    </div>
-  );
-
-  // Browse video: minimal dark transport.
-  const videoControls = mode === 'browse' && mediaType === 'video' && (
-    <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4, display: 'flex', alignItems: 'center', gap: '14px', padding: '14px 6px 6px' }}>
-      <button aria-label={isPlaying ? 'Pause' : 'Play'} onClick={togglePlay} style={{
-        width: '48px', height: '48px', flexShrink: 0, borderRadius: '999px', border: '1px solid rgba(0,0,0,0.2)',
-        backgroundColor: 'rgba(0,0,0,0.06)', color: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
-      }}>
-        {isPlaying ? (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" />
-          </svg>
-        ) : (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M8 5.5v13l11-6.5z" /></svg>
-        )}
-      </button>
-      <div ref={scrubTrackRef} onPointerDown={onScrubDown} onPointerMove={onScrubMove} onPointerUp={onScrubUp} onPointerCancel={onScrubUp}
-        style={{ flex: '1 1 auto', height: '24px', display: 'flex', alignItems: 'center', cursor: 'pointer', touchAction: 'none' }}>
-        <div style={{ position: 'relative', width: '100%', height: '5px', borderRadius: '999px', backgroundColor: TRACK }}>
-          <div ref={fillRef} style={{ height: '100%', width: '0%', borderRadius: '999px', backgroundColor: INK }} />
-        </div>
-      </div>
-      <div style={{ flexShrink: 0, color: '#3f3f46', fontSize: '14px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', minWidth: '90px', textAlign: 'right' }}>
-        <span ref={curTimeRef}>0:00</span> / <span ref={durTimeRef}>0:00</span>
-      </div>
-    </div>
-  );
 
   // Attract auto-scrolls the document to the end (then advances); browse lets the
   // visitor scroll it. scrollSpeed 0 in browse disables auto-scroll.
@@ -314,39 +240,29 @@ export function MediaStage(props: MediaStageProps) {
         onComplete={props.onComplete}
         showRail={false}
       />
+    ) : mediaType === 'video' ? (
+      <video
+        key={item.id}
+        ref={videoRef}
+        src={item.url}
+        autoPlay
+        playsInline
+        loop={mode === 'browse'}
+        style={mediaStyle}
+      />
     ) : (
-      <>
-        {mediaType === 'video' ? (
-          <video
-            key={item.id}
-            ref={videoRef}
-            src={item.url}
-            autoPlay
-            playsInline
-            loop={false}
-            style={mediaStyle}
-            onLoadedData={handleLoadedData}
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
-            onEnded={handleEnded}
-          />
-        ) : (
-          <div ref={imgScrollRef} style={imgScrollStyle}>
-            <img
-              key={item.id}
-              ref={imgRef}
-              src={item.url}
-              alt=""
-              draggable={false}
-              onLoad={measureImg}
-              onError={() => setImgScroll(false)}
-              style={imgStyle}
-            />
-          </div>
-        )}
-        {attractBar}
-        {videoControls}
-      </>
+      <div ref={imgScrollRef} style={imgScrollStyle}>
+        <img
+          key={item.id}
+          ref={imgRef}
+          src={item.url}
+          alt=""
+          draggable={false}
+          onLoad={measureImg}
+          onError={() => setImgScroll(false)}
+          style={imgStyle}
+        />
+      </div>
     );
 
   return (

@@ -1,8 +1,18 @@
 import { useEffect, useRef } from 'react';
+import { X, ChevronUp, ChevronDown, Film, Image as ImageIcon, FileText, Music } from 'lucide-react';
 import {
-  useFieldHelpers, useConfigData, ContentMultiSelect, ContentMultiUpload, IdleScreenToggle,
+  useFieldHelpers, useConfigData, ContentMultiUpload, IdleScreenToggle,
   LABEL_CLS, INPUT_CLS, ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
+import { formatFileSize } from '../../lib/utils';
+
+function TypeGlyph({ type }: { type: string }) {
+  const cls = 'h-5 w-5';
+  if (type === 'video') return <Film className={`${cls} text-blue-500`} />;
+  if (type === 'audio') return <Music className={`${cls} text-pink-500`} />;
+  if (type === 'image') return <ImageIcon className={`${cls} text-emerald-500`} />;
+  return <FileText className={`${cls} text-surface-400`} />;
+}
 
 const LAYOUT_OPTIONS = [
   { value: 'grid', label: 'Grid' },
@@ -57,10 +67,21 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
   const setCaption = (contentId: string, text: string) =>
     onChange({ ...config, _captions: { ...captions, [contentId]: text } });
 
-  // Newly uploaded files are auto-added to the selection so they can be captioned.
+  // Newly added items go to the TOP so they're immediately visible (otherwise a
+  // new item lands below the fold and doesn't feel added). Reorder as needed after.
   const handleUploaded = (ids: string[]) => {
-    const merged = [...selectedIds, ...ids.filter((id) => !selectedIds.includes(id))];
-    onChange({ ...config, _selectedContentIds: merged });
+    const fresh = ids.filter((id) => !selectedIds.includes(id));
+    onChange({ ...config, _selectedContentIds: [...fresh, ...selectedIds] });
+  };
+
+  const removeItem = (contentId: string) =>
+    onChange({ ...config, _selectedContentIds: selectedIds.filter((x) => x !== contentId) });
+  const moveItem = (from: number, to: number) => {
+    if (to < 0 || to >= selectedIds.length) return;
+    const next = [...selectedIds];
+    const [m] = next.splice(from, 1);
+    next.splice(to, 0, m);
+    onChange({ ...config, _selectedContentIds: next });
   };
 
   return (
@@ -77,41 +98,72 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
 
       {/* Content */}
       <ConfigSection id="content" title="Content" accentColor="#c2185b"
-        description="Upload or select the media items available for browsing">
-        <div className="flex items-center justify-between mb-3 gap-3">
-          <span className="text-sm text-surface-500">
-            Upload new media (image, video, PDF, TIFF) or pick from the library — then add a caption below.
-          </span>
+        description="Add media and write a caption for each — this is the browse sequence">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <p className="text-sm text-surface-500">
+            Upload media (image, video, PDF, TIFF), then caption each item.
+          </p>
           <ContentMultiUpload
             siteId={siteId}
             appName={config._appName as string | undefined}
             onUploaded={handleUploaded}
           />
         </div>
-        <ContentMultiSelect label="Content" contentItems={contentItems} config={config} onChange={onChange} />
 
-        {selectedContent.length > 0 && (
-          <div className="mt-5 pt-4 border-t border-surface-100">
-            <label className={LABEL_CLS}>Captions</label>
-            <p className="text-xs text-surface-400 mb-3 -mt-1">
-              Shown under each item on the display. Leave blank to show no caption.
-            </p>
-            <div className="space-y-2">
-              {selectedContent.map((c) => (
-                <div key={c.id} className="flex items-center gap-3">
-                  <span className="text-sm text-surface-600 w-40 shrink-0 truncate" title={c.name}>
-                    {c.name}
-                  </span>
+        {selectedContent.length === 0 ? (
+          <div className="px-4 py-10 text-center text-sm text-surface-400 border border-dashed border-surface-200 rounded-2xl">
+            No media yet. Click <span className="font-medium text-surface-500">Upload media</span> to begin.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {selectedContent.map((c, idx) => (
+              <div key={c.id} className="flex items-start gap-3 p-3 rounded-2xl border border-surface-200 bg-surface-50/60">
+                {/* Order controls */}
+                <div className="flex flex-col items-center gap-0.5 pt-2 shrink-0">
+                  <button type="button" onClick={() => moveItem(idx, idx - 1)} disabled={idx === 0}
+                    className="text-surface-400 hover:text-surface-600 disabled:opacity-30 transition-colors" title="Move up" aria-label="Move up">
+                    <ChevronUp className="h-4 w-4" />
+                  </button>
+                  <span className="text-xs text-surface-400 tabular-nums">{idx + 1}</span>
+                  <button type="button" onClick={() => moveItem(idx, idx + 1)} disabled={idx === selectedContent.length - 1}
+                    className="text-surface-400 hover:text-surface-600 disabled:opacity-30 transition-colors" title="Move down" aria-label="Move down">
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* First field — the file */}
+                <div className="h-14 w-20 rounded-lg bg-surface-100 shrink-0 overflow-hidden flex items-center justify-center">
+                  {c.type === 'image'
+                    ? <img src={c.url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    : <TypeGlyph type={c.type} />}
+                </div>
+
+                {/* Name + second field — the caption */}
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-surface-800 truncate" title={c.name}>{c.name}</span>
+                    <span className="text-[11px] uppercase tracking-wide text-surface-400 shrink-0">{c.type}</span>
+                    <span className="text-[11px] text-surface-400 shrink-0">{formatFileSize(c.file_size)}</span>
+                  </div>
                   <input
                     type="text"
                     value={captions[c.id] || ''}
                     onChange={(e) => setCaption(c.id, e.target.value)}
-                    placeholder="Caption…"
+                    placeholder="Caption shown under this item on the display…"
                     className={INPUT_CLS}
                   />
                 </div>
-              ))}
-            </div>
+
+                {/* Remove */}
+                <button type="button" onClick={() => removeItem(c.id)}
+                  className="p-1.5 mt-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove" aria-label="Remove item">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            <p className="text-sm text-surface-400">
+              {selectedContent.length} item{selectedContent.length === 1 ? '' : 's'}
+            </p>
           </div>
         )}
       </ConfigSection>

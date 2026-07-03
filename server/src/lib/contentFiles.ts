@@ -5,6 +5,16 @@ export const MIME_TYPE_MAP: Record<string, string> = {
   'video/mp4': 'video',
   'video/webm': 'video',
   'video/quicktime': 'video',
+  'video/mpeg': 'video',
+  'video/x-m4v': 'video',
+  'video/x-msvideo': 'video',
+  'video/avi': 'video',
+  'video/x-matroska': 'video',
+  'video/ogg': 'video',
+  'video/3gpp': 'video',
+  'video/mp2t': 'video',
+  'video/x-ms-wmv': 'video',
+  'video/x-flv': 'video',
   'image/jpeg': 'image',
   'image/png': 'image',
   'image/webp': 'image',
@@ -28,6 +38,17 @@ const EXTENSION_UPLOAD_MAP: Record<string, { contentType: string; mimeType: stri
   '.mp4': { contentType: 'video', mimeType: 'video/mp4' },
   '.mov': { contentType: 'video', mimeType: 'video/quicktime' },
   '.webm': { contentType: 'video', mimeType: 'video/webm' },
+  '.mpg': { contentType: 'video', mimeType: 'video/mpeg' },
+  '.mpeg': { contentType: 'video', mimeType: 'video/mpeg' },
+  '.m2v': { contentType: 'video', mimeType: 'video/mpeg' },
+  '.m4v': { contentType: 'video', mimeType: 'video/x-m4v' },
+  '.avi': { contentType: 'video', mimeType: 'video/x-msvideo' },
+  '.mkv': { contentType: 'video', mimeType: 'video/x-matroska' },
+  '.ogv': { contentType: 'video', mimeType: 'video/ogg' },
+  '.3gp': { contentType: 'video', mimeType: 'video/3gpp' },
+  '.ts': { contentType: 'video', mimeType: 'video/mp2t' },
+  '.wmv': { contentType: 'video', mimeType: 'video/x-ms-wmv' },
+  '.flv': { contentType: 'video', mimeType: 'video/x-flv' },
   '.jpg': { contentType: 'image', mimeType: 'image/jpeg' },
   '.jpeg': { contentType: 'image', mimeType: 'image/jpeg' },
   '.png': { contentType: 'image', mimeType: 'image/png' },
@@ -171,6 +192,26 @@ export function getResponseContentType(
       return 'video/quicktime';
     case '.webm':
       return contentTypeSegment === 'audio' ? 'audio/webm' : 'video/webm';
+    case '.mpg':
+    case '.mpeg':
+    case '.m2v':
+      return 'video/mpeg';
+    case '.m4v':
+      return 'video/x-m4v';
+    case '.avi':
+      return 'video/x-msvideo';
+    case '.mkv':
+      return 'video/x-matroska';
+    case '.ogv':
+      return 'video/ogg';
+    case '.3gp':
+      return 'video/3gpp';
+    case '.ts':
+      return 'video/mp2t';
+    case '.wmv':
+      return 'video/x-ms-wmv';
+    case '.flv':
+      return 'video/x-flv';
     case '.jpg':
     case '.jpeg':
       return 'image/jpeg';

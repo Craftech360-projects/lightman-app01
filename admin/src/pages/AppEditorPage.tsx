@@ -862,8 +862,9 @@ export function AppEditorPage() {
           await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, itemPayload);
         }
         finalConfig = { ...finalConfig, playlistId };
-        delete (finalConfig as Record<string, unknown>)._selectedContentIds;
-        delete (finalConfig as Record<string, unknown>)._captions;
+        // Keep _selectedContentIds / _captions in the saved config so the editor
+        // still shows the selection + captions after a save (the playlist is the
+        // display's source of truth; these mirror it for the admin UI).
       }
 
       delete (finalConfig as Record<string, unknown>)._appName;
