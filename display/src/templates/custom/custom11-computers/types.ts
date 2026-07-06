@@ -1,5 +1,10 @@
 // ==========================================
 // custom11-computers — config
+//
+// Computer names, categories and material-type sections are HARDCODED in
+// data/computers.ts. The admin config below only carries per-computer uploaded
+// media (keyed by computer id, then by section label) and per-category bubble
+// colours.
 // ==========================================
 
 /** One image (or media page) inside a hotspot section. */
@@ -12,20 +17,31 @@ export interface ComputerHotspotItem {
   contentId?: string;
 }
 
-/** A tab/pill in the info bubble, e.g. "Brochure", "Advertisements". */
+/** A resolved tab/pill in the info bubble, e.g. "Brochure". Built at runtime
+ *  by merging a hardcoded section label with admin-uploaded items. */
 export interface ComputerHotspotSection {
   id: string;
   label: string;
   items: ComputerHotspotItem[];
 }
 
-/** Content for one "+" marker on the banner. */
+/** Resolved content for one "+" marker (built at runtime, passed to InfoBubble). */
 export interface ComputerHotspot {
-  /** which plus icon this belongs to — index into data/hotspots.ts (0..37, left-to-right) */
+  /** which plus icon this belongs to — index into data/hotspots.ts (0..37) */
   index: number;
-  /** computer name shown bottom-right of the bubble, e.g. "WIPRO SERIES 86" */
+  /** computer name shown in the bubble, e.g. "WIPRO SERIES 86" */
   title: string;
+  /** category label (drives the bubble colour) */
+  category?: string;
   sections: ComputerHotspotSection[];
+}
+
+/** Admin-supplied content for one hardcoded computer, keyed by computer id. */
+export interface ComputerContent {
+  /** override the hardcoded default marker (0..37); omit to use the default */
+  marker?: number;
+  /** uploaded media keyed by section label (matches data/computers.ts) */
+  images?: Record<string, ComputerHotspotItem[]>;
 }
 
 export interface ComputersConfig {
@@ -36,8 +52,10 @@ export interface ComputersConfig {
   direction?: 'left' | 'right';
   /** fill color behind/around the banner (default '#606AA5', the SVG's own bg) */
   backgroundColor?: string;
-  /** per-computer info bubble content, keyed by plus-icon index */
-  hotspots?: ComputerHotspot[];
+  /** per-computer uploaded media, keyed by hardcoded computer id */
+  content?: Record<string, ComputerContent>;
+  /** bubble colour per category label (overrides DEFAULT_CATEGORY_COLORS) */
+  categoryColors?: Record<string, string>;
   /** seconds of inactivity before an open bubble closes and scrolling resumes (default 30) */
   bubbleTimeoutSec?: number;
   // Configs are stored as free-form JSON — allow unknown keys.

@@ -4,6 +4,7 @@ import { config } from '@/lib/config';
 import computersSvg from './svg/computers.svg';
 import { HOTSPOTS, SVG_VIEWBOX } from './data/hotspots';
 import type { HotspotDef } from './data/hotspots';
+import { COMPUTERS, DEFAULT_CATEGORY_COLORS, UNCATEGORIZED, categoryKey } from './data/computers';
 import { InfoBubble } from './InfoBubble';
 import type { ComputerHotspot, ComputersConfig } from './types';
 
@@ -36,6 +37,7 @@ const SVG_ASPECT = SVG_VIEWBOX.width / SVG_VIEWBOX.height;
 
 interface OpenBubble {
   hotspot: ComputerHotspot;
+  color: string;
   anchorX: number;
   anchorY: number;
 }
@@ -98,26 +100,44 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     if (size.h > 0) setStatus('playing');
   }, [size.h, setStatus]);
 
-  // ---- hotspot content (admin-configured), keyed by plus-icon index ----
-  const hotspotContent = useMemo(() => {
-    const map = new Map<number, ComputerHotspot>();
-    for (const h of cfg.hotspots || []) {
-      if (!h || typeof h.index !== 'number') continue;
-      const hasContent = Boolean(h.title) || (h.sections || []).some((s) => s.label);
-      if (hasContent) map.set(h.index, h);
+  // ---- resolved hotspot content, keyed by plus-icon (marker) index ----
+  // Computer names/categories/sections are HARDCODED (data/computers.ts); the
+  // admin config only supplies uploaded media (cfg.content), an optional marker
+  // override, and per-category colours (cfg.categoryColors). Build one
+  // ComputerHotspot per mapped marker by merging the two.
+  const resolvedByMarker = useMemo(() => {
+    const catColors = { ...DEFAULT_CATEGORY_COLORS, ...(cfg.categoryColors || {}) };
+    const content = cfg.content || {};
+    const map = new Map<number, { hotspot: ComputerHotspot; color: string }>();
+    for (const comp of COMPUTERS) {
+      const c = content[comp.id] || {};
+      const marker = typeof c.marker === 'number' ? c.marker : comp.defaultMarker;
+      if (marker < 0 || marker >= HOTSPOTS.length) continue;
+      const images = c.images || {};
+      const sections = comp.sections.map((label, i) => ({
+        id: `${comp.id}-s${i}`,
+        label,
+        items: images[label] || [],
+      }));
+      const color = catColors[categoryKey(comp.category)] || DEFAULT_CATEGORY_COLORS[UNCATEGORIZED];
+      // Last computer claiming a marker wins (admin should avoid collisions).
+      map.set(marker, {
+        hotspot: { index: marker, title: comp.name, category: comp.category, sections },
+        color,
+      });
     }
     return map;
-  }, [cfg.hotspots]);
+  }, [cfg.content, cfg.categoryColors]);
 
   // Debug overlay (`?debugHotspots=1`) — show rings on ALL 38 markers to
   // verify alignment against the artwork.
   const debugHotspots = typeof window !== 'undefined'
     && window.location.search.indexOf('debugHotspots=1') !== -1;
 
-  // Clickable markers: computers with admin content (or all of them in debug).
+  // Clickable markers: any marker with a mapped computer (or all in debug).
   const activeDefs = useMemo(
-    () => HOTSPOTS.filter((d) => hotspotContent.has(d.index) || debugHotspots),
-    [hotspotContent, debugHotspots],
+    () => HOTSPOTS.filter((d) => resolvedByMarker.has(d.index) || debugHotspots),
+    [resolvedByMarker, debugHotspots],
   );
 
   // Distance (in SVG units) from each clickable marker to the nearest OTHER
@@ -163,12 +183,12 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
   }, []);
 
-  const openBubble = useCallback((hotspot: ComputerHotspot, def: HotspotDef, target: HTMLElement) => {
+  const openBubble = useCallback((hotspot: ComputerHotspot, color: string, def: HotspotDef, target: HTMLElement) => {
     openTargetRef.current = target;
     openDefRef.current = def;
     anchorCorrectedRef.current = false;
     const a = markerAnchor(def, target.getBoundingClientRect());
-    setOpen({ hotspot, anchorX: a.x, anchorY: a.y });
+    setOpen({ hotspot, color, anchorX: a.x, anchorY: a.y });
     armIdleTimer();
   }, [armIdleTimer]);
 
@@ -202,11 +222,12 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     const m = window.location.search.match(/openHotspot=(\d+)/);
     if (!m) return;
     const idx = parseInt(m[1], 10);
-    const content = hotspotContent.get(idx);
+    const content = resolvedByMarker.get(idx);
     const def = HOTSPOTS.find((h) => h.index === idx);
     if (content && def) {
       setOpen({
-        hotspot: content,
+        hotspot: content.hotspot,
+        color: content.color,
         anchorX: (def.cx / SVG_VIEWBOX.width) * copyWidth,
         anchorY: (def.cy / SVG_VIEWBOX.height) * size.h,
       });
@@ -265,7 +286,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     <div key={copyKey} style={{ position: 'relative', flex: 'none' }}>
       <img src={computersSvg} alt="computers" style={imgStyle} draggable={false} />
       {size.h > 0 && HOTSPOTS.map((def) => {
-        const content = hotspotContent.get(def.index);
+        const content = resolvedByMarker.get(def.index);
         if (!content && !debugHotspots) return null;
         // Prefer the tight per-computer box (wraps the actual illustration);
         // fall back to an auto-square centred on the "+" when no box is defined.
@@ -289,11 +310,11 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
           <button
             key={def.index}
             type="button"
-            aria-label={content?.title || `computer ${def.index + 1}`}
+            aria-label={content?.hotspot.title || `computer ${def.index + 1}`}
             onPointerDown={(e) => {
               if (!interactive || !content) return;
               e.stopPropagation();
-              openBubble(content, def, e.currentTarget);
+              openBubble(content.hotspot, content.color, def, e.currentTarget);
             }}
             style={{
               position: 'absolute',
@@ -323,6 +344,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
       {open && (
         <InfoBubble
           hotspot={open.hotspot}
+          bgColor={open.color}
           anchorX={open.anchorX}
           anchorY={open.anchorY}
           onClose={closeBubble}

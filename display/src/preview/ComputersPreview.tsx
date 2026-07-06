@@ -1,6 +1,6 @@
 import React from 'react';
 import { ComputersTemplate } from '@/templates/custom/custom11-computers';
-import type { ComputerHotspot } from '@/templates/custom/custom11-computers';
+import type { ComputersConfig } from '@/templates/custom/custom11-computers';
 
 // ==========================================
 // ComputersPreview — LOCAL REVIEW ONLY
@@ -8,6 +8,10 @@ import type { ComputerHotspot } from '@/templates/custom/custom11-computers';
 // Open at: http://localhost:3403/display/preview?preview=computers
 // Add &debugHotspots=1 to see all plus-icon hit areas.
 // (Temporary harness — safe to delete once integrated.)
+//
+// Names/categories/sections are hardcoded (data/computers.ts). Here we only
+// supply sample uploaded media for a few computers, keyed by computer id then
+// by the fixed section label.
 // ==========================================
 
 // Simple colored placeholder images as data URIs (no server needed).
@@ -19,80 +23,35 @@ function placeholder(label: string, bg: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-const SAMPLE_HOTSPOTS: ComputerHotspot[] = [
-  {
-    index: 0,
-    title: 'WIPRO SERIES 86',
-    sections: [
-      {
-        id: 's0',
-        label: 'TIFF test',
-        items: [
-          // Base-aware so it resolves under the dev server's /display/ base.
-          { url: `${import.meta.env.BASE_URL}computers-tiff-sample.tif`, caption: 'Sample .tif — decoded client-side with UTIF' },
-        ],
-      },
-      {
-        id: 's1',
-        label: 'Brochure',
-        items: [
-          { url: placeholder('Brochure page 1', '#1d224f'), caption: 'Wipro series 86 Brochure' },
-          { url: placeholder('Brochure page 2', '#32396f'), caption: 'Wipro series 86 Brochure — inside spread' },
-        ],
-      },
-      {
-        id: 's2',
-        label: 'Advertisements',
-        items: [
-          { url: placeholder('Advertisement', '#5d2a52'), caption: 'Print advertisement, 1981' },
-        ],
-      },
-      {
-        id: 's3',
-        label: 'Images',
-        items: [
-          { url: placeholder('Photo 1', '#2a5d3c'), caption: 'Series 86 in the field' },
-          { url: placeholder('Photo 2', '#2a4b5d'), caption: 'Assembly line' },
-          { url: placeholder('Photo 3', '#5d4b2a'), caption: 'Launch event' },
-        ],
-      },
-      {
-        id: 's4',
-        label: 'In the news',
-        items: [
-          { url: placeholder('Newspaper clipping', '#444'), caption: 'Times of India, 1981' },
-        ],
-      },
-    ],
+const SAMPLE_CONTENT: NonNullable<ComputersConfig['content']> = {
+  // Series-86 (marker #1)
+  c0: {
+    images: {
+      Photograph: [
+        // Base-aware so it resolves under the dev server's /display/ base.
+        { url: `${import.meta.env.BASE_URL}computers-tiff-sample.tif`, caption: 'Sample .tif — decoded client-side with UTIF' },
+        { url: placeholder('Photo 1', '#2a5d3c'), caption: 'Series 86 in the field' },
+      ],
+      Brochure: [
+        { url: placeholder('Brochure page 1', '#1d224f'), caption: 'Wipro series 86 Brochure' },
+        { url: placeholder('Brochure page 2', '#32396f'), caption: 'Wipro series 86 Brochure — inside spread' },
+      ],
+    },
   },
-  {
-    index: 1,
-    title: 'WIPRO BANKER',
-    sections: [
-      {
-        id: 's1',
-        label: 'Images',
-        items: [{ url: placeholder('Wipro Banker', '#1d3a4f'), caption: 'Dedicated to branch accounting' }],
-      },
-    ],
+  // Wipro Banker (marker #2)
+  c1: {
+    images: {
+      Brochure: [{ url: placeholder('Wipro Banker', '#1d3a4f'), caption: 'Dedicated to branch accounting' }],
+    },
   },
-  {
-    index: 8,
-    title: 'WIPRO S 386',
-    sections: [
-      {
-        id: 's1',
-        label: 'Brochure',
-        items: [{ url: placeholder('S 386 Brochure', '#3a1d4f'), caption: "World's first 32-bit minicomputer brochure" }],
-      },
-      {
-        id: 's2',
-        label: 'In the news',
-        items: [{ url: placeholder('News', '#4f1d2a'), caption: 'Press coverage, 1987' }],
-      },
-    ],
+  // Genius 386 (marker #9)
+  c8: {
+    images: {
+      Pamphlet: [{ url: placeholder('Genius 386 pamphlet', '#3a1d4f'), caption: '32-bit desktop pamphlet' }],
+      Photograph: [{ url: placeholder('News', '#4f1d2a'), caption: 'Press coverage, 1987' }],
+    },
   },
-];
+};
 
 export function ComputersPreview() {
   return React.createElement(
@@ -103,7 +62,7 @@ export function ComputersPreview() {
         speed: 60,
         direction: 'left',
         backgroundColor: '#606AA5',
-        hotspots: SAMPLE_HOTSPOTS,
+        content: SAMPLE_CONTENT,
       },
       instanceId: 'preview-instance',
     }),
