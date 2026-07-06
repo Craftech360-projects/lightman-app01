@@ -23,6 +23,8 @@ export default defineConfig({
     },
   },
   server: {
+    // Listen on all interfaces so the dev server is reachable via LAN / Tailscale IP.
+    host: true,
     port: 3403,
     strictPort: true,
     proxy: {

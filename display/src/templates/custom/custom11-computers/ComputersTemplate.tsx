@@ -3,6 +3,7 @@ import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { config } from '@/lib/config';
 import computersSvg from './svg/computers.svg';
 import { HOTSPOTS, SVG_VIEWBOX } from './data/hotspots';
+import type { HotspotDef } from './data/hotspots';
 import { InfoBubble } from './InfoBubble';
 import type { ComputerHotspot, ComputersConfig } from './types';
 
@@ -36,6 +37,20 @@ const SVG_ASPECT = SVG_VIEWBOX.width / SVG_VIEWBOX.height;
 interface OpenBubble {
   hotspot: ComputerHotspot;
   anchorX: number;
+  anchorY: number;
+}
+
+// Viewport position of a marker's "+" — the point the bubble tail aims at.
+// When the hotspot has a tight computer box, the button spans the whole box, so
+// the "+" is at its position WITHIN the box, not the box centre.
+function markerAnchor(def: HotspotDef | null, rect: DOMRect) {
+  if (def && def.box) {
+    return {
+      x: rect.left + ((def.cx - def.box[0]) / def.box[2]) * rect.width,
+      y: rect.top + ((def.cy - def.box[1]) / def.box[3]) * rect.height,
+    };
+  }
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
 export function ComputersTemplate(props: ComputersTemplateProps) {
@@ -99,9 +114,39 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   const debugHotspots = typeof window !== 'undefined'
     && window.location.search.indexOf('debugHotspots=1') !== -1;
 
+  // Clickable markers: computers with admin content (or all of them in debug).
+  const activeDefs = useMemo(
+    () => HOTSPOTS.filter((d) => hotspotContent.has(d.index) || debugHotspots),
+    [hotspotContent, debugHotspots],
+  );
+
+  // Distance (in SVG units) from each clickable marker to the nearest OTHER
+  // computer — measured against ALL markers, not just the ones with content, so
+  // the tap area can never stretch across a neighbouring computer even if that
+  // neighbour has no content. Each computer's tap area grows toward this bound
+  // so tapping anywhere on the computer (not just the tiny "+") opens it.
+  const nearestByIndex = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const a of activeDefs) {
+      let nearest = Infinity;
+      for (const b of HOTSPOTS) {
+        if (b.index === a.index) continue;
+        const d = Math.hypot(a.cx - b.cx, a.cy - b.cy);
+        if (d < nearest) nearest = d;
+      }
+      m.set(a.index, nearest);
+    }
+    return m;
+  }, [activeDefs]);
+
   // ---- bubble state ----
   const [open, setOpen] = useState<OpenBubble | null>(null);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The tapped button + its hotspot def, kept so we can re-anchor the tail
+  // after the banner freezes.
+  const openTargetRef = useRef<HTMLElement | null>(null);
+  const openDefRef = useRef<HotspotDef | null>(null);
+  const anchorCorrectedRef = useRef(false);
 
   const closeBubble = useCallback(() => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -118,11 +163,35 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
   }, []);
 
-  const openBubble = useCallback((hotspot: ComputerHotspot, target: HTMLElement) => {
-    const r = target.getBoundingClientRect();
-    setOpen({ hotspot, anchorX: r.left + r.width / 2 });
+  const openBubble = useCallback((hotspot: ComputerHotspot, def: HotspotDef, target: HTMLElement) => {
+    openTargetRef.current = target;
+    openDefRef.current = def;
+    anchorCorrectedRef.current = false;
+    const a = markerAnchor(def, target.getBoundingClientRect());
+    setOpen({ hotspot, anchorX: a.x, anchorY: a.y });
     armIdleTimer();
   }, [armIdleTimer]);
+
+  // Opening the bubble pauses the scroll (see animationPlayState below), but the
+  // freeze lands a frame or two after the tap — long enough on slow kiosk GPUs
+  // for the "+" to keep sliding, leaving the tail pointing at empty space. Once
+  // the banner has frozen, re-measure the icon on the next frame and snap the
+  // anchor (and therefore the tail) back onto it. Runs once per open.
+  useLayoutEffect(() => {
+    if (!open || anchorCorrectedRef.current) return;
+    const el = openTargetRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      anchorCorrectedRef.current = true;
+      const a = markerAnchor(openDefRef.current, el.getBoundingClientRect());
+      setOpen((prev) =>
+        prev && (Math.abs(prev.anchorX - a.x) > 0.5 || Math.abs(prev.anchorY - a.y) > 0.5)
+          ? { ...prev, anchorX: a.x, anchorY: a.y }
+          : prev,
+      );
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
 
   // One copy fitted to the display height.
   const copyWidth = size.h * SVG_ASPECT;
@@ -136,7 +205,11 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     const content = hotspotContent.get(idx);
     const def = HOTSPOTS.find((h) => h.index === idx);
     if (content && def) {
-      setOpen({ hotspot: content, anchorX: (def.cx / SVG_VIEWBOX.width) * copyWidth });
+      setOpen({
+        hotspot: content,
+        anchorX: (def.cx / SVG_VIEWBOX.width) * copyWidth,
+        anchorY: (def.cy / SVG_VIEWBOX.height) * size.h,
+      });
       armIdleTimer();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,8 +255,11 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     pointerEvents: 'none',
   };
 
-  // Touch target: generous hit area centred on each plus icon.
-  const hitSize = Math.max(40, size.h * 0.055);
+  // Touch targets: each computer's hit area grows to cover the whole computer
+  // (not just the "+"), but stays strictly inside the gap to the nearest
+  // computer so it never crosses into the one beside it.
+  const svgScale = size.h / SVG_VIEWBOX.height; // px per SVG unit (uniform fit)
+  const maxHit = size.h * 0.3;
 
   const renderCopy = (copyKey: string, interactive: boolean) => (
     <div key={copyKey} style={{ position: 'relative', flex: 'none' }}>
@@ -191,8 +267,24 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
       {size.h > 0 && HOTSPOTS.map((def) => {
         const content = hotspotContent.get(def.index);
         if (!content && !debugHotspots) return null;
-        const x = (def.cx / SVG_VIEWBOX.width) * copyWidth;
-        const y = (def.cy / SVG_VIEWBOX.height) * size.h;
+        // Prefer the tight per-computer box (wraps the actual illustration);
+        // fall back to an auto-square centred on the "+" when no box is defined.
+        let left: number, top: number, w: number, h: number;
+        if (def.box) {
+          left = (def.box[0] / SVG_VIEWBOX.width) * copyWidth;
+          top = (def.box[1] / SVG_VIEWBOX.height) * size.h;
+          w = (def.box[2] / SVG_VIEWBOX.width) * copyWidth;
+          h = (def.box[3] / SVG_VIEWBOX.height) * size.h;
+        } else {
+          const x = (def.cx / SVG_VIEWBOX.width) * copyWidth;
+          const y = (def.cy / SVG_VIEWBOX.height) * size.h;
+          const nearest = nearestByIndex.get(def.index) ?? Infinity;
+          const hit = Math.min(maxHit, nearest * svgScale * 0.85);
+          left = x - hit / 2;
+          top = y - hit / 2;
+          w = hit;
+          h = hit;
+        }
         return (
           <button
             key={def.index}
@@ -201,16 +293,16 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
             onPointerDown={(e) => {
               if (!interactive || !content) return;
               e.stopPropagation();
-              openBubble(content, e.currentTarget);
+              openBubble(content, def, e.currentTarget);
             }}
             style={{
               position: 'absolute',
-              left: x - hitSize / 2,
-              top: y - hitSize / 2,
-              width: hitSize,
-              height: hitSize,
+              left,
+              top,
+              width: w,
+              height: h,
               padding: 0,
-              borderRadius: '50%',
+              borderRadius: def.box ? '4%' : '16%',
               border: debugHotspots ? '2px solid red' : 'none',
               background: debugHotspots ? 'rgba(255,0,0,0.25)' : 'transparent',
               cursor: content ? 'pointer' : 'default',
@@ -232,6 +324,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         <InfoBubble
           hotspot={open.hotspot}
           anchorX={open.anchorX}
+          anchorY={open.anchorY}
           onClose={closeBubble}
           onInteract={armIdleTimer}
         />

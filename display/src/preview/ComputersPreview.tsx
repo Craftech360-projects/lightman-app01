@@ -25,6 +25,14 @@ const SAMPLE_HOTSPOTS: ComputerHotspot[] = [
     title: 'WIPRO SERIES 86',
     sections: [
       {
+        id: 's0',
+        label: 'TIFF test',
+        items: [
+          // Base-aware so it resolves under the dev server's /display/ base.
+          { url: `${import.meta.env.BASE_URL}computers-tiff-sample.tif`, caption: 'Sample .tif — decoded client-side with UTIF' },
+        ],
+      },
+      {
         id: 's1',
         label: 'Brochure',
         items: [
