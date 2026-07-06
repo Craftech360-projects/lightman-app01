@@ -183,6 +183,23 @@ export interface QuoteScrollConfig extends AppConfig {
 }
 
 // ==========================================
+// Unity / WebGL — CMS-hosted build shell
+// ==========================================
+// Loads a Unity (or any) WebGL build hosted from the CMS builds/ folder inside
+// a fullscreen iframe. The build's own index.html handles the Unity loader; the
+// display just points at it and forwards CMS coordinates as query params so a
+// fetch-enabled build can pull its content at runtime (see contentUrl).
+export interface UnityWebglConfig extends AppConfig {
+  templateType: 'unity-webgl';
+  buildId: string;                 // folder name under builds/, e.g. 'mygame'
+  buildBaseUrl?: string;           // override base (default '/builds')
+  entryFile?: string;              // override entry html (default 'index.html')
+  contentUrl?: string;             // CMS content endpoint the build should fetch (forwarded as ?cms=); defaults to this app's /api/apps/:id/webgl-content
+  content?: Record<string, unknown>; // server-bound editable content (also fetched by the build via contentUrl)
+  backgroundColor?: string;        // page background behind the canvas (default '#000000')
+}
+
+// ==========================================
 // APP 06 — Media Browser (was Media Explorer / TPL-02)
 // ==========================================
 export interface MediaExplorerConfig extends AppConfig {
@@ -393,6 +410,7 @@ export type AnyAppConfig =
   | ProximityConfig
   | MultiScreenConfig
   | QuoteScrollConfig
+  | UnityWebglConfig
   | ReceptionProgramConfig;
 
 // ==========================================

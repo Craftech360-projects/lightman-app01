@@ -1168,6 +1168,45 @@ net start LightmanAgent
   const demoMediaPath = path.resolve(__dirname, '../../demo-media');
   app.use('/demo-media', express.static(demoMediaPath));
 
+  // --- Serve Unity / WebGL builds (mounted folder) ---
+  // Builds live OUTSIDE git: drop each build under builds/<buildId>/ containing
+  // index.html + Build/ + TemplateData/. Override the location with BUILDS_PATH.
+  // In Docker, mount the host folder: -v /home/wipro/lightman-app01/builds:/app/builds
+  const buildsPath = process.env.BUILDS_PATH
+    ? path.resolve(process.env.BUILDS_PATH)
+    : path.resolve(__dirname, '../../builds');
+  app.use(
+    '/builds',
+    express.static(buildsPath, {
+      // Large immutable assets — cache aggressively; swap by uploading a new buildId.
+      maxAge: '7d',
+      setHeaders: (res: express.Response, filePath: string) => {
+        // The HTML entry point must never be cached long — it's the thing that
+        // changes when a build is re-exported or its loader config is edited.
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+        // Unity's loader streams/instantiates the wasm; it must have the right type.
+        if (filePath.endsWith('.wasm')) {
+          res.setHeader('Content-Type', 'application/wasm');
+        }
+        // Serve Unity's optionally pre-compressed variants with correct encoding.
+        if (filePath.endsWith('.br')) {
+          res.setHeader('Content-Encoding', 'br');
+        } else if (filePath.endsWith('.gz')) {
+          res.setHeader('Content-Encoding', 'gzip');
+        }
+        if (filePath.endsWith('.wasm.br') || filePath.endsWith('.wasm.gz')) {
+          res.setHeader('Content-Type', 'application/wasm');
+        } else if (filePath.endsWith('.js.br') || filePath.endsWith('.js.gz')) {
+          res.setHeader('Content-Type', 'application/javascript');
+        } else if (filePath.endsWith('.data.br') || filePath.endsWith('.data.gz')) {
+          res.setHeader('Content-Type', 'application/octet-stream');
+        }
+      },
+    })
+  );
+
   // --- Serve display template assets directly (works in dev without display build) ---
   const displayTemplatesPath = path.resolve(__dirname, '../../display/public/templates');
   app.use('/display/templates', express.static(displayTemplatesPath));
@@ -1188,7 +1227,7 @@ net start LightmanAgent
 
   // SPA fallback — serve index.html for any non-API route
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display') || req.path.startsWith('/docs')) {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display') || req.path.startsWith('/docs') || req.path.startsWith('/builds')) {
       return next();
     }
     res.sendFile(path.join(adminDist, 'index.html'));

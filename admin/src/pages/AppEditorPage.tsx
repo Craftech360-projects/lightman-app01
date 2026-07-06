@@ -262,6 +262,10 @@ const TEMPLATE_GROUPS = [
     items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers'],
   },
   {
+    group: 'WebGL',
+    items: ['unity-webgl'],
+  },
+  {
     group: 'System',
     items: ['diagnostics'],
   },
@@ -312,6 +316,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
   'custom10-wipro-global-map': {},
   'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, hotspots: [] },
+  'unity-webgl': { buildId: '', backgroundColor: '#000000', content: {} },
   'diagnostics': {},
 };
 

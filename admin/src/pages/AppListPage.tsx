@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search, AppWindow, Plus, X, Volume2, Video, Image, PlayCircle,
   Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Sparkles,
-  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote, Film, Globe,
+  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote, Film, Globe, Gamepad2,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -37,6 +37,7 @@ const TPL: Record<string, { name: string; icon: typeof AppWindow; color: string 
   'custom01-wipro-timeline':     { name: 'Wipro Timeline',      icon: Clock,      color: '#5072b6' },
   'custom08-museum-kiosk':       { name: 'Museum Kiosk',        icon: Navigation, color: '#059669' },
   'custom10-wipro-global-map':   { name: 'Wipro Global Map',    icon: Globe,      color: '#0369a1' },
+  'unity-webgl':                 { name: 'WebGL App',           icon: Gamepad2,   color: '#7c3aed' },
 };
 
 function tpl(type: string) {
@@ -50,7 +51,7 @@ function groupKey(t: string) {
 const GROUP_ORDER = [
   'app01-monophone-audio', 'app02-monophone-video', 'app03-touch-carousel', 'app04-media-loop',
   'app05-interactive-map', 'app06-media-browser', 'app08-quote-scroll', 'proximity', 'touch-scroll', 'multi-screen',
-  'custom01-wipro-timeline', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'diagnostics',
+  'custom01-wipro-timeline', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'unity-webgl', 'diagnostics',
 ];
 
 function fmtDate(ts: string) {

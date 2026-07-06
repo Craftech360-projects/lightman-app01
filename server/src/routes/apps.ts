@@ -38,6 +38,8 @@ const TEMPLATE_TYPES = [
   'custom09-multi-trigger',
   'custom10-wipro-global-map',
   'custom11-computers',
+  // Unity / WebGL builds hosted from the CMS builds/ folder
+  'unity-webgl',
 ] as const;
 
 const createAppSchema = z.object({
@@ -221,6 +223,45 @@ router.post(
     }
   }
 );
+
+/**
+ * GET /api/apps/:id/webgl-content
+ *
+ * Public content feed for a hosted WebGL (unity-webgl) build. The build fetches
+ * this on startup (the display forwards the URL as ?cms=) to pull its media/text
+ * from the CMS. Intentionally unauthenticated — like /storage content serving,
+ * the app UUID is unguessable and the payload is only public media URLs + text.
+ * Returns the app config's `content` object plus `buildId`.
+ */
+router.get('/:id/webgl-content', async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const db = getDb();
+
+    const app = await db('apps')
+      .select('id', 'template_type', 'config', 'is_active', 'updated_at')
+      .where('id', id)
+      .whereNull('deleted_at')
+      .first();
+
+    if (!app || app.template_type !== 'unity-webgl') {
+      throw new NotFoundError('WebGL app', id);
+    }
+
+    const config = typeof app.config === 'string' ? JSON.parse(app.config) : (app.config || {});
+    const content = (config.content && typeof config.content === 'object') ? config.content : {};
+
+    // Let the build cache-bust / detect changes without a full reload.
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json({
+      buildId: config.buildId || null,
+      updatedAt: app.updated_at || null,
+      content,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 /**
  * GET /api/apps/:id

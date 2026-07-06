@@ -12,7 +12,7 @@ LIGHTMAN is a museum display management platform consisting of a server, admin U
 - **Agent** (`agent/`) — Node.js daemon installed on Windows/Linux museum display machines
 
 ### Infrastructure
-- **Server**: Docker container `lightman-app` on `wipro-poweredge-r360` (Tailscale: `100.124.40.69`, LAN: `192.168.10.100`)
+- **Server**: Docker container `lightman-app` on , LAN: `192.168.10.100`)
 - **Database**: PostgreSQL 16 in Docker container `lightman-db`
 - **Devices**: Windows 11 Pro kiosk machines on `192.168.10.10x` range
 - **Site ID**: `e74b5c5f-dd1c-4d0a-9520-9f4cac3881b2` (needed for API calls)
@@ -145,11 +145,7 @@ docker stop lightman-app && docker rm lightman-app
 # Then run the docker run command above
 ```
 
-### Restarting Chrome on a Kiosk
-Kill Chrome via SSH — the agent auto-relaunches it with fresh content:
-```bash
-sshpass -p '12345Six' ssh wipro@100.124.40.69 \
-  'sshpass -p "Light123" ssh -o StrictHostKeyChecking=no kiosk@192.168.10.103 "taskkill /F /IM chrome.exe"'
+'
 ```
 
 ## API Endpoints
@@ -204,9 +200,6 @@ sshpass -p '12345Six' ssh wipro@100.124.40.69 \
 
 ## Access
 
-### Server
-- **SSH**: `sshpass -p '12345Six' ssh wipro@100.124.40.69` (via Tailscale)
-- **Admin UI**: `http://192.168.10.100:3401` (LAN) or `http://100.124.40.69:3401` (Tailscale)
 - **Admin Login**: `admin@hilight.local` / `admin123`
 
 ### Kiosks (via server jump)

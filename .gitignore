@@ -24,6 +24,10 @@ yarn-error.log*
 # storage
 server/storage/
 
+# Unity / WebGL builds — hosted from a mounted folder, never committed (huge binaries)
+builds/*
+!builds/README.md
+
 # local JSON DB backups (contain full data incl. password hashes — never commit)
 server/backups/
 

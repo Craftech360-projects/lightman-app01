@@ -33,6 +33,12 @@ import { Custom10GlobalMapTemplate } from './custom/custom10-wipro-global-map';
 import { ComputersTemplate } from './custom/custom11-computers';
 
 // ==========================================
+// Template Imports — Unity / WebGL
+// ==========================================
+
+import { UnityWebglTemplate } from './unity-webgl';
+
+// ==========================================
 // Template Registry
 // ==========================================
 
@@ -59,6 +65,8 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'custom09-multi-trigger': MultiTriggerTemplate,
   'custom10-wipro-global-map': Custom10GlobalMapTemplate,
   'custom11-computers': ComputersTemplate,
+  // Unity / WebGL
+  'unity-webgl': UnityWebglTemplate,
 };
 
 // ==========================================
