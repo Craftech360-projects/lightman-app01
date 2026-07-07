@@ -12,6 +12,8 @@ import { AgentTab } from '../components/agent/AgentTab';
 import { AgentCommandDialog } from '../components/agent/AgentCommandDialog';
 import { sendAgentCommand } from '../lib/agentApi';
 import { DeviceSyncBadge } from '../components/DeviceSyncBadge';
+import { AudioDevicePanel } from '../components/AudioDevicePanel';
+import { Esp32AgentTab } from '../components/agent/Esp32AgentTab';
 import { useDeviceSyncTracking } from '../hooks/useDeviceSyncTracking';
 import type { Device, Alert, App } from '../lib/types';
 import { useDeviceSyncStore } from '../stores/deviceSync';
@@ -525,10 +527,14 @@ export function DeviceDetailPage() {
 
       {/* Agent tab content */}
       {activeTab === 'agent' && (
-        <AgentTab
-          deviceId={device.id}
-          onOpenCommandDialog={() => setCommandDialogOpen(true)}
-        />
+        device.type === 'esp32_audio' ? (
+          <Esp32AgentTab deviceId={device.id} />
+        ) : (
+          <AgentTab
+            deviceId={device.id}
+            onOpenCommandDialog={() => setCommandDialogOpen(true)}
+          />
+        )
       )}
 
       {/* Agent command dialog */}
@@ -543,6 +549,10 @@ export function DeviceDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-[1fr,320px] gap-6">
         {/* Main content (left) */}
         <div className="space-y-6">
+          {/* ESP32 SD-audio: file inventory + replace + status */}
+          {device.type === 'esp32_audio' && (
+            <AudioDevicePanel deviceId={device.id} />
+          )}
           {/* Device Info + App Assignment — 2-column */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Device Info */}

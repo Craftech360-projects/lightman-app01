@@ -37,6 +37,8 @@ services:
       JWT_EXPIRY: ${JWT_EXPIRY:-24h}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       STORAGE_PATH: /app/server/storage
+      # MQTT broker for ESP32 SD-audio devices (empty = disabled).
+      MQTT_URL: ${MQTT_URL:-}
       # Local JSON backups — Postgres stays primary, these are a duplicate.
       BACKUP_DIR: /app/server/backups
       BACKUP_ENABLED: ${BACKUP_ENABLED:-true}

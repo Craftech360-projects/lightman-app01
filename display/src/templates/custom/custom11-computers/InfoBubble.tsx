@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { TiffImage, isTiffUrl } from '@/components/TiffImage';
+import { TiffImage, isTiffUrl, prefetchTiff } from '@/components/TiffImage';
 import { PdfImage, isPdfUrl } from '@/components/PdfImage';
 import type { ComputerHotspot } from './types';
 
@@ -147,6 +147,20 @@ export function InfoBubble(props: InfoBubbleProps) {
   const items = activeSection?.items || [];
   const activeItem = items[itemIdx];
   const isPdf = isPdfUrl(activeItem?.url);
+
+  // Warm the cache for every image in the active section as soon as it opens, so
+  // stepping through them with the arrows is instant (no "Loading…" flash after
+  // the first pass). TIFFs are pre-decoded; plain images are preloaded into the
+  // browser cache. Decoding is concurrency-gated, so this stays gentle on kiosks.
+  useEffect(() => {
+    for (const it of items) {
+      const u = it?.url;
+      if (!u) continue;
+      if (isTiffUrl(u)) prefetchTiff(u);
+      else if (!isPdfUrl(u)) { const img = new Image(); img.src = u; }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSection]);
 
   const handlePdfPages = useCallback((n: number) => {
     setPdfPageCount((prev) => (prev === n ? prev : n));
@@ -319,7 +333,7 @@ export function InfoBubble(props: InfoBubbleProps) {
                   url={activeItem.url}
                   alt={activeItem.caption || hotspot.title}
                   style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                  loading={<span style={{ color: NAVY, opacity: 0.5, fontSize: 1.25 * u }}>Decoding…</span>}
+                  loading={<span style={{ color: NAVY, opacity: 0.5, fontSize: 1.25 * u }}>Loading…</span>}
                   fallback={<span style={{ color: NAVY, opacity: 0.5, fontSize: 1.25 * u }}>Image unavailable</span>}
                 />
               ) : (

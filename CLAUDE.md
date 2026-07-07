@@ -203,8 +203,8 @@ docker stop lightman-app && docker rm lightman-app
 - **Admin Login**: `admin@hilight.local` / `admin123`
 
 ### Kiosks (via server jump)
-- **User**: `kiosk` / **Password**: `Light123`
-- **SSH**: `sshpass -p "Light123" ssh -o StrictHostKeyChecking=no kiosk@192.168.10.10x`
+- **User**: `kiosk` / **Password**: `Wipro123`
+- **SSH**: `sshpass -p "Wipro123" ssh -o StrictHostKeyChecking=no kiosk@192.168.10.10x`
 - Must SSH via server first (kiosks are on LAN only)
 
 ## Performance Notes
@@ -215,8 +215,8 @@ docker stop lightman-app && docker rm lightman-app
 ## FPS Measurement (on kiosks)
 Upload and run via SSH:
 ```bash
-sshpass -p "Light123" scp fps.ps1 kiosk@192.168.10.103:C:/Users/kiosk/fps.ps1
-sshpass -p "Light123" ssh kiosk@192.168.10.103 "powershell -ExecutionPolicy Bypass -File C:\\Users\\kiosk\\fps.ps1"
+sshpass -p "Wipro123" scp fps.ps1 kiosk@192.168.10.103:C:/Users/kiosk/fps.ps1
+sshpass -p "Wipro123" ssh kiosk@192.168.10.103 "powershell -ExecutionPolicy Bypass -File C:\\Users\\kiosk\\fps.ps1"
 ```
 
 ## External Repos

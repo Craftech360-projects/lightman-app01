@@ -193,6 +193,7 @@ export function DeviceCreatePage() {
                 <option value="kiosk">Kiosk</option>
                 <option value="projector">Projector</option>
                 <option value="audio">Audio</option>
+                <option value="esp32_audio">ESP32 Audio (SD card)</option>
                 <option value="lighting">Lighting</option>
               </select>
             </div>

@@ -37,6 +37,8 @@ vi.mock('../../services/mqttClient.js', () => ({
   stopMqttClient: vi.fn(),
   isMqttConnected: vi.fn().mockReturnValue(false),
   publishCommand: vi.fn(),
+  publishEvent: vi.fn(),
+  publishAudioCommand: vi.fn().mockReturnValue('test-cmd-id'),
 }));
 
 vi.mock('../../services/scheduler.js', () => ({

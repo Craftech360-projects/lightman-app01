@@ -54,6 +54,7 @@ const DEVICE_TYPES = [
   'windows_pc',
   'raspberry_pi',
   'esp32_mcu',
+  'esp32_audio',
   'lighting_dali',
 ] as const;
 

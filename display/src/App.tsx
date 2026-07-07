@@ -7,6 +7,7 @@ import { ErrorScreen } from '@/components/core/ErrorScreen';
 import { QuotePreview } from '@/preview/QuotePreview';
 import { GlobalMapPreview } from '@/preview/GlobalMapPreview';
 import { ComputersPreview } from '@/preview/ComputersPreview';
+import { ComputersEditor } from '@/preview/ComputersEditor';
 
 // ==========================================
 // URL Parsing
@@ -59,6 +60,11 @@ function App() {
   // (auto-scrolling SVG banner) with no server needed.
   if (getQueryParam('preview') === 'computers') {
     return React.createElement(ComputersPreview);
+  }
+  // LOCAL REVIEW ONLY — `?preview=computers-editor` opens a temporary visual tool
+  // to re-assign computers to the banner's tap rectangles and move/resize them.
+  if (getQueryParam('preview') === 'computers-editor') {
+    return React.createElement(ComputersEditor);
   }
 
   const slug = getSlugFromUrl();

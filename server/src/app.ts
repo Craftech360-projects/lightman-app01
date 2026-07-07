@@ -34,6 +34,7 @@ import deviceLogsRoutes from './routes/deviceLogs.js';
 import agentUpdatesRoutes from './routes/agentUpdates.js';
 import dbTransferRoutes from './routes/dbTransfer.js';
 import receptionRoutes from './routes/reception.js';
+import audioRoutes, { firmwareRouter } from './routes/audio.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -333,9 +334,11 @@ export function createApp(): express.Application {
 
   // --- Request Timeouts ---
   // 10min for large uploads / DB transfers; 30s for everything else under /api.
+  // /api/audio moves audio blobs (upload from admin, pull by ESP32) — give it the long budget.
   app.use('/api/db-transfer', requestTimeout(10 * 60 * 1000));
+  app.use('/api/audio', requestTimeout(10 * 60 * 1000));
   app.use('/api/', (req, res, next) => {
-    if (req.originalUrl.startsWith('/api/db-transfer')) return next();
+    if (req.originalUrl.startsWith('/api/db-transfer') || req.originalUrl.startsWith('/api/audio')) return next();
     return requestTimeout(30 * 1000)(req, res, next);
   });
   app.use('/storage/', requestTimeout(10 * 60 * 1000)); // 10min for uploads
@@ -363,6 +366,9 @@ export function createApp(): express.Application {
   app.use('/api/devices', screenshotsRoutes);
   app.use('/api/devices', agentCommandsRoutes);
   app.use('/api/devices', deviceLogsRoutes);
+  app.use('/api/audio', audioRoutes);
+  // Device-facing firmware download (ESP32 OTA pulls /firmware/<variant>-<ver>.bin)
+  app.use('/firmware', firmwareRouter);
   app.use(receptionRoutes);
 
   // --- Agent update management routes ---
@@ -557,7 +563,7 @@ export function createApp(): express.Application {
     res.send(`$Server = '${serverUrl}'
 $ErrorActionPreference = 'Continue'
 $KioskUsername = 'kiosk'
-$KioskPassword = 'Light123'
+$KioskPassword = 'Wipro123'
 
 function Ensure-KioskUser {
     $existing = Get-LocalUser -Name $KioskUsername -ErrorAction SilentlyContinue
@@ -1101,7 +1107,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 Write-Host "shellMode set to: $($c.kiosk.shellMode)" -ForegroundColor Green
 # Fix auto-login: use local kiosk login with SSH password
 $KioskUsername = 'kiosk'
-$KioskPassword = 'Light123'
+$KioskPassword = 'Wipro123'
 $winlogon = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'
 $existing = Get-LocalUser -Name $KioskUsername -ErrorAction SilentlyContinue
 if (-not $existing) {
@@ -1227,7 +1233,7 @@ net start LightmanAgent
 
   // SPA fallback — serve index.html for any non-API route
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display') || req.path.startsWith('/docs') || req.path.startsWith('/builds')) {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/storage/') || req.path.startsWith('/display') || req.path.startsWith('/docs') || req.path.startsWith('/builds') || req.path.startsWith('/firmware')) {
       return next();
     }
     res.sendFile(path.join(adminDist, 'index.html'));
