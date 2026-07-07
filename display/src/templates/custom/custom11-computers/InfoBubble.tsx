@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { TiffImage, isTiffUrl } from '@/components/TiffImage';
 import { PdfImage, isPdfUrl } from '@/components/PdfImage';
 import type { ComputerHotspot } from './types';
@@ -29,12 +30,52 @@ interface InfoBubbleProps {
   /** viewport px of the tapped plus icon (centre) */
   anchorX: number;
   anchorY: number;
+  /**
+   * A fixed artwork element sitting above this computer (viewport px) that the
+   * bubble must not cover — e.g. a section-label strip. When present and the
+   * card would open up into it, the card slides clear of its x-range (or drops
+   * below the computer if it can't). Null/undefined = clear headroom above.
+   */
+  obstruction?: { x0: number; x1: number; yBottom: number } | null;
   onClose: () => void;
   /** called on any interaction inside the bubble (resets the idle timer) */
   onInteract: () => void;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Text that auto-shrinks its font to fit the width it's given. Starts at
+ * `maxFont` and steps down (never below `minFont`) until it no longer overflows
+ * horizontally — so long titles like "SPARCWORKSTATION SLC" stay inside the
+ * card instead of spilling out. Re-measures whenever `deps` change (title swap,
+ * resize).
+ */
+function FitText({ text, maxFont, minFont, deps, style }: {
+  text: string;
+  maxFont: number;
+  minFont: number;
+  deps: unknown[];
+  style: CSSProperties;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [font, setFont] = useState(maxFont);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let size = maxFont;
+    el.style.fontSize = `${size}px`;
+    let guard = 0;
+    while (el.scrollWidth > el.clientWidth + 0.5 && size > minFont && guard < 120) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+      guard++;
+    }
+    setFont(size);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return <div ref={ref} style={{ ...style, fontSize: font }}>{text}</div>;
+}
 
 /** Group.svg — white circle with a chevron in the bubble colour. `dir` mirrors it. */
 function ArrowButton({ dir, onClick, disabled, size, chevron }: { dir: 'prev' | 'next'; onClick: () => void; disabled?: boolean; size: number; chevron: string }) {
@@ -65,7 +106,7 @@ function ArrowButton({ dir, onClick, disabled, size, chevron }: { dir: 'prev' | 
 }
 
 export function InfoBubble(props: InfoBubbleProps) {
-  const { hotspot, anchorX, anchorY, onClose, onInteract } = props;
+  const { hotspot, anchorX, anchorY, obstruction, onClose, onInteract } = props;
   const bg = props.bgColor || BUBBLE_BG;
 
   const sections = useMemo(
@@ -153,7 +194,7 @@ export function InfoBubble(props: InfoBubbleProps) {
   // at it. Its height also sets how far the card floats above the icon — a
   // longer tail lifts the card higher (iconGap tracks it so the tip meets it).
   const tailW = 3 * u;
-  const tailH = 4 * u;
+  const tailH = 8 * u; // taller tail → card floats higher above the computer
   const iconGap = tailH; // bubble bottom → icon: tail spans the whole gap
   const cornerInset = 2 * u; // "+" sits this far from the box's NEAR corner
 
@@ -176,12 +217,41 @@ export function InfoBubble(props: InfoBubbleProps) {
   let left = openRight ? anchorX - cornerInset : anchorX + cornerInset - W;
   left = clamp(left, margin, vp.w - W - margin);
 
-  // Apex of the tail lands exactly on the "+", clamped clear of the rounded
-  // corners. It leans toward the card body (left when the box opens right).
-  const apexInBox = clamp(anchorX - left, 1.6 * u, W - 1.6 * u);
-  const tailLeanLeft = apexInBox <= W / 2;
+  // Obstruction avoidance — if the artwork has a fixed element above this
+  // computer (e.g. the "COMPUTERS" section-label strip) and the card, opening
+  // upward, would cover it, slide the card clear of the element's x-range. Pick
+  // whichever side of the element has room; if neither does (element too wide),
+  // drop the card below the computer instead.
+  if (obstruction && placeAbove) {
+    const gap = 1 * u;
+    const hitsY = top < obstruction.yBottom + gap; // card reaches up into the band
+    const hitsX = left + W > obstruction.x0 - gap && left < obstruction.x1 + gap;
+    if (hitsY && hitsX) {
+      const roomRight = vp.w - margin - (obstruction.x1 + gap); // space to its right
+      const roomLeft = obstruction.x0 - gap - margin; // space to its left
+      if (roomRight >= W) {
+        left = clamp(obstruction.x1 + gap, margin, vp.w - W - margin);
+      } else if (roomLeft >= W) {
+        left = clamp(obstruction.x0 - gap - W, margin, vp.w - W - margin);
+      } else {
+        placeAbove = false;
+        top = clamp(anchorY + iconGap, margin, vp.h - H - margin);
+      }
+    }
+  }
 
   const pad = 1.4 * u;
+
+  // Tail as a LEADER (drawn in absolute viewport coords, not inside the card):
+  // its base sits on the card edge nearest the icon and its apex lands exactly
+  // on the "+". Because it's not clipped to the card footprint, it still points
+  // correctly even when the card was slid sideways to dodge an obstruction and
+  // the "+" now lies outside the card. The base x is clamped to stay clear of
+  // the rounded corners; the apex tracks the icon so the tail can slant.
+  const radius = 1.8 * u;
+  const baseX = clamp(anchorX, left + radius + tailW / 2, left + W - radius - tailW / 2);
+  const edgeY = placeAbove ? top + H : top; // card edge the tail grows from
+  const tailPath = `M ${baseX - tailW / 2} ${edgeY} L ${baseX + tailW / 2} ${edgeY} L ${anchorX} ${anchorY} Z`;
 
   return (
     <>
@@ -191,11 +261,22 @@ export function InfoBubble(props: InfoBubbleProps) {
         style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'transparent' }}
       />
 
+      {/* leader tail — drawn in absolute viewport coords so it always reaches
+          the "+", even when the card slid sideways to dodge an obstruction */}
+      <svg
+        aria-hidden="true"
+        width={vp.w}
+        height={vp.h}
+        style={{ position: 'fixed', left: 0, top: 0, zIndex: 41, pointerEvents: 'none', overflow: 'visible' }}
+      >
+        <path d={tailPath} fill={bg} />
+      </svg>
+
       <div
         onPointerDown={(e) => { e.stopPropagation(); onInteract(); }}
         style={{
           position: 'fixed',
-          zIndex: 41,
+          zIndex: 42,
           left,
           top,
           width: W,
@@ -209,31 +290,6 @@ export function InfoBubble(props: InfoBubbleProps) {
           fontFamily: 'inherit',
         }}
       >
-        {/* tail — leans out of the corner nearest the "+", apex on the icon */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 10 10"
-          preserveAspectRatio="none"
-          style={{
-            position: 'absolute',
-            left: tailLeanLeft ? apexInBox : apexInBox - tailW,
-            width: tailW,
-            height: tailH,
-            ...(placeAbove ? { bottom: -(tailH - 1) } : { top: -(tailH - 1) }),
-          }}
-        >
-          {/* apex sits at the icon's x; the base runs back toward the card body
-              so the tail tilts inward and always stays connected */}
-          <path
-            d={
-              placeAbove
-                ? (tailLeanLeft ? 'M0 0 L9 0 L0 10 Z' : 'M10 0 L1 0 L10 10 Z')
-                : (tailLeanLeft ? 'M0 10 L9 10 L0 0 Z' : 'M10 10 L1 10 L10 0 Z')
-            }
-            fill={bg}
-          />
-        </svg>
-
         {/* left column — media + caption + arrows */}
         <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <div
@@ -327,20 +383,21 @@ export function InfoBubble(props: InfoBubbleProps) {
             ))}
           </div>
 
-          <div
+          <FitText
+            text={hotspot.title}
+            maxFont={1.4 * u}
+            minFont={0.85 * u}
+            deps={[hotspot.title, u, W]}
             style={{
               color: NAVY,
               fontWeight: 800,
-              fontSize: 1.4 * u,
               lineHeight: 1.1,
               textTransform: 'uppercase',
               letterSpacing: '0.03em',
               paddingTop: 0.6 * u,
               borderTop: `1px solid ${NAVY}22`,
             }}
-          >
-            {hotspot.title}
-          </div>
+          />
         </div>
       </div>
     </>

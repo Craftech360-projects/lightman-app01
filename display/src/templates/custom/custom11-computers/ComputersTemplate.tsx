@@ -35,11 +35,18 @@ const DEFAULT_BG = '#606AA5'; // the SVG's own background color
 const DEFAULT_BUBBLE_TIMEOUT_SEC = 30;
 const SVG_ASPECT = SVG_VIEWBOX.width / SVG_VIEWBOX.height;
 
+interface Obstruction {
+  x0: number;
+  x1: number;
+  yBottom: number;
+}
+
 interface OpenBubble {
   hotspot: ComputerHotspot;
   color: string;
   anchorX: number;
   anchorY: number;
+  obstruction: Obstruction | null;
 }
 
 // Viewport position of a marker's "+" — the point the bubble tail aims at.
@@ -53,6 +60,27 @@ function markerAnchor(def: HotspotDef | null, rect: DOMRect) {
     };
   }
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+// The "+" anchor plus, if the hotspot declares a fixed artwork element above it
+// (`def.above`), that element's rectangle in the SAME viewport px, so the bubble
+// can slide clear of it. Scale comes from the tapped box, so it stays correct
+// regardless of the banner's scroll position.
+function markerGeom(def: HotspotDef | null, rect: DOMRect): { x: number; y: number; obstruction: Obstruction | null } {
+  const a = markerAnchor(def, rect);
+  if (def && def.box && def.above) {
+    const scale = rect.width / def.box[2]; // px per SVG unit (uniform fit)
+    return {
+      x: a.x,
+      y: a.y,
+      obstruction: {
+        x0: a.x + (def.above[0] - def.cx) * scale,
+        x1: a.x + (def.above[1] - def.cx) * scale,
+        yBottom: a.y + (def.above[2] - def.cy) * scale,
+      },
+    };
+  }
+  return { x: a.x, y: a.y, obstruction: null };
 }
 
 export function ComputersTemplate(props: ComputersTemplateProps) {
@@ -187,8 +215,8 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     openTargetRef.current = target;
     openDefRef.current = def;
     anchorCorrectedRef.current = false;
-    const a = markerAnchor(def, target.getBoundingClientRect());
-    setOpen({ hotspot, color, anchorX: a.x, anchorY: a.y });
+    const g = markerGeom(def, target.getBoundingClientRect());
+    setOpen({ hotspot, color, anchorX: g.x, anchorY: g.y, obstruction: g.obstruction });
     armIdleTimer();
   }, [armIdleTimer]);
 
@@ -203,10 +231,10 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     if (!el) return;
     const raf = requestAnimationFrame(() => {
       anchorCorrectedRef.current = true;
-      const a = markerAnchor(openDefRef.current, el.getBoundingClientRect());
+      const g = markerGeom(openDefRef.current, el.getBoundingClientRect());
       setOpen((prev) =>
-        prev && (Math.abs(prev.anchorX - a.x) > 0.5 || Math.abs(prev.anchorY - a.y) > 0.5)
-          ? { ...prev, anchorX: a.x, anchorY: a.y }
+        prev && (Math.abs(prev.anchorX - g.x) > 0.5 || Math.abs(prev.anchorY - g.y) > 0.5)
+          ? { ...prev, anchorX: g.x, anchorY: g.y, obstruction: g.obstruction }
           : prev,
       );
     });
@@ -230,6 +258,13 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         color: content.color,
         anchorX: (def.cx / SVG_VIEWBOX.width) * copyWidth,
         anchorY: (def.cy / SVG_VIEWBOX.height) * size.h,
+        obstruction: def.above
+          ? {
+              x0: (def.above[0] / SVG_VIEWBOX.width) * copyWidth,
+              x1: (def.above[1] / SVG_VIEWBOX.width) * copyWidth,
+              yBottom: (def.above[2] / SVG_VIEWBOX.height) * size.h,
+            }
+          : null,
       });
       armIdleTimer();
     }
@@ -347,6 +382,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
           bgColor={open.color}
           anchorX={open.anchorX}
           anchorY={open.anchorY}
+          obstruction={open.obstruction}
           onClose={closeBubble}
           onInteract={armIdleTimer}
         />

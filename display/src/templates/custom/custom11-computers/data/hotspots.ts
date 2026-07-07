@@ -24,16 +24,24 @@ export interface HotspotDef {
   color: string;
   /** tight tap box [x, y, w, h] in SVG viewBox coords wrapping the computer */
   box?: [number, number, number, number];
+  /**
+   * A fixed artwork element sitting ABOVE this computer that the info bubble
+   * must not cover — as [x0, x1, yBottom] in SVG viewBox coords (e.g. a
+   * section-label strip). The bubble slides clear of this x-range instead of
+   * opening straight up into it. Absent = clear headroom above → open normally.
+   * (Derived from the artwork; see scripts note in the header.)
+   */
+  above?: [number, number, number];
 }
 
 export const SVG_VIEWBOX = { width: 1712, height: 321 };
 
 export const HOTSPOTS: HotspotDef[] = [
-  { index: 0, cx: 65.93, cy: 156.79, color: '#EFEB68', box: [55, 129.5, 34, 88] },
+  { index: 0, cx: 65.93, cy: 156.79, color: '#EFEB68', box: [55, 129.5, 34, 88], above: [58, 70, 93] },
   { index: 1, cx: 112.73, cy: 157.50, color: '#EFEB68', box: [108, 149, 25.2, 68.5] },
   { index: 2, cx: 153.76, cy: 163.54, color: '#EFEB68', box: [133.2, 149, 51.1, 68.5] },
   { index: 3, cx: 167.02, cy: 157.50, color: '#C3CCE8', box: [165, 149, 25.9, 44.5] },
-  { index: 4, cx: 214.88, cy: 145.10, color: '#EFEB68', box: [210, 129, 30.2, 88.5] },
+  { index: 4, cx: 214.88, cy: 145.10, color: '#EFEB68', box: [210, 129, 30.2, 88.5], above: [210, 222, 93] },
   { index: 5, cx: 216.00, cy: 112.29, color: '#C3CCE8', box: [214, 110, 20, 18.7] },
   { index: 6, cx: 265.60, cy: 158.08, color: '#EFEB68', box: [263.5, 149, 35, 68] },
   { index: 7, cx: 368.52, cy: 145.10, color: '#EFEB68', box: [350, 147, 44, 70] },
