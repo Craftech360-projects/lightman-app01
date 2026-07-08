@@ -21,6 +21,16 @@
   font-display: swap;
 }
 
+/* Body/paragraph font — mandatory General Sans for descriptive callout copy
+   (the inlined map-complete.svg .cls-37 entity descriptions reference this
+   family name). Headings/labels stay CabinetGrotesk. */
+@font-face {
+  font-family: 'General Sans';
+  src: url('../../../../assets/fonts/GeneralSans-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-display: swap;
+}
+
 .custom10-wipro-global-map {
   position: absolute;
   inset: 0;

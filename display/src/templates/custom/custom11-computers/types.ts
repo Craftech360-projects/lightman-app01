@@ -38,8 +38,9 @@ export interface ComputerHotspot {
 
 /** Admin-supplied content for one hardcoded computer, keyed by computer id. */
 export interface ComputerContent {
-  /** override the hardcoded default marker (0..37); omit to use the default */
-  marker?: number;
+  /** override the hardcoded default marker (index into data/hotspots.ts); an
+   *  array places the same computer on several markers; omit to use the default */
+  marker?: number | number[];
   /** uploaded media keyed by section label (matches data/computers.ts) */
   images?: Record<string, ComputerHotspotItem[]>;
 }

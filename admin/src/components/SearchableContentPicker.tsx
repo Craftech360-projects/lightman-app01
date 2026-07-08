@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, X, ChevronDown, Music, Film, Image, FileText } from 'lucide-react';
 import { formatFileSize } from '../lib/utils';
+import { TiffImage, isTiffUrl } from './TiffImage';
 import type { Content } from '../lib/types';
+
+const isPdfUrl = (url: string | undefined | null) => !!url && /\.pdf($|\?|#)/i.test(url);
 
 // ==========================================
 // Single-select searchable content picker
@@ -30,6 +33,29 @@ function ContentTypeIcon({ type }: { type: string }) {
   if (type === 'video') return <Film className={`${cls} text-blue-500`} />;
   if (type === 'image') return <Image className={`${cls} text-emerald-500`} />;
   return <FileText className={`${cls} text-surface-400`} />;
+}
+
+// Small square preview for a content item. Images render an actual thumbnail
+// (TIFF is decoded client-side since browsers can't paint it in <img>); PDFs
+// get a badge; everything else falls back to the type icon.
+function ContentThumb({ item }: { item: Content }) {
+  return (
+    <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
+      {item.type === 'image' ? (
+        isTiffUrl(item.url) ? (
+          <TiffImage url={item.url} alt="" className="w-full h-full object-cover" maxSize={128} />
+        ) : (
+          <img src={item.url} alt="" className="w-full h-full object-cover" loading="lazy" />
+        )
+      ) : isPdfUrl(item.url) ? (
+        <span className="text-[9px] font-bold text-red-500">PDF</span>
+      ) : item.type === 'video' ? (
+        <Film className="h-4 w-4 text-blue-400" />
+      ) : (
+        <ContentTypeIcon type={item.type} />
+      )}
+    </div>
+  );
 }
 
 export function SearchableContentPicker({
@@ -219,15 +245,7 @@ export function SearchableContentPicker({
                 }`}
               >
                 {/* Thumbnail preview */}
-                <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
-                  {item.type === 'image' ? (
-                    <img src={item.url} alt="" className="w-full h-full object-cover" loading="lazy" />
-                  ) : item.type === 'video' ? (
-                    <Film className="h-4 w-4 text-blue-400" />
-                  ) : (
-                    <ContentTypeIcon type={item.type} />
-                  )}
-                </div>
+                <ContentThumb item={item} />
                 <span className="text-base text-surface-700 truncate flex-1">
                   {item.name}
                 </span>
@@ -372,7 +390,7 @@ export function SearchableContentMultiPicker({
                 onChange={() => toggleItem(item.id)}
                 className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-500"
               />
-              <ContentTypeIcon type={item.type} />
+              <ContentThumb item={item} />
               <span className="text-base text-surface-700 truncate flex-1">{item.name}</span>
               <span className="text-sm text-surface-400 shrink-0">{item.type}</span>
               <span className="text-sm text-surface-400 shrink-0">

@@ -66,6 +66,13 @@ docker run -d --name lightman-app --net=host \
 ### Available Templates
 app01-monophone-audio, app02-monophone-video, app03-touch-carousel, app04-media-loop, app05-interactive-map, app06-media-browser, app08-quote-scroll, touch-scroll, proximity, multi-screen, custom01-wipro-timeline, custom06-reception-program, custom07-osc, custom08-museum-kiosk, custom09-multi-trigger, custom10-wipro-global-map
 
+### Typography — MANDATORY for ALL apps & templates
+Every app and display template **MUST** use these two fonts, no exceptions:
+- **Headings / titles / labels → Cabinet Grotesk** (`CabinetGrotesk`, variable weight `100–900`; SVG labels may use the `CabinetGrotesk-Bold` / `CabinetGrotesk Bold` family names)
+- **Paragraphs / body / descriptive copy → General Sans** (`General Sans`, registered globally in `display/src/index.css`)
+
+Font files live in `display/src/assets/fonts/` (`CabinetGrotesk-Variable.ttf`, `GeneralSans-Regular.otf`). Do not substitute `system-ui` or any other family for visible heading or body text. When adding or editing any UI — in any template, the admin UI, or the display app — apply Cabinet Grotesk to headings and General Sans to paragraph text.
+
 ### Display Dev Server
 ```bash
 cd display && npm run dev

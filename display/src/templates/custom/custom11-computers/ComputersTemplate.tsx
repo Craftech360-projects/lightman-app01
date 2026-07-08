@@ -139,8 +139,10 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     const map = new Map<number, { hotspot: ComputerHotspot; color: string }>();
     for (const comp of COMPUTERS) {
       const c = content[comp.id] || {};
-      const marker = typeof c.marker === 'number' ? c.marker : comp.defaultMarker;
-      if (marker < 0 || marker >= HOTSPOTS.length) continue;
+      // A computer may claim several markers (same machine shown in more than one
+      // place), so normalise to an array of marker indices.
+      const rawMarker = c.marker !== undefined ? c.marker : comp.defaultMarker;
+      const markers = Array.isArray(rawMarker) ? rawMarker : [rawMarker];
       const images = c.images || {};
       const sections = comp.sections.map((label, i) => ({
         id: `${comp.id}-s${i}`,
@@ -148,11 +150,14 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         items: images[label] || [],
       }));
       const color = catColors[categoryKey(comp.category)] || DEFAULT_CATEGORY_COLORS[UNCATEGORIZED];
-      // Last computer claiming a marker wins (admin should avoid collisions).
-      map.set(marker, {
-        hotspot: { index: marker, title: comp.name, category: comp.category, sections },
-        color,
-      });
+      for (const marker of markers) {
+        if (typeof marker !== 'number' || marker < 0 || marker >= HOTSPOTS.length) continue;
+        // Last computer claiming a marker wins (admin should avoid collisions).
+        map.set(marker, {
+          hotspot: { index: marker, title: comp.name, category: comp.category, sections },
+          color,
+        });
+      }
     }
     return map;
   }, [cfg.content, cfg.categoryColors]);

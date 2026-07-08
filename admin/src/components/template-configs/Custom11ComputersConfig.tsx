@@ -13,6 +13,7 @@ import {
   type SectionDef,
 } from './SharedConfigFields';
 import { SearchableContentMultiPicker } from '../SearchableContentPicker';
+import { TiffImage, isTiffUrl } from '../TiffImage';
 import { useAuthStore } from '../../stores/auth';
 
 // ==========================================
@@ -54,20 +55,26 @@ const DEFAULT_CATEGORY_COLORS: Record<string, string> = {
 const categoryKey = (category: string) => (category.trim() ? category.trim() : UNCATEGORIZED);
 const isPdfUrl = (url: string) => /\.pdf($|\?|#)/i.test(url);
 
+// A computer's default marker may be a single index or several (same machine
+// shown in more than one place). Normalise to an array of valid (>=0) indices.
+const toMarkers = (v: number | number[] | undefined): number[] =>
+  v === undefined ? [] : (Array.isArray(v) ? v : [v]).filter((n) => n >= 0);
+const fmtMarkers = (nums: number[]): string => nums.map((n) => `#${n + 1}`).join(', ');
+
 interface StaticComputer {
   id: string;
   name: string;
   category: string;
   sections: string[];
-  defaultMarker: number;
+  defaultMarker: number | number[];
 }
 
 const COMPUTERS: StaticComputer[] = [
   { id: 'c0', name: 'Series-86', category: 'Series 86', sections: ['Photograph', 'Brochure'], defaultMarker: 0 },
   { id: 'c1', name: 'Wipro Banker', category: 'Series 86', sections: ['Brochure', 'News Clippings'], defaultMarker: 1 },
   { id: 'c2', name: 'Wipro Z-650', category: '', sections: ['Brochure', 'Article', 'Photograph'], defaultMarker: 2 },
-  { id: 'c3', name: 'Wipro PC-XT', category: '', sections: ['Brochure', 'Article'], defaultMarker: 3 },
-  { id: 'c4', name: 'Wipro Series 86-E', category: 'Series 86', sections: ['Article'], defaultMarker: 4 },
+  { id: 'c3', name: 'Wipro PC-XT', category: '', sections: ['Brochure', 'Article'], defaultMarker: 4 },
+  { id: 'c4', name: 'Wipro Series 86-E', category: 'Series 86', sections: ['Article'], defaultMarker: 3 },
   { id: 'c5', name: 'Wipro Series 286', category: 'Series 86', sections: ['Articles'], defaultMarker: 5 },
   { id: 'c6', name: 'Landmark II', category: 'Landmark', sections: ['Archival Material'], defaultMarker: 6 },
   { id: 'c7', name: 'Wipro PC Telex', category: '', sections: ['Brochure', 'Article'], defaultMarker: 7 },
@@ -76,35 +83,35 @@ const COMPUTERS: StaticComputer[] = [
   { id: 'c10', name: 'SPARCstation 1', category: '', sections: ['Pamphlet', 'Photograph'], defaultMarker: 10 },
   { id: 'c11', name: 'Landmark 4860', category: 'Landmark', sections: ['Newsclipping', 'Brochure', 'Advertisement', 'Photograph'], defaultMarker: 11 },
   { id: 'c12', name: 'Wipro Synergy', category: 'Synergy', sections: ['Article', 'Photograph'], defaultMarker: 12 },
-  { id: 'c13', name: 'SPARCworkstation SLC', category: '', sections: ['Article'], defaultMarker: 13 },
+  { id: 'c13', name: 'SPARCworkstation SLC', category: '', sections: ['Article'], defaultMarker: [13, 18] },
   { id: 'c14', name: 'Fusion 900', category: '', sections: ['Advertisement', 'Article'], defaultMarker: 14 },
   { id: 'c15', name: 'Wipro Acer Power 6200', category: '', sections: ['Article'], defaultMarker: 15 },
   { id: 'c16', name: 'Wipro NetPower 48X', category: '', sections: ['Hardware', 'Manual'], defaultMarker: 16 },
   { id: 'c17', name: 'Wipro Mentor', category: '', sections: ['Brochure', 'Advertisment'], defaultMarker: 17 },
-  { id: 'c18', name: 'Super Genius PC (Super Genius 6100 (Home Computer))', category: 'Super Genius', sections: ['Hardware', 'Newsclipping', 'Article', 'Pamphlet', 'Advertisement'], defaultMarker: 18 },
+  { id: 'c18', name: 'Super Genius PC (Super Genius 6100 (Home Computer))', category: 'Super Genius', sections: ['Hardware', 'Newsclipping', 'Article', 'Pamphlet', 'Advertisement'], defaultMarker: 25 },
   { id: 'c19', name: 'Wipro Little Genius- (LittleGenius 4000E)', category: 'Genius', sections: ['Hardware'], defaultMarker: 19 },
   { id: 'c20', name: 'Wipro Acer Altos (900K)', category: '', sections: ['Hardware', 'Article'], defaultMarker: 20 },
   { id: 'c21', name: 'Super Genius 7000B', category: 'Super Genius', sections: ['Hardware', 'Advertisment', 'Newsclipping'], defaultMarker: 21 },
   { id: 'c22', name: 'Super genius 9000', category: 'Super Genius', sections: ['Hardware', 'Advertisment', 'Newsclipping'], defaultMarker: 22 },
   { id: 'c23', name: 'Wipro Little Genius (Wipro Little Genius Notebook & Charger (Isaac V George Fonds))', category: 'Genius', sections: ['Hardware', 'Newsclipping'], defaultMarker: 23 },
   { id: 'c24', name: 'Landmark E2', category: 'Landmark', sections: ['Hardware', 'Advertisement'], defaultMarker: 24 },
-  { id: 'c25', name: 'Super Genius- new look', category: 'Super Genius', sections: ['Hardware', 'News in magazine'], defaultMarker: 25 },
-  { id: 'c26', name: 'Evolv by Wipro', category: 'Green PC', sections: ['Hardware', 'Specification information web page'], defaultMarker: 26 },
+  { id: 'c25', name: 'Super Genius- new look', category: 'Super Genius', sections: ['Hardware', 'News in magazine'], defaultMarker: [26, 38] },
+  { id: 'c26', name: 'Evolv by Wipro', category: 'Green PC', sections: ['Hardware', 'Specification information web page'], defaultMarker: -1 },
   { id: 'c27', name: 'E.go (blue)', category: 'Laptop', sections: ['Hardware', 'Advertisement'], defaultMarker: 27 },
   { id: 'c28', name: 'Wipro E.Go Wipro workbook, (Brown)', category: 'Green PC', sections: ['Hardware', 'Advertisement'], defaultMarker: 28 },
   { id: 'c29', name: 'Wipro Netpower 5210', category: '', sections: ['Newsclipping'], defaultMarker: 29 },
-  { id: 'c30', name: 'Landmark 860 MS', category: 'Landmark', sections: ['Brochure', 'Photograph'], defaultMarker: 30 },
-  { id: 'c31', name: 'Wipro Supernova', category: '', sections: ['Articles'], defaultMarker: 31 },
-  { id: 'c34', name: 'Wipro S-6820', category: '', sections: ['Photograph', 'Advertisement', 'Article'], defaultMarker: 32 },
-  { id: 'c35', name: 'Wipro Voyager Home PC', category: '', sections: ['Article'], defaultMarker: 33 },
-  { id: 'c36', name: 'PC/AT', category: '', sections: ['Brochure', 'Pamphlet'], defaultMarker: 34 },
-  { id: 'c37', name: 'Super Genius Impact', category: 'Green PC', sections: ['Article', 'Newsclippings', 'Paphlet'], defaultMarker: 35 },
-  { id: 'c38', name: 'Super Genius E', category: 'Green PC', sections: ['Article', 'Paphlet'], defaultMarker: 36 },
-  { id: 'c39', name: 'Wipro Netpower', category: '', sections: ['Hardware', 'Advertisement'], defaultMarker: 37 },
-  { id: 'c40', name: 'Wipro S-6830 V', category: '', sections: ['Pamphlet'], defaultMarker: -1 },
+  { id: 'c30', name: 'Landmark 860 MS', category: 'Landmark', sections: ['Brochure', 'Photograph'], defaultMarker: -1 },
+  { id: 'c31', name: 'Wipro Supernova', category: '', sections: ['Articles'], defaultMarker: 30 },
+  { id: 'c34', name: 'Wipro S-6820', category: '', sections: ['Photograph', 'Advertisement', 'Article'], defaultMarker: 31 },
+  { id: 'c35', name: 'Wipro Voyager Home PC', category: '', sections: ['Article'], defaultMarker: 32 },
+  { id: 'c36', name: 'PC/AT', category: '', sections: ['Brochure', 'Pamphlet'], defaultMarker: 33 },
+  { id: 'c37', name: 'Super Genius Impact', category: 'Green PC', sections: ['Article', 'Newsclippings', 'Paphlet'], defaultMarker: 34 },
+  { id: 'c38', name: 'Super Genius E', category: 'Green PC', sections: ['Article', 'Paphlet'], defaultMarker: 35 },
+  { id: 'c39', name: 'Wipro Netpower', category: '', sections: ['Hardware', 'Advertisement'], defaultMarker: 36 },
+  { id: 'c40', name: 'Wipro S-6830 V', category: '', sections: ['Pamphlet'], defaultMarker: 37 },
 ];
 
-const MARKER_COUNT = 38;
+const MARKER_COUNT = 39;
 
 const SECTIONS: SectionDef[] = [
   { id: 'scroll', title: 'Scroll', color: '#606AA5' },
@@ -223,10 +230,10 @@ function ComputerContentBuilder({
   const uploadRef = useRef<HTMLInputElement>(null);
 
   // Which computer sits on each marker (for collision warnings).
-  const resolvedMarker = useCallback(
-    (comp: StaticComputer) => {
+  const resolvedMarkers = useCallback(
+    (comp: StaticComputer): number[] => {
       const m = content[comp.id]?.marker;
-      return typeof m === 'number' ? m : comp.defaultMarker;
+      return toMarkers(typeof m === 'number' ? m : comp.defaultMarker);
     },
     [content],
   );
@@ -234,12 +241,12 @@ function ComputerContentBuilder({
   const markerUsage = useMemo(() => {
     const m = new Map<number, string[]>();
     for (const comp of COMPUTERS) {
-      const marker = resolvedMarker(comp);
-      if (marker < 0) continue;
-      m.set(marker, [...(m.get(marker) || []), comp.id]);
+      for (const marker of resolvedMarkers(comp)) {
+        m.set(marker, [...(m.get(marker) || []), comp.id]);
+      }
     }
     return m;
-  }, [resolvedMarker]);
+  }, [resolvedMarkers]);
 
   const setComputer = useCallback(
     (id: string, updater: (prev: ComputerContent) => ComputerContent) => {
@@ -387,8 +394,8 @@ function ComputerContentBuilder({
       <div className="space-y-3">
         {visible.map((comp) => {
           const isCollapsed = collapsed[comp.id] !== false; // collapsed by default
-          const marker = resolvedMarker(comp);
-          const collision = marker >= 0 && (markerUsage.get(marker)?.length || 0) > 1;
+          const markers = resolvedMarkers(comp);
+          const collision = markers.some((mk) => (markerUsage.get(mk) || []).some((id) => id !== comp.id));
           const imgCount = totalImages(comp.id);
           return (
             <div key={comp.id} className="border border-surface-200 rounded-2xl bg-white overflow-hidden">
@@ -409,7 +416,7 @@ function ComputerContentBuilder({
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-surface-800 truncate">{comp.name}</div>
                   <div className="text-[10px] text-surface-400 uppercase tracking-wider">
-                    {categoryKey(comp.category)} · {marker >= 0 ? `Marker #${marker + 1}` : 'No marker'} · {imgCount} image{imgCount === 1 ? '' : 's'}
+                    {categoryKey(comp.category)} · {markers.length ? `Marker ${fmtMarkers(markers)}` : 'No marker'} · {imgCount} image{imgCount === 1 ? '' : 's'}
                   </div>
                 </div>
                 {collision && (
@@ -434,7 +441,7 @@ function ComputerContentBuilder({
                       className={INPUT_CLS}
                     >
                       <option value="default">
-                        Default ({comp.defaultMarker >= 0 ? `Marker #${comp.defaultMarker + 1}` : 'no marker'})
+                        Default ({toMarkers(comp.defaultMarker).length ? `Marker ${fmtMarkers(toMarkers(comp.defaultMarker))}` : 'no marker'})
                       </option>
                       <option value="-1">Hidden (no marker)</option>
                       {Array.from({ length: MARKER_COUNT }, (_, i) => (
@@ -466,6 +473,8 @@ function ComputerContentBuilder({
                                 <div className="h-10 w-10 rounded-lg bg-surface-200 overflow-hidden shrink-0 flex items-center justify-center">
                                   {isPdfUrl(item.url) ? (
                                     <span className="text-[9px] font-bold text-red-500">PDF</span>
+                                  ) : isTiffUrl(item.url) ? (
+                                    <TiffImage url={item.url} alt="" className="w-full h-full object-cover" maxSize={128} />
                                   ) : (
                                     <img src={item.url} alt="" className="w-full h-full object-cover" />
                                   )}

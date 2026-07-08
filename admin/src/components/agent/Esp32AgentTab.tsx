@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { adminWs } from '../../lib/ws';
@@ -66,6 +66,26 @@ function formatBytes(n?: number): string {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
 }
 
+/** Plain-English hint for the cryptic device/ESP-IDF error codes. */
+function describeError(code?: string | null): string {
+  if (!code) return '';
+  const c = code.toLowerCase();
+  if (c.includes('invalid_arg'))
+    return 'device rejected at esp_ota_begin — no OTA partition or a bad size/handle arg (failed BEFORE downloading)';
+  if (c.includes('validate'))
+    return 'image failed validation — corrupt image, wrong chip, or wrong flash config';
+  if (c.includes('no_mem')) return 'device ran out of memory during the update';
+  if (c.includes('rollback'))
+    return 'new image booted but failed its self-check — rolled back to the previous firmware';
+  if (c.includes('sha') || c.includes('mismatch'))
+    return 'downloaded bytes do not match the expected SHA-256';
+  if (c.includes('http') || c.includes('status'))
+    return 'firmware download returned a non-200 HTTP status';
+  if (c.includes('variant')) return 'firmware variant does not match this device';
+  if (c.includes('flash')) return 'flash write failed while applying the image';
+  return '';
+}
+
 function formatUptime(seconds?: number): string {
   if (seconds === undefined || seconds === null) return '—';
   const d = Math.floor(seconds / 86400);
@@ -91,6 +111,11 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [ota, setOta] = useState<OtaTransfer | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [otaLog, setOtaLog] = useState<{ t: string; msg: string }[]>([]);
+
+  const pushLog = useCallback((msg: string) => {
+    setOtaLog((prev) => [...prev.slice(-49), { t: new Date().toLocaleTimeString(), msg }]);
+  }, []);
 
   const statusKey = useMemo(() => ['audio-status', deviceId], [deviceId]);
 
@@ -110,13 +135,18 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
       const d = data as { deviceId: string; status?: string; progress?: number; error?: string | null };
       if (d.deviceId !== deviceId) return;
       if (d.status === 'done') {
+        pushLog('✓ done — device flashed, rebooting');
         setOta(null);
         addToast('success', 'Firmware flashed — device is rebooting…');
         setTimeout(() => queryClient.invalidateQueries({ queryKey: statusKey }), 8000);
       } else if (d.status === 'error') {
+        const desc = describeError(d.error);
+        pushLog(`✗ error: ${d.error ?? 'unknown'}${desc ? ` — ${desc}` : ''}`);
         setOta((o) => ({ ...(o || {}), status: 'error', error: d.error ?? 'error' }));
         addToast('error', `OTA failed: ${d.error ?? 'unknown error'}`);
       } else {
+        const label = d.status === 'downloading' && (d.progress ?? 0) === 0 ? 'downloading (fetching image)' : d.status ?? 'update';
+        pushLog(`${label}${typeof d.progress === 'number' ? ` ${d.progress}%` : ''}`);
         setOta((o) => ({ ...(o || {}), status: d.status, progress: d.progress }));
       }
     });
@@ -129,7 +159,7 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
       unsubOta();
       unsubStatus();
     };
-  }, [deviceId, queryClient, addToast, statusKey]);
+  }, [deviceId, queryClient, addToast, statusKey, pushLog]);
 
   const handleBinSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -157,9 +187,11 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
     setUploading(true);
     try {
       await api.upload(`/audio/devices/${deviceId}/ota`, formData);
+      pushLog(`▶ upload sent: ${file.name}${isOnline ? '' : ' (device OFFLINE — will wait for reconnect)'}`);
       setOta({ filename: file.name, status: 'pending', progress: 0 });
       addToast('info', 'Firmware stored — the device is downloading it…');
     } catch (err) {
+      pushLog(`✗ upload failed: ${err instanceof Error ? err.message : 'error'}`);
       addToast('error', err instanceof Error ? err.message : 'OTA upload failed');
     } finally {
       setUploading(false);
@@ -172,6 +204,7 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
     } catch {
       // best-effort — clear locally regardless
     }
+    pushLog('■ cancelled by operator');
     setOta(null);
   };
 
@@ -308,6 +341,9 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
                   : `${ota.status ?? 'pending'}${typeof ota.progress === 'number' ? ` · ${ota.progress}%` : ''}`}
               </span>
             </div>
+            {ota.status === 'error' && describeError(ota.error) && (
+              <div className="mt-1.5 text-[12px] text-red-600/90">{describeError(ota.error)}</div>
+            )}
             {ota.status !== 'error' && (
               <div className="mt-2 h-1.5 w-full rounded-full bg-surface-200 overflow-hidden">
                 <div
@@ -331,6 +367,38 @@ export function Esp32AgentTab({ deviceId }: { deviceId: string }) {
           guards the variant, flashes a spare partition, and reboots (auto-rollback on failure). Name the file
           <span className="font-mono"> &lt;variant&gt;-&lt;version&gt;.bin</span>.
         </p>
+
+        {/* Live firmware activity log (newest first) */}
+        <div className="mt-4">
+          <div className="flex items-center justify-between mb-1.5">
+            <h4 className="text-[11px] font-medium text-surface-500 uppercase tracking-wider">Activity log</h4>
+            {otaLog.length > 0 && (
+              <button
+                onClick={() => setOtaLog([])}
+                className="text-[11px] text-surface-400 hover:text-surface-600"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="h-40 overflow-y-auto rounded-lg border border-surface-200 bg-surface-50 p-2 font-mono text-[11px] leading-relaxed">
+            {otaLog.length === 0 ? (
+              <div className="text-surface-400">
+                No firmware activity yet. Upload a .bin to see live progress here.
+              </div>
+            ) : (
+              [...otaLog].reverse().map((l, i) => (
+                <div key={otaLog.length - i} className="text-surface-700">
+                  <span className="text-surface-400">{l.t}</span> {l.msg}
+                </div>
+              ))
+            )}
+          </div>
+          <p className="mt-1.5 text-[11px] text-surface-400">
+            Full server-side detail (command sent, firmware pull, every device ack) is in the container logs:
+            <span className="font-mono"> docker logs lightman-app -f | grep -E '\[OTA\]|cmd/result'</span>
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -103,10 +103,15 @@ export function publishCommand(controllerId: string, command: Record<string, unk
  * cmd/result acks. Returns the command id, or null if the broker is down.
  */
 export function publishAudioCommand(ip: string, command: Record<string, unknown>): string | null {
-  if (!client || !client.connected) return null;
+  if (!client || !client.connected) {
+    console.log(`[MQTT] cmd NOT sent to ${ip} — broker disconnected (action=${command.action})`);
+    return null;
+  }
   const id = typeof command.id === 'string' && command.id ? command.id : crypto.randomUUID();
   const topic = `lightman/devices/${ip}/cmd`;
-  client.publish(topic, JSON.stringify({ ...command, id, ts: Date.now() }), { qos: 1 });
+  const payload = { ...command, id, ts: Date.now() };
+  client.publish(topic, JSON.stringify(payload), { qos: 1 });
+  console.log(`[MQTT] cmd -> ${topic}: ${JSON.stringify(payload)}`);
   return id;
 }
 
@@ -175,9 +180,16 @@ async function handleAudioStatus(ipKey: string, message: Buffer): Promise<void> 
   if (!device) return;
 
   const online = payload.online !== false;
+  const newStatus = online ? 'online' : 'offline';
+  if (device.status !== newStatus) {
+    console.log(
+      `[MQTT] status ${ipKey}: ${device.status} -> ${newStatus} ` +
+      `(fw=${payload.fw ?? '?'} variant=${payload.variant ?? '?'} heap=${payload.free_heap ?? '?'} uptime=${payload.uptime ?? '?'})`,
+    );
+  }
   await db('devices').where({ id: device.id }).update({
     last_seen: db.fn.now(),
-    status: online ? 'online' : 'offline',
+    status: newStatus,
     config: db.raw("coalesce(config,'{}'::jsonb) || ?::jsonb", [JSON.stringify({ lastStatus: payload })]),
   });
 
@@ -208,6 +220,7 @@ async function handleAudioInventory(ipKey: string, message: Buffer): Promise<voi
   if (!device) return;
 
   const files = Array.isArray(payload.files) ? payload.files : [];
+  console.log(`[MQTT] inventory ${ipKey}: ${files.length} file(s)`);
   await db('devices').where({ id: device.id }).update({
     last_seen: db.fn.now(),
     config: db.raw("coalesce(config,'{}'::jsonb) || ?::jsonb", [JSON.stringify({ audioInventory: files })]),
@@ -232,6 +245,11 @@ async function handleAudioCmdResult(ipKey: string, message: Buffer): Promise<voi
     console.error(`[MQTT] Invalid audio cmd/result JSON from ${ipKey}`);
     return;
   }
+
+  console.log(
+    `[MQTT] cmd/result ${ipKey}: action=${payload.action ?? '?'} status=${payload.status ?? '?'} ` +
+    `progress=${payload.progress ?? '-'}% error=${payload.error ?? 'none'} id=${payload.id ?? '?'}`,
+  );
 
   const db = getDb();
   const device = await db('devices')

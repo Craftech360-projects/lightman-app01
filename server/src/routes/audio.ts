@@ -497,6 +497,10 @@ router.post(
       const storageKey = `firmware/${safe}`;
       const url = `/firmware/${safe}`;
       await getStorage().storeFile(storageKey, file.buffer);
+      console.log(
+        `[OTA] upload received: device=${id} ip=${device.ip_address} file=${safe} ` +
+        `variant=${variant} size=${size} sha256=${sha256.slice(0, 16)}…`,
+      );
 
       const otaTransfer = {
         filename: safe,
@@ -579,6 +583,11 @@ export const firmwareRouter = Router();
 firmwareRouter.get('/:file', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const file = String(req.params.file);
+    const from = normalizeIp(req.ip || req.socket.remoteAddress || undefined);
+    console.log(
+      `[OTA] firmware pull: ${file} from ${from}` +
+      `${req.headers.range ? ` range=${req.headers.range}` : ' (full)'}`,
+    );
     if (!FIRMWARE_FILE_RE.test(file)) throw new NotFoundError('Firmware', file);
     if (!isLanRequest(req)) {
       throw new ForbiddenError('Firmware download not permitted from this address');

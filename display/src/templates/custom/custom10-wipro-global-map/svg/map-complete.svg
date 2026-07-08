@@ -120,9 +120,14 @@
         letter-spacing: .04em;
       }
 
-      .cls-34, .cls-36, .cls-37, .cls-38 {
+      .cls-34, .cls-36, .cls-38 {
         font-family: CabinetGrotesk-Bold, 'CabinetGrotesk Bold';
         font-weight: 700;
+      }
+
+      .cls-37 {
+        font-family: 'General Sans', system-ui, sans-serif;
+        font-weight: 400;
       }
 
       .cls-34, .cls-36, .cls-38 {

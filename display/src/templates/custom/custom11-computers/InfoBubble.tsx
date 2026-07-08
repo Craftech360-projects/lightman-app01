@@ -265,7 +265,13 @@ export function InfoBubble(props: InfoBubbleProps) {
   const radius = 1.8 * u;
   const baseX = clamp(anchorX, left + radius + tailW / 2, left + W - radius - tailW / 2);
   const edgeY = placeAbove ? top + H : top; // card edge the tail grows from
-  const tailPath = `M ${baseX - tailW / 2} ${edgeY} L ${baseX + tailW / 2} ${edgeY} L ${anchorX} ${anchorY} Z`;
+  // Tuck the tail's base a few px INTO the card (which renders above the tail) so
+  // the triangle passes continuously through the card edge. Without this overlap
+  // the two separate layers meet exactly at edgeY and sub-pixel rounding leaves a
+  // faint hairline/seam between the tail and the box on some placements.
+  const overlap = 0.8 * u;
+  const baseY = placeAbove ? edgeY - overlap : edgeY + overlap;
+  const tailPath = `M ${baseX - tailW / 2} ${baseY} L ${baseX + tailW / 2} ${baseY} L ${anchorX} ${anchorY} Z`;
 
   return (
     <>

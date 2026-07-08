@@ -76,8 +76,10 @@ function seedState(): EditorState {
   }));
   const assignment: Assignment = {};
   for (const c of COMPUTERS) {
-    if (c.defaultMarker >= 0) {
-      const box = boxes.find((b) => b.id === `h${c.defaultMarker}`);
+    const markers = Array.isArray(c.defaultMarker) ? c.defaultMarker : [c.defaultMarker];
+    for (const mk of markers) {
+      if (mk < 0) continue;
+      const box = boxes.find((b) => b.id === `h${mk}`);
       if (box) assignment[box.id] = c.id;
     }
   }

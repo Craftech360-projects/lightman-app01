@@ -221,6 +221,25 @@ export function MediaStage(props: MediaStageProps) {
     return <div style={{ ...colStyle, alignItems: 'center', justifyContent: 'center', color: '#666' }}>No media available</div>;
   }
 
+  // Video renders full-bleed: no inset padding, no caption — it fills the whole
+  // stage edge-to-edge (per request: no extra margin/letterbox). objectFit:cover
+  // fills the frame; a clip whose aspect ratio matches the screen shows no crop.
+  if (mediaType === 'video') {
+    return (
+      <div style={{ position: 'relative', width: '100%', height: '100%', backgroundColor, overflow: 'hidden' }}>
+        <video
+          key={item.id}
+          ref={videoRef}
+          src={item.url}
+          autoPlay
+          playsInline
+          loop={mode === 'browse'}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none' }}
+        />
+      </div>
+    );
+  }
+
   const caption = captionFromItem(item);
   const eyebrow = categoryFromItem(item);
 
@@ -239,16 +258,6 @@ export function MediaStage(props: MediaStageProps) {
         scrollSpeed={mode === 'attract' ? docSpeed : 0}
         onComplete={props.onComplete}
         showRail={false}
-      />
-    ) : mediaType === 'video' ? (
-      <video
-        key={item.id}
-        ref={videoRef}
-        src={item.url}
-        autoPlay
-        playsInline
-        loop={mode === 'browse'}
-        style={mediaStyle}
       />
     ) : (
       <div ref={imgScrollRef} style={imgScrollStyle}>
