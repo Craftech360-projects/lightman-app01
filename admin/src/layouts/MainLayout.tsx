@@ -12,7 +12,7 @@ import {
   LayoutDashboard, Monitor, AppWindow, FileImage, ListMusic, Landmark,
   Clock, Map, Group, Bell, ScrollText, Users, Settings, BookOpen,
   LogOut, Menu, X, Sun, Moon, Search, ChevronsLeft, ChevronsRight, Trash2,
-  ChevronDown, MapPin,
+  ChevronDown, MapPin, FileUp,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -35,6 +35,7 @@ const navItems: NavItem[] = [
   { to: '/users', icon: Users, label: 'Users', roles: ['super_admin'], section: 'System' },
   { to: '/recycle-bin', icon: Trash2, label: 'Recycle Bin', section: 'System' },
   { to: '/settings', icon: Settings, label: 'Settings', roles: ['super_admin', 'site_admin'], section: 'System' },
+  { to: '/imports', icon: FileUp, label: 'IP / Patent Import', roles: ['super_admin', 'site_admin'], section: 'System' },
   { to: '/installation-guide', icon: BookOpen, label: 'Setup Guide', roles: ['super_admin', 'site_admin'], section: 'System' },
 ];
 
@@ -104,6 +105,7 @@ export function MainLayout() {
     '/schedules': ['schedules','timing'], '/map': ['floor map','layout'], '/groups': ['groups','collections'],
     '/alerts': ['alerts','notifications'], '/logs': ['logs','audit'], '/users': ['users','team'],
     '/settings': ['settings','config'], '/installation-guide': ['setup','guide','docs'],
+    '/imports': ['import','csv','patents','ip assets','portfolio','dashboard'],
   };
 
   const searchResults = useMemo(() => {

@@ -31,6 +31,7 @@ import { MuseumKioskTemplate } from './custom/custom08-museum-kiosk';
 import { MultiTriggerTemplate } from './custom/custom09-multi-trigger';
 import { Custom10GlobalMapTemplate } from './custom/custom10-wipro-global-map';
 import { ComputersTemplate } from './custom/custom11-computers';
+import { Custom12IpPortfolioTemplate } from './custom/custom12-ip-portfolio';
 
 // ==========================================
 // Template Imports — Unity / WebGL
@@ -65,6 +66,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'custom09-multi-trigger': MultiTriggerTemplate,
   'custom10-wipro-global-map': Custom10GlobalMapTemplate,
   'custom11-computers': ComputersTemplate,
+  'custom12-ip-portfolio': Custom12IpPortfolioTemplate,
   // Unity / WebGL
   'unity-webgl': UnityWebglTemplate,
 };

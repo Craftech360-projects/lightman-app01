@@ -8,6 +8,7 @@ import { QuotePreview } from '@/preview/QuotePreview';
 import { GlobalMapPreview } from '@/preview/GlobalMapPreview';
 import { ComputersPreview } from '@/preview/ComputersPreview';
 import { ComputersEditor } from '@/preview/ComputersEditor';
+import { IpPortfolioPreview } from '@/preview/IpPortfolioPreview';
 
 // ==========================================
 // URL Parsing
@@ -65,6 +66,11 @@ function App() {
   // to re-assign computers to the banner's tap rectangles and move/resize them.
   if (getQueryParam('preview') === 'computers-editor') {
     return React.createElement(ComputersEditor);
+  }
+  // LOCAL REVIEW ONLY — `?preview=ip-portfolio` renders custom12-ip-portfolio
+  // (IP/Patent dashboard) with a sample snapshot, no server needed.
+  if (getQueryParam('preview') === 'ip-portfolio') {
+    return React.createElement(IpPortfolioPreview);
   }
 
   const slug = getSlugFromUrl();

@@ -254,6 +254,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
           imageDurationSec={imageSec}
           documentScrollSpeed={config.documentScrollSpeed}
           audioEnabled={config.audioEnabled}
+          videoLoop={items.length <= 1}
           reducedMotion={reducedMotion}
           onComplete={advance}
         />

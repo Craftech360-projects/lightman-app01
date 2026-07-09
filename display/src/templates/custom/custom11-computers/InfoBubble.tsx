@@ -275,6 +275,12 @@ export function InfoBubble(props: InfoBubbleProps) {
 
   return (
     <>
+      {/* Pin the bubble to Cabinet Grotesk (the computers/app default font) even
+          on kiosks whose device font is General Sans. A class selector beats the
+          app-wide `* { font-family: var(--app-font-family) !important }` rule:
+          both are !important, so the higher-specificity class selector wins. */}
+      <style>{`.computers-info-bubble, .computers-info-bubble * { font-family: 'Cabinet Grotesk', system-ui, sans-serif !important; }`}</style>
+
       {/* backdrop — tap anywhere outside to close */}
       <div
         onPointerDown={onClose}
@@ -293,6 +299,7 @@ export function InfoBubble(props: InfoBubbleProps) {
       </svg>
 
       <div
+        className="computers-info-bubble"
         onPointerDown={(e) => { e.stopPropagation(); onInteract(); }}
         style={{
           position: 'fixed',

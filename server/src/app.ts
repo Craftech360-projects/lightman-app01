@@ -33,6 +33,7 @@ import agentCommandsRoutes from './routes/agentCommands.js';
 import deviceLogsRoutes from './routes/deviceLogs.js';
 import agentUpdatesRoutes from './routes/agentUpdates.js';
 import dbTransferRoutes from './routes/dbTransfer.js';
+import ipPortfolioRoutes from './routes/ipPortfolio.js';
 import receptionRoutes from './routes/reception.js';
 import audioRoutes, { firmwareRouter } from './routes/audio.js';
 
@@ -337,8 +338,14 @@ export function createApp(): express.Application {
   // /api/audio moves audio blobs (upload from admin, pull by ESP32) — give it the long budget.
   app.use('/api/db-transfer', requestTimeout(10 * 60 * 1000));
   app.use('/api/audio', requestTimeout(10 * 60 * 1000));
+  app.use('/api/ip-portfolio', requestTimeout(10 * 60 * 1000));
   app.use('/api/', (req, res, next) => {
-    if (req.originalUrl.startsWith('/api/db-transfer') || req.originalUrl.startsWith('/api/audio')) return next();
+    if (
+      req.originalUrl.startsWith('/api/db-transfer') ||
+      req.originalUrl.startsWith('/api/audio') ||
+      req.originalUrl.startsWith('/api/ip-portfolio')
+    )
+      return next();
     return requestTimeout(30 * 1000)(req, res, next);
   });
   app.use('/storage/', requestTimeout(10 * 60 * 1000)); // 10min for uploads
@@ -374,6 +381,7 @@ export function createApp(): express.Application {
   // --- Agent update management routes ---
   app.use('/api/agent', agentUpdatesRoutes);
   app.use('/api/db-transfer', dbTransferRoutes);
+  app.use('/api/ip-portfolio', ipPortfolioRoutes);
 
   // --- Serve pre-staged installers (Node.js, Chrome MSIs) for air-gapped setup ---
   // openssh.msi is served from storage/ (registered before static to take priority)

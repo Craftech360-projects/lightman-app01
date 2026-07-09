@@ -27,6 +27,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { InstallationGuidePage } from './pages/InstallationGuidePage';
 import { ReceptionEditorPage } from './pages/ReceptionEditorPage';
+import { CsvImportPage } from './pages/CsvImportPage';
 import { ToastContainer } from './components/ui/Toast';
 
 const queryClient = new QueryClient({
@@ -95,6 +96,7 @@ export default function App() {
             <Route path="logs" element={<LogsPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="imports" element={<CsvImportPage />} />
             <Route path="installation-guide" element={<InstallationGuidePage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

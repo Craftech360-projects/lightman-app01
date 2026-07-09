@@ -33,6 +33,9 @@ interface MediaStageProps {
   imageDurationSec: number;
   documentScrollSpeed?: number;
   audioEnabled?: boolean;
+  /** True when the attract playlist has a single item — loop the video in place
+   *  instead of reloading it every cycle (avoids a black-flash restart). */
+  videoLoop?: boolean;
   reducedMotion: boolean;
   onComplete: () => void;
 }
@@ -127,55 +130,105 @@ export function MediaStage(props: MediaStageProps) {
 
   // Video playback + attract auto-advance.
   //   - Muted in attract (so autoplay is allowed); respects audioEnabled in browse.
-  //   - In attract, when the clip finishes we move to the next item. Kiosk Chrome
-  //     can drop the muted-autoplay 'ended' event, so we detect the end three ways:
-  //     the 'ended' event, a 'timeupdate' near-the-end check, and a hard-cap timer
-  //     (using the duration when known, else 30s) so the loop never stalls.
+  //   - Browse (and a single-video playlist in attract): the clip loops forever
+  //     and never auto-advances — no reload/black-flash between loops.
+  //   - Attract with siblings: advance when the clip ends. Kiosk Chrome
+  //     (integrated GPU) can drop the muted 'ended' event and clips can stall or
+  //     fail to decode, so the advance is guarded four ways — the 'ended' event,
+  //     a 'timeupdate' near-the-end check, a progress watchdog that skips a
+  //     genuinely stuck clip, and a hard cap (duration + grace, else 30s) so it
+  //     can never hang.
+  //   - On teardown the element is paused so its audio/last frame can't bleed
+  //     into the next item.
   useEffect(() => {
     if (!item || mediaType !== 'video') return;
     const v = videoRef.current;
     if (!v) return;
 
     v.muted = mode === 'attract' ? true : !audioEnabled;
-    if (mode !== 'attract') return; // browse: loops, no auto-advance
 
     // Nudge playback in case the autoplay attribute was blocked at mount.
     v.play?.().catch(() => {});
 
+    // Browse loops via the loop attr; a single-item attract playlist also loops
+    // natively (looping in place beats reloading the same clip over and over).
+    // Either way there's nothing to auto-advance — just pause on the way out.
+    const loops = mode !== 'attract' || props.videoLoop === true;
+    if (loops) {
+      return () => { try { v.pause(); } catch { /* detached on unmount */ } };
+    }
+
+    // ─── Attract: robust auto-advance ────────────────────────────────────────
+    const STALL_MS = 6000; // playing but no progress this long → skip the clip
+    const TICK_MS = 1000;
+
     let done = false;
     let cap: ReturnType<typeof setTimeout> | undefined;
+    let watch: ReturnType<typeof setInterval> | undefined;
+    let lastTime = -1;
+    let stalledFor = 0;
+
     const finish = () => {
       if (done) return;
       done = true;
       if (cap) clearTimeout(cap);
+      if (watch) clearInterval(watch);
       onCompleteRef.current();
     };
+
     const onTime = () => {
       if (v.duration && isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.25) finish();
     };
+
+    // Hard cap: re-armed only when the duration becomes known — NOT on every
+    // 'playing', which a buffering clip fires repeatedly and would keep pushing
+    // the advance back (a cause of the "plays again and again" mistiming).
     const armCap = () => {
       if (cap) clearTimeout(cap);
       const secs = v.duration && isFinite(v.duration) && v.duration > 0 ? v.duration : 30;
-      cap = setTimeout(finish, secs * 1000 + 1000);
+      cap = setTimeout(finish, secs * 1000 + 4000);
     };
+
+    // Progress watchdog: if the clip is playing but currentTime hasn't moved for
+    // STALL_MS (decode / buffer hang on the integrated GPU) skip it instead of
+    // freezing on screen. Genuine progress resets the counter.
+    const watchTick = () => {
+      if (done) return;
+      if (v.ended) { finish(); return; }
+      if (v.currentTime > lastTime + 0.05) {
+        lastTime = v.currentTime;
+        stalledFor = 0;
+      } else if (!v.paused && !v.seeking) {
+        stalledFor += TICK_MS;
+        if (stalledFor === TICK_MS) v.play?.().catch(() => {}); // try to unstick once
+        if (stalledFor >= STALL_MS) finish();
+      }
+    };
+
+    // A missing / undecodable clip: skip after a short beat so a run of bad
+    // items can't spin into a tight advance loop.
+    const onError = () => { if (cap) clearTimeout(cap); cap = setTimeout(finish, 800); };
 
     v.addEventListener('ended', finish);
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', armCap);
     v.addEventListener('durationchange', armCap);
-    v.addEventListener('playing', armCap);
+    v.addEventListener('error', onError);
     armCap();
+    watch = setInterval(watchTick, TICK_MS);
 
     return () => {
       v.removeEventListener('ended', finish);
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', armCap);
       v.removeEventListener('durationchange', armCap);
-      v.removeEventListener('playing', armCap);
+      v.removeEventListener('error', onError);
       if (cap) clearTimeout(cap);
+      if (watch) clearInterval(watch);
+      try { v.pause(); } catch { /* detached on unmount */ }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item?.id, mediaType, mode, audioEnabled]);
+  }, [item?.id, mediaType, mode, audioEnabled, props.videoLoop]);
 
   // ─── Styles ──────────────────────────────────────────────────────────────
   const colStyle: React.CSSProperties = {
@@ -233,7 +286,8 @@ export function MediaStage(props: MediaStageProps) {
           src={item.url}
           autoPlay
           playsInline
-          loop={mode === 'browse'}
+          preload="auto"
+          loop={mode === 'browse' || props.videoLoop === true}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none' }}
         />
       </div>

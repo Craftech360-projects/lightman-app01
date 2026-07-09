@@ -19,6 +19,8 @@ const DEFAULT_SCROLL_SPEED = 40; // px / second
 const DEFAULT_FONT_REM = 2.6;
 const DEFAULT_SEARCH_IDLE_MS = 30000;
 const MANUAL_RESUME_MS = 4000; // resume auto-scroll this long after a manual scroll
+const BAR_IDLE_MS = 8000;      // hide the search bar this long after the last touch
+const SEARCH_BAR_H = 108;      // px height of the search bar (top inset for results)
 
 // Typography: headings (author names, decorative marks, UI labels) use Cabinet
 // Grotesk; quote body + input text use General Sans. The display app sets a
@@ -116,6 +118,21 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  // The search bar hides during the idle auto-scroll and reveals on touch.
+  const [barVisible, setBarVisible] = useState(false);
+
+  // Clear any lingering manual-scroll pause so the auto-scroll loop resumes
+  // cleanly. Called whenever search closes (tap, Close button, or inactivity) —
+  // without this, a drag that happened just before opening search leaves
+  // manualPauseRef stuck true and the quotes stay frozen after search vanishes.
+  const resumeAutoScroll = () => {
+    draggingRef.current = false;
+    manualPauseRef.current = false;
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  };
 
   // Measure the height of one quote-list copy and the viewport.
   useEffect(() => {
@@ -227,8 +244,10 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
     const resetIdle = () => {
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
+        // Inactivity → search vanishes and the quotes resume auto-scrolling.
         setSearchOpen(false);
         setQuery('');
+        resumeAutoScroll();
       }, searchIdleMs);
     };
     const events = ['pointerdown', 'touchstart', 'keydown'] as const;
@@ -239,6 +258,26 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
       events.forEach((e) => window.removeEventListener(e, resetIdle));
     };
   }, [searchOpen, searchIdleMs]);
+
+  // Reveal the search bar on any touch, then hide it again once the visitor
+  // stops interacting — the idle attract screen is just the scrolling quotes.
+  // (`showBar` below keeps it up while a search is actually open, regardless of
+  // this timer.)
+  useEffect(() => {
+    if (!searchEnabled) return;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    const onActivity = () => {
+      setBarVisible(true);
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => setBarVisible(false), BAR_IDLE_MS);
+    };
+    const events = ['pointerdown', 'touchstart', 'keydown'] as const;
+    events.forEach((e) => window.addEventListener(e, onActivity));
+    return () => {
+      if (hideTimer) clearTimeout(hideTimer);
+      events.forEach((e) => window.removeEventListener(e, onActivity));
+    };
+  }, [searchEnabled]);
 
   const filteredQuotes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -257,7 +296,11 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
   const closeSearch = () => {
     setSearchOpen(false);
     setQuery('');
+    resumeAutoScroll();
   };
+
+  // Bar is shown when recently touched, or forced visible while searching.
+  const showBar = searchEnabled && (barVisible || searchOpen);
 
   // Reworked attribution: a short accent rule + the author name set as a
   // museum-style nameplate (Cabinet Grotesk, bold, uppercase, tracked out).
@@ -420,7 +463,11 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
     <div
       onPointerDown={searchOpen ? undefined : (e) => { e.preventDefault(); openSearch(); }}
       style={{
-        flexShrink: 0,
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 20,
         display: 'flex',
         alignItems: 'center',
         gap: '16px',
@@ -430,9 +477,15 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
         borderBottom: `1px solid ${withAlpha(accentColor, searchOpen ? 0.5 : 0.16)}`,
         backgroundColor: withAlpha(textColor, 0.04),
         backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
         cursor: searchOpen ? 'default' : 'pointer',
         touchAction: 'manipulation',
         WebkitTapHighlightColor: 'transparent',
+        // Hidden (slid up, non-interactive) until touched; slides down on reveal.
+        transform: showBar ? 'translateY(0)' : 'translateY(-100%)',
+        opacity: showBar ? 1 : 0,
+        pointerEvents: showBar ? 'auto' : 'none',
+        transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 160ms ease',
       }}
     >
       <div
@@ -591,7 +644,8 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: filteredQuotes.length <= 1 ? 'center' : 'flex-start',
-              padding: '4vh 6vw',
+              // Top inset clears the search bar overlay, which now floats above.
+              padding: `${SEARCH_BAR_H + 24}px 6vw 4vh`,
               gap: '2vh',
               boxSizing: 'border-box',
             }}

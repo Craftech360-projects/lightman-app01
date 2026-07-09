@@ -462,7 +462,7 @@ export function DeviceListPage() {
                   System
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden lg:table-cell">
-                  Zone
+                  IP Address
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden sm:table-cell">
                   Last Seen
@@ -526,8 +526,8 @@ export function DeviceListPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3.5 text-base text-surface-500 hidden lg:table-cell">
-                    {device.floor_id || '--'}
+                  <td className="px-4 py-3.5 text-sm text-surface-500 hidden lg:table-cell font-mono tabular-nums">
+                    {device.ip_address || '--'}
                   </td>
                   <td className="px-4 py-3.5 text-sm text-surface-400 hidden sm:table-cell">
                     {formatHeartbeat(device.last_seen)}
