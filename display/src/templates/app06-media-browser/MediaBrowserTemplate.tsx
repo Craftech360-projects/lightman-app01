@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useAppShell } from '@/components/core/AppShell';
 import { IdleScreen } from '@/components/core/IdleScreen';
 import { MediaStage } from '@/components/interactive/MediaStage';
-import { MediaRail, RAIL_WIDTH } from '@/components/interactive/MediaRail';
+import { CarouselStrip } from '@/components/interactive/CarouselStrip';
+import { DocumentViewer, groupIntoDocuments } from '@/components/interactive/DocumentViewer';
 import { prefetchDocument } from '@/components/interactive/ScrollableDocument';
 import { usePlaylist } from '@/hooks/usePlaylist';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
@@ -10,7 +11,7 @@ import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
 import { getMediaType } from '@/lib/mediaType';
 import { wipro } from '@/lib/wiproTheme';
-import type { MediaExplorerConfig } from '@/lib/types';
+import type { MediaExplorerConfig, PlaylistItem } from '@/lib/types';
 
 // ==========================================
 // Types
@@ -21,11 +22,20 @@ interface MediaBrowserTemplateProps {
   instanceId: string;
 }
 
-type Mode = 'attract' | 'browse';
+type Mode = 'attract' | 'browse' | 'reading';
 
 const FONT = wipro.fontBody;
 const DEFAULT_IMAGE_SEC = 3;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const THUMB_SIZE = 100; // px — carousel strip thumbnail size
+const STRIP_WIDTH = THUMB_SIZE + 110; // mirrors CarouselStrip's internal rail width
+
+// Items that carry a documentIndex are pages of a multi-page document (authored via
+// the Document Builder); everything else is standalone carousel media.
+function hasDocumentIndex(item: PlaylistItem): boolean {
+  const di = item.metadata?.documentIndex;
+  return di !== undefined && di !== null;
+}
 
 // Admin stores the idle timeout in SECONDS (field "Idle Timeout (sec)", 5–120),
 // but useIdleTimer expects milliseconds.
@@ -36,11 +46,13 @@ function normalizeInactivityMs(value: number | undefined): number {
 }
 
 // ==========================================
-// MediaBrowserTemplate
-//   ATTRACT  → full-width auto-play loop; media centred edge-to-edge (no rail
-//              space reserved) with media-aware progress.
-//   BROWSE   → touch opens the rail's slot (stage eases in) and fades in the
-//              filmstrip + controls.
+// MediaBrowserTemplate — combined carousel + document viewer
+//   ATTRACT  → full-width auto-play loop over the carousel media (edge-to-edge).
+//   BROWSE   → touch opens the carousel strip: standalone media + a cover per
+//              document. Tapping media shows it in the stage; tapping a document
+//              cover opens the splitscreen reader.
+//   READING  → app03-style DocumentViewer for the tapped document; Home returns
+//              to BROWSE.
 //   30s of no touch returns to ATTRACT (useIdleTimer 'inactivity').
 // ==========================================
 
@@ -53,6 +65,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [cycle, setCycle] = useState(0); // bumps on auto-advance to restart same/looping media
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [readingDocIndex, setReadingDocIndex] = useState(0);
 
   // ─── Hooks ────────────────────────────────────────────────────
   // autoAdvance:false — the stage drives advancement per media type.
@@ -93,26 +106,48 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
       : false
   ).current;
 
+  // ─── Split content: standalone carousel media vs. grouped documents ──────────
+  const carouselItems = useMemo(
+    () => items.filter((it) => !hasDocumentIndex(it)),
+    [items]
+  );
+  const documentGroups = useMemo(
+    () => groupIntoDocuments(items.filter(hasDocumentIndex)),
+    [items]
+  );
+
   // ─── Derived items ────────────────────────────────────────────
   const filteredItems = useMemo(() => {
-    if (!selectedCategory) return items;
-    return items.filter((it) => it.metadata && it.metadata.category === selectedCategory);
-  }, [items, selectedCategory]);
+    if (!selectedCategory) return carouselItems;
+    return carouselItems.filter((it) => it.metadata && it.metadata.category === selectedCategory);
+  }, [carouselItems, selectedCategory]);
 
   const stageItem = useMemo(() => {
-    if (items.length === 0) return null;
-    return items.find((it) => it.id === currentId) || items[0];
-  }, [items, currentId]);
+    if (carouselItems.length === 0) return null;
+    return carouselItems.find((it) => it.id === currentId) || carouselItems[0];
+  }, [carouselItems, currentId]);
+
+  // The browse strip lists standalone media first, then one cover per document.
+  const browseItems = useMemo(
+    () => [...filteredItems, ...documentGroups.map((g) => g.pages[0])],
+    [filteredItems, documentGroups]
+  );
+  const documentFlags = useMemo(
+    () => [...filteredItems.map(() => false), ...documentGroups.map(() => true)],
+    [filteredItems, documentGroups]
+  );
+  const stripCurrentIndex = useMemo(() => {
+    if (mode === 'reading') return filteredItems.length + readingDocIndex;
+    const idx = browseItems.findIndex((it) => stageItem && it.id === stageItem.id);
+    return idx < 0 ? 0 : idx;
+  }, [mode, readingDocIndex, browseItems, stageItem, filteredItems.length]);
 
   // Initialise / repair the current item once the playlist arrives.
   useEffect(() => {
-    if (!currentId && items.length > 0) setCurrentId(items[0].id);
-  }, [items, currentId]);
+    if (!currentId && carouselItems.length > 0) setCurrentId(carouselItems[0].id);
+  }, [carouselItems, currentId]);
 
   // ─── Prefetch: warm caches so switching items doesn't re-show "Loading…" ─────
-  // Images go to the browser's byte cache; PDFs/TIFFs are pre-decoded into the
-  // shared page cache (one at a time, after a short beat) so opening any item is
-  // instant instead of showing "Loading document…" on first view.
   useEffect(() => {
     if (items.length === 0) return;
     let cancelled = false;
@@ -143,7 +178,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   // ─── Mode transitions ─────────────────────────────────────────
   // Any touch wakes BROWSE; the idle hook's global listeners reset the timer.
   const wake = useCallback(() => {
-    setMode('browse');
+    setMode((m) => (m === 'reading' ? m : 'browse'));
     idle.resetInactivityTimer();
   }, [idle]);
 
@@ -155,8 +190,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
     }
   }, [idle.isIdle, idle.idleReason]);
 
-  // ─── Step through the visible set (attract auto-advance + browse prev/next) ─
-  // In attract there is no category filter, so filteredItems == the full list.
+  // ─── Step through the visible set (attract auto-advance) ──────────────────────
   const step = useCallback((dir: 1 | -1) => {
     setCurrentId((cur) => {
       const list = filteredItems;
@@ -170,17 +204,22 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   const advance = useCallback(() => step(1), [step]);
 
   // ─── Browse interactions ──────────────────────────────────────
-  const handleSelect = useCallback((id: string) => {
-    setCurrentId(id);
+  // Tapping a strip entry: standalone media shows in the stage; a document cover
+  // opens the splitscreen reader.
+  const handleStripTap = useCallback((index: number) => {
+    if (index >= filteredItems.length) {
+      setReadingDocIndex(index - filteredItems.length);
+      setMode('reading');
+    } else {
+      const it = browseItems[index];
+      if (it) setCurrentId(it.id);
+    }
+    idle.resetInactivityTimer();
+  }, [filteredItems.length, browseItems, idle]);
+
+  const handleActivity = useCallback(() => {
     idle.resetInactivityTimer();
   }, [idle]);
-
-  const handleCategoryChange = useCallback((cat: string | null) => {
-    setSelectedCategory(cat);
-    const list = cat ? items.filter((it) => it.metadata && it.metadata.category === cat) : items;
-    if (list.length) setCurrentId(list[0].id);
-    idle.resetInactivityTimer();
-  }, [items, idle]);
 
   // ─── Heartbeat ────────────────────────────────────────────────
   const offHoursIdle =
@@ -216,7 +255,6 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
 
   // ─── Layout ───────────────────────────────────────────────────
   const isBrowse = mode === 'browse';
-  const railW = RAIL_WIDTH;
 
   const imageSec =
     stageItem && stageItem.duration && stageItem.duration > 0 ? stageItem.duration : DEFAULT_IMAGE_SEC;
@@ -227,20 +265,32 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
     // Scope General Sans to this template (matches c-av02) via the cascading var.
     ['--app-font-family' as any]: "'General Sans', system-ui, -apple-system, sans-serif",
   };
-  // Attract: the stage spans the full width so the media is centred edge-to-edge
-  // from the first frame — no space reserved for the rail. Browse: touch opens up
-  // the rail's slot (the stage eases in) and the rail fades in beside it.
+
+  // ─── READING: splitscreen document reader ─────────────────────
+  const readingDoc = documentGroups[readingDocIndex];
+  if (mode === 'reading' && readingDoc) {
+    return (
+      <div style={containerStyle}>
+        <DocumentViewer
+          items={readingDoc.pages}
+          backgroundColor="#ffffff"
+          fit="contain"
+          onActivity={handleActivity}
+          homeTimeoutSec={config.documentHomeTimeoutSec}
+          initialState="reading"
+          initialDocIndex={0}
+          onExit={() => setMode('browse')}
+        />
+        <IdleScreen isIdle={offHoursIdle} idle={config.idle} />
+      </div>
+    );
+  }
+
+  // ─── ATTRACT / BROWSE: carousel ───────────────────────────────
   const stageWrapStyle: React.CSSProperties = {
     position: 'absolute', top: 0, left: 0, bottom: 0,
-    right: isBrowse ? railW : 0,
+    right: isBrowse ? STRIP_WIDTH : 0,
     transition: reducedMotion ? 'none' : `right 340ms ${EASE}`,
-  };
-  const railWrapStyle: React.CSSProperties = {
-    position: 'absolute', top: 0, bottom: 0, right: 0, width: railW + 'px',
-    opacity: isBrowse ? 1 : 0,
-    transition: reducedMotion ? 'none' : `opacity 260ms ${EASE}`,
-    pointerEvents: isBrowse ? 'auto' : 'none',
-    zIndex: 5,
   };
 
   return (
@@ -249,28 +299,29 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
         <MediaStage
           key={(stageItem ? stageItem.id : 'none') + ':' + cycle}
           item={stageItem}
-          mode={mode}
+          mode={isBrowse ? 'browse' : 'attract'}
           backgroundColor={backgroundColor}
           imageDurationSec={imageSec}
           documentScrollSpeed={config.documentScrollSpeed}
           audioEnabled={config.audioEnabled}
-          videoLoop={items.length <= 1}
+          videoLoop={carouselItems.length <= 1}
           reducedMotion={reducedMotion}
           onComplete={advance}
         />
       </div>
 
-      <div style={railWrapStyle}>
-        <MediaRail
-          items={filteredItems}
-          categories={config.categories}
-          selectedCategory={selectedCategory}
-          currentId={stageItem ? stageItem.id : null}
-          onSelect={handleSelect}
-          onCategoryChange={handleCategoryChange}
-          reducedMotion={reducedMotion}
+      {isBrowse && browseItems.length > 0 && (
+        <CarouselStrip
+          items={browseItems}
+          currentIndex={stripCurrentIndex}
+          isVisible={true}
+          thumbSize={THUMB_SIZE}
+          fitAll
+          documentFlags={documentFlags}
+          onThumbnailTap={handleStripTap}
+          onInteraction={handleActivity}
         />
-      </div>
+      )}
 
       <IdleScreen isIdle={offHoursIdle} idle={config.idle} />
     </div>

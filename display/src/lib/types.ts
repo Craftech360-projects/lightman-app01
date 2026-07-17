@@ -214,6 +214,7 @@ export interface MediaExplorerConfig extends AppConfig {
   controllerId?: string;            // ESP32 controller ID (for monophone)
   backgroundColor?: string;         // Background color for the browser layout (default #000)
   documentScrollSpeed?: number;     // Auto-scroll speed (px/sec) for PDF/TIFF previews; 0 disables
+  documentHomeTimeoutSec?: number;  // Seconds of inactivity before the document reader returns to browse
   idle: IdleConfig;
   inactivityTimeout: number; // ms
 }

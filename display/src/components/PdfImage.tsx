@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { forwardRef, useEffect, useState } from 'react';
 
 // ==========================================
 // PdfImage — renders ONE page of a PDF as an <img>, decoded on demand with
@@ -16,6 +16,49 @@ export function isPdfUrl(url: string | undefined | null): boolean {
 const PAGE_CACHE = new Map<string, string>(); // `${url}#${page}#${w}` -> jpeg data URL
 const PAGE_COUNT = new Map<string, number>(); // url -> numPages
 
+// ── Whole-document decode (load the PDF ONCE, render every page) ──────────────
+// A multi-page PDF must be decoded from a single getDocument() — mounting one
+// <PdfImage> per page would re-download and re-parse the whole file per page
+// (catastrophic for the 50-100MB scans museums use). This renders all pages once
+// and caches the resulting JPEG data URLs, keyed by (url, width), so the reader
+// and any re-open are instant.
+const ALL_PAGES_CACHE = new Map<string, Promise<string[]>>();
+
+export function loadPdfPages(url: string, targetWidth = 1600): Promise<string[]> {
+  const key = `${url}#${targetWidth}`;
+  const cached = ALL_PAGES_CACHE.get(key);
+  if (cached) return cached;
+
+  const job = (async () => {
+    const [workerMod, pdfjs] = await Promise.all([
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+      import('pdfjs-dist'),
+    ]);
+    pdfjs.GlobalWorkerOptions.workerSrc = (workerMod as { default: string }).default;
+    const pdf = await pdfjs.getDocument({ url }).promise;
+    PAGE_COUNT.set(url, pdf.numPages);
+    const out: string[] = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pg = await pdf.getPage(i);
+      const base = pg.getViewport({ scale: 1 });
+      const viewport = pg.getViewport({ scale: targetWidth / base.width });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      await pg.render({ canvasContext: ctx, viewport, canvas }).promise;
+      out.push(canvas.toDataURL('image/jpeg', 0.82));
+    }
+    return out;
+  })();
+
+  // Let a failed decode be retried on the next open instead of caching the error.
+  job.catch(() => ALL_PAGES_CACHE.delete(key));
+  ALL_PAGES_CACHE.set(key, job);
+  return job;
+}
+
 interface PdfImageProps {
   url: string;
   /** 0-based page index (default 0) */
@@ -30,9 +73,14 @@ interface PdfImageProps {
   fallback?: React.ReactNode;
   /** called once the page count is known */
   onPages?: (n: number) => void;
+  /** called when the rendered page image has painted (mirrors <img onLoad>) */
+  onLoad?: () => void;
 }
 
-export function PdfImage({ url, page = 0, targetWidth = 900, alt, style, loading, fallback, onPages }: PdfImageProps) {
+export const PdfImage = forwardRef<HTMLImageElement, PdfImageProps>(function PdfImage(
+  { url, page = 0, targetWidth = 900, alt, style, loading, fallback, onPages, onLoad },
+  ref
+) {
   const key = `${url}#${page}#${targetWidth}`;
   const [dataUrl, setDataUrl] = useState<string | null>(() => PAGE_CACHE.get(key) || null);
   const [failed, setFailed] = useState(false);
@@ -89,5 +137,5 @@ export function PdfImage({ url, page = 0, targetWidth = 900, alt, style, loading
 
   if (failed) return <>{fallback ?? null}</>;
   if (!dataUrl) return <>{loading ?? null}</>;
-  return <img src={dataUrl} alt={alt} style={style} draggable={false} />;
-}
+  return <img ref={ref} src={dataUrl} alt={alt} style={style} onLoad={onLoad} draggable={false} />;
+});

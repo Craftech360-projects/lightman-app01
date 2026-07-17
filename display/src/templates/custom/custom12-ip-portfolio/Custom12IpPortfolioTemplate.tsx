@@ -119,26 +119,33 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
           <section style={{ ...PANEL_STYLE, background: COLORS.ipBg }}>
             <PanelTitle color={COLORS.ipHeading}>WIPRO IP PORTFOLIO SNAPSHOT</PanelTitle>
 
-            <StatCard
-              value={fmt(snapshot.ipAssets.total)}
-              label="Products / Platforms"
-              caption="IP Assets"
-              bg={COLORS.ipCard}
-              valueColor={COLORS.ipHeading}
-              labelColor={COLORS.ipText}
-              captionColor={COLORS.ipMuted}
-            />
+            <div style={{ display: 'flex', gap: 16 }}>
+              <StatCard
+                value={fmt(snapshot.ipAssets.total)}
+                label="Products / Platforms"
+                caption="IP Assets"
+                bg={COLORS.ipCard}
+                valueColor={COLORS.ipHeading}
+                labelColor={COLORS.ipText}
+                captionColor={COLORS.ipMuted}
+                style={{ flex: 1 }}
+              />
+              <IpHighlightCard
+                value={fmt(snapshot.ipAssets.byGbl.length)}
+                label="Business Lines"
+                caption="Contributing to the IP portfolio"
+              />
+            </div>
 
-            <Card bg={COLORS.ipCardTint} grow>
-              <SectionLabel color={COLORS.ipText}>IP Assets by Business Line</SectionLabel>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <DonutChart
                 data={snapshot.ipAssets.byGbl}
+                size={290}
+                thickness={68}
                 textColor={COLORS.ipText}
                 mutedColor={COLORS.ipMuted}
-                centerValue={fmt(snapshot.ipAssets.total)}
-                centerLabel="assets"
               />
-            </Card>
+            </div>
 
             <FootLabel color={COLORS.ipHeading}>IP Assets / Platforms Overview</FootLabel>
           </section>
@@ -187,32 +194,50 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
               </span>
             </div>
 
+            {/* One block: tech-area bars on the left, the latest-year stat as an
+                inset teal card on the right — same card, with a gap so the two
+                never touch or overlap. */}
             <Card bg={COLORS.patentCard}>
               <SectionLabel color={COLORS.patentHeading}>Patents by Emerging Technology Area</SectionLabel>
-              <HorizontalBars
-                data={techBars}
-                textColor={COLORS.patentText}
-                mutedColor={COLORS.patentMuted}
-                barColor={COLORS.patentHeading}
-              />
-            </Card>
-
-            {snapshot.patents.latestYear ? (
-              <Card bg={COLORS.patentHeading} marginTopAuto>
-
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-                  <span className="ipp-head" style={{ fontSize: 42, fontWeight: 800, color: COLORS.white }}>
-                    {snapshot.patents.latestYearCount}
-                  </span>
-                  <span style={{ fontSize: 15, color: 'rgba(255,255,255,0.92)' }}>
-                    patents filed in {snapshot.patents.latestYear}
-                    {snapshot.patents.prevYear
-                      ? `, up from ${snapshot.patents.prevYearCount} in ${snapshot.patents.prevYear}`
-                      : ''}
-                  </span>
+              <div style={{ display: 'flex', gap: 24, alignItems: 'flex-end' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <HorizontalBars
+                    data={techBars}
+                    textColor={COLORS.patentText}
+                    mutedColor={COLORS.patentMuted}
+                    barColor={COLORS.patentHeading}
+                  />
                 </div>
-              </Card>
-            ) : null}
+
+                {snapshot.patents.latestYear ? (
+                  <div
+                    style={{
+                      background: COLORS.patentHeading,
+                      borderRadius: 18,
+                      padding: 22,
+                      width: 210,
+                      flexShrink: 0,
+                      // sit at the chart's x-axis level, not vertically centred
+                      marginBottom: 26,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <span className="ipp-head" style={{ fontSize: 54, fontWeight: 800, lineHeight: 1, color: COLORS.white }}>
+                      {snapshot.patents.latestYearCount}
+                    </span>
+                    <span style={{ fontSize: 15, lineHeight: 1.45, color: 'rgba(255,255,255,0.92)' }}>
+                      new patents filed in {snapshot.patents.latestYear}
+                      {snapshot.patents.prevYear
+                        ? `, up from ${snapshot.patents.prevYearCount} in ${snapshot.patents.prevYear}`
+                        : ''}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </Card>
           </section>
         </div>
       )}
@@ -281,6 +306,7 @@ function StatCard({
   valueColor,
   labelColor,
   captionColor,
+  style,
 }: {
   value: string;
   label: string;
@@ -289,14 +315,85 @@ function StatCard({
   valueColor: string;
   labelColor: string;
   captionColor: string;
+  style?: React.CSSProperties;
 }) {
   return (
-    <div style={{ background: bg, borderRadius: 20, padding: '18px 22px', boxShadow: '0 6px 20px rgba(13,74,66,0.08)' }}>
+    <div
+      style={{
+        background: bg,
+        borderRadius: 20,
+        padding: '18px 22px',
+        boxShadow: '0 6px 20px rgba(13,74,66,0.08)',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        ...style,
+      }}
+    >
       <div style={{ fontSize: 13, color: captionColor, marginBottom: 2 }}>{caption}</div>
       <div className="ipp-head" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, color: valueColor }}>
         {value}
       </div>
       <div style={{ fontSize: 14, color: labelColor, marginTop: 4 }}>{label}</div>
+    </div>
+  );
+}
+
+// Second header card on the IP panel: a teal highlight tile (mirrors the two-up
+// header in the reference design). Shows a real derived metric — the number of
+// business lines feeding the donut below — not a hard-coded figure.
+function IpHighlightCard({ value, label, caption }: { value: string; label: string; caption: string }) {
+  return (
+    <div
+      style={{
+        flex: 1.25,
+        background: `linear-gradient(145deg, ${COLORS.patentBgTop}, ${COLORS.patentBgBottom})`,
+        borderRadius: 20,
+        padding: '18px 22px',
+        boxShadow: '0 6px 20px rgba(13,74,66,0.10)',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        gap: 2,
+      }}
+    >
+      <TrendBadge />
+      <div className="ipp-head" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, color: COLORS.patentHeading }}>
+        {value}
+      </div>
+      <div style={{ fontSize: 14, fontWeight: 600, color: COLORS.patentText, marginTop: 4 }}>{label}</div>
+      <div style={{ fontSize: 12, color: COLORS.patentMuted }}>{caption}</div>
+    </div>
+  );
+}
+
+function TrendBadge() {
+  return (
+    <div
+      style={{
+        width: 30,
+        height: 30,
+        borderRadius: 9,
+        background: 'rgba(255,255,255,0.55)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 6,
+      }}
+    >
+      <svg
+        width={18}
+        height={18}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke={COLORS.patentHeading}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <polyline points="3 17 9 11 13 15 21 7" />
+        <polyline points="15 7 21 7 21 13" />
+      </svg>
     </div>
   );
 }

@@ -15,7 +15,6 @@
     "pdfjs-dist": "^6.0.227",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "utif": "^3.1.0",
     "vite-plugin-node-polyfills": "^0.25.0"
   },
   "devDependencies": {

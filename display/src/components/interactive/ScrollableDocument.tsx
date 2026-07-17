@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 
 // ==========================================
 // ScrollableDocument
-//   Renders a PDF (via pdf.js) or TIFF (via UTIF) as a tall, vertically
-//   scrollable stack of canvases with a slim right-edge scroll rail and a
-//   page indicator.
+//   Renders a PDF (via pdf.js, client-decoded) or TIFF (via the server's cached
+//   preview JPEGs) as a tall, vertically scrollable stack of pages with a slim
+//   right-edge scroll rail and a page indicator.
 //
 //   ATTRACT mode (scrollSpeed > 0): auto-scrolls top→bottom; when it reaches
 //   the end it calls onComplete() so the playlist can advance (a document that
@@ -51,19 +51,21 @@ const DOC_CSS = `
 .lm-doc-scroll{ scrollbar-width:none; -ms-overflow-style:none; }
 .lm-doc-scroll::-webkit-scrollbar{ display:none; width:0; height:0; }
 .lm-doc-page{ width:100%; }
-.lm-doc-page > canvas{ width:100% !important; height:auto !important; display:block; }
+.lm-doc-page > canvas, .lm-doc-page > img{ width:100% !important; height:auto !important; display:block; }
 `;
 
 // ─── Decoded-page cache ────────────────────────────────────────────────────
 // Revisiting a PDF/TIFF used to re-fetch + re-decode the whole document and
 // flash "Loading…" every time (the preview remounts this component per item).
-// We keep the decoded pages as detached source canvases, keyed by kind:url, and
-// clone fresh copies into the view on a cache hit — instant, no loading overlay.
-// LRU-capped so memory stays bounded on integrated-GPU kiosks.
-const DOC_CACHE = new Map<string, HTMLCanvasElement[]>();
+// We keep the rendered pages as detached DOM nodes — canvases for PDF (pdf.js
+// has no server-side renderer), <img> elements for TIFF (pointed at the
+// server's cached JPEG preview, see server/src/services/previewCache.ts) — keyed
+// by kind:url, and clone fresh copies into the view on a cache hit — instant, no
+// loading overlay. LRU-capped so memory stays bounded on integrated-GPU kiosks.
+const DOC_CACHE = new Map<string, HTMLElement[]>();
 const DOC_CACHE_LIMIT = 24; // hold a whole museum playlist so browsing never re-decodes
 
-function docCacheGet(key: string): HTMLCanvasElement[] | undefined {
+function docCacheGet(key: string): HTMLElement[] | undefined {
   const v = DOC_CACHE.get(key);
   if (v) {
     DOC_CACHE.delete(key);
@@ -72,24 +74,27 @@ function docCacheGet(key: string): HTMLCanvasElement[] | undefined {
   return v;
 }
 
-function docCacheSet(key: string, canvases: HTMLCanvasElement[]): void {
-  DOC_CACHE.set(key, canvases);
+function docCacheSet(key: string, pages: HTMLElement[]): void {
+  DOC_CACHE.set(key, pages);
   while (DOC_CACHE.size > DOC_CACHE_LIMIT) {
     const oldest = DOC_CACHE.keys().next().value as string;
     DOC_CACHE.delete(oldest);
   }
 }
 
-function cloneCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = src.width;
-  c.height = src.height;
-  c.style.width = '100%';
-  c.style.height = 'auto';
-  c.style.display = 'block';
-  const ctx = c.getContext('2d');
-  if (ctx) ctx.drawImage(src, 0, 0);
-  return c;
+function cloneDocElement(src: HTMLElement): HTMLElement {
+  if (src instanceof HTMLCanvasElement) {
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    c.style.width = '100%';
+    c.style.height = 'auto';
+    c.style.display = 'block';
+    const ctx = c.getContext('2d');
+    if (ctx) ctx.drawImage(src, 0, 0);
+    return c;
+  }
+  return src.cloneNode(true) as HTMLElement;
 }
 
 // ─── Headless prefetch ──────────────────────────────────────────────────────
@@ -128,31 +133,57 @@ async function decodePdfAll(url: string): Promise<HTMLCanvasElement[]> {
   return out;
 }
 
-async function decodeTiffAll(url: string): Promise<HTMLCanvasElement[]> {
-  const UTIF = (await import('utif')).default;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error('fetch ' + resp.status);
-  const buf = await resp.arrayBuffer();
-  const ifds = UTIF.decode(buf);
-  const out: HTMLCanvasElement[] = [];
-  for (const ifd of ifds) {
-    UTIF.decodeImage(buf, ifd, ifds);
-    const rgba = UTIF.toRGBA8(ifd);
-    const w = ifd.width;
-    const h = ifd.height;
-    if (!w || !h) continue;
-    const canvas = newDocCanvas();
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      const imageData = ctx.createImageData(w, h);
-      imageData.data.set(rgba);
-      ctx.putImageData(imageData, 0, 0);
-    }
-    out.push(canvas);
-  }
-  return out;
+// ─── TIFF pages: server-rendered previews, not client-side UTIF decode ─────
+// The server decodes each TIFF once and caches a JPEG per (page, width) — see
+// server/src/services/previewCache.ts. We just need the page count (a cheap
+// header read, also cached) to know how many <img> tags to create.
+interface TiffPreviewInfo { pages: number; width: number; height: number; }
+const PREVIEW_INFO_CACHE = new Map<string, Promise<TiffPreviewInfo>>();
+
+function tiffPreviewInfoUrl(url: string): string {
+  return `${url.split(/[?#]/)[0]}/preview-info`;
+}
+
+function tiffPreviewImageUrl(url: string, width: number, page: number): string {
+  const p = page > 0 ? `&page=${page}` : '';
+  return `${url.split(/[?#]/)[0]}/preview?w=${Math.round(width)}${p}`;
+}
+
+function fetchTiffPreviewInfo(url: string): Promise<TiffPreviewInfo> {
+  const cached = PREVIEW_INFO_CACHE.get(url);
+  if (cached) return cached;
+  const job = fetch(tiffPreviewInfoUrl(url))
+    .then((r) => {
+      if (!r.ok) throw new Error('preview-info ' + r.status);
+      return r.json() as Promise<TiffPreviewInfo>;
+    })
+    .catch((err) => {
+      PREVIEW_INFO_CACHE.delete(url);
+      throw err;
+    });
+  PREVIEW_INFO_CACHE.set(url, job);
+  return job;
+}
+
+function loadDocImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve) => {
+    const img = document.createElement('img');
+    img.style.width = '100%';
+    img.style.height = 'auto';
+    img.style.display = 'block';
+    // Resolve even on error — one broken page shouldn't sink the whole document.
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(img);
+    img.src = src;
+  });
+}
+
+async function decodeTiffAll(url: string): Promise<HTMLElement[]> {
+  const info = await fetchTiffPreviewInfo(url);
+  const pages = Math.max(1, info.pages);
+  return Promise.all(
+    Array.from({ length: pages }, (_, i) => loadDocImage(tiffPreviewImageUrl(url, PREFETCH_WIDTH, i)))
+  );
 }
 
 // One decode at a time across all prefetch calls.
@@ -275,7 +306,7 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
     const cached = docCacheGet(cacheKey);
     if (cached && cached.length) {
       content.innerHTML = '';
-      for (const src of cached) content.appendChild(cloneCanvas(src));
+      for (const src of cached) content.appendChild(cloneDocElement(src));
       setPageCount(cached.length);
       setStatus('ready');
       return () => { cancelled = true; };
@@ -284,8 +315,8 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
     content.innerHTML = '';
     setPageCount(0);
     setStatus('loading');
-    // Pages decoded this pass — cached on success so the next visit is instant.
-    const produced: HTMLCanvasElement[] = [];
+    // Pages rendered this pass — cached on success so the next visit is instant.
+    const produced: HTMLElement[] = [];
 
     function makeCanvas(): HTMLCanvasElement {
       const canvas = document.createElement('canvas');
@@ -328,31 +359,21 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
     }
 
     async function renderTiff(): Promise<void> {
-      const UTIF = (await import('utif')).default;
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error(`fetch ${resp.status}`);
-      const buf = await resp.arrayBuffer();
+      const info = await fetchTiffPreviewInfo(url);
       if (cancelled) return;
 
-      const ifds = UTIF.decode(buf);
-      for (const ifd of ifds) {
+      const pages = Math.max(1, info.pages);
+      const containerWidth = scrollRef.current?.clientWidth || 1000;
+      // Render a touch above CSS width for crispness, but cap to keep the
+      // cached preview (and its download) sane on integrated-GPU kiosks.
+      const targetWidth = Math.min(Math.round(containerWidth * 1.5), 2400);
+
+      for (let i = 0; i < pages; i++) {
         if (cancelled) return;
-        UTIF.decodeImage(buf, ifd, ifds);
-        const rgba = UTIF.toRGBA8(ifd);
-        const w = ifd.width;
-        const h = ifd.height;
-        if (!w || !h) continue;
-        const canvas = makeCanvas();
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const imageData = ctx.createImageData(w, h);
-          imageData.data.set(rgba);
-          ctx.putImageData(imageData, 0, 0);
-        }
-        content.appendChild(canvas);
-        produced.push(canvas);
+        const img = await loadDocImage(tiffPreviewImageUrl(url, targetWidth, i));
+        if (cancelled) return;
+        content.appendChild(img);
+        produced.push(img);
       }
     }
 

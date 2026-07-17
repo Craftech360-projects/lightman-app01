@@ -28,8 +28,9 @@ const SAMPLE_CONTENT: NonNullable<ComputersConfig['content']> = {
   c0: {
     images: {
       Photograph: [
-        // Base-aware so it resolves under the dev server's /display/ base.
-        { url: `${import.meta.env.BASE_URL}computers-tiff-sample.tif`, caption: 'Sample .tif — decoded client-side with UTIF' },
+        // NOTE: TIFF previews are rendered by the server (server/src/services/previewCache.ts),
+        // so a real .tif sample can't be demoed in this "no server needed" harness — use a
+        // placeholder here; TIFF support is exercised via real content when a server is running.
         { url: placeholder('Photo 1', '#2a5d3c'), caption: 'Series 86 in the field' },
       ],
       Brochure: [

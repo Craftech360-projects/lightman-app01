@@ -3,13 +3,18 @@ import React, { useEffect, useState } from 'react';
 // ==========================================
 // DocThumbnail
 //   Renders the FIRST page of a PDF/TIFF as a real thumbnail image instead of a
-//   generic badge card. Decoding is lazy, concurrency-capped (kiosk GPUs are
-//   weak), and cached as a small JPEG data URL so it's decoded once per document.
-//   While decoding (or on failure) it shows the provided `fallback` (badge card).
+//   generic badge card. While loading (or on failure) it shows the provided
+//   `fallback` (badge card).
+//
+//   TIFF thumbnails are a cached JPEG from the server (see
+//   server/src/services/previewCache.ts) — decoded once, ever, regardless of how
+//   many kiosks/tabs ask for it. PDF thumbnails still decode client-side with
+//   pdf.js (no server-side PDF rendering exists), cached as a data URL per
+//   session so revisiting a document doesn't re-render its first page.
 // ==========================================
 
 const THUMB_TARGET_W = 420; // ~2x the 208px thumbnail slot for crispness
-const THUMB_CACHE = new Map<string, string>();          // url -> jpeg data URL
+const THUMB_CACHE = new Map<string, string>();          // pdf url -> jpeg data URL
 const THUMB_PENDING = new Map<string, Promise<string | null>>();
 
 // ─── Concurrency gate — keep first-page decodes from swamping the main thread ──
@@ -32,6 +37,10 @@ function schedule<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
+function tiffThumbUrl(url: string): string {
+  return `${url.split(/[?#]/)[0]}/preview?w=${THUMB_TARGET_W}`;
+}
+
 async function decodePdfThumb(url: string): Promise<string | null> {
   const [workerMod, pdfjs] = await Promise.all([
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
@@ -51,54 +60,19 @@ async function decodePdfThumb(url: string): Promise<string | null> {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-async function decodeTiffThumb(url: string): Promise<string | null> {
-  const UTIF = (await import('utif')).default;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error('fetch ' + resp.status);
-  const buf = await resp.arrayBuffer();
-  const ifds = UTIF.decode(buf);
-  if (!ifds.length) return null;
-  const ifd = ifds[0];
-  UTIF.decodeImage(buf, ifd, ifds);
-  const rgba = UTIF.toRGBA8(ifd);
-  const w = ifd.width;
-  const h = ifd.height;
-  if (!w || !h) return null;
-
-  const full = document.createElement('canvas');
-  full.width = w;
-  full.height = h;
-  const fctx = full.getContext('2d');
-  if (!fctx) return null;
-  const imageData = fctx.createImageData(w, h);
-  imageData.data.set(rgba);
-  fctx.putImageData(imageData, 0, 0);
-
-  const scale = Math.min(1, THUMB_TARGET_W / w);
-  const tw = Math.max(1, Math.round(w * scale));
-  const th = Math.max(1, Math.round(h * scale));
-  const small = document.createElement('canvas');
-  small.width = tw;
-  small.height = th;
-  const sctx = small.getContext('2d');
-  if (!sctx) return null;
-  sctx.drawImage(full, 0, 0, tw, th);
-  return small.toDataURL('image/jpeg', 0.82);
-}
-
-function getThumb(url: string, kind: 'pdf' | 'tiff'): Promise<string | null> {
+function getPdfThumb(url: string): Promise<string | null> {
   const cached = THUMB_CACHE.get(url);
   if (cached) return Promise.resolve(cached);
   const pending = THUMB_PENDING.get(url);
   if (pending) return pending;
-  const p = schedule(() => (kind === 'pdf' ? decodePdfThumb(url) : decodeTiffThumb(url)))
+  const p = schedule(() => decodePdfThumb(url))
     .then((data) => {
       if (data) THUMB_CACHE.set(url, data);
       THUMB_PENDING.delete(url);
       return data;
     })
     .catch((err) => {
-      console.error('[DocThumbnail] decode failed', kind, url, err);
+      console.error('[DocThumbnail] decode failed', url, err);
       THUMB_PENDING.delete(url);
       return null;
     });
@@ -115,9 +89,15 @@ interface DocThumbnailProps {
 
 export function DocThumbnail(props: DocThumbnailProps) {
   const { url, kind, fallback } = props;
-  const [src, setSrc] = useState<string | null>(() => THUMB_CACHE.get(url) || null);
+  const [src, setSrc] = useState<string | null>(() =>
+    kind === 'tiff' ? tiffThumbUrl(url) : THUMB_CACHE.get(url) || null
+  );
 
   useEffect(() => {
+    if (kind === 'tiff') {
+      setSrc(tiffThumbUrl(url));
+      return;
+    }
     let cancelled = false;
     const cached = THUMB_CACHE.get(url);
     if (cached) {
@@ -125,7 +105,7 @@ export function DocThumbnail(props: DocThumbnailProps) {
       return;
     }
     setSrc(null);
-    getThumb(url, kind).then((data) => {
+    getPdfThumb(url).then((data) => {
       if (!cancelled) setSrc(data);
     });
     return () => {
