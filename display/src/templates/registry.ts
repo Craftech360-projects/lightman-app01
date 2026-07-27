@@ -32,6 +32,7 @@ import { MultiTriggerTemplate } from './custom/custom09-multi-trigger';
 import { Custom10GlobalMapTemplate } from './custom/custom10-wipro-global-map';
 import { ComputersTemplate } from './custom/custom11-computers';
 import { Custom12IpPortfolioTemplate } from './custom/custom12-ip-portfolio';
+import { ArtExplorerTemplate } from './custom/custom13-art-explorer';
 
 // ==========================================
 // Template Imports — Unity / WebGL
@@ -67,6 +68,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   'custom10-wipro-global-map': Custom10GlobalMapTemplate,
   'custom11-computers': ComputersTemplate,
   'custom12-ip-portfolio': Custom12IpPortfolioTemplate,
+  'custom13-art-explorer': ArtExplorerTemplate,
   // Unity / WebGL
   'unity-webgl': UnityWebglTemplate,
 };
