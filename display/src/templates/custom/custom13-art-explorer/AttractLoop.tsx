@@ -1,5 +1,6 @@
 import type { PlaylistItem } from '@/lib/types';
 import { MediaStage } from '@/components/interactive/MediaStage';
+import { T } from './tokens';
 
 // ==========================================
 // AttractLoop — idle auto-play surface.
@@ -23,6 +24,15 @@ export interface AttractLoopProps {
 export function AttractLoop(props: AttractLoopProps) {
   const { item, cycle, backgroundColor, imageDurationSec, documentScrollSpeed, videoLoop, reducedMotion, onComplete } = props;
 
+  // The attract screen is the museum's idle wall: edge-to-edge with no inset and
+  // no caption chrome, so a still reads the same way a video does.
+  //
+  // Stills are deliberately NOT filled (no `fillImages`): objectFit:'cover'
+  // crops whatever doesn't match the screen's aspect ratio, which on a 16:9
+  // wall silently cut 19–23% off the height of ordinary photographs. Artwork
+  // must be shown whole, so images fit ('contain') exactly as the PhotoViewer
+  // shows them — the theme ground fills the remainder. Tall document scans are
+  // unaffected: MediaStage routes those to its full-width auto-pan instead.
   return (
     <div style={{ position: 'absolute', inset: 0, backgroundColor }}>
       <MediaStage
@@ -36,6 +46,9 @@ export function AttractLoop(props: AttractLoopProps) {
         videoLoop={videoLoop}
         reducedMotion={reducedMotion}
         onComplete={onComplete}
+        fullBleed
+        hideCaption
+        documentBackgroundColor={T.surface}
       />
     </div>
   );

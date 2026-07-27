@@ -21,6 +21,8 @@ export interface Theme {
   surface: string;    // cards, sheets, control bars
   frame: string;      // card media well, behind a decoding thumbnail
   scrim: string;      // viewer chrome / overlay scrim
+  /** Bottom-up caption veil over an immersive photo, tinted to the ground. */
+  captionScrim: string;
   /** Optional page-level gradient painted instead of a flat `paper` fill. */
   gradient?: string;
   /** Card shadows are tinted to the ground so they don't read as grey soot. */
@@ -36,6 +38,7 @@ const GREY: Theme = {
   surface: '#FFFFFF',
   frame: '#E8E8EC',
   scrim: 'rgba(17,17,20,0.72)',
+  captionScrim: 'linear-gradient(to top, rgba(17,17,20,0.66), rgba(17,17,20,0))',
   shadowCard: '0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06)',
   shadowCardActive: '0 2px 4px rgba(0,0,0,0.10), 0 16px 40px rgba(0,0,0,0.12)',
 };
@@ -43,14 +46,15 @@ const GREY: Theme = {
 // Warmed so white cards don't read as cold grey against beige: surface, line
 // and ink all shift toward the custom01 bone family rather than staying neutral.
 const WARM: Theme = {
-  paper: '#D2CDC5',
-  ink: '#2A2724',
-  inkMuted: '#6E6960',
-  line: '#D4D0C8',
-  surface: '#FBFAF7',
-  frame: '#E6E2DA',
-  scrim: 'rgba(42,39,36,0.72)',
-  gradient: 'linear-gradient(to top, #C3C7C8 0%, #d1cece 33%, #DEDBD4 100%)',
+  paper: '#CFC7B8',
+  ink: '#2A2419',
+  inkMuted: '#6E6553',
+  line: '#C4BAA6',
+  surface: '#F7F3EA',
+  frame: '#DFD7C6',
+  scrim: 'rgba(42,36,25,0.72)',
+  captionScrim: 'linear-gradient(to top, rgba(42,36,25,0.70), rgba(42,36,25,0))',
+  gradient: 'linear-gradient(to top, #BFB6A3 0%, #CFC7B8 42%, #E2DBCC 100%)',
   shadowCard: '0 1px 2px rgba(60,50,35,0.07), 0 8px 24px rgba(60,50,35,0.09)',
   shadowCardActive: '0 2px 4px rgba(60,50,35,0.12), 0 16px 40px rgba(60,50,35,0.16)',
 };

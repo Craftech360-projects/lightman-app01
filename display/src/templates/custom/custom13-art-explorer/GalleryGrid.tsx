@@ -37,6 +37,7 @@ export function GalleryGrid(props: GalleryGridProps) {
   const containerStyle: React.CSSProperties = {
     position: 'absolute', inset: 0,
     backgroundColor: T.paper,
+    ...(T.gradient ? { backgroundImage: T.gradient } : null),
     display: 'flex', flexDirection: 'column',
     overflow: 'hidden',
   };

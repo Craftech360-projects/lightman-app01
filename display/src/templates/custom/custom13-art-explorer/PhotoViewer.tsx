@@ -131,7 +131,10 @@ export function PhotoViewer(props: PhotoViewerProps) {
   const eyebrow = item ? eyebrowFromItem(item) : '';
 
   return (
-    <div style={{ position: 'absolute', inset: 0, backgroundColor: T.paper, overflow: 'hidden' }}>
+    <div style={{
+      position: 'absolute', inset: 0, backgroundColor: T.paper, overflow: 'hidden',
+      ...(T.gradient ? { backgroundImage: T.gradient } : null),
+    }}>
       <div
         style={{
           position: 'absolute', inset: 0,
@@ -167,7 +170,7 @@ export function PhotoViewer(props: PhotoViewerProps) {
           position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4,
           // Left padding clears the bottom-left Back arrow.
           padding: `${Math.round(56 * scale)}px ${Math.round(40 * scale)}px ${Math.round(34 * scale)}px ${Math.round(108 * scale)}px`,
-          background: 'linear-gradient(to top, rgba(17,17,20,0.66), rgba(17,17,20,0))',
+          background: T.captionScrim,
           display: 'flex', flexDirection: 'column', gap: Math.round(6 * scale),
           pointerEvents: 'none',
         }}>
