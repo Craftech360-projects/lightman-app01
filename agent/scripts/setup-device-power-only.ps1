@@ -7,9 +7,9 @@
 #
 # One-liner usage (when script is hosted):
 #   $env:LIGHTMAN_DEVICE_SLUG='kiosk-01'
-#   # Optional overrides (defaults: kiosk / Light123)
+#   # Optional overrides (defaults: kiosk / Wipro123)
 #   $env:LIGHTMAN_AUTOLOGIN_USERNAME='kiosk'
-#   $env:LIGHTMAN_AUTOLOGIN_PASSWORD='Light123'
+#   $env:LIGHTMAN_AUTOLOGIN_PASSWORD='Wipro123'
 #   irm 'http://192.168.10.100:3401/power.ps1' | iex
 
 param(
@@ -56,7 +56,7 @@ param(
     [string]$AutoLoginUsername = $(if ($env:LIGHTMAN_AUTOLOGIN_USERNAME) { $env:LIGHTMAN_AUTOLOGIN_USERNAME } else { 'kiosk' }),
 
     [Parameter(Mandatory=$false)]
-    [string]$AutoLoginPassword = $(if ($env:LIGHTMAN_AUTOLOGIN_PASSWORD) { $env:LIGHTMAN_AUTOLOGIN_PASSWORD } else { 'Light123' })
+    [string]$AutoLoginPassword = $(if ($env:LIGHTMAN_AUTOLOGIN_PASSWORD) { $env:LIGHTMAN_AUTOLOGIN_PASSWORD } else { 'Wipro123' })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -181,7 +181,7 @@ function Get-AutoLoginConfiguration {
 
     $password = $AutoLoginPassword
     if ($null -eq $password -or $password -eq '') {
-        $password = 'Light123'
+        $password = 'Wipro123'
     }
 
     return @{
@@ -1082,7 +1082,7 @@ $EnableAutoLoginFlag = Convert-PreferenceStringToBool -Value $EnableAutoLogin -D
 $DisableSleepFlag = Convert-PreferenceStringToBool -Value $DisableSleep -DefaultValue $true
 $script:ConfiguredAutoLoginUser = $null
 $autoLoginDisplay = if ($EnableAutoLoginFlag) {
-    if ($AutoLoginUsername) { "$AutoLoginUsername / Light123" } else { 'kiosk / Light123' }
+    if ($AutoLoginUsername) { "$AutoLoginUsername / Wipro123" } else { 'kiosk / Wipro123' }
 } else {
     'skip'
 }

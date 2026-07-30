@@ -496,17 +496,20 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
 
   if (showGuestNames) {
     return (
-      <div style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        backgroundColor: '#ffffff',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        overflow: 'hidden',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}>
+      <div
+        className="guest-names-root"
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          backgroundColor: '#ffffff',
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          overflow: 'hidden',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
         <GuestNamesPanel
           guestNames={guestNames}
           textColor={GUEST_NAMES_TEXT_COLOR}

@@ -552,7 +552,7 @@ export function createApp(): express.Application {
     res.send(`$Server = '${serverUrl}'
 $ErrorActionPreference = 'Continue'
 $KioskUsername = 'kiosk'
-$KioskPassword = 'Light123'
+$KioskPassword = 'Wipro123'
 
 function Ensure-KioskUser {
     $existing = Get-LocalUser -Name $KioskUsername -ErrorAction SilentlyContinue
@@ -1096,7 +1096,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 Write-Host "shellMode set to: $($c.kiosk.shellMode)" -ForegroundColor Green
 # Fix auto-login: use local kiosk login with SSH password
 $KioskUsername = 'kiosk'
-$KioskPassword = 'Light123'
+$KioskPassword = 'Wipro123'
 $winlogon = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'
 $existing = Get-LocalUser -Name $KioskUsername -ErrorAction SilentlyContinue
 if (-not $existing) {

@@ -30,7 +30,7 @@ $GuardianTask  = "LIGHTMAN Guardian"
 $KioskTask     = "LIGHTMAN Kiosk Browser"
 $AgentTask     = "LIGHTMAN Agent"
 $KioskUsername = "kiosk"
-$KioskPassword = "Light123"
+$KioskPassword = "Wipro123"
 $ScriptDir     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $AgentDir      = Split-Path -Parent $ScriptDir
 

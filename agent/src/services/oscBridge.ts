@@ -1,4 +1,5 @@
 import { createSocket, type Socket } from 'dgram';
+import { execFile } from 'child_process';
 import type { WsClient } from './websocket.js';
 import type { Logger } from '../lib/logger.js';
 
@@ -48,6 +49,12 @@ export class OscBridge {
 
     this.logger.info(`[OSC] Starting bridge — listening on UDP ${this.host}:${this.port} for address "${this.address}"`);
 
+    // On Windows the agent runs as a service (session 0), so binding the UDP
+    // socket does NOT raise the interactive "allow on the network" prompt —
+    // inbound packets are silently dropped by Windows Firewall unless an
+    // explicit rule exists. Ensure one so OSC triggers can actually arrive.
+    this.ensureWindowsFirewallRule();
+
     this.socket = createSocket('udp4');
 
     this.socket.on('message', (msg: Buffer) => {
@@ -55,7 +62,7 @@ export class OscBridge {
         const parsed = parseOscMessage(msg);
         if (!parsed) return;
 
-        this.logger.debug(`[OSC] Received: ${parsed.address} args=${JSON.stringify(parsed.args)}`);
+        this.logger.info(`[OSC] Received packet: ${parsed.address} args=${JSON.stringify(parsed.args)} (expecting address "${this.address}" with arg 1)`);
 
         // Match address
         if (parsed.address === this.address) {
@@ -63,7 +70,11 @@ export class OscBridge {
           // Trigger on arg === 1 (int or float)
           if (firstArg === 1 || firstArg === 1.0) {
             this.emitTrigger();
+          } else {
+            this.logger.info(`[OSC] Address matched but arg is ${JSON.stringify(firstArg)} (not 1) — not triggering`);
           }
+        } else {
+          this.logger.info(`[OSC] Address "${parsed.address}" does not match configured "${this.address}" — not triggering`);
         }
       } catch (err) {
         this.logger.debug('[OSC] Failed to parse message:', err);
@@ -98,6 +109,34 @@ export class OscBridge {
 
   isRunning(): boolean {
     return this.running;
+  }
+
+  /**
+   * Ensure a Windows Defender Firewall inbound rule exists for the OSC UDP
+   * port. Idempotent: the old rule (matched by name) is deleted first, then
+   * re-added, so changing the port leaves exactly one rule behind.
+   *
+   * No-op on non-Windows platforms. Fire-and-forget — binding does not depend
+   * on the rule, the rule only governs whether inbound packets are delivered.
+   */
+  private ensureWindowsFirewallRule(): void {
+    if (process.platform !== 'win32') return;
+
+    const ruleName = `LIGHTMAN OSC UDP ${this.port}`;
+    // Delete any stale rule first (harmless if it does not exist), then add.
+    execFile('netsh', ['advfirewall', 'firewall', 'delete', 'rule', `name=${ruleName}`], () => {
+      execFile(
+        'netsh',
+        ['advfirewall', 'firewall', 'add', 'rule', `name=${ruleName}`, 'dir=in', 'action=allow', 'protocol=UDP', `localport=${this.port}`],
+        (err) => {
+          if (err) {
+            this.logger.warn(`[OSC] Failed to add firewall rule for UDP ${this.port} (inbound triggers may be blocked):`, err.message);
+          } else {
+            this.logger.info(`[OSC] Firewall rule ensured: allow inbound UDP ${this.port} ("${ruleName}")`);
+          }
+        }
+      );
+    });
   }
 
   private emitTrigger(): void {

@@ -28,18 +28,35 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
 
   // ---- Trigger handler ----
   const triggerVideo = useCallback(() => {
+    console.log('[OSC] triggerVideo() called');
     const video = videoRef.current;
-    if (!video || blockedRef.current) return;
+    if (!video) {
+      console.warn('[OSC] triggerVideo aborted — video element not ready (videoRef is null)');
+      return;
+    }
+    if (blockedRef.current) {
+      console.log('[OSC] triggerVideo ignored — already playing (blockedRef=true)');
+      return;
+    }
+    if (!video.src) {
+      console.warn('[OSC] triggerVideo — video has no src set (check cfg.videoUrl)');
+    }
 
     blockedRef.current = true;
     setIsPlaying(true);
     setStatus('playing');
     video.currentTime = 0;
-    video.play().catch(() => {
-      blockedRef.current = false;
-      setIsPlaying(false);
-      setStatus('idle');
-    });
+    console.log('[OSC] Calling video.play() on', video.src);
+    video.play()
+      .then(() => {
+        console.log('[OSC] video.play() succeeded — content is playing');
+      })
+      .catch((err) => {
+        console.error('[OSC] video.play() FAILED (likely autoplay blocked or no src):', err);
+        blockedRef.current = false;
+        setIsPlaying(false);
+        setStatus('idle');
+      });
   }, [setStatus]);
 
   // ---- Listen for OSC triggers from agent (via local WS on port 3402) ----
