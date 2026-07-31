@@ -184,12 +184,24 @@ export async function getPlaylist(playlistId: string): Promise<Playlist> {
         itemConfig = null;
       }
     }
+    // Carry the content's own name and type through as metadata fallbacks. The
+    // per-item admin config still wins (it's spread last), but grid-style
+    // templates need *some* label per item — without this a card with no
+    // authored caption renders untitled. contentType also lets getMediaType()
+    // classify documents that the 'image'|'video' wire type can't express.
+    const contentName = typeof content.name === 'string' ? content.name : undefined;
+    const contentType = typeof content.type === 'string' ? content.type : undefined;
+    const metadata: Record<string, unknown> | undefined =
+      contentName || contentType || itemConfig
+        ? { ...(contentName ? { contentName } : {}), ...(contentType ? { contentType } : {}), ...(itemConfig || {}) }
+        : undefined;
+
     return {
       id: String(item.id || ''),
       type: (content.type || 'image') as 'image' | 'video',
       url: String(item.url || ''),
       duration: typeof item.duration === 'number' ? item.duration : undefined,
-      metadata: itemConfig || undefined,
+      metadata,
     };
   });
   return { id: String(raw.id || ''), name: String(raw.name || ''), items };

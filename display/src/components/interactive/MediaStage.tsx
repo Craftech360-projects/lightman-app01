@@ -38,6 +38,16 @@ interface MediaStageProps {
   videoLoop?: boolean;
   reducedMotion: boolean;
   onComplete: () => void;
+  /** Drop the 16px stage inset and render media edge-to-edge. Default keeps the
+   *  c-av02 carousel inset so existing templates are unaffected. */
+  fullBleed?: boolean;
+  /** Fill the stage like video does instead of letterboxing stills. Only
+   *  meaningful with fullBleed. */
+  fillImages?: boolean;
+  /** Hide the caption block (a full-bleed stage has nowhere to put it). */
+  hideCaption?: boolean;
+  /** Ground for the document reader; defaults to white as before. */
+  documentBackgroundColor?: string;
 }
 
 // Caption is the admin-entered per-item caption only (config.caption). No
@@ -65,13 +75,20 @@ export function MediaStage(props: MediaStageProps) {
   // Decide fit-vs-scroll once the image's natural size is known. An image that
   // is meaningfully taller than the stage (e.g. a document scan, a long strip)
   // is shown full-width and scrolled; anything else is fit ('contain').
+  //
+  // The 1.6x margin keeps ordinary portrait photography on the fit path: on a
+  // 16:9 wall a 3:2 portrait shot measures ~0.73 against a 0.73 threshold at
+  // 1.3x, so it sat exactly on the boundary and could pan on one screen while
+  // fitting on another. Document scans (~1.3-1.4 aspect) still clear 0.9 by a
+  // wide margin and pan as intended.
+  const SCROLL_ASPECT_MARGIN = 1.6;
   const measureImg = () => {
     const el = imgScrollRef.current;
     const img = imgRef.current;
     if (!el || !img || !img.naturalWidth || !el.clientWidth) { setImgScroll(false); return; }
     const stageAspect = el.clientHeight / el.clientWidth;
     const imgAspect = img.naturalHeight / img.naturalWidth;
-    setImgScroll(imgAspect > stageAspect * 1.3);
+    setImgScroll(imgAspect > stageAspect * SCROLL_ASPECT_MARGIN);
   };
 
   // Reset the fit/scroll decision whenever the image (or mode) changes, then
@@ -231,9 +248,10 @@ export function MediaStage(props: MediaStageProps) {
   }, [item?.id, mediaType, mode, audioEnabled, props.videoLoop]);
 
   // ─── Styles ──────────────────────────────────────────────────────────────
+  const inset = props.fullBleed ? 0 : INSET;
   const colStyle: React.CSSProperties = {
     position: 'relative', width: '100%', height: '100%', boxSizing: 'border-box',
-    padding: INSET + 'px', backgroundColor, display: 'flex', flexDirection: 'column',
+    padding: inset + 'px', backgroundColor, display: 'flex', flexDirection: 'column',
   };
   const mediaAreaStyle: React.CSSProperties = {
     flex: 1, minHeight: 0, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -254,7 +272,11 @@ export function MediaStage(props: MediaStageProps) {
   };
   const imgStyle: React.CSSProperties = imgScroll
     ? { width: '100%', height: 'auto', display: 'block', userSelect: 'none' }
-    : mediaStyle;
+    : props.fillImages
+      // Match the video path: fill the frame so a full-bleed attract screen has
+      // no letterbox bars around a still.
+      ? { width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none' }
+      : mediaStyle;
   const captionWrapStyle: React.CSSProperties = {
     flexShrink: 0, marginTop: 14, display: 'flex', flexDirection: 'column', gap: 5,
   };
@@ -307,7 +329,7 @@ export function MediaStage(props: MediaStageProps) {
         key={item.id}
         url={item.url}
         kind={mediaType}
-        backgroundColor="#fff"
+        backgroundColor={props.documentBackgroundColor || '#fff'}
         mode={mode}
         scrollSpeed={mode === 'attract' ? docSpeed : 0}
         onComplete={props.onComplete}
@@ -331,7 +353,7 @@ export function MediaStage(props: MediaStageProps) {
   return (
     <div style={colStyle}>
       <div style={mediaAreaStyle}>{mediaArea}</div>
-      {(eyebrow || caption) && (
+      {!props.hideCaption && (eyebrow || caption) && (
         <div style={captionWrapStyle}>
           {eyebrow && <div style={eyebrowStyle}>{eyebrow}</div>}
           {caption && <div style={captionTitleStyle}>{caption}</div>}

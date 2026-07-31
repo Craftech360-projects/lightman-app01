@@ -20,6 +20,7 @@ const TOUCH_HOME_TEMPLATE_TYPES = new Set([
   'app03-touch-carousel',
   'app05-interactive-map',
   'app06-media-browser',
+  'custom13-art-explorer',
   'touch-scroll',
 ]);
 
