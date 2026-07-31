@@ -1,7 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Search, Music, Film, Image, FileText } from 'lucide-react';
 import { formatFileSize } from '../lib/utils';
+import { TiffImage, isTiffUrl } from './TiffImage';
 import type { Content } from '../lib/types';
+
+const isPdfUrl = (url: string | undefined | null): boolean => !!url && /\.pdf($|\?|#)/i.test(url);
 
 interface ContentPickerModalProps {
   contentItems: Content[];
@@ -155,7 +158,13 @@ export function ContentPickerModal({ contentItems, onConfirm, onClose }: Content
               {/* Thumbnail */}
               <div className="w-10 h-10 rounded overflow-hidden bg-surface-100 shrink-0 flex items-center justify-center">
                 {item.type === 'image' ? (
-                  <img src={item.url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                  isTiffUrl(item.url) ? (
+                    <TiffImage url={item.url} alt="" className="w-full h-full object-cover" maxSize={128} />
+                  ) : (
+                    <img src={item.url} alt="" className="w-full h-full object-cover" loading="lazy" />
+                  )
+                ) : isPdfUrl(item.url) ? (
+                  <span className="text-[9px] font-bold text-red-500">PDF</span>
                 ) : item.type === 'video' ? (
                   <Film className="h-4 w-4 text-blue-400" />
                 ) : (

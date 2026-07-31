@@ -37,6 +37,7 @@ import {
   Film,
   Globe,
   Monitor,
+  BarChart3,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -224,6 +225,15 @@ const TEMPLATE_META: Record<string, {
     gradientTo: 'to-slate-600',
     description: 'Fit-to-height SVG banner that auto-scrolls horizontally in a seamless loop.',
   },
+  'custom12-ip-portfolio': {
+    label: 'IP PORTFOLIO',
+    shortLabel: 'IP Portfolio Dashboard',
+    icon: BarChart3,
+    color: '#7c3aed',
+    gradientFrom: 'from-violet-500',
+    gradientTo: 'to-purple-600',
+    description: 'Patents & IP-assets dashboard driven by CSV imports.',
+  },
 };
 
 function getTemplateMeta(type: string) {
@@ -259,7 +269,7 @@ const TEMPLATE_GROUPS = [
   },
   {
     group: 'Custom',
-    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers'],
+    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers', 'custom12-ip-portfolio'],
   },
   {
     group: 'WebGL',
@@ -279,7 +289,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'app03-touch-carousel': { _timelineItems: [], defaultDuration: 8, transition: 'dissolve', transitionDuration: 500, fit: 'cover', backgroundColor: '#000000', shuffle: false, loop: true, displayMode: 'carousel', carouselTimeout: 5, inactivityTimeout: 30, carouselHeight: 100, showCaptions: false, captionPosition: 'bottom', audioOutput: 'none', controllerId: '', idle: null, schedule: null },
   'app04-media-loop': { videoUrl: '', mode: 'video-loop', muted: false, volume: 100, fit: 'cover', backgroundColor: '#000000', fadeType: 'fade-black', pauseDuration: 0, slideInterval: 8, audioOutput: 'screen', subtitlesEnabled: false, subtitlesUrl: '', idle: null, schedule: null },
   'app05-interactive-map': { mapImageUrl: '', inactivityTimeout: 60, hotspots: [], sections: [], showYouAreHere: true, youAreHereLabel: 'You Are Here', youAreHereX: 50, youAreHereY: 50, showTimeEstimates: true, showAnimatedPathways: false, idle: null },
-  'app06-media-browser': { _selectedContentIds: [], inactivityTimeout: 30, layout: 'grid', searchEnabled: false, audioEnabled: false, pdfEnabled: false, videoEnabled: true, audioOutput: 'none', controllerId: '', idle: null },
+  'app06-media-browser': { _selectedContentIds: [], _documents: [], _timelineItems: [], inactivityTimeout: 30, layout: 'grid', searchEnabled: false, audioEnabled: false, pdfEnabled: false, videoEnabled: true, documentHomeTimeoutSec: 30, audioOutput: 'none', controllerId: '', idle: null },
   'app08-quote-scroll': { quotes: [], scrollSpeed: 40, searchEnabled: true, searchInactivityTimeout: 30, backgroundColor: '#0f172a', textColor: '#f8fafc', accentColor: '#c3b47d', quoteFontSizeRem: 2.6 },
   'proximity': { controllerId: '', activationDistance: 100, deactivationDelay: 3000, contentType: 'video', videoUrl: '', imageUrl: '', fit: 'cover', backgroundColor: '#000000', triggerMode: 'touch', idle: null },
   'touch-scroll': { _timelineItems: [], autoScroll: true, autoScrollSpeed: 30, inactivityTimeout: 30, fit: 'contain', backgroundColor: '#000000', idle: null },
@@ -316,6 +326,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
   'custom10-wipro-global-map': {},
   'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, hotspots: [] },
+  'custom12-ip-portfolio': { maxTechnologyBars: 18 },
   'unity-webgl': { buildId: '', backgroundColor: '#000000', content: {} },
   'diagnostics': {},
 };
@@ -848,7 +859,14 @@ export function AppEditorPage() {
       }
 
       const selectedContentIds = finalConfig._selectedContentIds as string[] | undefined;
-      if ((templateType === 'media-explorer' || templateType === 'app06-media-browser') && selectedContentIds && selectedContentIds.length > 0) {
+      const isBrowserTemplate = templateType === 'media-explorer' || templateType === 'app06-media-browser';
+      // app06 combined mode: standalone carousel media comes from _selectedContentIds,
+      // and documents authored via the Document Builder come from _timelineItems (each
+      // page tagged with documentIndex/documentCaption/documentSourceLabel). Both are
+      // written into the SAME playlist — media first, then document pages.
+      const browserFlatIds = selectedContentIds || [];
+      const browserDocItems = isBrowserTemplate ? (timelineItems || []) : [];
+      if (isBrowserTemplate && (browserFlatIds.length > 0 || browserDocItems.length > 0)) {
         const batchPlaylistQuery = '?skip_app_refresh=true';
         const existingPlaylistId = finalConfig.playlistId as string | undefined;
         let playlistId: string;
@@ -870,21 +888,44 @@ export function AppEditorPage() {
         const duration = (finalConfig.defaultDuration as number) || 8;
         const transition = (finalConfig.transition as string) || 'fade';
         const captions = (finalConfig._captions as Record<string, string> | undefined) || {};
-        for (let i = 0; i < selectedContentIds.length; i++) {
-          const cid = selectedContentIds[i];
-          const itemPayload: Record<string, unknown> = { content_id: cid, position: i, duration_sec: duration, transition };
+        let position = 0;
+        // 1) Standalone carousel media (with per-item captions).
+        for (let i = 0; i < browserFlatIds.length; i++) {
+          const cid = browserFlatIds[i];
+          const itemPayload: Record<string, unknown> = { content_id: cid, position: position++, duration_sec: duration, transition };
           const cap = captions[cid];
           if (typeof cap === 'string' && cap.trim()) itemPayload.config = { caption: cap.trim() };
           await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, itemPayload);
         }
+        // 2) Document pages — carry documentIndex metadata so the display groups them
+        //    into documents that open the splitscreen reader.
+        for (let i = 0; i < browserDocItems.length; i++) {
+          const item = browserDocItems[i];
+          const itemPayload: Record<string, unknown> = {
+            content_id: item.contentId,
+            position: position++,
+            duration_sec: item.duration,
+            transition: item.transition,
+          };
+          const cfg: Record<string, unknown> = {};
+          if (item.documentIndex !== undefined) cfg.documentIndex = item.documentIndex;
+          if (item.documentCaption !== undefined) cfg.documentCaption = item.documentCaption;
+          if (item.documentSourceLabel !== undefined) cfg.documentSourceLabel = item.documentSourceLabel;
+          if (Object.keys(cfg).length > 0) itemPayload.config = cfg;
+          await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, itemPayload);
+        }
         finalConfig = { ...finalConfig, playlistId };
-        // Keep _selectedContentIds / _captions in the saved config so the editor
-        // still shows the selection + captions after a save (the playlist is the
-        // display's source of truth; these mirror it for the admin UI).
+        // Keep _selectedContentIds / _captions / _documents / _timelineItems in the saved
+        // config so the editor still shows the media + documents after a save (the playlist
+        // is the display's source of truth; these mirror it for the admin UI).
       }
 
       delete (finalConfig as Record<string, unknown>)._appName;
-      delete (finalConfig as Record<string, unknown>)._documents;
+      // app06 keeps _documents / _timelineItems in its saved config so the editor
+      // repopulates the Document Builder on reload (mirrors _selectedContentIds).
+      if (templateType !== 'app06-media-browser') {
+        delete (finalConfig as Record<string, unknown>)._documents;
+      }
       if (finalConfig.idle === null) delete (finalConfig as Record<string, unknown>).idle;
       if (finalConfig.schedule === null) delete (finalConfig as Record<string, unknown>).schedule;
 

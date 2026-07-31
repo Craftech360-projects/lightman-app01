@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { ContentPickerModal } from '../ContentPickerModal';
 import { SearchableContentPicker, SearchableContentMultiPicker } from '../SearchableContentPicker';
 import { useAuthStore } from '../../stores/auth';
+import { TiffImage, isTiffUrl } from '../TiffImage';
 import type { Content, Exhibition } from '../../lib/types';
 
 // ==========================================
@@ -519,7 +520,8 @@ const thumbCache = new Map<string, string>(); // src → objectURL or original s
 
 const LazyThumb = memo(function LazyThumb({ src, alt }: { src: string; alt?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [blobUrl, setBlobUrl] = useState<string | null>(thumbCache.get(src) ?? null);
+  const isTiff = isTiffUrl(src);
+  const [blobUrl, setBlobUrl] = useState<string | null>(isTiff ? null : thumbCache.get(src) ?? null);
   const [visible, setVisible] = useState(false);
 
   // IntersectionObserver — only start loading when scrolled into view
@@ -534,9 +536,10 @@ const LazyThumb = memo(function LazyThumb({ src, alt }: { src: string; alt?: str
     return () => observer.disconnect();
   }, [blobUrl]);
 
-  // Fetch + cache once visible
+  // Fetch + cache once visible (browsers can't render TIFF via <img>/blob directly —
+  // TiffImage points at the server's cached JPEG preview instead, see TiffImage.tsx)
   useEffect(() => {
-    if (!visible || blobUrl) return;
+    if (isTiff || !visible || blobUrl) return;
     let cancelled = false;
     fetch(src)
       .then((r) => r.blob())
@@ -551,7 +554,19 @@ const LazyThumb = memo(function LazyThumb({ src, alt }: { src: string; alt?: str
         if (!cancelled) { thumbCache.set(src, src); setBlobUrl(src); }
       });
     return () => { cancelled = true; };
-  }, [visible, src, blobUrl]);
+  }, [isTiff, visible, src, blobUrl]);
+
+  if (isTiff) {
+    return (
+      <div ref={containerRef} className="w-full h-full">
+        {visible ? (
+          <TiffImage url={src} alt={alt} className="w-full h-full object-cover" maxSize={160} />
+        ) : (
+          <div className="w-full h-full bg-surface-200 animate-pulse" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div ref={containerRef} className="w-full h-full">
