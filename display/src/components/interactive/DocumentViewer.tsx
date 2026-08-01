@@ -3,8 +3,9 @@ import type { WheelEvent as ReactWheelEvent, TouchEvent as ReactTouchEvent } fro
 import type { PlaylistItem } from '@/lib/types';
 import { renderAsteriskBold } from '@/lib/richText';
 import { TiffImage, isTiffUrl } from '@/components/TiffImage';
-import { PdfImage, isPdfUrl, loadPdfPages } from '@/components/PdfImage';
+import { PdfImage, isPdfUrl, subscribePdfPages, type PdfPagesState } from '@/components/PdfImage';
 import { getMediaType } from '@/lib/mediaType';
+import { HomeButton } from '@/components/interactive/HomeButton';
 
 /**
  * DocumentViewer — Splitscreen document reader for C-AV03 and similar installations.
@@ -47,6 +48,17 @@ interface DocumentViewerProps {
   /** If provided, the Home button (and return-home idle timer) call this instead of
    *  returning to the internal document homepage — lets a parent reclaim the surface. */
   onExit?: () => void;
+  /** Replaces the built-in top-left home button with the embedding template's own
+   *  control, positioned against the reader panel. Lets a template that already has
+   *  a home button on its other surfaces present ONE icon in ONE place everywhere,
+   *  instead of the reader introducing a second convention. Receives the same exit
+   *  handler the built-in button uses. Omit to keep the built-in button. */
+  renderHome?: (exit: () => void) => React.ReactNode;
+  /** CSS colour for a hairline around each page in the reader (and the overview
+   *  thumbnail). A scanned page is usually white-on-white against the reader's
+   *  white panel, so without this its edges — and the seam between two stacked
+   *  pages — are invisible. Omit to keep the original borderless look. */
+  pageBorder?: string;
 }
 
 interface DocumentGroup {
@@ -58,14 +70,24 @@ interface DocumentGroup {
 
 type ViewState = 'homepage' | 'selecting' | 'reading';
 
-// One rendered page in the reader. A PDF is decoded once into per-page JPEG data
-// URLs (kind 'image'); until that finishes it shows a single 'pdfLoading' / 'pdfError'
-// placeholder. Images/videos/TIFFs map straight through.
+// One rendered page in the reader. A PDF is decoded once into per-page JPEG blob
+// URLs (kind 'image') and those arrive one at a time; a page still in the queue
+// holds an empty 'pdfPending' slot at the right aspect ratio. Before the page
+// count is even known there's a single 'pdfLoading' / 'pdfError' placeholder.
+// Images/videos/TIFFs map straight through.
 interface VisualPage {
   key: string;
-  kind: 'image' | 'video' | 'tiff' | 'pdfLoading' | 'pdfError';
+  kind: 'image' | 'video' | 'tiff' | 'pdfPending' | 'pdfLoading' | 'pdfError';
   url: string;
+  /** height / width, for a page whose slot must be reserved before it decodes */
+  aspect?: number;
 }
+
+// Render width for reader pages. Tall enough for the 3× pinch zoom on a 4K
+// panel without making each page's decode the thing the visitor waits on.
+const PDF_PAGE_WIDTH = 1600;
+// A4 portrait — the fallback shape for a pending page before page 1 is measured.
+const DEFAULT_PAGE_RATIO = '1 / 1.4142';
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
@@ -173,6 +195,8 @@ function DocumentViewer(props: DocumentViewerProps) {
   const backgroundColor = props.backgroundColor;
   const onActivity = props.onActivity;
   const onExit = props.onExit;
+  const pageBorder = props.pageBorder;
+  const renderHome = props.renderHome;
   const homeIdleMs = Math.max(30, Number(props.homeTimeoutSec || 60)) * 1000;
 
   const documents = useMemo(() => { return groupIntoDocuments(items); }, [items]);
@@ -184,10 +208,10 @@ function DocumentViewer(props: DocumentViewerProps) {
   const [zoom, setZoom] = useState(1);
   const [viewportRect, setViewportRect] = useState({ left: 0, top: 0, width: 100, height: 100 });
   const [overlayBox, setOverlayBox] = useState({ left: 0, top: 0, width: 0, height: 0, visible: false });
-  // A document page can be a PDF, which is itself multi-page. We decode it ONCE
-  // into per-page images (see loadPdfPages) and cache them here, keyed by URL.
-  const [pdfPages, setPdfPages] = useState<Record<string, string[]>>({});
-  const [pdfError, setPdfError] = useState<Record<string, boolean>>({});
+  // A document page can be a PDF, which is itself multi-page. It's decoded ONCE
+  // (see subscribePdfPages) and streamed in page by page; this holds the latest
+  // progress per URL.
+  const [pdfState, setPdfState] = useState<Record<string, PdfPagesState>>({});
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -206,23 +230,36 @@ function DocumentViewer(props: DocumentViewerProps) {
   const currentDoc = documents[activeDocIndex] || documents[0];
 
   // Flatten the active document into individually-rendered visual pages. Images,
-  // videos and TIFFs map 1:1; a PDF expands into one image per decoded page (or a
-  // single loading/error placeholder until loadPdfPages resolves).
+  // videos and TIFFs map 1:1; a PDF expands into one image per page it has
+  // finished decoding, plus a reserved empty slot for each page still in the
+  // queue. Reserving the slots keeps the scroll height, the page counter and the
+  // overview panel honest from the moment page 1 lands, instead of the document
+  // growing under the visitor's finger as pages trickle in.
   const visualPages = useMemo<VisualPage[]>(() => {
     const out: VisualPage[] = [];
     if (!currentDoc) return out;
     currentDoc.pages.forEach((page, pi) => {
       const kind = getMediaType(page); // 'image' | 'video' | 'pdf' | 'tiff'
       if (kind === 'pdf') {
-        const decoded = pdfPages[page.url];
-        if (decoded && decoded.length) {
-          decoded.forEach((dataUrl, k) => {
-            out.push({ key: page.id + '-pdf-' + k, kind: 'image', url: dataUrl });
-          });
-        } else {
+        const state = pdfState[page.url];
+        const decoded = state ? state.pages : [];
+        decoded.forEach((blobUrl, k) => {
+          out.push({ key: page.id + '-pdf-' + k, kind: 'image', url: blobUrl });
+        });
+        if (state && state.total > decoded.length) {
+          for (let k = decoded.length; k < state.total; k++) {
+            out.push({
+              key: page.id + '-pdf-' + k,
+              kind: state.failed ? 'pdfError' : 'pdfPending',
+              url: page.url,
+              aspect: state.aspect,
+            });
+          }
+        } else if (!decoded.length) {
+          // Page count not known yet (or the file failed before it was).
           out.push({
             key: page.id + '-pdf-state',
-            kind: pdfError[page.url] ? 'pdfError' : 'pdfLoading',
+            kind: state && state.failed ? 'pdfError' : 'pdfLoading',
             url: page.url,
           });
         }
@@ -231,28 +268,26 @@ function DocumentViewer(props: DocumentViewerProps) {
       }
     });
     return out;
-  }, [currentDoc, pdfPages, pdfError]);
+  }, [currentDoc, pdfState]);
 
   const totalPages = visualPages.length;
 
-  // Decode any PDF pages in the active document exactly once (loadPdfPages caches,
-  // so re-entry / re-render is instant and never re-downloads the file).
+  // Stream in any PDF pages in the active document. The decode is shared and
+  // cached per URL, so re-entry is instant and the file is never re-downloaded;
+  // each page appears as soon as it is rasterised rather than after the last one.
   useEffect(() => {
     if (!currentDoc) return;
-    let cancelled = false;
+    const unsubs: Array<() => void> = [];
     currentDoc.pages.forEach((page) => {
       if (getMediaType(page) !== 'pdf') return;
-      if (pdfPages[page.url] || pdfError[page.url]) return;
-      loadPdfPages(page.url, 1600)
-        .then((pages) => {
-          if (!cancelled) setPdfPages((prev) => (prev[page.url] ? prev : { ...prev, [page.url]: pages }));
+      unsubs.push(
+        subscribePdfPages(page.url, PDF_PAGE_WIDTH, (state) => {
+          setPdfState((prev) => ({ ...prev, [page.url]: state }));
         })
-        .catch(() => {
-          if (!cancelled) setPdfError((prev) => ({ ...prev, [page.url]: true }));
-        });
+      );
     });
-    return () => { cancelled = true; };
-  }, [currentDoc, pdfPages, pdfError]);
+    return () => { unsubs.forEach((off) => { off(); }); };
+  }, [currentDoc]);
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -812,7 +847,6 @@ function DocumentViewer(props: DocumentViewerProps) {
         .doc-scroll-panel::-webkit-scrollbar-track { background: transparent; }\
         .doc-scroll-panel::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 4px; }\
         .doc-scroll-panel::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.25); }\
-        .doc-home-btn:hover { background-color: rgba(0,0,0,0.65) !important; }\
       '}</style>
 
       {/* ── LEFT PANEL: Scrollable zoomed reader ── */}
@@ -822,27 +856,9 @@ function DocumentViewer(props: DocumentViewerProps) {
         position: 'relative',
         borderRight: '1px solid #e0e0e0',
       }}>
-        {/* Home button */}
-        <div
-          className="doc-home-btn"
-          onClick={handleExit}
-          style={{
-            position: 'absolute', top: 36, left: 36, zIndex: 30,
-            width: 48, height: 48, borderRadius: 24,
-            backgroundColor: 'rgba(0,0,0,0.50)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer',
-            transition: 'background-color 200ms',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-          }}
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M3 12L5 10M5 10L12 3L19 10M5 10V20C5 20.55 5.45 21 6 21H9M19 10L21 12M19 10V20C19 20.55 18.55 21 18 21H15M9 21C9.55 21 10 20.55 10 20V16C10 15.45 10.45 15 11 15H13C13.55 15 14 15.45 14 16V20C14 20.55 14.45 21 15 21M9 21H15"
-              stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-            />
-          </svg>
-        </div>
+        {/* Home button — the embedding template's own control when it supplies one,
+            so the reader doesn't introduce a second icon/position for "leave". */}
+        {renderHome ? renderHome(handleExit) : <HomeButton onHome={handleExit} />}
 
         {/* Scrollable content — all pages stacked vertically */}
         <div
@@ -868,7 +884,20 @@ function DocumentViewer(props: DocumentViewerProps) {
                 <div
                   key={vp.key}
                   ref={(el) => { pageRefs.current[idx] = el; }}
-                  style={{ width: '100%' }}
+                  style={{
+                    width: '100%',
+                    // border-box so the framed page still spans the zoom width
+                    // exactly; the gap keeps two pages' borders from reading as
+                    // one thick rule. offsetTop/offsetHeight (used to track the
+                    // viewport) stay correct with both.
+                    ...(pageBorder
+                      ? {
+                          border: `1px solid ${pageBorder}`,
+                          boxSizing: 'border-box' as const,
+                          marginBottom: idx === visualPages.length - 1 ? 0 : 10,
+                        }
+                      : null),
+                  }}
                 >
                   {vp.kind === 'video' ? (
                     <video
@@ -883,6 +912,14 @@ function DocumentViewer(props: DocumentViewerProps) {
                         pointerEvents: 'none',
                       }}
                     />
+                  ) : vp.kind === 'pdfPending' ? (
+                    // Reserved slot for a page still decoding — sized from page 1
+                    // so nothing below it jumps when the real page drops in.
+                    <div style={{
+                      width: '100%',
+                      aspectRatio: vp.aspect ? String(1 / vp.aspect) : DEFAULT_PAGE_RATIO,
+                      backgroundColor: '#fbfbfb',
+                    }} />
                   ) : vp.kind === 'pdfLoading' || vp.kind === 'pdfError' ? (
                     <div style={{
                       width: '100%', height: 420, display: 'flex',
@@ -973,10 +1010,14 @@ function DocumentViewer(props: DocumentViewerProps) {
                 maxHeight: '100%',
                 objectFit: 'contain',
                 display: 'block',
-                border: '1px solid #d0d0d0',
+                border: `1px solid ${pageBorder || '#d0d0d0'}`,
               };
               if (!overviewVp) return null;
-              if (overviewVp.kind === 'pdfLoading' || overviewVp.kind === 'pdfError') return null;
+              if (
+                overviewVp.kind === 'pdfPending'
+                || overviewVp.kind === 'pdfLoading'
+                || overviewVp.kind === 'pdfError'
+              ) return null;
               return overviewVp.kind === 'tiff' ? (
                 <TiffImage
                   ref={overviewImgRef}

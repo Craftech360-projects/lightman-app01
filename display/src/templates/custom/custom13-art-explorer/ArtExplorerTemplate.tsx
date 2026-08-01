@@ -15,6 +15,7 @@ import type { GridEntry } from './GalleryGrid';
 import { PhotoViewer } from './PhotoViewer';
 import { VideoViewer } from './VideoViewer';
 import { AttractLoop } from './AttractLoop';
+import { HomeButton } from './ViewerChrome';
 import type { ArtExplorerConfig } from './types';
 
 // ==========================================
@@ -266,6 +267,10 @@ export function ArtExplorerTemplate({ config, instanceId }: Props) {
 
   const galleryTitle = config.name || 'Gallery';
   const imageSec = attractItem?.duration && attractItem.duration > 0 ? attractItem.duration : DEFAULT_IMAGE_SEC;
+  const attractTransition = config.transition || 'fade';
+  const attractTransitionMs = Number.isFinite(Number(config.transitionDuration))
+    ? Math.max(0, Number(config.transitionDuration))
+    : 600;
 
   // Resolve the document(s) to read.
   const readingPages: PlaylistItem[] | null =
@@ -284,6 +289,9 @@ export function ArtExplorerTemplate({ config, instanceId }: Props) {
           documentScrollSpeed={config.documentScrollSpeed}
           videoLoop={standaloneItems.length <= 1}
           reducedMotion={reducedMotion}
+          scale={scale}
+          transition={attractTransition}
+          transitionMs={attractTransitionMs}
           onComplete={advanceAttract}
         />
       )}
@@ -333,6 +341,8 @@ export function ArtExplorerTemplate({ config, instanceId }: Props) {
           initialState="reading"
           initialDocIndex={0}
           onExit={backToGrid}
+          pageBorder={T.line}
+          renderHome={(exit) => <HomeButton scale={scale} onHome={exit} />}
         />
       )}
 

@@ -39,6 +39,7 @@ const TEMPLATE_TYPES = [
   'custom10-wipro-global-map',
   'custom11-computers',
   'custom12-ip-portfolio',
+  'custom13-art-explorer',
   // Unity / WebGL builds hosted from the CMS builds/ folder
   'unity-webgl',
 ] as const;

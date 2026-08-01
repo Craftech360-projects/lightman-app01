@@ -298,7 +298,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'app03-touch-carousel': { _timelineItems: [], defaultDuration: 8, transition: 'dissolve', transitionDuration: 500, fit: 'cover', backgroundColor: '#000000', shuffle: false, loop: true, displayMode: 'carousel', carouselTimeout: 5, inactivityTimeout: 30, carouselHeight: 100, showCaptions: false, captionPosition: 'bottom', audioOutput: 'none', controllerId: '', idle: null, schedule: null },
   'app04-media-loop': { videoUrl: '', mode: 'video-loop', muted: false, volume: 100, fit: 'cover', backgroundColor: '#000000', fadeType: 'fade-black', pauseDuration: 0, slideInterval: 8, audioOutput: 'screen', subtitlesEnabled: false, subtitlesUrl: '', idle: null, schedule: null },
   'app05-interactive-map': { mapImageUrl: '', inactivityTimeout: 60, hotspots: [], sections: [], showYouAreHere: true, youAreHereLabel: 'You Are Here', youAreHereX: 50, youAreHereY: 50, showTimeEstimates: true, showAnimatedPathways: false, idle: null },
-  'app06-media-browser': { _selectedContentIds: [], _documents: [], _timelineItems: [], inactivityTimeout: 30, layout: 'grid', searchEnabled: false, audioEnabled: false, pdfEnabled: false, videoEnabled: true, documentHomeTimeoutSec: 30, audioOutput: 'none', controllerId: '', idle: null },
+  'app06-media-browser': { _selectedContentIds: [], _documents: [], _timelineItems: [], inactivityTimeout: 30, layout: 'grid', searchEnabled: false, audioEnabled: false, pdfEnabled: false, videoEnabled: true, transition: 'fade', transitionDuration: 500, documentHomeTimeoutSec: 30, audioOutput: 'none', controllerId: '', idle: null },
   'app08-quote-scroll': { quotes: [], scrollSpeed: 40, searchEnabled: true, searchInactivityTimeout: 30, backgroundColor: '#0f172a', textColor: '#f8fafc', accentColor: '#c3b47d', quoteFontSizeRem: 2.6 },
   'proximity': { controllerId: '', activationDistance: 100, deactivationDelay: 3000, contentType: 'video', videoUrl: '', imageUrl: '', fit: 'cover', backgroundColor: '#000000', triggerMode: 'touch', idle: null },
   'touch-scroll': { _timelineItems: [], autoScroll: true, autoScrollSpeed: 30, inactivityTimeout: 30, fit: 'contain', backgroundColor: '#000000', idle: null },
@@ -336,7 +336,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom10-wipro-global-map': {},
   'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, hotspots: [] },
   'custom12-ip-portfolio': { maxTechnologyBars: 18 },
-  'custom13-art-explorer': { _selectedContentIds: [], _captions: {}, _categories: {}, inactivityTimeout: 30, gridColumns: 0, audioEnabled: false, documentScrollSpeed: 40, documentHomeTimeoutSec: 60, idle: null },
+  'custom13-art-explorer': { _selectedContentIds: [], _captions: {}, _categories: {}, inactivityTimeout: 30, gridColumns: 0, audioEnabled: false, transition: 'fade', transitionDuration: 600, documentScrollSpeed: 40, documentHomeTimeoutSec: 60, idle: null },
   'unity-webgl': { buildId: '', backgroundColor: '#000000', content: {} },
   'diagnostics': {},
 };

@@ -19,13 +19,20 @@ GRID ──tap doc────▶ READING ──back/idle──▶ GRID
 (30s no touch anywhere) ─────────────────▶ ATTRACT
 ```
 
-- **ATTRACT** — full-screen auto-play loop over the standalone media, clean with
-  no overlay chrome. Reuses `MediaStage` in `attract` mode, so the hard-won
+- **ATTRACT** — full-screen auto-play loop over the standalone media, with the
+  item's title + category eyebrow over a bottom scrim (same treatment as the
+  PHOTO and VIDEO viewers, so photos, videos and documents all name themselves
+  identically). Reuses `MediaStage` in `attract` mode, so the hard-won
   behaviours (tall-image auto-scroll, the four-way robust video auto-advance,
-  PDF/TIFF auto-scroll) are inherited rather than reimplemented.
+  PDF/TIFF auto-scroll) are inherited rather than reimplemented; its own caption
+  block stays off via `hideCaption` because it renders *below* the media and
+  only for stills. Item-to-item swaps run through `StageTransition`.
 - **GRID** — the browse home: a responsive grid of cards (4:3 frame, title +
-  category eyebrow) above optional category filter chips. Video and document
-  cards carry a small icon-only marker; photo cards carry none.
+  category eyebrow) above optional category filter chips. **Every** card carries
+  an icon-only type marker — one per media type: image, video, audio, PDF, scan
+  (TIFF), multi-page document — so a tap is predictable before the thumbnail
+  decodes. Audio is detected in `GalleryCard` rather than by `getMediaType`,
+  which has no audio kind and would otherwise classify an MP3 as an image.
 - **PHOTO** — immersive photo with pinch/double-tap zoom (1×–4×), pan while
   zoomed, and swipe left/right to the prev/next photo when not zoomed.
 - **VIDEO** — clean fullscreen playback, shown `contain` so nothing is cropped.
@@ -34,7 +41,12 @@ GRID ──tap doc────▶ READING ──back/idle──▶ GRID
 - **READING** — the existing splitscreen `DocumentViewer`, opened straight into
   the reader. Works for both multi-page grouped documents (`metadata.documentIndex`)
   and a standalone PDF/TIFF (which `groupIntoDocuments` turns into a 1-page group;
-  `loadPdfPages` then expands the PDF into all its pages).
+  `subscribePdfPages` then expands the PDF into all its pages). Pages **stream
+  in one at a time** rather than appearing together at the end, and pdf.js
+  range-fetches the file, so a 40-page museum scan is readable in about a second
+  instead of after the whole document has downloaded and rasterised. Pages still
+  in the queue hold an empty slot at page 1's aspect ratio, so the scrollbar,
+  the page counter and the overview panel are correct from the start.
 
 ## Files
 
@@ -42,25 +54,41 @@ GRID ──tap doc────▶ READING ──back/idle──▶ GRID
 |------|------|
 | `ArtExplorerTemplate.tsx` | Mode state machine, playlist/idle/heartbeat wiring, content splitting |
 | `GalleryGrid.tsx` | Browse home — header, category chips, responsive card grid |
-| `GalleryCard.tsx` | One card — per-type thumbnail decoding, type badge, title |
+| `GalleryCard.tsx` | One card — per-type thumbnail decoding, type badge (image/video/audio/PDF/scan/document), title |
 | `PhotoViewer.tsx` | Zoomable/pannable photo with swipe navigation |
 | `VideoViewer.tsx` | Clean fullscreen playback (Back only, returns to grid on end) |
 | `AttractLoop.tsx` | Idle auto-play surface (wraps `MediaStage`) |
-| `ViewerChrome.tsx` | Shared Back button + prev/next arrows |
+| `ViewerChrome.tsx` | The one Home button + prev/next arrows |
 | `tokens.ts` | Editorial palette, motion, fonts, fluid 4K `uiScale()` |
 | `types.ts` | `ArtExplorerConfig` |
+
+## One way out
+
+Every surface a visitor can get stuck on — PHOTO, VIDEO, READING — carries the
+**same** `HomeButton`, and it isn't this template's own: `ViewerChrome`
+re-exports the project-wide `components/interactive/HomeButton` (house glyph,
+dark scrim circle, top-left), so the reader, the media browser and these viewers
+all show one control. `scale` sizes it for 4K panels. Not a chevron, because
+`NavArrow` already owns the left/right chevrons and a corner chevron read as
+"previous" rather than "leave".
+
+`DocumentViewer` renders that same button by default; this template still passes
+`renderHome` so the reader's copy picks up `uiScale()`. `HOME_CLEARANCE` exports
+the vertical space it occupies for any surface that needs to keep top content
+clear of it.
 
 ## Reused (not rebuilt)
 
 `VideoPlayer` (core) · `DocumentViewer` + `groupIntoDocuments` · `ScrollableDocument`/`prefetchDocument` ·
-`MediaStage` · `PdfImage`/`loadPdfPages` · `TiffImage` · `getMediaType` ·
+`MediaStage` · `StageTransition` · `PdfImage`/`loadPdfPages` · `TiffImage` · `getMediaType` ·
 `usePlaylist` · `useIdleTimer` · `useHeartbeat` · `useContentUpdates` · `IdleScreen`
 
 ## Design
 
 Editorial / gallery-white — paper `#FAFAFA`, gallery-black `#111114` ink,
-hairline `#E4E4E7` rules, generous whitespace, 2px card radius, subtle lift.
-See `tokens.ts`.
+hairline `#E4E4E7` rules, generous whitespace, 10px card radius (the card clips
+its `cover` thumbnail, so that radius is what shows on the media corners), subtle
+lift. See `tokens.ts`.
 
 Fonts follow the project rule: **Cabinet Grotesk** for headings/titles/labels,
 **General Sans** for body. Both applied via the `--app-font-family` CSS var,
@@ -82,6 +110,8 @@ from `app06-media-browser` keeps working with its existing admin fields.
 | `categories` | filter chips; derived from `metadata.category` when omitted |
 | `backgroundColor` | default paper `#FAFAFA` |
 | `audioEnabled` | video starts unmuted in the viewer when true |
+| `transition` | attract item-to-item swap: `fade` (default) · `dissolve` · `slide-left` · `slide-right` · `none` |
+| `transitionDuration` | ms for that swap; default 600 |
 | `documentScrollSpeed` | px/sec doc auto-scroll in attract; 0 disables |
 | `documentHomeTimeoutSec` | idle secs before the doc reader returns |
 | `gridColumns` | fixed column count; omit/0 for auto-fill |

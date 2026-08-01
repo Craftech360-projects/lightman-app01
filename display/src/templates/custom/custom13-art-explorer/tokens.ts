@@ -71,7 +71,10 @@ export function bgVariantFromUrl(): BgVariant {
 // threading a theme prop through the whole tree.
 export const T: Theme = THEMES[bgVariantFromUrl()];
 
-export const RADIUS = { card: 2, chip: 999, control: 8 } as const;
+// `card` rounds the gallery cards. The card clips its media ('cover', so the
+// thumbnail fills the frame), which means this radius is what a visitor sees on
+// the thumbnail corners — 10px to match the media browser's strip thumbnails.
+export const RADIUS = { card: 10, chip: 999, control: 8 } as const;
 
 export const SHADOW = {
   card: T.shadowCard,

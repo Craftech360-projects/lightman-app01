@@ -111,13 +111,25 @@ function newDocCanvas(): HTMLCanvasElement {
   return canvas;
 }
 
+// Range-fetch rather than downloading the whole file before page 1 can be drawn
+// — `/storage` answers 206, so pdf.js pulls only the bytes each page needs.
+const PDF_DOC_OPTS = { disableAutoFetch: true, rangeChunkSize: 262144 };
+
+// Let a freshly appended page paint (and touch stay responsive) before the next
+// decode takes the main thread. rAF runs before paint, so hop one task past it.
+function afterPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => { setTimeout(resolve, 0); });
+  });
+}
+
 async function decodePdfAll(url: string): Promise<HTMLCanvasElement[]> {
   const [workerMod, pdfjs] = await Promise.all([
     import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
     import('pdfjs-dist'),
   ]);
   pdfjs.GlobalWorkerOptions.workerSrc = (workerMod as { default: string }).default;
-  const pdf = await pdfjs.getDocument({ url }).promise;
+  const pdf = await pdfjs.getDocument({ url, ...PDF_DOC_OPTS }).promise;
   const out: HTMLCanvasElement[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
@@ -245,6 +257,12 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(() =>
     DOC_CACHE.has(kind + ':' + url) ? 'ready' : 'loading'
   );
+  // Pages are appended one at a time, so page 1 is on screen long before the
+  // last one decodes — drop the "Loading document…" overlay as soon as there is
+  // something to read. `status` deliberately still flips only when the whole
+  // document is in: the attract auto-scroll and its onComplete need the final
+  // scrollHeight, not one that keeps growing under them.
+  const [firstReady, setFirstReady] = useState(() => DOC_CACHE.has(kind + ':' + url));
 
   // ─── Pause helper (touch / rail drag) ────────────────────────────────────
   const pauseAutoScroll = () => {
@@ -302,18 +320,28 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
     const cacheKey = kind + ':' + url;
     completedRef.current = false;
 
+    // Start each document at the top HERE, on the document swap — not when the
+    // last page finishes decoding. Pages are readable from page 1 now, so a
+    // reset at the end would yank a reader who had already scrolled.
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+      scrollRef.current.scrollLeft = 0;
+    }
+
     // Cache hit → render instantly from decoded pages, skip fetch/decode + overlay.
     const cached = docCacheGet(cacheKey);
     if (cached && cached.length) {
       content.innerHTML = '';
       for (const src of cached) content.appendChild(cloneDocElement(src));
       setPageCount(cached.length);
+      setFirstReady(true);
       setStatus('ready');
       return () => { cancelled = true; };
     }
 
     content.innerHTML = '';
     setPageCount(0);
+    setFirstReady(false);
     setStatus('loading');
     // Pages rendered this pass — cached on success so the next visit is instant.
     const produced: HTMLElement[] = [];
@@ -332,7 +360,7 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
         import('pdfjs-dist'),
       ]);
       pdfjs.GlobalWorkerOptions.workerSrc = (workerMod as { default: string }).default;
-      const pdf = await pdfjs.getDocument({ url }).promise;
+      const pdf = await pdfjs.getDocument({ url, ...PDF_DOC_OPTS }).promise;
       if (cancelled) return;
 
       const containerWidth = scrollRef.current?.clientWidth || 1000;
@@ -355,6 +383,9 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
         if (cancelled) return;
         content.appendChild(canvas);
         produced.push(canvas);
+        page.cleanup();
+        if (produced.length === 1) setFirstReady(true);
+        if (i < pdf.numPages) await afterPaint();
       }
     }
 
@@ -374,6 +405,7 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
         if (cancelled) return;
         content.appendChild(img);
         produced.push(img);
+        if (produced.length === 1) setFirstReady(true);
       }
     }
 
@@ -392,16 +424,13 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
     return () => { cancelled = true; };
   }, [url, kind]);
 
-  // ─── Reset scroll + rail when the document becomes ready ─────────────────
+  // ─── Re-size the rail as pages arrive and once the document is complete ──
   useEffect(() => {
-    if (status !== 'ready') return;
-    const el = scrollRef.current;
-    if (el) { el.scrollTop = 0; el.scrollLeft = 0; }
     // Let layout settle, then size the rail / page label.
     const id = requestAnimationFrame(updateRail);
     return () => cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, url, kind]);
+  }, [status, firstReady, url, kind]);
 
   // ─── Attract: hold, then advance — but only for documents that FIT on screen ─
   // A scrollable document that is auto-scrolling (scrollSpeed > 0) advances when
@@ -701,7 +730,8 @@ export function ScrollableDocument(props: ScrollableDocumentProps) {
       ),
     railVisible && pageCount > 1 &&
       React.createElement('span', { ref: pageLabelRef, style: pageLabelStyle }, ''),
-    status === 'loading' && React.createElement('div', { style: overlayStyle }, 'Loading document…'),
+    status === 'loading' && !firstReady &&
+      React.createElement('div', { style: overlayStyle }, 'Loading document…'),
     status === 'error' && React.createElement('div', { style: overlayStyle }, 'Unable to display this document.')
   );
 }

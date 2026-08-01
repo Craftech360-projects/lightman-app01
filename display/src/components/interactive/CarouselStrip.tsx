@@ -19,6 +19,8 @@ interface CarouselStripProps {
   /** Parallel to `items`: mark which entries are multi-page documents so they get a
    *  small "document" badge (they open the splitscreen reader instead of a still). */
   documentFlags?: boolean[];
+  /** Thumbnail corner radius in px. Default 6 (app03's original look). */
+  cornerRadius?: number;
 }
 
 const BAR_CLIP = 'polygon(50% 0%, 84% 10%, 84% 90%, 50% 100%, 16% 90%, 16% 10%)';
@@ -76,6 +78,7 @@ function CarouselStrip(props: CarouselStripProps) {
   const onInteraction = props.onInteraction;
   const fitAll = props.fitAll || false;
   const documentFlags = props.documentFlags;
+  const cornerRadius = props.cornerRadius ?? 6;
   void props.onTouchActiveChange;
 
   const railInsetX = 18;
@@ -139,6 +142,27 @@ function CarouselStrip(props: CarouselStripProps) {
     // Fit mode: shrink to complete ('contain') with white padding. Default: cropped.
     const objectFit: React.CSSProperties['objectFit'] = fitAll ? 'contain' : 'cover';
 
+    // Where the rounded corners actually come from. In the default (app03) layout
+    // the thumbnail is cropped 'cover' and fills its frame, so the frame's radius
+    // rounds the picture itself. Fit mode letterboxes instead — rounding the frame
+    // there would only clip white padding against the white rail, i.e. nothing you
+    // can see. So in fit mode the media element hugs the picture at its own aspect
+    // ratio and carries the radius, and the corners you see are the image's.
+    const mediaElStyle: React.CSSProperties = fitAll
+      ? {
+          maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto',
+          objectFit,
+          borderRadius: cornerRadius,
+          display: 'block',
+          pointerEvents: 'none',
+        }
+      : {
+          width: '100%', height: '100%',
+          objectFit,
+          display: 'block',
+          pointerEvents: 'none',
+        };
+
     const thumbStyle: React.CSSProperties = {
       // Fit mode: each thumb is a flex item that shares the rail height (capped so a
       // short list isn't blown up), so ALL items fit without scrolling.
@@ -149,7 +173,7 @@ function CarouselStrip(props: CarouselStripProps) {
       height: fitAll ? undefined : thumbOuterHeight,
       minHeight: fitAll ? 0 : undefined,
       maxHeight: fitAll ? thumbOuterHeight : undefined,
-      borderRadius: 6,
+      borderRadius: cornerRadius,
       overflow: 'hidden',
       border: isActive ? '2px solid #000' : '2px solid transparent',
       cursor: 'pointer',
@@ -165,7 +189,7 @@ function CarouselStrip(props: CarouselStripProps) {
     const mediaFrameStyle: React.CSSProperties = {
       width: fitAll ? '100%' : visibleThumbWidth,
       height: fitAll ? '100%' : visibleThumbHeight,
-      borderRadius: 6,
+      borderRadius: cornerRadius,
       overflow: 'hidden',
       backgroundColor: '#fff',
       display: 'flex',
@@ -194,27 +218,14 @@ function CarouselStrip(props: CarouselStripProps) {
               playsInline
               preload="metadata"
               tabIndex={-1}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit,
-                display: 'block',
-                backgroundColor: '#fff',
-                pointerEvents: 'none',
-              }}
+              style={{ ...mediaElStyle, backgroundColor: '#fff' }}
             />
           ) : isPdfUrl(item.url) ? (
             <PdfImage
               url={item.url}
               page={0}
               targetWidth={240}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit,
-                display: 'block',
-                pointerEvents: 'none',
-              }}
+              style={mediaElStyle}
               loading={<PdfCoverPlaceholder />}
               fallback={<PdfCoverPlaceholder />}
               alt=""
@@ -223,13 +234,7 @@ function CarouselStrip(props: CarouselStripProps) {
             <TiffImage
               url={item.url}
               maxSize={240}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit,
-                display: 'block',
-                pointerEvents: 'none',
-              }}
+              style={mediaElStyle}
               alt=""
             />
           ) : (
@@ -237,13 +242,7 @@ function CarouselStrip(props: CarouselStripProps) {
               src={item.url}
               loading="lazy"
               draggable={false}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit,
-                display: 'block',
-                pointerEvents: 'none',
-              }}
+              style={mediaElStyle}
               alt=""
             />
           )}

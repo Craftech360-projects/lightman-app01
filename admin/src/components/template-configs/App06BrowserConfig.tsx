@@ -24,6 +24,16 @@ const LAYOUT_OPTIONS = [
   { value: 'list', label: 'List' },
 ];
 
+// Only the transitions the media browser's stage actually implements — the
+// shared TRANSITION_OPTIONS list offers a plain "slide" that no player handles.
+const TRANSITION_OPTIONS = [
+  { value: 'fade', label: 'Dissolve (smooth)' },
+  { value: 'dissolve', label: 'Dissolve (stepped)' },
+  { value: 'slide-left', label: 'Slide Left' },
+  { value: 'slide-right', label: 'Slide Right' },
+  { value: 'none', label: 'None — hard cut' },
+];
+
 const AUDIO_OUTPUT_OPTIONS = [
   { value: 'none', label: 'No Audio Output' },
   { value: 'monophone', label: 'Monophone (handset)' },
@@ -263,6 +273,15 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
               />
             </div>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="max-w-[280px]">
+              {selectField('transition', 'Transition Between Items', TRANSITION_OPTIONS)}
+            </div>
+            <div className="max-w-[280px]">
+              {numberField('transitionDuration', 'Transition (ms)', { min: 0, max: 3000 })}
+            </div>
+          </div>
+          {note('Applies every time the main stage changes item — in the attract loop and when a visitor taps a thumbnail. Both dissolves cross-fade the outgoing item over the incoming one; the stepped variant does it in 8 visible steps. Set None for an instant cut.')}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="max-w-[280px]">
               {numberField('documentScrollSpeed', 'Document Auto-Scroll Speed (px/sec)', { min: 0, max: 300 })}

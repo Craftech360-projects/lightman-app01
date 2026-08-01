@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlaylistItem } from '@/lib/types';
 import { T, EASE, FONT_HEADING, FONT_BODY } from './tokens';
-import { BackButton, NavArrow } from './ViewerChrome';
+import { HomeButton, NavArrow } from './ViewerChrome';
 
 // ==========================================
 // PhotoViewer — immersive zoomable photo.
@@ -161,15 +161,14 @@ export function PhotoViewer(props: PhotoViewerProps) {
         )}
       </div>
 
-      <BackButton scale={scale} onBack={onBack} />
+      <HomeButton scale={scale} onHome={onBack} />
       {zoom <= 1 && canPrev && <NavArrow scale={scale} dir="prev" onTap={goPrev} />}
       {zoom <= 1 && canNext && <NavArrow scale={scale} dir="next" onTap={goNext} />}
 
       {(eyebrow || caption) && (
         <div style={{
           position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4,
-          // Left padding clears the bottom-left Back arrow.
-          padding: `${Math.round(56 * scale)}px ${Math.round(40 * scale)}px ${Math.round(34 * scale)}px ${Math.round(108 * scale)}px`,
+          padding: `${Math.round(56 * scale)}px ${Math.round(40 * scale)}px ${Math.round(34 * scale)}px`,
           background: T.captionScrim,
           display: 'flex', flexDirection: 'column', gap: Math.round(6 * scale),
           pointerEvents: 'none',

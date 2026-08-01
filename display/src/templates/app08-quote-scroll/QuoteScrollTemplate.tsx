@@ -39,7 +39,11 @@ const STYLE_BLOCK = `
 .qs-kb-wrap button:active { transform: translateY(1.5px); filter: brightness(1.3); }
 .qs-ui:active { filter: brightness(1.2); }
 .qs-results { animation: qsFadeIn 200ms ease both; }
-.qs-card { animation: qsCardIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.qs-card { animation: qsCardIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both; cursor: pointer; }
+/* !important: a running animation's fill state would otherwise beat the press state. */
+.qs-card:active { transform: scale(0.985) !important; }
+.qs-detail { animation: qsFadeIn 220ms ease both; }
+.qs-back:active { transform: scale(0.92); }
 `;
 
 function normalizeSpeed(value: number | undefined): number {
@@ -115,9 +119,15 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
   // Tap-to-dismiss: where a pointer went down inside the quote/results area
   // while searching, so a tap (no drag) can close search without the Close btn.
   const searchTapStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Same idea for a result card: a tap opens that quote on its own, a drag just
+  // scrolls a long results list.
+  const cardTapStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  // A single result the visitor tapped — shown alone, full size, with a back
+  // button that returns to the result list.
+  const [selected, setSelected] = useState<QuoteItem | null>(null);
   // The search bar hides during the idle auto-scroll and reveals on touch.
   const [barVisible, setBarVisible] = useState(false);
 
@@ -244,9 +254,11 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
     const resetIdle = () => {
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
-        // Inactivity → search vanishes and the quotes resume auto-scrolling.
+        // Inactivity → search (and any opened quote) vanishes and the quotes
+        // resume auto-scrolling.
         setSearchOpen(false);
         setQuery('');
+        setSelected(null);
         resumeAutoScroll();
       }, searchIdleMs);
     };
@@ -290,17 +302,21 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
 
   const openSearch = () => {
     setQuery('');
+    setSelected(null);
     setSearchOpen(true);
   };
 
   const closeSearch = () => {
     setSearchOpen(false);
     setQuery('');
+    setSelected(null);
     resumeAutoScroll();
   };
 
-  // Bar is shown when recently touched, or forced visible while searching.
-  const showBar = searchEnabled && (barVisible || searchOpen);
+  // Bar is shown when recently touched, or forced visible while searching. A
+  // single opened quote reads on its own — bar and keyboard step aside, leaving
+  // just the quote and the back button.
+  const showBar = searchEnabled && (barVisible || searchOpen) && !selected;
 
   // Reworked attribution: a short accent rule + the author name set as a
   // museum-style nameplate (Cabinet Grotesk, bold, uppercase, tracked out).
@@ -382,6 +398,16 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
     <div
       key={key}
       className="qs-card"
+      role="button"
+      onPointerDown={(e) => { cardTapStartRef.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerUp={(e) => {
+        const start = cardTapStartRef.current;
+        cardTapStartRef.current = null;
+        // Tap → open this quote alone. A drag was a scroll, not a choice.
+        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 14) {
+          setSelected(item);
+        }
+      }}
       style={{
         width: '100%',
         maxWidth: '860px',
@@ -533,25 +559,28 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
         <button
           type="button"
           className="qs-ui"
+          aria-label="Close search"
           onPointerDown={(e) => { e.preventDefault(); closeSearch(); }}
           style={{
             flexShrink: 0,
+            width: '68px',
             height: '68px',
-            padding: '0 30px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 0,
             borderRadius: '999px',
             border: `1.5px solid ${withAlpha(accentColor, 0.4)}`,
             backgroundColor: withAlpha(accentColor, 0.12),
             color: accentColor,
-            fontSize: '1.05rem',
-            fontWeight: 700,
-            letterSpacing: '0.1em',
-            textTransform: 'uppercase',
             cursor: 'pointer',
             WebkitTapHighlightColor: 'transparent',
             touchAction: 'manipulation',
           }}
         >
-          Close
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 6 L18 18 M18 6 L6 18" stroke={accentColor} strokeWidth="2.6" strokeLinecap="round" />
+          </svg>
         </button>
       )}
     </div>
@@ -577,10 +606,12 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
           where it was, and a results overlay shows the match(es) as you type. */}
       <div
         ref={viewportRef}
-        onPointerDown={searchOpen ? (e) => { searchTapStartRef.current = { x: e.clientX, y: e.clientY }; } : undefined}
-        onPointerUp={searchOpen ? (e) => {
+        onPointerDown={searchOpen && !selected ? (e) => { searchTapStartRef.current = { x: e.clientX, y: e.clientY }; } : undefined}
+        onPointerUp={searchOpen && !selected ? (e) => {
           const start = searchTapStartRef.current;
           searchTapStartRef.current = null;
+          // A tap on a result card opens that quote instead of dismissing.
+          if ((e.target as HTMLElement).closest?.('.qs-card')) return;
           // A tap (not a drag/scroll) anywhere in the quote/results area
           // dismisses search and returns to the auto-scroll view — no need to
           // hit Close. A drag still scrolls a long results list.
@@ -684,10 +715,107 @@ function QuoteScrollTemplate(props: QuoteScrollTemplateProps) {
             )}
           </div>
         )}
+
+        {/* Single quote, opened from a search result: shown on its own at full
+            reading size, with a back button returning to the result list. */}
+        {searchOpen && selected && (
+          <>
+            <div
+              className="qs-detail"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 12,
+                backgroundColor,
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'safe center',
+                padding: '15vh 8vw 8vh',
+                gap: 0,
+                boxSizing: 'border-box',
+              }}
+            >
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: '1100px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                }}
+              >
+                {selected.quote && (
+                  <p
+                    className="qs-quote"
+                    style={{
+                      margin: 0,
+                      fontSize: `${quoteFontRem}rem`,
+                      lineHeight: 1.45,
+                      letterSpacing: '-0.01em',
+                      color: textColor,
+                      fontWeight: 400,
+                    }}
+                  >
+                    {selected.quote}
+                  </p>
+                )}
+                {selected.author && renderAttribution(selected.author)}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="qs-back"
+              aria-label="Back to results"
+              onPointerDown={(e) => { e.preventDefault(); setSelected(null); }}
+              style={{
+                position: 'absolute',
+                top: '3.2vh',
+                left: '3vw',
+                zIndex: 14,
+                width: '62px',
+                height: '62px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 0,
+                borderRadius: '999px',
+                border: `1px solid ${withAlpha(textColor, 0.12)}`,
+                backgroundColor: withAlpha(textColor, 0.04),
+                cursor: 'pointer',
+                touchAction: 'manipulation',
+                WebkitTapHighlightColor: 'transparent',
+                transition: 'transform 120ms ease',
+              }}
+            >
+              {/* Bold return arrow: head pointing left, tail curling down-right. */}
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M10.5 5 L3.5 11.5 L10.5 18"
+                  stroke={textColor}
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M4.4 11.5 H14.6 a4.9 4.9 0 0 1 0 9.8 H12.4"
+                  stroke={textColor}
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </>
+        )}
       </div>
 
-      {/* On-screen keyboard slides in below while searching */}
-      {searchOpen && (
+      {/* On-screen keyboard slides in below while searching (not while a single
+          quote is open — that view is just the quote and the back button). */}
+      {searchOpen && !selected && (
         <div className="qs-kb-wrap" style={{ flexShrink: 0, borderTop: `1px solid ${withAlpha(textColor, 0.15)}`, paddingBottom: '12px' }}>
           <OnScreenKeyboard
             accentColor={accentColor}

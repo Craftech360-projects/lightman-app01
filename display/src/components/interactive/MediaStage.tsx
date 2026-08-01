@@ -13,7 +13,12 @@ import { ScrollableDocument } from './ScrollableDocument';
 //   render scrollable in the media area.
 // ==========================================
 
-const INSET = 16;
+// Breathing room around the media, matching the document reader's page padding
+// (28px) so a still, a clip and a PDF are all framed the same way on the stage.
+const INSET = 28;
+// Rounded corners on the framed media — only when it IS framed; a full-bleed
+// stage keeps square corners against the screen edge.
+const MEDIA_RADIUS = 10;
 
 // Body = General Sans, heading (caption title) = Cabinet Grotesk. Applied via
 // the --app-font-family CSS var because the global `* { font-family … !important }`
@@ -38,7 +43,7 @@ interface MediaStageProps {
   videoLoop?: boolean;
   reducedMotion: boolean;
   onComplete: () => void;
-  /** Drop the 16px stage inset and render media edge-to-edge. Default keeps the
+  /** Drop the stage inset and render media edge-to-edge. Default keeps the
    *  c-av02 carousel inset so existing templates are unaffected. */
   fullBleed?: boolean;
   /** Fill the stage like video does instead of letterboxing stills. Only
@@ -259,11 +264,16 @@ export function MediaStage(props: MediaStageProps) {
     position: 'relative', width: '100%', height: '100%', boxSizing: 'border-box',
     padding: inset + 'px', backgroundColor, display: 'flex', flexDirection: 'column',
   };
+  // Rounding the area itself is what curves a document, which fills its box;
+  // a letterboxed still or clip is smaller than the box, so those round their
+  // own element below.
   const mediaAreaStyle: React.CSSProperties = {
     flex: 1, minHeight: 0, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    ...(inset ? { borderRadius: MEDIA_RADIUS, overflow: 'hidden' } : null),
   };
   const mediaStyle: React.CSSProperties = {
     maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', userSelect: 'none',
+    ...(inset ? { borderRadius: MEDIA_RADIUS } : null),
   };
   // Image host: fitting images stay centred ('contain'); long images render
   // full-width so they can scroll. Attract drives the scroll; browse lets the
@@ -298,14 +308,37 @@ export function MediaStage(props: MediaStageProps) {
     overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as any,
   };
 
+  // The overlaid variants used by the full-bleed video path: same type scale as
+  // the stage caption, recoloured to stay legible on top of moving footage.
+  const videoScrimStyle: React.CSSProperties = {
+    position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2,
+    padding: '84px 32px 28px',
+    display: 'flex', flexDirection: 'column', gap: 5,
+    background: 'linear-gradient(to top, rgba(0,0,0,0.74) 0%, rgba(0,0,0,0.40) 46%, rgba(0,0,0,0) 100%)',
+    pointerEvents: 'none',
+  };
+  const videoEyebrowStyle: React.CSSProperties = {
+    ...eyebrowStyle, color: 'rgba(255,255,255,0.80)',
+  };
+  const videoCaptionTitleStyle: React.CSSProperties = {
+    ...captionTitleStyle, color: '#ffffff', textShadow: '0 1px 3px rgba(0,0,0,0.45)',
+  };
+
   if (!item) {
     return <div style={{ ...colStyle, alignItems: 'center', justifyContent: 'center', color: '#666' }}>No media available</div>;
   }
 
-  // Video renders full-bleed: no inset padding, no caption — it fills the whole
-  // stage edge-to-edge (per request: no extra margin/letterbox). objectFit:cover
-  // fills the frame; a clip whose aspect ratio matches the screen shows no crop.
-  if (mediaType === 'video') {
+  const caption = captionFromItem(item);
+  const eyebrow = categoryFromItem(item);
+  const showCaption = !props.hideCaption && !!(eyebrow || caption);
+
+  // A full-bleed stage renders video edge-to-edge: no inset, objectFit:cover, and
+  // because the title can't sit below it without reintroducing a band, it overlays
+  // the bottom on a gradient scrim. An inset stage doesn't take that branch — its
+  // video is framed exactly like a still or a document (padded, contained,
+  // rounded, title in the caption block underneath), so one stage never presents
+  // one media type differently from the rest.
+  if (mediaType === 'video' && props.fullBleed) {
     return (
       <div style={{ position: 'relative', width: '100%', height: '100%', backgroundColor, overflow: 'hidden' }}>
         <video
@@ -318,19 +351,36 @@ export function MediaStage(props: MediaStageProps) {
           loop={mode === 'browse' || props.videoLoop === true}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none' }}
         />
+        {showCaption && (
+          <div style={videoScrimStyle}>
+            {eyebrow && <div style={videoEyebrowStyle}>{eyebrow}</div>}
+            {caption && <div style={videoCaptionTitleStyle}>{caption}</div>}
+          </div>
+        )}
       </div>
     );
   }
-
-  const caption = captionFromItem(item);
-  const eyebrow = categoryFromItem(item);
 
   // Attract auto-scrolls the document to the end (then advances); browse lets the
   // visitor scroll it. scrollSpeed 0 in browse disables auto-scroll.
   const docSpeed = props.documentScrollSpeed && props.documentScrollSpeed > 0 ? props.documentScrollSpeed : 40;
 
   const mediaArea =
-    mediaType === 'pdf' || mediaType === 'tiff' ? (
+    mediaType === 'video' ? (
+      // Fills the padded frame rather than sitting at its intrinsic size, so a
+      // 1080p clip doesn't shrink into the middle of a 4K panel; 'contain' keeps
+      // the whole frame visible, like the reader shows a whole page.
+      <video
+        key={item.id}
+        ref={videoRef}
+        src={item.url}
+        autoPlay
+        playsInline
+        preload="auto"
+        loop={mode === 'browse' || props.videoLoop === true}
+        style={{ ...mediaStyle, width: '100%', height: '100%', objectFit: 'contain' }}
+      />
+    ) : mediaType === 'pdf' || mediaType === 'tiff' ? (
       <ScrollableDocument
         key={item.id}
         url={item.url}
@@ -359,7 +409,7 @@ export function MediaStage(props: MediaStageProps) {
   return (
     <div style={colStyle}>
       <div style={mediaAreaStyle}>{mediaArea}</div>
-      {!props.hideCaption && (eyebrow || caption) && (
+      {showCaption && (
         <div style={captionWrapStyle}>
           {eyebrow && <div style={eyebrowStyle}>{eyebrow}</div>}
           {caption && <div style={captionTitleStyle}>{caption}</div>}

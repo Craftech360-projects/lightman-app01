@@ -1,7 +1,7 @@
 import type { PlaylistItem } from '@/lib/types';
 import { VideoPlayer } from '@/components/core/VideoPlayer';
 import { EASE, FONT_HEADING } from './tokens';
-import { BackButton } from './ViewerChrome';
+import { HomeButton } from './ViewerChrome';
 
 // ==========================================
 // VideoViewer — clean immersive video playback.
@@ -51,14 +51,13 @@ export function VideoViewer(props: VideoViewerProps) {
         onEnded={onBack}
       />
 
-      <BackButton scale={scale} onBack={onBack} />
+      <HomeButton scale={scale} onHome={onBack} />
 
       {/* Caption sits bottom-left over a soft scrim — matches the PhotoViewer. */}
       {title && (
         <div style={{
           position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4,
-          // Left padding clears the bottom-left Back arrow.
-          padding: `${S(56)}px ${S(40)}px ${S(34)}px ${S(108)}px`,
+          padding: `${S(56)}px ${S(40)}px ${S(34)}px`,
           background: 'linear-gradient(to top, rgba(11,11,13,0.72), rgba(11,11,13,0))',
           textAlign: 'left', pointerEvents: 'none',
           transition: `opacity 240ms ${EASE}`,

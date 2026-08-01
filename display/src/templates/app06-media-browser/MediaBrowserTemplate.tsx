@@ -4,7 +4,9 @@ import { IdleScreen } from '@/components/core/IdleScreen';
 import { MediaStage } from '@/components/interactive/MediaStage';
 import { CarouselStrip } from '@/components/interactive/CarouselStrip';
 import { DocumentViewer, groupIntoDocuments } from '@/components/interactive/DocumentViewer';
+import { HomeButton } from '@/components/interactive/HomeButton';
 import { prefetchDocument } from '@/components/interactive/ScrollableDocument';
+import { StageTransition } from '@/components/interactive/StageTransition';
 import { usePlaylist } from '@/hooks/usePlaylist';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
@@ -28,6 +30,7 @@ const FONT = wipro.fontBody;
 const DEFAULT_IMAGE_SEC = 3;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const THUMB_SIZE = 100; // px — carousel strip thumbnail size
+const THUMB_RADIUS = 10; // px — rounded strip thumbnails
 const STRIP_WIDTH = THUMB_SIZE + 110; // mirrors CarouselStrip's internal rail width
 
 // Items that carry a documentIndex are pages of a multi-page document (authored via
@@ -47,12 +50,14 @@ function normalizeInactivityMs(value: number | undefined): number {
 
 // ==========================================
 // MediaBrowserTemplate — combined carousel + document viewer
-//   ATTRACT  → full-width auto-play loop over the carousel media (edge-to-edge).
+//   ATTRACT  → auto-play loop over the carousel media.
 //   BROWSE   → touch opens the carousel strip: standalone media + a cover per
 //              document. Tapping media shows it in the stage; tapping a document
-//              cover opens the splitscreen reader.
+//              cover opens the splitscreen reader. Home returns to ATTRACT.
 //   READING  → app03-style DocumentViewer for the tapped document; Home returns
 //              to BROWSE.
+//   Every mode frames its media the same way — inset, contained, rounded — and
+//   carries the same top-left Home button.
 //   30s of no touch returns to ATTRACT (useIdleTimer 'inactivity').
 // ==========================================
 
@@ -221,6 +226,15 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
     idle.resetInactivityTimer();
   }, [idle]);
 
+  // Home from BROWSE = leave the browse surface for the attract loop, the same
+  // place the 30s inactivity timeout lands on (filter cleared with it). Touching
+  // the screen again brings the strip straight back.
+  const goHome = useCallback(() => {
+    setMode('attract');
+    setSelectedCategory(null);
+    idle.resetInactivityTimer();
+  }, [idle]);
+
   // ─── Heartbeat ────────────────────────────────────────────────
   const offHoursIdle =
     idle.isIdle && idle.idleReason !== 'inactivity';
@@ -287,6 +301,15 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   }
 
   // ─── ATTRACT / BROWSE: carousel ───────────────────────────────
+  // `cycle` is part of the key so re-showing the same item (a one-item attract
+  // loop) still restarts it; that also makes it a self-transition, which reads
+  // as a soft re-entry rather than a jump cut.
+  const stageKey = (stageItem ? stageItem.id : 'none') + ':' + cycle;
+  const stageTransition = reducedMotion ? 'none' : (config.transition || 'fade');
+  const stageTransitionMs = Number.isFinite(Number(config.transitionDuration))
+    ? Math.max(0, Number(config.transitionDuration))
+    : 500;
+
   const stageWrapStyle: React.CSSProperties = {
     position: 'absolute', top: 0, left: 0, bottom: 0,
     right: isBrowse ? STRIP_WIDTH : 0,
@@ -296,20 +319,30 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   return (
     <div style={containerStyle} onPointerDown={wake}>
       <div style={stageWrapStyle}>
-        <MediaStage
-          key={(stageItem ? stageItem.id : 'none') + ':' + cycle}
-          item={stageItem}
-          mode={isBrowse ? 'browse' : 'attract'}
-          backgroundColor={backgroundColor}
-          imageDurationSec={imageSec}
-          documentScrollSpeed={config.documentScrollSpeed}
-          audioEnabled={config.audioEnabled}
-          videoLoop={carouselItems.length <= 1}
-          reducedMotion={reducedMotion}
-          disableImageScroll={true}
-          onComplete={advance}
-        />
+        <StageTransition
+          contentKey={stageKey}
+          transition={stageTransition}
+          durationMs={stageTransitionMs}
+        >
+          <MediaStage
+            key={stageKey}
+            item={stageItem}
+            mode={isBrowse ? 'browse' : 'attract'}
+            backgroundColor={backgroundColor}
+            imageDurationSec={imageSec}
+            documentScrollSpeed={config.documentScrollSpeed}
+            audioEnabled={config.audioEnabled}
+            videoLoop={carouselItems.length <= 1}
+            reducedMotion={reducedMotion}
+            disableImageScroll={true}
+            onComplete={advance}
+          />
+        </StageTransition>
       </div>
+
+      {/* Same house glyph, same corner, same size as the document reader's — the
+          one control that means "leave what you're in". */}
+      {isBrowse && <HomeButton onHome={goHome} label="Back to the loop" />}
 
       {isBrowse && browseItems.length > 0 && (
         <CarouselStrip
@@ -317,6 +350,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
           currentIndex={stripCurrentIndex}
           isVisible={true}
           thumbSize={THUMB_SIZE}
+          cornerRadius={THUMB_RADIUS}
           fitAll
           documentFlags={documentFlags}
           onThumbnailTap={handleStripTap}

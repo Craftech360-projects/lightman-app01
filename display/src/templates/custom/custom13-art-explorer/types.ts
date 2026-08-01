@@ -1,4 +1,4 @@
-import type { IdleConfig, PlaylistItem } from '@/lib/types';
+import type { IdleConfig, PlaylistItem, TransitionType } from '@/lib/types';
 
 // ==========================================
 // custom13-art-explorer — config
@@ -18,6 +18,8 @@ export interface ArtExplorerConfig {
   /** @deprecated Ignored — the ground comes from the theme in tokens.ts. */
   backgroundColor?: string;
   audioEnabled?: boolean;            // allow un-muted video audio in the viewer
+  transition?: TransitionType;       // how the attract loop swaps items (default 'fade')
+  transitionDuration?: number;       // ms for that swap (default 600)
   documentScrollSpeed?: number;      // px/sec auto-scroll for docs in attract; 0 disables
   documentHomeTimeoutSec?: number;   // idle secs before the doc reader returns
   gridColumns?: number;              // fixed grid column count; 0/undefined = auto

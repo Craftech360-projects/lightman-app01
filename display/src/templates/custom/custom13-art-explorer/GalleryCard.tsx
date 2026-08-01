@@ -33,38 +33,112 @@ function eyebrowFromItem(item: PlaylistItem): string {
   return typeof c === 'string' && c.trim() ? c.trim() : '';
 }
 
-// Neutral placeholder while a PDF/doc cover decodes (mirrors CarouselStrip).
-const CoverPlaceholder = () => (
+// Neutral placeholder while a PDF/doc cover decodes (mirrors CarouselStrip), and
+// the permanent frame for media that has no visual cover at all (audio).
+const CoverPlaceholder = ({ glyph }: { glyph?: React.ReactNode }) => (
   <div style={{
     width: '100%', height: '100%', backgroundColor: T.frame,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   }}>
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={T.inkMuted}
       strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 3v5h5" />
-      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      {glyph || (
+        <>
+          <path d="M14 3v5h5" />
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        </>
+      )}
     </svg>
   </div>
 );
 
-// Type marker — icon only, no text label. Photos get nothing (a photo card
-// showing a photo is self-evident); video and document cards keep a small glyph
-// so a still frame still reads as "this plays" / "this opens as pages".
-function TypeMarker({ kind, scale }: { kind: 'photo' | 'video' | 'document'; scale: number }) {
-  if (kind === 'photo') return null;
+type MarkerKind = 'photo' | 'video' | 'audio' | 'pdf' | 'tiff' | 'document';
+
+// What each marker means to a visitor, and to a screen reader.
+const MARKER_LABEL: Record<MarkerKind, string> = {
+  photo: 'image',
+  video: 'video',
+  audio: 'audio',
+  pdf: 'PDF',
+  tiff: 'scan',
+  document: 'document',
+};
+
+// getMediaType has no 'audio' kind — an audio file falls through to 'image' and
+// would render as a broken <img>. Detected here so the card can show the right
+// badge and a placeholder instead.
+function isAudioItem(item: PlaylistItem): boolean {
+  const meta = (item.metadata || {}) as Record<string, unknown>;
+  const mime = String(meta.mimeType || '').toLowerCase();
+  const url = (item.url || '').toLowerCase().split(/[?#]/)[0];
+  return String(item.type) === 'audio'
+    || String(meta.type) === 'audio'
+    || mime.startsWith('audio/')
+    || /\.(mp3|wav|ogg|oga|m4a|aac|flac|wma|opus)$/.test(url);
+}
+
+// Icon-only glyphs at ~15px, so each one has to survive at thumbnail size: the
+// photo frame, the play triangle and the paper sheet are distinguishable by
+// silhouette alone, not by internal detail.
+const MARKER_GLYPH: Record<MarkerKind, React.ReactNode> = {
+  photo: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="8.5" cy="8.5" r="1.5" />
+      <path d="M21 15l-4.5-4.5L5 21" />
+    </>
+  ),
+  // Filled: a stroked triangle reads as an outline arrow at this size.
+  video: <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />,
+  // Level bars — a waveform silhouette nothing else here shares.
+  audio: <path d="M4 11v2M8 7.5v9M12 4.5v15M16 8.5v7M20 10.5v3" />,
+  // Sheet with a turned corner plus body lines — "a page of text", i.e. a PDF.
+  pdf: (
+    <>
+      <path d="M14 3v5h5" />
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M8.5 13h7M8.5 17h4.5" />
+    </>
+  ),
+  // Same sheet, but holding a picture — a scanned page rather than a text one.
+  tiff: (
+    <>
+      <path d="M14 3v5h5" />
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <circle cx="9.2" cy="12.6" r="1.1" />
+      <path d="M7.5 18l3-3 2 2 2-2 2.5 3" />
+    </>
+  ),
+  // Two stacked sheets — a multi-page document, distinct from any single file.
+  document: (
+    <>
+      <path d="M15 2H9a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6z" />
+      <path d="M15 2v4h4" />
+      <path d="M4 8v11a2 2 0 0 0 2 2h9" />
+    </>
+  ),
+};
+
+// Type marker — every card carries one, so a visitor can tell at a glance what a
+// tap will open (a photo, a clip, a PDF, a multi-page document) without waiting
+// for a thumbnail to decode or reading the title.
+function TypeMarker({ kind, scale }: { kind: MarkerKind; scale: number }) {
   const s = Math.round(34 * scale);
+  const g = Math.round(15 * scale);
   return (
-    <div style={{
-      position: 'absolute', top: Math.round(10 * scale), left: Math.round(10 * scale), zIndex: 2,
-      width: s, height: s, borderRadius: RADIUS.chip,
-      backgroundColor: T.scrim, color: '#fff',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
-      {kind === 'video' ? (
-        <svg width={Math.round(15 * scale)} height={Math.round(15 * scale)} viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-      ) : (
-        <svg width={Math.round(15 * scale)} height={Math.round(15 * scale)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3v5h5" /><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /></svg>
-      )}
+    <div
+      title={MARKER_LABEL[kind]}
+      style={{
+        position: 'absolute', top: Math.round(10 * scale), left: Math.round(10 * scale), zIndex: 2,
+        width: s, height: s, borderRadius: RADIUS.chip,
+        backgroundColor: T.scrim, color: '#fff',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}
+    >
+      <svg width={g} height={g} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {MARKER_GLYPH[kind]}
+      </svg>
     </div>
   );
 }
@@ -72,12 +146,21 @@ function TypeMarker({ kind, scale }: { kind: 'photo' | 'video' | 'document'; sca
 export function GalleryCard({ item, isDocument, scale, onTap }: GalleryCardProps) {
   const [hover, setHover] = useState(false);
   const mediaType = getMediaType(item);
-  const markerKind: 'photo' | 'video' | 'document' =
-    isDocument || mediaType === 'pdf' || mediaType === 'tiff'
+  const isAudio = isAudioItem(item);
+  // One badge per media type. A grouped multi-page document wins over its pages'
+  // own type — that card opens a set of pages, not the single file behind it.
+  const markerKind: MarkerKind =
+    isDocument
       ? 'document'
-      : mediaType === 'video'
-        ? 'video'
-        : 'photo';
+      : isAudio
+        ? 'audio'
+        : mediaType === 'pdf'
+          ? 'pdf'
+          : mediaType === 'tiff'
+            ? 'tiff'
+            : mediaType === 'video'
+              ? 'video'
+              : 'photo';
 
   const title = titleFromItem(item);
   const eyebrow = eyebrowFromItem(item);
@@ -105,7 +188,10 @@ export function GalleryCard({ item, isDocument, scale, onTap }: GalleryCardProps
   };
 
   let media: React.ReactNode;
-  if (mediaType === 'video') {
+  if (isAudio) {
+    // No frame to show — an <img> pointed at an MP3 just renders broken.
+    media = <CoverPlaceholder glyph={MARKER_GLYPH.audio} />;
+  } else if (mediaType === 'video') {
     // First-frame still via a media fragment (muted, never plays) — same cheap
     // preview trick the CarouselStrip uses.
     media = (
@@ -127,7 +213,7 @@ export function GalleryCard({ item, isDocument, scale, onTap }: GalleryCardProps
       style={cardStyle}
       role="button"
       tabIndex={0}
-      aria-label={title ? `${title} — ${markerKind}` : markerKind}
+      aria-label={title ? `${title} — ${MARKER_LABEL[markerKind]}` : MARKER_LABEL[markerKind]}
       onPointerDown={onTap}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); } }}
       onPointerEnter={() => setHover(true)}
