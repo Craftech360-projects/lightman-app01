@@ -70,16 +70,15 @@ function Invoke-Tool {
         [string[]]$Arguments
     )
 
-    $process = Start-Process `
-        -FilePath $FilePath `
-        -ArgumentList $Arguments `
-        -WorkingDirectory (Get-Location).Path `
-        -NoNewWindow `
-        -Wait `
-        -PassThru
-
-    if ($process.ExitCode -ne 0) {
-        throw "$FilePath failed with exit code $($process.ExitCode)"
+    # Use the call operator (&) rather than Start-Process -ArgumentList. Start-Process
+    # flattens the array into one command-line string and does NOT quote arguments that
+    # contain spaces, so a working directory like "D:\chetan's projects\...\agent"
+    # passed after -C gets split at the space - tar then receives a broken directory
+    # and reports "Couldn't visit directory" for every entry. The call operator passes
+    # each array element as a distinct, properly-quoted argv entry.
+    & $FilePath @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$FilePath failed with exit code $LASTEXITCODE"
     }
 }
 

@@ -16,12 +16,49 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Proxima Nova';
+  src: url('./assets/fonts/ProximaNova-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Proxima Nova';
+  src: url('./assets/fonts/ProximaNova-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Proxima Nova';
+  src: url('./assets/fonts/ProximaNova-Black.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
+
 :root {
   --app-font-family: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
 }
 
 html.device-font-general-sans {
   --app-font-family: 'General Sans', system-ui, -apple-system, sans-serif;
+}
+
+/* Right-screen guest names (custom06) must always use Proxima Nova 700 bold,
+   even when the global font is General Sans (which only has weight 400 loaded). */
+html.device-font-general-sans .guest-names-root,
+.guest-names-root {
+  font-family: 'Proxima Nova', system-ui, -apple-system, sans-serif !important;
+  font-weight: 700;
+}
+
+.guest-names-root * {
+  font-family: 'Proxima Nova', system-ui, -apple-system, sans-serif !important;
+  font-weight: 700;
 }
 
 html, body, #root {

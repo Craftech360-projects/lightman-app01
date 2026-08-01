@@ -194,7 +194,10 @@ export async function seed(knex: Knex): Promise<void> {
     .insert({
       site_id: siteId,
       name: 'Modern Art Explorer',
-      template_type: 'app06-media-browser',
+      // Editorial grid-gallery revamp of app06-media-browser: type-aware cards
+      // plus dedicated photo / video / document viewers. app06 remains available
+      // for any device still assigned to it.
+      template_type: 'custom13-art-explorer',
       config: JSON.stringify({
         items: [
           { id: 'item-1', title: 'Exhibit Hall',       url: '/demo-media/exhibit-hall.jpg',      type: 'image' },
@@ -203,7 +206,9 @@ export async function seed(knex: Knex): Promise<void> {
           { id: 'item-4', title: 'Heritage Wing',      url: '/demo-media/heritage-wing.jpg',     type: 'image' },
           { id: 'item-5', title: 'Lobby Entrance',     url: '/demo-media/lobby-entrance.jpg',    type: 'image' },
         ],
-        backgroundColor: '#1a1a2e',
+        // No backgroundColor: custom13 paints every surface from its own theme
+        // (display/src/templates/custom/custom13-art-explorer/tokens.ts), so a
+        // config colour here would only tint the outermost container.
       }),
       is_active: true,
     })

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker exec *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code} -> %{redirect_url}\\\\n\" \"http://localhost:3401/d/modern-art-kiosk\")",
+      "Bash(curl -s -H \"Authorization: Bearer 214a9df7b01244f06aafe4619d78f18ba080154650943ce83dfd0313f0221e7a\" \"http://localhost:3401/api/devices/12104197-7ddd-43fa-a459-d4d06d56cf80/config\")",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); a=d.get\\('assignedApp'\\) or {}; print\\('template_type:', a.get\\('templateType'\\) or a.get\\('template_type'\\)\\); print\\('config keys:', list\\(\\(a.get\\('config'\\) or {}\\).keys\\(\\)\\)\\)\")"
+    ]
+  }
+}

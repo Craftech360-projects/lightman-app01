@@ -48,6 +48,8 @@ interface MediaStageProps {
   hideCaption?: boolean;
   /** Ground for the document reader; defaults to white as before. */
   documentBackgroundColor?: string;
+  /** Disable auto-scrolling & pan-scrolling for tall images, showing them static 'contain'. */
+  disableImageScroll?: boolean;
 }
 
 // Caption is the admin-entered per-item caption only (config.caption). No
@@ -83,6 +85,10 @@ export function MediaStage(props: MediaStageProps) {
   // wide margin and pan as intended.
   const SCROLL_ASPECT_MARGIN = 1.6;
   const measureImg = () => {
+    if (props.disableImageScroll) {
+      setImgScroll(false);
+      return;
+    }
     const el = imgScrollRef.current;
     const img = imgRef.current;
     if (!el || !img || !img.naturalWidth || !el.clientWidth) { setImgScroll(false); return; }

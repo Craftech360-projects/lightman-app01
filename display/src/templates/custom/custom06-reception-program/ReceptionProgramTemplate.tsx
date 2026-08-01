@@ -306,7 +306,7 @@ function GuestNamesPanel({
                   textAlign: 'center',
                   fontSize: `${fontSizeRem}rem`,
                   lineHeight: 1.1,
-                  fontWeight: 700,
+                  fontWeight: 'bold',
                   letterSpacing: '-0.02em',
                 }}
               >
@@ -482,7 +482,7 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
         backgroundColor, color: textColor, fontFamily: 'system-ui, sans-serif',
       }}>
         <div style={{ textAlign: 'center', opacity: disableOpacity ? 1 : 0.4 }}>
-          <div style={{ fontSize: '1.5rem', fontWeight: 300 }}>Screen {screenIndex + 1}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>Screen {screenIndex + 1}</div>
           <div style={{ fontSize: '0.9rem', marginTop: 8 }}>No content configured — update via admin panel</div>
         </div>
       </div>
@@ -496,17 +496,20 @@ function ReceptionProgramTemplate(props: ReceptionProgramTemplateProps) {
 
   if (showGuestNames) {
     return (
-      <div style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        backgroundColor: '#ffffff',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        overflow: 'hidden',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}>
+      <div
+        className="guest-names-root"
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          backgroundColor: '#ffffff',
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          overflow: 'hidden',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
         <GuestNamesPanel
           guestNames={guestNames}
           textColor={GUEST_NAMES_TEXT_COLOR}

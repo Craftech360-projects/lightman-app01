@@ -306,6 +306,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
           audioEnabled={config.audioEnabled}
           videoLoop={carouselItems.length <= 1}
           reducedMotion={reducedMotion}
+          disableImageScroll={true}
           onComplete={advance}
         />
       </div>

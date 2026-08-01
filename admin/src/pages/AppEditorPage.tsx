@@ -234,6 +234,15 @@ const TEMPLATE_META: Record<string, {
     gradientTo: 'to-purple-600',
     description: 'Patents & IP-assets dashboard driven by CSV imports.',
   },
+  'custom13-art-explorer': {
+    label: 'ART EXPLORER',
+    shortLabel: 'Art Explorer',
+    icon: Sparkles,
+    color: '#b45309',
+    gradientFrom: 'from-amber-600',
+    gradientTo: 'to-rose-700',
+    description: 'Editorial gallery — attract loop, browsable card grid, and immersive photo/video/document viewers.',
+  },
 };
 
 function getTemplateMeta(type: string) {
@@ -269,7 +278,7 @@ const TEMPLATE_GROUPS = [
   },
   {
     group: 'Custom',
-    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers', 'custom12-ip-portfolio'],
+    items: ['custom01-wipro-timeline', 'custom06-reception-program', 'custom07-osc', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers', 'custom12-ip-portfolio', 'custom13-art-explorer'],
   },
   {
     group: 'WebGL',
@@ -327,6 +336,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   'custom10-wipro-global-map': {},
   'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, hotspots: [] },
   'custom12-ip-portfolio': { maxTechnologyBars: 18 },
+  'custom13-art-explorer': { _selectedContentIds: [], _captions: {}, _categories: {}, inactivityTimeout: 30, gridColumns: 0, audioEnabled: false, documentScrollSpeed: 40, documentHomeTimeoutSec: 60, idle: null },
   'unity-webgl': { buildId: '', backgroundColor: '#000000', content: {} },
   'diagnostics': {},
 };
@@ -859,7 +869,12 @@ export function AppEditorPage() {
       }
 
       const selectedContentIds = finalConfig._selectedContentIds as string[] | undefined;
-      const isBrowserTemplate = templateType === 'media-explorer' || templateType === 'app06-media-browser';
+      // custom13-art-explorer is a superset of the media-explorer config and
+      // drives the same playlist-backed content model, so it shares this path.
+      const isBrowserTemplate =
+        templateType === 'media-explorer' ||
+        templateType === 'app06-media-browser' ||
+        templateType === 'custom13-art-explorer';
       // app06 combined mode: standalone carousel media comes from _selectedContentIds,
       // and documents authored via the Document Builder come from _timelineItems (each
       // page tagged with documentIndex/documentCaption/documentSourceLabel). Both are
@@ -878,23 +893,30 @@ export function AppEditorPage() {
             }
             playlistId = existingPlaylistId;
           } catch {
-            const newPlaylist = await api.post<{ id: string }>('/playlists', { site_id: activeSiteId, name: `${name} - media-explorer` });
+            const newPlaylist = await api.post<{ id: string }>('/playlists', { site_id: activeSiteId, name: `${name} - ${templateType}` });
             playlistId = newPlaylist.id;
           }
         } else {
-          const newPlaylist = await api.post<{ id: string }>('/playlists', { site_id: activeSiteId, name: `${name} - media-explorer` });
+          const newPlaylist = await api.post<{ id: string }>('/playlists', { site_id: activeSiteId, name: `${name} - ${templateType}` });
           playlistId = newPlaylist.id;
         }
         const duration = (finalConfig.defaultDuration as number) || 8;
         const transition = (finalConfig.transition as string) || 'fade';
         const captions = (finalConfig._captions as Record<string, string> | undefined) || {};
+        const itemCategories = (finalConfig._categories as Record<string, string> | undefined) || {};
         let position = 0;
         // 1) Standalone carousel media (with per-item captions).
         for (let i = 0; i < browserFlatIds.length; i++) {
           const cid = browserFlatIds[i];
           const itemPayload: Record<string, unknown> = { content_id: cid, position: position++, duration_sec: duration, transition };
+          // Per-item config is spread into item.metadata by the display API
+          // layer, which is where captions and category chips are read from.
+          const itemConfig: Record<string, unknown> = {};
           const cap = captions[cid];
-          if (typeof cap === 'string' && cap.trim()) itemPayload.config = { caption: cap.trim() };
+          if (typeof cap === 'string' && cap.trim()) itemConfig.caption = cap.trim();
+          const cat = itemCategories[cid];
+          if (typeof cat === 'string' && cat.trim()) itemConfig.category = cat.trim();
+          if (Object.keys(itemConfig).length > 0) itemPayload.config = itemConfig;
           await api.post(`/playlists/${playlistId}/items${batchPlaylistQuery}`, itemPayload);
         }
         // 2) Document pages — carry documentIndex metadata so the display groups them

@@ -1,19 +1,24 @@
 @font-face {
+  font-family: 'Cabinet Grotesk';
+  src: url('../../../../assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'CabinetGrotesk';
   src: url('../../../../assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
   font-weight: 100 900;
   font-display: swap;
 }
 
-/* The inlined Map.svg / Map complete.svg reference these exact family names for
-   their labels + callout text — register them so text renders in the real
-   CabinetGrotesk (bold) rather than a fallback. */
 @font-face {
   font-family: 'CabinetGrotesk-Bold';
   src: url('../../../../assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
   font-weight: 100 900;
   font-display: swap;
 }
+
 @font-face {
   font-family: 'CabinetGrotesk Bold';
   src: url('../../../../assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
@@ -21,14 +26,9 @@
   font-display: swap;
 }
 
-/* Body/paragraph font — mandatory General Sans for descriptive callout copy
-   (the inlined map-complete.svg .cls-37 entity descriptions reference this
-   family name). Headings/labels stay CabinetGrotesk. */
-@font-face {
-  font-family: 'General Sans';
-  src: url('../../../../assets/fonts/GeneralSans-Regular.otf') format('opentype');
-  font-weight: 400;
-  font-display: swap;
+.custom10-wipro-global-map,
+.custom10-wipro-global-map * {
+  font-family: 'Cabinet Grotesk', 'CabinetGrotesk', 'CabinetGrotesk-Bold', 'CabinetGrotesk Bold', system-ui, sans-serif !important;
 }
 
 .custom10-wipro-global-map {
@@ -41,7 +41,6 @@
   justify-content: center;
   background: #ffffff;
   overflow: hidden;
-  font-family: 'CabinetGrotesk', system-ui, sans-serif;
   color: #231f20;
   /* Prevent long-press context menus / text selection on kiosk touchscreens */
   -webkit-user-select: none;

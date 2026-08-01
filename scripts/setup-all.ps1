@@ -15,6 +15,25 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\setup-all.ps1
 
 $ErrorActionPreference = 'Stop'
+
+# Native commands (docker, docker compose) routinely write warnings and build
+# progress to stderr even on success (e.g. "WARNING: No blkio throttle
+# .read_bps_device support"). On Windows PowerShell 5.1, any native stderr line is
+# wrapped as a NativeCommandError ErrorRecord, and with $ErrorActionPreference='Stop'
+# that ErrorRecord TERMINATES the whole script - even though the command exited 0.
+# That is what made this script bail right after the Docker check and never build.
+#
+# Invoke-Native runs a native command with error handling temporarily relaxed so
+# stderr can't abort us, then enforces success via $LASTEXITCODE only. Use it for
+# every native call whose stderr we don't want to be fatal.
+function Invoke-Native {
+  param([scriptblock]$Command)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { & $Command 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $prev }
+  return $LASTEXITCODE
+}
+
 # Repo root is the parent of this scripts/ folder; compose + .env live there.
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
@@ -62,8 +81,9 @@ $haveCurl = Have "curl"; if ($haveCurl) { Ok "curl already installed - skipping"
 
 if (-not $haveDocker) { Fail "Docker is required to run the stack. Install it, then re-run."; exit 1 }
 
-# Is the Docker daemon actually running?
-docker info *> $null
+# Is the Docker daemon actually running? Route through Invoke-Native so Docker's
+# harmless stderr warnings can't terminate the script; rely on the exit code.
+$null = Invoke-Native { docker info }
 if ($LASTEXITCODE -ne 0) {
   Fail "Docker is installed but the daemon isn't running. Start Docker Desktop, then re-run."
   exit 1
@@ -135,21 +155,25 @@ $mqttName = "lightman-mqtt"
 # Forward slashes for the -v mounts (Docker Desktop is happier with them on Windows).
 $repoFwd  = $RepoRoot -replace '\\', '/'
 
-$mqttRunning = (docker ps    --filter "name=^$mqttName$" --format "{{.Names}}") -eq $mqttName
-$mqttExists  = (docker ps -a --filter "name=^$mqttName$" --format "{{.Names}}") -eq $mqttName
+$mqttRunning = (Invoke-Native { docker ps    --filter "name=^$mqttName$" --format "{{.Names}}" }) -eq $mqttName
+$mqttExists  = (Invoke-Native { docker ps -a --filter "name=^$mqttName$" --format "{{.Names}}" }) -eq $mqttName
 
 if ($mqttRunning) {
   Ok "MQTT broker '$mqttName' already running - skipping"
 } elseif ($mqttExists) {
-  docker start $mqttName *> $null
+  $null = Invoke-Native { docker start $mqttName }
   if ($LASTEXITCODE -eq 0) { Ok "Started existing MQTT broker '$mqttName'" }
   else { Warn "Couldn't start existing '$mqttName' container. Check: docker logs $mqttName" }
 } else {
-  docker run -d --name $mqttName --restart unless-stopped `
-    -p 1883:1883 `
-    -v "${repoFwd}/mosquitto/config:/mosquitto/config" `
-    -v "${repoFwd}/mosquitto/data:/mosquitto/data" `
-    eclipse-mosquitto:2 *> $null
+  # First run pulls the image; the "Unable to find image locally" line goes to
+  # stderr, so route through Invoke-Native to keep it from aborting the script.
+  $null = Invoke-Native {
+    docker run -d --name $mqttName --restart unless-stopped `
+      -p 1883:1883 `
+      -v "${repoFwd}/mosquitto/config:/mosquitto/config" `
+      -v "${repoFwd}/mosquitto/data:/mosquitto/data" `
+      eclipse-mosquitto:2
+  }
   if ($LASTEXITCODE -eq 0) {
     Ok "MQTT broker '$mqttName' started on tcp://localhost:1883 (anonymous, LAN-only)"
   } else {
@@ -166,7 +190,7 @@ Section "Step 5: Building and starting the Docker app stack"
 # Postgres lives under the compose `full` profile. On a fresh box there is no
 # lightman-db yet, so include it; if one already exists (managed separately),
 # omit the profile and reuse it to avoid a container-name clash.
-$dbExists = (docker ps -a --filter "name=^lightman-db$" --format "{{.Names}}") -eq "lightman-db"
+$dbExists = (Invoke-Native { docker ps -a --filter "name=^lightman-db$" --format "{{.Names}}" }) -eq "lightman-db"
 $composeArgs = @("compose", "--env-file", ".env.production")
 if ($dbExists) {
   Ok "Existing 'lightman-db' detected - reusing it (not starting the compose 'full' profile)"
@@ -176,7 +200,10 @@ if ($dbExists) {
 }
 $composeArgs += @("up", "-d", "--build")
 
-& docker @composeArgs
+# `docker compose ... --build` streams all build progress to stderr; run it through
+# Invoke-Native so that output is shown but can't terminate the script. Success is
+# judged solely by the exit code.
+Invoke-Native { & docker @composeArgs }
 if ($LASTEXITCODE -ne 0) { Fail "docker compose failed. See output above."; exit 1 }
 
 # --- Wait for the server to become healthy (still part of Step 5) ---

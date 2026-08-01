@@ -16,6 +16,7 @@ import { Custom08MuseumKioskConfig } from './Custom08MuseumKioskConfig';
 import { Custom09MultiTriggerConfig } from './Custom09MultiTriggerConfig';
 import { Custom11ComputersConfig } from './Custom11ComputersConfig';
 import { Custom12IpPortfolioConfig } from './Custom12IpPortfolioConfig';
+import { Custom13ArtExplorerConfig } from './Custom13ArtExplorerConfig';
 import { WebglConfig } from './WebglConfig';
 
 // ==========================================
@@ -61,6 +62,7 @@ export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
   'custom09-multi-trigger': Custom09MultiTriggerConfig,
   'custom11-computers': Custom11ComputersConfig,
   'custom12-ip-portfolio': Custom12IpPortfolioConfig,
+  'custom13-art-explorer': Custom13ArtExplorerConfig,
 
   // Unity / WebGL
   'unity-webgl': WebglConfig,

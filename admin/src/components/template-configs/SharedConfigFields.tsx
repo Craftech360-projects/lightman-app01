@@ -42,7 +42,7 @@ export function useConfigData(siteId: string, template?: string, config?: Record
   const { data: playlistDetail } = useQuery({
     queryKey: ['playlist-detail', existingPlaylistId],
     queryFn: () => api.get<{ items: Array<{ contentId: string; config?: Record<string, unknown> | null }> }>(`/playlists/${existingPlaylistId}`),
-    enabled: !!existingPlaylistId && !!template && ['media-explorer', 'app06-media-browser'].includes(template),
+    enabled: !!existingPlaylistId && !!template && ['media-explorer', 'app06-media-browser', 'custom13-art-explorer'].includes(template),
   });
 
   const { data: exhibitions = [] } = useQuery({

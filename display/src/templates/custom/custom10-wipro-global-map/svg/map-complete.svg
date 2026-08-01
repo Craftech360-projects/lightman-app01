@@ -121,12 +121,12 @@
       }
 
       .cls-34, .cls-36, .cls-38 {
-        font-family: CabinetGrotesk-Bold, 'CabinetGrotesk Bold';
+        font-family: 'Cabinet Grotesk', 'CabinetGrotesk', 'CabinetGrotesk-Bold', 'CabinetGrotesk Bold', system-ui, sans-serif;
         font-weight: 700;
       }
 
       .cls-37 {
-        font-family: 'General Sans', system-ui, sans-serif;
+        font-family: 'Cabinet Grotesk', 'CabinetGrotesk', 'CabinetGrotesk-Bold', 'CabinetGrotesk Bold', system-ui, sans-serif;
         font-weight: 400;
       }
 
