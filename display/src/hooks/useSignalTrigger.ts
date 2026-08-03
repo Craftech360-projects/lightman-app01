@@ -1,20 +1,26 @@
 import { useEffect, useRef } from 'react';
 
 export type SignalSource = 'osc' | 'com';
+export type SignalKind = 'value' | 'pickup' | 'hangup';
 
 /**
  * Listens for hardware signals from the local agent bridge (ws://127.0.0.1:3402)
- * and reports a normalized signal string + its source for each trigger.
+ * and reports a normalized signal string, its source, and its kind.
  *
- *   OSC  → payload { type: 'osc:message', value }      → signal = String(value),    source = 'osc'
- *   COM  → payload { type: 'button:press', buttonId }  → signal = String(buttonId), source = 'com'
+ *   OSC  → { type: 'osc:message', value }      → (String(value),    'osc', 'value')
+ *   COM  → { type: 'button:press', buttonId }  → (String(buttonId), 'com', 'value')
+ *   COM  → { type: 'monophone:pickup' }        → ('*',              'com', 'pickup')
+ *   COM  → { type: 'monophone:hangup' }        → ('#',              'com', 'hangup')
  *
  * The source lets callers route signals from different mediums independently
  * (e.g. OSC start/stop with COM video selection).
+ *
+ * `kind` separates handset events from signal values so consumers can't
+ * confuse a literal '*' or '#' with a configured signal value.
  */
 export function useSignalTrigger(opts: {
   enabled: boolean;
-  onSignal: (signal: string, source: SignalSource) => void;
+  onSignal: (signal: string, source: SignalSource, kind: SignalKind) => void;
 }) {
   const onSignalRef = useRef(opts.onSignal);
   onSignalRef.current = opts.onSignal;
@@ -37,9 +43,13 @@ export function useSignalTrigger(opts: {
             if (msg.type !== 'hardware:event' || !msg.payload) return;
             const p = msg.payload;
             if (p.type === 'osc:message' && p.value !== undefined && p.value !== null) {
-              onSignalRef.current(String(p.value), 'osc');
+              onSignalRef.current(String(p.value), 'osc', 'value');
             } else if (p.type === 'button:press' && p.buttonId !== undefined && p.buttonId !== null) {
-              onSignalRef.current(String(p.buttonId), 'com');
+              onSignalRef.current(String(p.buttonId), 'com', 'value');
+            } else if (p.type === 'monophone:pickup') {
+              onSignalRef.current('*', 'com', 'pickup');
+            } else if (p.type === 'monophone:hangup') {
+              onSignalRef.current('#', 'com', 'hangup');
             }
           } catch { /* ignore */ }
         };
