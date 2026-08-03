@@ -76,6 +76,24 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
     onSignal: handleSignal,
   });
 
+  // ---- Keyboard fallback ----
+  // Space plays, Escape stops — same handlers the hardware signals use, so this
+  // exercises the real play/stop path without an agent or serial port.
+  // Kiosks have no keyboard attached, so this is inert in production.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        e.preventDefault();   // stop the page scrolling on space
+        triggerVideo();
+      } else if (e.code === 'Escape') {
+        stopVideo();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [triggerVideo, stopVideo]);
+
   // ---- Video ended → back to idle ----
   useEffect(() => {
     const video = videoRef.current;
