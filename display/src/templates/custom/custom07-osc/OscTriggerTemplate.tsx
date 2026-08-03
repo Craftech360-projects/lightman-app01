@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { IdleScreen } from '@/components/core/IdleScreen';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
-import { useOscTrigger } from '@/hooks/useOscTrigger';
+import { useSignalTrigger, type SignalKind, type SignalSource } from '@/hooks/useSignalTrigger';
+import { decideAction } from './comRouting';
 import { config } from '@/lib/config';
 import type { IdleConfig } from '@/lib/types';
+import { IdleSlideshow } from './IdleSlideshow';
 import type { OscTriggerConfig } from './types';
 
 interface OscTriggerTemplateProps {
@@ -42,10 +44,36 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
     });
   }, [setStatus]);
 
-  // ---- Listen for OSC triggers from agent (via local WS on port 3402) ----
-  useOscTrigger({
-    enabled: cfg.inputSource === 'osc',
-    onTrigger: triggerVideo,
+  // ---- Stop handler (handset hangup) ----
+  // No-op when nothing is playing: a stray or out-of-order '#' must not leave
+  // the app in a state that needs another signal to recover.
+  const stopVideo = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !blockedRef.current) return;
+
+    video.pause();
+    video.currentTime = 0;
+    blockedRef.current = false;
+    setIsPlaying(false);
+    setStatus('idle');
+  }, [setStatus]);
+
+  // ---- Listen for OSC or COM triggers from agent (via local WS on port 3402) ----
+  const handleSignal = useCallback((signal: string, source: SignalSource, kind: SignalKind) => {
+    const action = decideAction({
+      signal,
+      source,
+      kind,
+      inputSource: cfg.inputSource,
+      comSignal: cfg.comSignal,
+    });
+    if (action === 'play') triggerVideo();
+    else if (action === 'stop') stopVideo();
+  }, [cfg.inputSource, cfg.comSignal, triggerVideo, stopVideo]);
+
+  useSignalTrigger({
+    enabled: cfg.inputSource === 'osc' || cfg.inputSource === 'com',
+    onSignal: handleSignal,
   });
 
   // ---- Video ended → back to idle ----
@@ -84,7 +112,16 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
   }, [setStatus]);
 
   // ---- Render ----
-  const idleImage = cfg.idleImageUrl || cfg.idle?.imageUrl;
+  // Idle content precedence. `idleMode` absent means the legacy single-image
+  // behaviour, so existing devices render exactly as before.
+  // A slideshow set to fewer than 2 images falls through rather than showing black.
+  const slideshowImages = (cfg.idleSlideshow?.images || []).filter((img) => img?.url);
+  const useSlideshow = cfg.idleMode === 'slideshow' && slideshowImages.length >= 2;
+  const singleSlide = cfg.idleMode === 'slideshow' && slideshowImages.length === 1
+    ? slideshowImages[0].url
+    : undefined;
+
+  const idleImage = singleSlide || (!useSlideshow ? (cfg.idleImageUrl || cfg.idle?.imageUrl) : undefined);
   const idleFallback: IdleConfig | undefined = cfg.idle?.enabled
     ? (cfg.idle.videoUrl
       ? { type: 'video', url: cfg.idle.videoUrl, transitionDuration: 800 }
@@ -102,6 +139,17 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
       cursor: 'none',
       position: 'relative',
     }}>
+      {/* Idle slideshow — cycles while idle, parks on the first image while playing */}
+      {useSlideshow && !isPlaying && (
+        <IdleSlideshow
+          images={slideshowImages}
+          durationSec={cfg.idleSlideshow?.durationSec}
+          transition={cfg.idleSlideshow?.transition}
+          transitionMs={cfg.idleSlideshow?.transitionMs}
+          active={!isPlaying}
+        />
+      )}
+
       {/* Idle image — shown when not playing */}
       {idleImage && !isPlaying && (
         <img
@@ -119,7 +167,7 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
       )}
 
       {/* Idle screen fallback */}
-      {!idleImage && !isPlaying && idleFallback && (
+      {!idleImage && !useSlideshow && !isPlaying && idleFallback && (
         <IdleScreen isIdle={true} idle={idleFallback} />
       )}
 
