@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { IdleScreen } from '@/components/core/IdleScreen';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
-import { useSignalTrigger } from '@/hooks/useSignalTrigger';
+import { useSignalTrigger, type SignalKind } from '@/hooks/useSignalTrigger';
 import { config } from '@/lib/config';
 import type { IdleConfig } from '@/lib/types';
 import type { MultiTriggerConfig, MultiTriggerVideo } from './types';
@@ -101,7 +101,13 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   // ---- Signal handler ----
   // Master start arms the triggers; master hang stops & disarms; otherwise
   // map signal → video (only while armed).
-  const handleSignal = useCallback((raw: string, source: 'osc' | 'com') => {
+  const handleSignal = useCallback((raw: string, source: 'osc' | 'com', kind: SignalKind) => {
+    // Handset pickup/hangup are not signal values — this template maps values
+    // to videos and would otherwise match '*' or '#' against a configured
+    // startSignal or signalMap entry. TypeScript won't catch a missing guard
+    // here (fewer-arg callbacks are assignable), so it must be explicit.
+    if (kind !== 'value') return;
+
     const signal = String(raw).trim();
 
     if (mixed) {
