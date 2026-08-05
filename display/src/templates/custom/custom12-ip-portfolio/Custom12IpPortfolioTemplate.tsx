@@ -45,26 +45,27 @@ const T = {
 // loop pins to its hold state.
 const D = {
   donutRing: 0,
-  donutRingDur: 1400,   // each slice fills in with its own gradient, in turn
+  donutRingDur: 850,    // each slice fills in with its own gradient, in turn
   // The callout indicators start only AFTER the ring has finished colouring in
-  // (donutRing + donutRingDur = 1400), then arrive one by one down the board.
-  // Deliberately sequential, not overlapping: the ring reads as completing
-  // first, and the labels annotate a finished chart.
-  donutLabels: 1400,
-  donutLabelsDur: 2600, // long window so each indicator lands distinctly
-  growth: 150,
-  growthDur: 1800,
-  barsAxis: 100,
-  barsAxisDur: 700,
-  bars: 250,
-  // Stretched to span roughly the same phase as the donut's ring + callouts, so
-  // the right panel is not finished and sitting idle while the left one is still
+  // (donutRing + donutRingDur = 850), then arrive one by one down the board.
+  // Sequential, not overlapping: the ring reads as completing first and the
+  // labels annotate a finished chart — but both are brisk, so the whole donut
+  // is done inside ~2.4s rather than dawdling.
+  donutLabels: 850,
+  donutLabelsDur: 1550, // each indicator still lands distinctly, just quicker
+  growth: 100,
+  growthDur: 1300,
+  barsAxis: 80,
+  barsAxisDur: 500,
+  bars: 180,
+  // Spans roughly the same phase as the donut's ring + callouts, so the right
+  // panel is not finished and sitting idle while the left one is still
   // arriving. Bars still run bottom-to-top, one by one.
-  barsDur: 3600,
-  count: 200,
-  countDur: 1800,
-  trend: 250,
-  trendDur: 1500,       // the Business Lines arrow draws itself, then settles
+  barsDur: 2150,
+  count: 150,
+  countDur: 1400,
+  trend: 180,
+  trendDur: 1100,       // the Business Lines arrow draws itself, then settles
 } as const;
 
 // Slow-clock choreography for the hero IP Assets figure (ms into SLOW_DRAW_MS).

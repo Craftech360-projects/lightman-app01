@@ -107,7 +107,7 @@ export const CYCLE_MS = 10000;
  * colours itself in first, and only once that has finished do the callout
  * indicators start arriving one by one.
  */
-export const DRAW_MS = 4200;
+export const DRAW_MS = 2500;
 
 /**
  * Slow cycle for the hero IP Assets figure. It re-counts far less often than
