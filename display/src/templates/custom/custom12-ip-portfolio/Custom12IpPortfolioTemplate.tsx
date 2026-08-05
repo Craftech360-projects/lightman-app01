@@ -7,6 +7,7 @@ import {
   SLOW_CYCLE_MS,
   SLOW_DRAW_MS,
   progressAt,
+  useArrowLoop,
   useCountUp,
   useDataLoop,
   useEntrance,
@@ -64,8 +65,8 @@ const D = {
   barsDur: 2150,
   count: 150,
   countDur: 1400,
-  trend: 180,
-  trendDur: 1100,       // the Business Lines arrow draws itself, then settles
+  // No `trend` entry: the Business Lines arrow runs on its own continuous loop
+  // (useArrowLoop), independent of this draw phase.
 } as const;
 
 // Slow-clock choreography for the hero IP Assets figure (ms into SLOW_DRAW_MS).
@@ -166,9 +167,10 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
   const ipAssets = useSoftCountUp(snapshot?.ipAssets.total ?? 0, slow, S.count, S.countDur);
   // The latest-year figure still rides the chart cycle, next to its bars.
   const latestYearCount = useCountUp(snapshot?.patents.latestYearCount ?? 0, cycle, D.count, D.countDur);
-  // The Business Lines arrow pulses on the chart cycle; its NUMBER is static —
-  // per the brief, the badge moves and the value does not.
-  const trendProgress = progressAt(cycle, D.trend, D.trendDur);
+  // The Business Lines arrow draws itself on its OWN continuous loop, not once
+  // per chart pass — it keeps cycling while the charts hold. Its NUMBER stays
+  // static: per the brief, the badge moves and the value does not.
+  const trendProgress = useArrowLoop(hasData);
 
   // The dot rides the growth line only while the cycle is holding, so it never
   // animates on top of the line drawing itself.

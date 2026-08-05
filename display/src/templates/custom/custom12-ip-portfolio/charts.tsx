@@ -465,7 +465,10 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
   const height = 210;
   const padL = 44;
   const padR = 16;
-  const padT = 20;
+  // Headroom for the end-of-line value, which is drawn ABOVE the peak point.
+  // The peak sits at y = padT, so this must clear the label's own height or the
+  // figure collides with its endpoint dot and clips the top of the viewBox.
+  const padT = 42;
   const padB = 28;
 
   const years = points.map((p) => p.year);
@@ -570,7 +573,8 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
       <text
         className="ipp-head"
         x={x(last.year)}
-        y={y(last.count) - 12}
+        // Sits clear ABOVE the endpoint dot (r=4.5) rather than on top of it.
+        y={y(last.count) - 18}
         textAnchor="end"
         opacity={windowed(progress, 0.3, 0.2)}
         style={{

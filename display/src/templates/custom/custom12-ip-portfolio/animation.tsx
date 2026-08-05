@@ -307,6 +307,56 @@ export function useSoftCountUp(
   };
 }
 
+// --- Business Lines trend arrow ---------------------------------------------
+
+/** How long the arrow takes to draw itself, plus the beat before it repeats. */
+export const ARROW_DRAW_MS = 1100;
+export const ARROW_PAUSE_MS = 1500;
+const ARROW_CYCLE_MS = ARROW_DRAW_MS + ARROW_PAUSE_MS;
+
+/**
+ * 0→1 draw progress of the trend arrow, looping continuously on its own short
+ * cycle rather than once per chart pass.
+ *
+ * This is a small, unfiltered SVG badge — no `feDropShadow` anywhere near it —
+ * so animating its stroke every frame costs essentially nothing, which is why
+ * it can keep cycling while the heavyweight charts sit idle between passes.
+ *
+ * Returns 1 (drawn, static) when inactive or under reduced motion.
+ */
+export function useArrowLoop(active: boolean): number {
+  const reduced = prefersReducedMotion();
+  const [p, setP] = useState(1);
+  const rafRef = useRef<number | null>(null);
+  const t0Ref = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!active || reduced) {
+      setP(1);
+      return;
+    }
+
+    const tick = (now: number) => {
+      if (t0Ref.current === null) t0Ref.current = now;
+      const phase = (now - t0Ref.current) % ARROW_CYCLE_MS;
+      // Draw across the first stretch, then hold fully drawn through the pause
+      // so the arrow rests complete rather than blinking straight back to empty.
+      setP(phase <= ARROW_DRAW_MS ? phase / ARROW_DRAW_MS : 1);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [active, reduced]);
+
+  return p;
+}
+
 // --- Accent 1: travelling dot ----------------------------------------------
 
 /** How long the dot takes to travel the line, plus the pause before it repeats. */
