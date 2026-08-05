@@ -31,6 +31,9 @@ const DEFAULT_IMAGE_SEC = 3;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const THUMB_SIZE = 100; // px — carousel strip thumbnail size
 const THUMB_RADIUS = 10; // px — rounded strip thumbnails
+// Extra breathing room above the attract caption, so it sits lower on the stage
+// than the browse one (where the strip already tightens the frame).
+const ATTRACT_CAPTION_OFFSET = 24; // px
 const STRIP_WIDTH = THUMB_SIZE + 110; // mirrors CarouselStrip's internal rail width
 
 // Items that carry a documentIndex are pages of a multi-page document (authored via
@@ -335,6 +338,7 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
             videoLoop={carouselItems.length <= 1}
             reducedMotion={reducedMotion}
             disableImageScroll={true}
+            captionOffset={isBrowse ? 0 : ATTRACT_CAPTION_OFFSET}
             onComplete={advance}
           />
         </StageTransition>

@@ -28,12 +28,18 @@ interface StageTransitionProps {
 
 const SLIDE = { 'slide-left': ['100%', '-100%'], 'slide-right': ['-100%', '100%'] } as const;
 
+// 'idle'    — no transition in flight; the current layer must sit fully opaque.
+// 'armed'   — resting styles committed, one frame before the animation starts.
+// 'running' — animating toward the settled styles.
+type Phase = 'idle' | 'armed' | 'running';
+
 function layerStyle(
   isCurrent: boolean,
   transition: TransitionType,
   durationMs: number,
-  running: boolean
+  phase: Phase
 ): React.CSSProperties {
+  const running = phase === 'running';
   const base: React.CSSProperties = {
     position: 'absolute', inset: 0, transform: 'translateZ(0)',
     zIndex: isCurrent ? 1 : 2,
@@ -52,16 +58,31 @@ function layerStyle(
     };
   }
 
-  // Cross-dissolve: the incoming item sits underneath at full opacity and the
-  // outgoing one fades off the top of it, so the picture never dips to grey
-  // mid-swap the way a symmetric fade does. 'dissolve' steps rather than ramps.
-  if (isCurrent) return base;
+  // One dissolve: the outgoing item fades fully out, then the incoming one
+  // fades up from nothing — the same out-then-in shape custom07-osc's
+  // IdleSlideshow uses, so a dissolve looks identical across the templates.
+  // It occupies two windows of durationMs, hence the delay on the enter ramp.
+  //
+  // 'fade' and 'dissolve' both land here and behave the same. The admin now
+  // offers a single "Dissolve" option storing 'fade'; 'dissolve' stays mapped
+  // for configs already saved with it. (The old split — an overlapping
+  // cross-fade vs. a steps(8) variant that strobed — is gone.)
+  if (isCurrent) {
+    // With no transition in flight the layer MUST be plainly opaque: this is
+    // the resting state the stage sits in between swaps, and anything that
+    // leaves an animated opacity here blanks the artwork when the run ends.
+    if (phase === 'idle') return base;
+    return {
+      ...base,
+      opacity: running ? 1 : 0,
+      // Waits out the outgoing fade before ramping in.
+      transition: running ? `opacity ${durationMs}ms ease-in ${durationMs}ms` : 'none',
+    };
+  }
   return {
     ...base,
     opacity: running ? 0 : 1,
-    transition: running
-      ? `opacity ${durationMs}ms ${transition === 'dissolve' ? 'steps(8)' : 'ease-in-out'}`
-      : 'none',
+    transition: running ? `opacity ${durationMs}ms ease-out` : 'none',
   };
 }
 
@@ -71,7 +92,7 @@ export function StageTransition(props: StageTransitionProps) {
 
   const [slot, setSlot] = useState(0);
   const [outgoing, setOutgoing] = useState<ReactNode>(null);
-  const [running, setRunning] = useState(false);
+  const [phase, setPhase] = useState<Phase>('idle');
 
   const keyRef = useRef(contentKey);
   // The element last rendered for keyRef.current. Read by the effect below
@@ -84,20 +105,28 @@ export function StageTransition(props: StageTransitionProps) {
     keyRef.current = contentKey;
 
     setSlot((s) => 1 - s);
-    if (!animates) { setOutgoing(null); return; }
+    // Reset to 'idle' too, so a swap that doesn't animate can never strand the
+    // current layer in a transitional (transparent) style.
+    if (!animates) { setOutgoing(null); setPhase('idle'); return; }
 
     setOutgoing(previous);
-    setRunning(false);
+    setPhase('armed');
 
     // Two frames so the resting style commits before the animated one.
     let inner = 0;
     const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setRunning(true));
+      inner = requestAnimationFrame(() => setPhase('running'));
     });
+    // The dissolve runs out-then-in, so it occupies two transition windows;
+    // a slide is a single move. Returning to 'idle' hands the current layer
+    // back its plain opaque style, so this must not fire before the incoming
+    // fade has finished — hence the generous guard on top of the full run.
+    const isSlide = transition in SLIDE;
+    const total = isSlide ? durationMs : durationMs * 2;
     const done = setTimeout(() => {
       setOutgoing(null);
-      setRunning(false);
-    }, durationMs);
+      setPhase('idle');
+    }, total + 120);
 
     return () => {
       cancelAnimationFrame(outer);
@@ -118,7 +147,7 @@ export function StageTransition(props: StageTransitionProps) {
         const node = isCurrent ? children : outgoing;
         if (!node) return null;
         return (
-          <div key={i} style={layerStyle(isCurrent, transition, durationMs, running)}>
+          <div key={i} style={layerStyle(isCurrent, transition, durationMs, phase)}>
             {node}
           </div>
         );

@@ -115,6 +115,7 @@ const MARKER_COUNT = 39;
 
 const SECTIONS: SectionDef[] = [
   { id: 'scroll', title: 'Scroll', color: '#606AA5' },
+  { id: 'multiuser', title: 'Two-Person Mode', color: '#0891b2' },
   { id: 'categories', title: 'Category Colors', color: '#8FC964' },
   { id: 'computers', title: 'Computers', color: '#d97706' },
   { id: 'display', title: 'Display', color: '#7c3aed' },
@@ -585,11 +586,14 @@ function ComputerContentBuilder({
 }
 
 export function Custom11ComputersConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { numberField } = useFieldHelpers(config, onChange);
+  const { numberField, checkboxField, note } = useFieldHelpers(config, onChange);
 
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
   const direction = (config.direction as string) === 'right' ? 'right' : 'left';
   const backgroundColor = (config.backgroundColor as string) || '#606AA5';
+  // The rejoin delay only has meaning while two-person mode is on, so it is
+  // revealed by the toggle rather than sitting there inert.
+  const multiUser = Boolean(config.multiUser);
 
   return (
     <ConfigPageLayout sections={SECTIONS}>
@@ -608,6 +612,25 @@ export function Custom11ComputersConfig({ config, onChange, siteId }: ConfigPane
             {numberField('speed', 'Scroll Speed (px/sec)', { min: 5, max: 600 })}
             {numberField('bubbleTimeoutSec', 'Bubble Auto-Close (sec)', { min: 5, max: 300 })}
           </div>
+        </div>
+      </ConfigSection>
+
+      {/* Two-Person Mode */}
+      <ConfigSection id="multiuser" title="Two-Person Mode" accentColor="#0891b2"
+        description="Lets two visitors use the banner at the same time without blocking each other.">
+        <div className="space-y-4">
+          {checkboxField('multiUser', 'Enable two-person mode')}
+          {note(
+            'Off by default. When on, two fingers landing on opposite halves of the screen at the '
+            + 'same moment split the banner into two halves that scroll and open info bubbles '
+            + 'independently. Once both sides go idle they drift back together and rejoin as one '
+            + 'banner — no jump or cut. Leave this off for single-visitor kiosks.',
+          )}
+          {multiUser && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {numberField('idleMergeSec', 'Rejoin After Idle (sec)', { min: 3, max: 300 })}
+            </div>
+          )}
         </div>
       </ConfigSection>
 

@@ -20,6 +20,10 @@ interface DonutProps {
   textColor: string;
   mutedColor: string;
   maxSlices?: number;
+  /** Ring entrance 0→1. Defaults to 1 (fully drawn) when not animated. */
+  ringProgress?: number;
+  /** Callout leaders + labels entrance 0→1. */
+  labelProgress?: number;
 }
 
 // Greedy word-wrap into lines of at most `maxChars`, capped at 4 lines.
@@ -50,6 +54,8 @@ export function DonutChart({
   textColor,
   mutedColor,
   maxSlices = 8,
+  ringProgress = 1,
+  labelProgress = 1,
 }: DonutProps) {
   const uid = useId().replace(/:/g, '');
   const trimmed = [...data].sort((a, b) => b.count - a.count);
@@ -171,8 +177,22 @@ export function DonutChart({
         </filter>
       </defs>
 
-      {/* ring */}
-      <g filter={`url(#${uid}-ringShadow)`}>
+      {/* ring — the whole filtered group swings in and settles. We deliberately
+          do NOT animate strokeDashoffset here: that is geometry underneath
+          `feDropShadow`, so it would re-rasterize the filter every frame. A
+          transform on the group keeps it one composited layer.
+          Once the entrance settles the ring is completely static — the only
+          continuing motion on the board is the growth line's accent dot. */}
+      <g
+        filter={`url(#${uid}-ringShadow)`}
+        opacity={ringProgress}
+        transform={
+          ringProgress >= 1
+            ? undefined
+            : `rotate(${-24 * (1 - ringProgress)} ${cx} ${cy}) `
+              + `translate(${cx} ${cy}) scale(${0.94 + 0.06 * ringProgress}) translate(${-cx} ${-cy})`
+        }
+      >
         <g transform={`rotate(-90 ${cx} ${cy})`}>
           {items.map((it) => {
             const el = (
@@ -197,14 +217,22 @@ export function DonutChart({
       {/* callouts: a clean L. The leader rises straight up out of the ring, turns
           exactly once, then runs dead-level to the label — no angled stub, no
           second bend. The % value always lands on the horizontal stretch. */}
-      {items.map((l) => {
+      {items.map((l, i) => {
         const p0x = cx + (rOuter - INSET) * l.sin; // start a little inside the ring band
         const p0y = cy - (rOuter - INSET) * l.cos;
         const railX = cx + l.side * (rOuter + RAIL); // where the label sits
         const textX = railX + l.side * 8;
         const anchor = l.side === 1 ? 'start' : 'end';
+        // Stagger by slice, and nudge in from the rail. Opacity + a tiny x
+        // offset only — the de-cluttered `l.y` is never animated, so labels can
+        // never drift into each other mid-flight.
+        const lp = staggered(labelProgress, i, items.length, 0.45);
         return (
-          <g key={l.label}>
+          <g
+            key={l.label}
+            opacity={lp}
+            transform={lp >= 1 ? undefined : `translate(${l.side * 6 * (1 - lp)} 0)`}
+          >
             {/* straight riser to the label's level, one turn, straight run out */}
             <polyline
               points={`${p0x},${p0y} ${p0x},${l.y} ${railX},${l.y}`}
@@ -250,9 +278,20 @@ interface BarsProps {
   mutedColor: string;
   barColor: string;
   rowHeight?: number;
+  /** Axis + ticks entrance 0→1. */
+  axisProgress?: number;
+  /** Bars + inline labels entrance 0→1. */
+  barProgress?: number;
 }
 
-export function HorizontalBars({ data, textColor, barColor, rowHeight = 28 }: BarsProps) {
+export function HorizontalBars({
+  data,
+  textColor,
+  barColor,
+  rowHeight = 28,
+  axisProgress = 1,
+  barProgress = 1,
+}: BarsProps) {
   const uid = useId().replace(/:/g, '');
   if (data.length === 0) return null;
   const max = Math.max(...data.map((d) => d.count));
@@ -292,28 +331,53 @@ export function HorizontalBars({ data, textColor, barColor, rowHeight = 28 }: Ba
         </filter>
       </defs>
 
-      {/* horizontal axis line at the bottom, just above the value labels */}
-      <line x1={padL} y1={height} x2={padL + barArea} y2={height} stroke={textColor} strokeOpacity={0.95} strokeWidth={2.2} />
+      {/* horizontal axis line at the bottom, just above the value labels —
+          draws out from the left as the bars arrive */}
+      <line
+        x1={padL}
+        y1={height}
+        x2={padL + barArea * axisProgress}
+        y2={height}
+        stroke={textColor}
+        strokeOpacity={0.95}
+        strokeWidth={2.2}
+      />
 
       {data.map((d, i) => {
         const rowY = i * rowHeight;
         const barY = rowY + (rowHeight - barH) / 2; // bar centered in the row
         const w = Math.max((d.count / max) * barArea, 2);
+        // Rows reveal from the BOTTOM UP: the last row starts first, so the
+        // chart builds upward. `staggered` is fed a reversed index for that.
+        const bp = staggered(barProgress, data.length - 1 - i, data.length, 0.55);
+        // Each bar grows via scaleX from its left edge — NOT by animating the
+        // `width` attribute, which would recompute this bar's `feDropShadow`
+        // every frame. Under scaleX the shadow scales with the already-
+        // rasterized layer instead.
+        // The row also rises a few px into place, which is what reads as the
+        // bottom-to-top reveal.
+        const rise = 14 * (1 - bp);
+        // The label fades in place once its bar has nearly arrived, so it never
+        // slides across the row chasing the bar end.
+        const lp = Math.max(0, (bp - 0.6) / 0.4);
         return (
-          <g key={d.label}>
-            <rect
-              x={padL}
-              y={barY}
-              width={w}
-              height={barH}
-              fill={`url(#${uid}-bar)`}
-              filter={`url(#${uid}-barShadow)`}
-            />
+          <g key={d.label} opacity={bp} transform={bp >= 1 ? undefined : `translate(0 ${rise})`}>
+            <g transform={bp >= 1 ? undefined : `translate(${padL} 0) scale(${Math.max(bp, 0.001)} 1) translate(${-padL} 0)`}>
+              <rect
+                x={padL}
+                y={barY}
+                width={w}
+                height={barH}
+                fill={`url(#${uid}-bar)`}
+                filter={`url(#${uid}-barShadow)`}
+              />
+            </g>
             {/* description sits on the same row, just to the right of the bar's end */}
             <text
               x={padL + w + gap}
               y={barY + barH / 2 + fontSize * 0.35}
               textAnchor="start"
+              opacity={lp}
               style={{ fontSize, fontWeight: 400, fill: textColor }}
             >
               {d.label}
@@ -322,10 +386,12 @@ export function HorizontalBars({ data, textColor, barColor, rowHeight = 28 }: Ba
         );
       })}
 
-      {ticks.map((t) => {
+      {ticks.map((t, i) => {
         const x = padL + (t / max) * barArea;
+        // Each tick appears as the axis line reaches it.
+        const reached = axisProgress >= (max === 0 ? 0 : t / max) - 0.02;
         return (
-          <g key={`t${t}`}>
+          <g key={`t${t}`} opacity={reached ? 1 : 0} style={{ transition: 'opacity 160ms linear' }} data-tick={i}>
             {/* short tick mark dropping from the axis toward its value */}
             <line x1={x} y1={height} x2={x} y2={height + 5} stroke={textColor} strokeOpacity={0.95} strokeWidth={1.6} />
             <text x={x} y={height + 20} textAnchor="middle" style={{ fontSize: 13, fill: textColor }}>
@@ -346,9 +412,16 @@ interface GrowthLineProps {
   areaColor: string;
   textColor: string;
   mutedColor: string;
+  /** Left-to-right reveal 0→1. */
+  progress?: number;
+  /**
+   * Position 0→1 of the accent dot travelling the line. -1 hides it. This is
+   * the only element that keeps moving once the board has settled.
+   */
+  dotAt?: number;
 }
 
-export function GrowthLine({ points, lineColor, textColor, mutedColor }: GrowthLineProps) {
+export function GrowthLine({ points, lineColor, textColor, mutedColor, progress = 1, dotAt = -1 }: GrowthLineProps) {
   const uid = useId().replace(/:/g, '');
   if (points.length < 2) return null;
   const width = 520;
@@ -366,11 +439,16 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor }: GrowthL
   const x = (yr: number) => padL + ((yr - minYear) / (maxYear - minYear || 1)) * (width - padL - padR);
   const y = (v: number) => height - padB - (v / (maxVal || 1)) * (height - padT - padB);
 
-  const line = points.map((p) => `${x(p.year)},${y(p.count)}`).join(' ');
+  const coords = points.map((p) => ({ x: x(p.year), y: y(p.count) }));
+  const line = coords.map((c) => `${c.x},${c.y}`).join(' ');
   const area = `${padL},${height - padB} ${line} ${x(maxYear)},${height - padB}`;
 
   const first = points[0];
   const last = points[points.length - 1];
+
+  // Accent dot position, walked by arc length so it travels at a constant speed
+  // across segments of differing steepness rather than jumping year to year.
+  const dot = dotAt >= 0 ? pointAlong(coords, dotAt) : null;
 
   return (
     <svg width="100%" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ display: 'block' }}>
@@ -388,28 +466,76 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor }: GrowthL
         <filter id={`${uid}-lineShadow`} x="-5%" y="-25%" width="110%" height="160%">
           <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor={lineColor} floodOpacity="0.35" />
         </filter>
+        {/* Reveal wipe. Clipping the finished line is what lets us avoid the
+            usual strokeDashoffset draw-on, which would re-run `feDropShadow`
+            on every frame. The path is rasterized once; only the clip moves. */}
+        <clipPath id={`${uid}-wipe`}>
+          <rect x="0" y="0" width={Math.max(width * progress, 0.001)} height={height} />
+        </clipPath>
       </defs>
 
       <line x1={padL} y1={height - padB} x2={width - padR} y2={height - padB} stroke={mutedColor} strokeOpacity={0.3} />
-      <polygon points={area} fill={`url(#${uid}-area)`} />
-      <polyline
-        points={line}
-        fill="none"
-        stroke={`url(#${uid}-line)`}
-        strokeWidth={3}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        filter={`url(#${uid}-lineShadow)`}
-      />
 
-      {[first, last].map((p) => (
-        <circle key={p.year} cx={x(p.year)} cy={y(p.count)} r={4.5} fill={darken(lineColor, 0.05)} />
-      ))}
+      <g clipPath={progress >= 1 ? undefined : `url(#${uid}-wipe)`}>
+        <polygon points={area} fill={`url(#${uid}-area)`} />
+        <polyline
+          points={line}
+          fill="none"
+          stroke={`url(#${uid}-line)`}
+          strokeWidth={3}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          filter={`url(#${uid}-lineShadow)`}
+        />
+      </g>
 
-      <text className="ipp-head" x={x(first.year)} y={y(first.count) - 12} textAnchor="start" style={{ fontWeight: 700, fontSize: 13, fill: textColor }}>
+      {/* Accent dot riding the line. Deliberately OUTSIDE the filtered <g>
+          above: it moves every frame, and inside that group it would re-run the
+          line's `feDropShadow` on each one. Out here it is its own tiny layer
+          composited over an already-rasterized line. It carries a soft halo so
+          it stays legible where it crosses the darker end of the stroke. */}
+      {dot ? (
+        <g style={{ pointerEvents: 'none' }}>
+          <circle cx={dot.x} cy={dot.y} r={7} fill={lineColor} opacity={0.18} />
+          <circle cx={dot.x} cy={dot.y} r={3.6} fill={darken(lineColor, 0.05)} />
+          <circle cx={dot.x} cy={dot.y} r={1.5} fill="#ffffff" opacity={0.9} />
+        </g>
+      ) : null}
+
+      {/* endpoint dots + value labels land after the wipe passes them */}
+      {[first, last].map((p, i) => {
+        const at = i === 0 ? 0.06 : 0.98;
+        return (
+          <circle
+            key={p.year}
+            cx={x(p.year)}
+            cy={y(p.count)}
+            r={4.5}
+            fill={darken(lineColor, 0.05)}
+            opacity={progress >= at ? 1 : 0}
+            style={{ transition: 'opacity 200ms ease-out' }}
+          />
+        );
+      })}
+
+      <text
+        className="ipp-head"
+        x={x(first.year)}
+        y={y(first.count) - 12}
+        textAnchor="start"
+        opacity={progress >= 0.12 ? 1 : 0}
+        style={{ fontWeight: 700, fontSize: 13, fill: textColor, transition: 'opacity 220ms ease-out' }}
+      >
         {first.count}
       </text>
-      <text className="ipp-head" x={x(last.year)} y={y(last.count) - 12} textAnchor="end" style={{ fontWeight: 800, fontSize: 15, fill: textColor }}>
+      <text
+        className="ipp-head"
+        x={x(last.year)}
+        y={y(last.count) - 12}
+        textAnchor="end"
+        opacity={progress >= 0.98 ? 1 : 0}
+        style={{ fontWeight: 800, fontSize: 15, fill: textColor, transition: 'opacity 260ms ease-out' }}
+      >
         {last.count}
       </text>
 
@@ -424,6 +550,48 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor }: GrowthL
 }
 
 // --- helpers ----------------------------------------------------------------
+
+// Point at fraction `t` (0→1) of a polyline's total arc length. Used to move the
+// growth-line accent dot at a constant speed regardless of how steep each
+// segment is — stepping per-vertex instead would make the dot lurch through the
+// steep late years and crawl through the flat early ones.
+function pointAlong(pts: Array<{ x: number; y: number }>, t: number): { x: number; y: number } {
+  if (pts.length === 1) return pts[0];
+  const segs: number[] = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    segs.push(d);
+    total += d;
+  }
+  // Degenerate line (every point identical): no length to walk along.
+  if (total === 0) return pts[0];
+
+  let target = Math.max(0, Math.min(1, t)) * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (target <= segs[i] || i === segs.length - 1) {
+      const f = segs[i] === 0 ? 0 : Math.min(1, target / segs[i]);
+      return {
+        x: pts[i].x + (pts[i + 1].x - pts[i].x) * f,
+        y: pts[i].y + (pts[i + 1].y - pts[i].y) * f,
+      };
+    }
+    target -= segs[i];
+  }
+  return pts[pts.length - 1];
+}
+
+// Slice a group-wide 0→1 progress into a per-item staggered progress.
+// `overlap` (0–1) is how much of the window each item occupies: 1 means all
+// items move together, small values make a tight cascade.
+function staggered(p: number, i: number, n: number, overlap: number): number {
+  if (p >= 1) return 1;
+  if (n <= 1) return p;
+  const span = Math.max(overlap, 0.05);
+  const start = (i / (n - 1)) * (1 - span);
+  const t = (p - start) / span;
+  return Math.max(0, Math.min(1, t));
+}
 
 // Mix a #rrggbb color toward white (lighten) or black (darken) by `amt` (0–1);
 // used to build the soft gradient stops for the bars, donut slices and line.

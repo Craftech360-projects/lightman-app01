@@ -26,9 +26,11 @@ const LAYOUT_OPTIONS = [
 
 // Only the transitions the media browser's stage actually implements — the
 // shared TRANSITION_OPTIONS list offers a plain "slide" that no player handles.
+// One dissolve, not two: the old pair ('smooth' cross-fade and a 'stepped'
+// variant) were a distinction without a use, and the stepped one strobed.
+// 'fade' stays the stored value so existing device configs keep working.
 const TRANSITION_OPTIONS = [
-  { value: 'fade', label: 'Dissolve (smooth)' },
-  { value: 'dissolve', label: 'Dissolve (stepped)' },
+  { value: 'fade', label: 'Dissolve' },
   { value: 'slide-left', label: 'Slide Left' },
   { value: 'slide-right', label: 'Slide Right' },
   { value: 'none', label: 'None — hard cut' },
@@ -281,7 +283,7 @@ export function App06BrowserConfig({ config, onChange, siteId }: ConfigPanelProp
               {numberField('transitionDuration', 'Transition (ms)', { min: 0, max: 3000 })}
             </div>
           </div>
-          {note('Applies every time the main stage changes item — in the attract loop and when a visitor taps a thumbnail. Both dissolves cross-fade the outgoing item over the incoming one; the stepped variant does it in 8 visible steps. Set None for an instant cut.')}
+          {note('Applies every time the main stage changes item — in the attract loop and when a visitor taps a thumbnail. Dissolve fades the outgoing item out, then fades the incoming one in. Set None for an instant cut.')}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="max-w-[280px]">
               {numberField('documentScrollSpeed', 'Document Auto-Scroll Speed (px/sec)', { min: 0, max: 300 })}
