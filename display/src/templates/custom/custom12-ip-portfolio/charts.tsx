@@ -177,37 +177,36 @@ export function DonutChart({
         </filter>
       </defs>
 
-      {/* ring — the whole filtered group swings in and settles. We deliberately
-          do NOT animate strokeDashoffset here: that is geometry underneath
-          `feDropShadow`, so it would re-rasterize the filter every frame. A
-          transform on the group keeps it one composited layer.
-          Once the entrance settles the ring is completely static — the only
-          continuing motion on the board is the growth line's accent dot. */}
-      <g
-        filter={`url(#${uid}-ringShadow)`}
-        opacity={ringProgress}
-        transform={
-          ringProgress >= 1
-            ? undefined
-            : `rotate(${-24 * (1 - ringProgress)} ${cx} ${cy}) `
-              + `translate(${cx} ${cy}) scale(${0.94 + 0.06 * ringProgress}) translate(${-cx} ${-cy})`
-        }
-      >
+      {/* ring — each slice SWEEPS OUT its own arc, in order, by animating its
+          real `strokeDasharray` length. `ringProgress` walks a cursor around the
+          full circumference; each slice draws only the part of its arc the
+          cursor has passed, so the ring is laid down clockwise one category at
+          a time instead of the whole ring fading in as a unit.
+          This animates geometry under `feDropShadow` and therefore re-rasterizes
+          the filter each frame — confined to the draw phase of the cycle, see
+          animation.tsx. */}
+      <g filter={`url(#${uid}-ringShadow)`}>
         <g transform={`rotate(-90 ${cx} ${cy})`}>
           {items.map((it) => {
-            const el = (
-              <circle
-                key={it.label}
-                cx={cx}
-                cy={cy}
-                r={rStroke}
-                fill="none"
-                stroke={`url(#${uid}-slice-${it.rank})`}
-                strokeWidth={thickness}
-                strokeDasharray={`${it.len} ${C - it.len}`}
-                strokeDashoffset={-offset}
-              />
-            );
+            // How far the sweep cursor has travelled, in circumference units.
+            const cursor = ringProgress * C;
+            // This slice draws from its own start up to the cursor, clamped to
+            // its own length — 0 before the cursor reaches it, full once past.
+            const drawn = Math.max(0, Math.min(it.len, cursor - offset));
+            const el =
+              drawn <= 0 ? null : (
+                <circle
+                  key={it.label}
+                  cx={cx}
+                  cy={cy}
+                  r={rStroke}
+                  fill="none"
+                  stroke={`url(#${uid}-slice-${it.rank})`}
+                  strokeWidth={thickness}
+                  strokeDasharray={`${drawn} ${C - drawn}`}
+                  strokeDashoffset={-offset}
+                />
+              );
             offset += it.len;
             return el;
           })}
@@ -223,10 +222,12 @@ export function DonutChart({
         const railX = cx + l.side * (rOuter + RAIL); // where the label sits
         const textX = railX + l.side * 8;
         const anchor = l.side === 1 ? 'start' : 'end';
-        // Stagger by slice, and nudge in from the rail. Opacity + a tiny x
-        // offset only — the de-cluttered `l.y` is never animated, so labels can
-        // never drift into each other mid-flight.
-        const lp = staggered(labelProgress, i, items.length, 0.45);
+        // Each callout is gated on ITS OWN slice being swept, not on a blind
+        // positional stagger — otherwise a label could fade in beside an arc the
+        // ring sweep has not drawn yet. `sliceMid` is where this slice sits
+        // around the circumference; the label starts once the sweep passes it.
+        const sliceMid = (l.offset + l.len / 2) / C;
+        const lp = windowed(labelProgress, sliceMid, 0.3);
         return (
           <g
             key={l.label}
@@ -347,34 +348,33 @@ export function HorizontalBars({
         const rowY = i * rowHeight;
         const barY = rowY + (rowHeight - barH) / 2; // bar centered in the row
         const w = Math.max((d.count / max) * barArea, 2);
-        // Rows reveal from the BOTTOM UP: the last row starts first, so the
-        // chart builds upward. `staggered` is fed a reversed index for that.
-        const bp = staggered(barProgress, data.length - 1 - i, data.length, 0.55);
-        // Each bar grows via scaleX from its left edge — NOT by animating the
-        // `width` attribute, which would recompute this bar's `feDropShadow`
-        // every frame. Under scaleX the shadow scales with the already-
-        // rasterized layer instead.
-        // The row also rises a few px into place, which is what reads as the
-        // bottom-to-top reveal.
-        const rise = 14 * (1 - bp);
-        // The label fades in place once its bar has nearly arrived, so it never
-        // slides across the row chasing the bar end.
-        const lp = Math.max(0, (bp - 0.6) / 0.4);
+        // Rows arrive from the BOTTOM UP, one after another: the last row starts
+        // first, so the chart builds upward. `staggered` is fed a reversed index
+        // for that, with a tight overlap so the bars read as arriving in
+        // sequence rather than all swelling together.
+        const bp = staggered(barProgress, data.length - 1 - i, data.length, 0.34);
+        // The bar's REAL width animates from 0 to its value — the value itself
+        // growing, not a scaled-up picture of it. This does re-rasterize the
+        // bar's `feDropShadow` each frame, which is why the whole loop idles
+        // between cycles (see animation.tsx).
+        const wNow = Math.max(w * bp, 0.001);
+        // The label rides the bar's growing end, so it is carried out to its
+        // place by the value rather than appearing at a fixed spot.
+        const lp = Math.max(0, (bp - 0.55) / 0.45);
         return (
-          <g key={d.label} opacity={bp} transform={bp >= 1 ? undefined : `translate(0 ${rise})`}>
-            <g transform={bp >= 1 ? undefined : `translate(${padL} 0) scale(${Math.max(bp, 0.001)} 1) translate(${-padL} 0)`}>
-              <rect
-                x={padL}
-                y={barY}
-                width={w}
-                height={barH}
-                fill={`url(#${uid}-bar)`}
-                filter={`url(#${uid}-barShadow)`}
-              />
-            </g>
-            {/* description sits on the same row, just to the right of the bar's end */}
+          <g key={d.label} opacity={bp}>
+            <rect
+              x={padL}
+              y={barY}
+              width={wNow}
+              height={barH}
+              fill={`url(#${uid}-bar)`}
+              filter={`url(#${uid}-barShadow)`}
+            />
+            {/* description sits on the same row, just to the right of the bar's
+                end — it tracks `wNow`, so it travels with the bar as it grows */}
             <text
-              x={padL + w + gap}
+              x={padL + wNow + gap}
               y={barY + barH / 2 + fontSize * 0.35}
               textAnchor="start"
               opacity={lp}
@@ -388,10 +388,14 @@ export function HorizontalBars({
 
       {ticks.map((t, i) => {
         const x = padL + (t / max) * barArea;
-        // Each tick appears as the axis line reaches it.
-        const reached = axisProgress >= (max === 0 ? 0 : t / max) - 0.02;
+        // Each tick fades up as the axis line sweeps past it. Driven straight
+        // off `axisProgress` rather than a CSS `transition` on a boolean: on a
+        // repeating cycle a transition would still be easing the previous
+        // cycle's fade when the next one resets, leaving the ticks flickering
+        // out of step with the axis.
+        const tp = windowed(axisProgress, max === 0 ? 0 : t / max, 0.18);
         return (
-          <g key={`t${t}`} opacity={reached ? 1 : 0} style={{ transition: 'opacity 160ms linear' }} data-tick={i}>
+          <g key={`t${t}`} opacity={tp} data-tick={i}>
             {/* short tick mark dropping from the axis toward its value */}
             <line x1={x} y1={height} x2={x} y2={height + 5} stroke={textColor} strokeOpacity={0.95} strokeWidth={1.6} />
             <text x={x} y={height + 20} textAnchor="middle" style={{ fontSize: 13, fill: textColor }}>
@@ -502,41 +506,48 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
         </g>
       ) : null}
 
-      {/* endpoint dots + value labels land after the wipe passes them */}
-      {[first, last].map((p, i) => {
-        const at = i === 0 ? 0.06 : 0.98;
-        return (
-          <circle
-            key={p.year}
-            cx={x(p.year)}
-            cy={y(p.count)}
-            r={4.5}
-            fill={darken(lineColor, 0.05)}
-            opacity={progress >= at ? 1 : 0}
-            style={{ transition: 'opacity 200ms ease-out' }}
-          />
-        );
-      })}
+      {/* endpoint dots + value labels land as the wipe passes them. Opacity is
+          derived from `progress` rather than a CSS transition on a boolean, so
+          the cycle reset snaps cleanly instead of easing across the restart. */}
+      {[first, last].map((p, i) => (
+        <circle
+          key={p.year}
+          cx={x(p.year)}
+          cy={y(p.count)}
+          r={4.5}
+          fill={darken(lineColor, 0.05)}
+          opacity={windowed(progress, i === 0 ? 0.04 : 0.9, 0.12)}
+        />
+      ))}
 
       <text
         className="ipp-head"
         x={x(first.year)}
         y={y(first.count) - 12}
         textAnchor="start"
-        opacity={progress >= 0.12 ? 1 : 0}
-        style={{ fontWeight: 700, fontSize: 13, fill: textColor, transition: 'opacity 220ms ease-out' }}
+        opacity={windowed(progress, 0.08, 0.14)}
+        style={{ fontWeight: 700, fontSize: 13, fill: textColor }}
       >
         {first.count}
       </text>
+      {/* The end-of-line total counts up as the wipe crosses the chart, so the
+          figure climbs with the curve instead of popping in at the end. It is
+          pinned to the true value once the wipe completes, so the settled board
+          never shows a rounded-down figure. */}
       <text
         className="ipp-head"
         x={x(last.year)}
         y={y(last.count) - 12}
         textAnchor="end"
-        opacity={progress >= 0.98 ? 1 : 0}
-        style={{ fontWeight: 800, fontSize: 15, fill: textColor, transition: 'opacity 260ms ease-out' }}
+        opacity={windowed(progress, 0.3, 0.2)}
+        style={{
+          fontWeight: 800,
+          fontSize: 15,
+          fill: textColor,
+          fontVariantNumeric: 'tabular-nums',
+        }}
       >
-        {last.count}
+        {progress >= 1 ? last.count : Math.round(last.count * progress)}
       </text>
 
       <text x={padL} y={height - 8} textAnchor="start" style={{ fontSize: 11, fill: mutedColor }}>
@@ -579,6 +590,18 @@ function pointAlong(pts: Array<{ x: number; y: number }>, t: number): { x: numbe
     target -= segs[i];
   }
   return pts[pts.length - 1];
+}
+
+// Per-item 0→1 progress for an item anchored at `at` (0–1) on the group's
+// timeline, ramping over `span`. Unlike `staggered`, the anchor is the item's
+// real position in the data (e.g. where its slice sits around the ring), so the
+// item animates when its own geometry arrives rather than by list order.
+function windowed(p: number, at: number, span: number): number {
+  if (p >= 1) return 1;
+  const s = Math.max(span, 0.05);
+  // Anchors are squeezed into [0, 1-s] so the last item still completes at p=1.
+  const start = Math.max(0, Math.min(1, at)) * (1 - s);
+  return Math.max(0, Math.min(1, (p - start) / s));
 }
 
 // Slice a group-wide 0→1 progress into a per-item staggered progress.

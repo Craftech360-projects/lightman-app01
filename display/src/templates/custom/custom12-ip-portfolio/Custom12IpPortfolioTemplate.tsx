@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { config } from '@/lib/config';
 import { DonutChart, GrowthLine, HorizontalBars } from './charts';
-import { Reveal, progressAt, useCountUp, useEntrance, useRecount, useTravellingDot } from './animation';
+import { Reveal, progressAt, useCountUp, useDataLoop, useEntrance, useTravellingDot } from './animation';
 import { COLORS } from './theme';
 import type { IpPortfolioConfig, PortfolioSnapshot } from './types';
 
@@ -18,26 +18,34 @@ const REFRESH_MS = 10 * 60 * 1000; // pick up re-imports without a reload
 const DESIGN_W = 1600;
 const DESIGN_H = 900;
 
-// Entrance choreography (ms from the first snapshot painting). One shot only —
-// see animation.tsx for why everything here is transform/opacity.
+// Chrome choreography (ms from the first snapshot painting). ONE SHOT — the
+// panels, cards and titles draw in once and then hold still forever, so nothing
+// structural blinks on the wall. Transform/opacity only.
 const T = {
   panel: 0,
   panelDur: 420,
   card: 150,        // first card; each subsequent card offset by cardStagger
   cardDur: 480,
   cardStagger: 70,
-  donutRing: 400,
-  donutRingDur: 700,
-  donutLabels: 780,
-  donutLabelsDur: 620,
-  growth: 520,
-  growthDur: 780,
-  barsAxis: 620,
-  barsAxisDur: 520,
-  bars: 700,
-  barsDur: 700,
-  count: 1100,
-  countDur: 700,
+} as const;
+
+// Data-mark choreography (ms from the start of each DRAW_MS phase). REPEATS on
+// the CYCLE_MS loop — these are the actual values re-drawing themselves. Every
+// window below must finish within DRAW_MS or that mark would be cut off when the
+// loop pins to its hold state.
+const D = {
+  donutRing: 0,
+  donutRingDur: 1250,   // slices sweep round the ring one at a time
+  donutLabels: 500,
+  donutLabelsDur: 1100, // callouts follow their slice as it lands
+  growth: 150,
+  growthDur: 1350,
+  barsAxis: 100,
+  barsAxisDur: 600,
+  bars: 300,
+  barsDur: 1600,        // long window: bars arrive one by one, bottom to top
+  count: 200,
+  countDur: 1500,
 } as const;
 
 function useScaleToFit(): number {
@@ -113,28 +121,27 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
     return snapshot.patents.byTechnologyArea.slice(0, n);
   }, [snapshot, cfg.maxTechnologyBars]);
 
-  // Start the entrance as soon as there's data to draw. `hasData` is derived
+  // Start both clocks as soon as there's data to draw. `hasData` is derived
   // straight from state (not a ref mutated during render, which would not
-  // re-render and could strand the ticker), so the effect inside useEntrance
-  // starts on the same commit that first paints the data. It runs ONCE and then
-  // freezes — see animation.tsx.
+  // re-render and could strand the ticker), so the effects start on the same
+  // commit that first paints the data.
   const hasData = Boolean(snapshot?.meta.hasData);
+  // Chrome: one shot, then frozen forever.
   const elapsed = useEntrance(hasData);
-  const settled = elapsed === Infinity;
+  // Data marks: repeating cycle. Every value on the board re-draws itself here.
+  const cycle = useDataLoop(hasData);
+  const holding = cycle === Infinity;
 
-  // The two hero figures count up from 0 during the entrance, then hand off to
-  // useRecount, which rolls only the last few percent on a slow interval. The
-  // table and derived counts never animate.
-  const ipTotalIn = useCountUp(snapshot?.ipAssets.total ?? 0, elapsed, T.count, T.countDur);
-  const latestYearIn = useCountUp(snapshot?.patents.latestYearCount ?? 0, elapsed, T.count, T.countDur);
-  const ipTotalSettled = useRecount(snapshot?.ipAssets.total ?? 0, settled);
-  const latestYearSettled = useRecount(snapshot?.patents.latestYearCount ?? 0, settled);
-  const ipTotal = settled ? ipTotalSettled : ipTotalIn;
-  const latestYearCount = settled ? latestYearSettled : latestYearIn;
+  // The hero figures roll up from 0 on every cycle, in step with the bars and
+  // donut, because they read the same loop clock. The patent-size table is
+  // deliberately excluded — a table of figures re-counting every 10s is noise,
+  // not information.
+  const ipTotal = useCountUp(snapshot?.ipAssets.total ?? 0, cycle, D.count, D.countDur);
+  const latestYearCount = useCountUp(snapshot?.patents.latestYearCount ?? 0, cycle, D.count, D.countDur);
 
-  // The dot only rides the growth line after the line itself has finished
-  // drawing, so the two never animate at the same time.
-  const dotAt = useTravellingDot(settled);
+  // The dot rides the growth line only while the cycle is holding, so it never
+  // animates on top of the line drawing itself.
+  const dotAt = useTravellingDot(holding);
 
   return (
     <div className="ipp-root" style={ROOT_STYLE}>
@@ -211,8 +218,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 thickness={68}
                 textColor={COLORS.ipText}
                 mutedColor={COLORS.ipMuted}
-                ringProgress={progressAt(elapsed, T.donutRing, T.donutRingDur)}
-                labelProgress={progressAt(elapsed, T.donutLabels, T.donutLabelsDur)}
+                ringProgress={progressAt(cycle, D.donutRing, D.donutRingDur)}
+                labelProgress={progressAt(cycle, D.donutLabels, D.donutLabelsDur)}
               />
             </div>
 
@@ -270,7 +277,7 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                   areaColor="rgba(14,111,96,0.15)"
                   textColor={COLORS.patentText}
                   mutedColor={COLORS.patentMuted}
-                  progress={progressAt(elapsed, T.growth, T.growthDur)}
+                  progress={progressAt(cycle, D.growth, D.growthDur)}
                   dotAt={dotAt}
                 />
               </Card>
@@ -308,8 +315,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                     textColor={COLORS.patentText}
                     mutedColor={COLORS.patentMuted}
                     barColor={COLORS.patentHeading}
-                    axisProgress={progressAt(elapsed, T.barsAxis, T.barsAxisDur)}
-                    barProgress={progressAt(elapsed, T.bars, T.barsDur)}
+                    axisProgress={progressAt(cycle, D.barsAxis, D.barsAxisDur)}
+                    barProgress={progressAt(cycle, D.bars, D.barsDur)}
                   />
                 </div>
 

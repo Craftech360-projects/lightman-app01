@@ -1,21 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Entrance animation for the IP portfolio dashboard.
+// Animation for the IP portfolio dashboard.
 //
-// The board draws itself in ONCE and then holds that state permanently. It does
-// not replay — a dashboard that rebuilds itself every few seconds is unreadable
-// on a wall display, and the repeated redraw is sustained GPU load for no gain.
+// TWO SEPARATE TIMELINES, deliberately:
 //
-// Ongoing motion is deliberately tiny and confined to two accents, both defined
-// below: a dot travelling the growth line, and the hero numbers re-counting.
-// Everything else is static after the entrance finishes.
+//  1. The CHROME (panels, cards, titles, the patent table) uses `useEntrance` —
+//     a one-shot draw-in that runs once and then freezes forever. Chrome that
+//     re-blinks every few seconds is what makes a wall dashboard unreadable.
 //
-// Hard rule enforced throughout: animate `transform` and `opacity` only.
-// The charts carry SVG `feDropShadow` filters (donut ring, every bar, the growth
-// line). Animating geometry underneath a filter forces the filter to
-// re-rasterize every frame, which is exactly the effect documented to drop these
-// Intel UHD 770 kiosks from ~56fps to ~21fps. Transform/opacity keeps each
-// filtered group as a single composited layer, rasterized once and then moved.
+//  2. The DATA MARKS (bars, donut, growth line, hero numbers) use `useDataLoop`
+//     — a repeating CYCLE_MS cycle that re-draws the values themselves. Each
+//     mark animates its own real value: bars grow from zero one after another,
+//     donut slices sweep round the ring in sequence, the line draws left to
+//     right, the numbers count up.
+//
+// Geometry animation is intentional here. The bars animate their real `width`
+// and the donut its real `strokeDashoffset` rather than faking it with a
+// transform, because the brief is that the ACTUAL VALUES animate. That does
+// re-rasterize the `feDropShadow` filters underneath them every frame (the
+// effect documented to cost these Intel UHD 770 kiosks ~56fps → ~21fps), so it
+// is confined to the DRAW_MS window of each cycle: the loop goes fully idle for
+// the remaining ~8s and schedules no frames at all. If the kiosks still stutter,
+// drop the two bar/donut `feDropShadow` filters — not the animation.
 
 export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
@@ -82,6 +88,79 @@ export function useEntrance(start: boolean): number {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+    };
+  }, [start, reduced]);
+
+  return elapsed;
+}
+
+// --- data-mark loop ---------------------------------------------------------
+
+/** Full cycle: the values draw themselves, then hold until the next cycle. */
+export const CYCLE_MS = 10000;
+/**
+ * How much of each cycle is spent drawing. The remaining ~8s is a hold with the
+ * board fully painted — and, critically, with NO frames scheduled, so the
+ * expensive filtered geometry is rasterized once and then left alone.
+ */
+export const DRAW_MS = 2000;
+
+/**
+ * Milliseconds into the current draw phase, or `Infinity` while holding.
+ *
+ * `Infinity` is the same "render the final state" sentinel `progressAt` already
+ * understands, so a held cycle renders exactly the finished board. During the
+ * hold we stop calling requestAnimationFrame entirely and wake back up with a
+ * single timer, rather than spinning rAF for 8s to re-render an identical frame.
+ *
+ * Returns `Infinity` permanently when reduced motion is requested.
+ */
+export function useDataLoop(start: boolean): number {
+  const reduced = prefersReducedMotion();
+  const [elapsed, setElapsed] = useState<number>(() => (reduced ? Infinity : 0));
+
+  useEffect(() => {
+    if (!start || reduced) {
+      // Not started yet: hold at 0 so the marks stay un-drawn rather than
+      // flashing their final state before the first cycle begins.
+      setElapsed(reduced ? Infinity : 0);
+      return;
+    }
+
+    let raf: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    // One draw phase: tick every frame until DRAW_MS, then pin to Infinity and
+    // sleep until the cycle's remaining time has passed.
+    const runCycle = () => {
+      if (cancelled) return;
+      let t0: number | null = null;
+
+      const tick = (now: number) => {
+        if (cancelled) return;
+        if (t0 === null) t0 = now;
+        const e = now - t0;
+        if (e >= DRAW_MS) {
+          raf = null;
+          setElapsed(Infinity); // hold the finished board
+          timer = setTimeout(runCycle, Math.max(CYCLE_MS - DRAW_MS, 0));
+          return;
+        }
+        setElapsed(e);
+        raf = requestAnimationFrame(tick);
+      };
+
+      setElapsed(0);
+      raf = requestAnimationFrame(tick);
+    };
+
+    runCycle();
+
+    return () => {
+      cancelled = true;
+      if (raf !== null) cancelAnimationFrame(raf);
+      if (timer !== null) clearTimeout(timer);
     };
   }, [start, reduced]);
 
@@ -166,6 +245,11 @@ export function Reveal({
 /**
  * Counts from 0 to `value` across its window. `tabular-nums` on the consuming
  * element keeps the digits from reflowing as they change.
+ *
+ * Fed the looping `useDataLoop` clock, this re-counts on every cycle — which is
+ * why the old `useRecount` accent is gone: the hero numbers now roll all the way
+ * up from zero with the rest of the marks instead of nudging the last few
+ * percent on a separate 12s timer of their own.
  */
 export function useCountUp(value: number, elapsed: number, delay: number, duration: number): number {
   const p = progressAt(elapsed, delay, duration);
@@ -222,63 +306,7 @@ export function useTravellingDot(active: boolean): number {
   return t;
 }
 
-// --- Accent 2: periodic number re-count -------------------------------------
-
-/** Gap between re-counts, and how long each roll-up takes. */
-export const RECOUNT_EVERY_MS = 12000;
-export const RECOUNT_DUR_MS = 900;
-/**
- * How far below the true value each re-count starts, as a fraction. Small on
- * purpose: the digits roll the last stretch rather than counting up from zero,
- * which is what keeps it reading as an accent and not a slot machine.
- */
-const RECOUNT_FROM = 0.94;
-
-/**
- * The hero figure, periodically rolling the last few percent up to its true
- * value and then holding. Returns `value` unchanged when inactive or when
- * reduced motion is requested.
- */
-export function useRecount(value: number, active: boolean): number {
-  const reduced = prefersReducedMotion();
-  const [shown, setShown] = useState(value);
-  const rafRef = useRef<number | null>(null);
-  const t0Ref = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!active || reduced || value <= 0) {
-      setShown(value);
-      return;
-    }
-
-    const from = Math.round(value * RECOUNT_FROM);
-    // Nothing to roll through on very small values — leave them alone rather
-    // than flickering between two adjacent integers.
-    if (from >= value) {
-      setShown(value);
-      return;
-    }
-
-    const tick = (now: number) => {
-      if (t0Ref.current === null) t0Ref.current = now;
-      const phase = (now - t0Ref.current) % RECOUNT_EVERY_MS;
-      if (phase < RECOUNT_DUR_MS) {
-        const p = easeOutCubic(phase / RECOUNT_DUR_MS);
-        setShown(Math.round(from + (value - from) * p));
-      } else {
-        setShown(value);
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [value, active, reduced]);
-
-  return shown;
-}
+// `useRecount` used to nudge the hero figures' last few percent on their own 12s
+// timer. It is gone: with the data marks on a repeating cycle the numbers count
+// all the way up from zero alongside the bars and donut, driven by `useCountUp`
+// off the same clock, so a second independent number timer would fight it.
