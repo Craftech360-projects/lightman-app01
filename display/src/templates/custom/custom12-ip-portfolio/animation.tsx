@@ -102,8 +102,12 @@ export const CYCLE_MS = 10000;
  * How much of each cycle is spent drawing. The rest is a hold with the board
  * fully painted — and, critically, with NO frames scheduled, so the expensive
  * filtered geometry is rasterized once and then left alone.
+ *
+ * Long enough to fit two SEQUENTIAL phases, not one overlapping pass: the donut
+ * colours itself in first, and only once that has finished do the callout
+ * indicators start arriving one by one.
  */
-export const DRAW_MS = 2000;
+export const DRAW_MS = 4200;
 
 /**
  * Slow cycle for the hero IP Assets figure. It re-counts far less often than

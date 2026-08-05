@@ -257,7 +257,10 @@ export function DonutChart({
         const anchor = l.side === 1 ? 'start' : 'end';
         // Staggered strictly by vertical rank, so the callouts come in from the
         // top of the board downward regardless of which side they sit on.
-        const lp = staggered(labelProgress, topRank, items.length, 0.42);
+        // The tight overlap is what makes them read as arriving ONE BY ONE:
+        // each indicator gets a short window of its own, so there is a visible
+        // beat between one landing and the next starting.
+        const lp = staggered(labelProgress, topRank, items.length, 0.16);
         return (
           <g
             key={l.label}

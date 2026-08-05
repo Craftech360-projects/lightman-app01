@@ -46,18 +46,25 @@ const T = {
 const D = {
   donutRing: 0,
   donutRingDur: 1400,   // each slice fills in with its own gradient, in turn
-  donutLabels: 350,
-  donutLabelsDur: 1450, // callouts appear from the TOP down, one by one
+  // The callout indicators start only AFTER the ring has finished colouring in
+  // (donutRing + donutRingDur = 1400), then arrive one by one down the board.
+  // Deliberately sequential, not overlapping: the ring reads as completing
+  // first, and the labels annotate a finished chart.
+  donutLabels: 1400,
+  donutLabelsDur: 2600, // long window so each indicator lands distinctly
   growth: 150,
-  growthDur: 1350,
+  growthDur: 1800,
   barsAxis: 100,
-  barsAxisDur: 600,
+  barsAxisDur: 700,
   bars: 250,
-  barsDur: 1700,        // long window: bars arrive one by one, bottom to top
+  // Stretched to span roughly the same phase as the donut's ring + callouts, so
+  // the right panel is not finished and sitting idle while the left one is still
+  // arriving. Bars still run bottom-to-top, one by one.
+  barsDur: 3600,
   count: 200,
-  countDur: 1500,
+  countDur: 1800,
   trend: 250,
-  trendDur: 1400,       // the Business Lines arrow draws itself, then settles
+  trendDur: 1500,       // the Business Lines arrow draws itself, then settles
 } as const;
 
 // Slow-clock choreography for the hero IP Assets figure (ms into SLOW_DRAW_MS).
