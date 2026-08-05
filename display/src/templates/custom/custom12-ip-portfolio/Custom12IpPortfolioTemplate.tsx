@@ -2,7 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { config } from '@/lib/config';
 import { DonutChart, GrowthLine, HorizontalBars } from './charts';
-import { Reveal, progressAt, useCountUp, useDataLoop, useEntrance, useTravellingDot } from './animation';
+import {
+  Reveal,
+  SLOW_CYCLE_MS,
+  SLOW_DRAW_MS,
+  progressAt,
+  useCountUp,
+  useDataLoop,
+  useEntrance,
+  useSoftCountUp,
+  useTravellingDot,
+} from './animation';
 import { COLORS } from './theme';
 import type { IpPortfolioConfig, PortfolioSnapshot } from './types';
 
@@ -35,17 +45,25 @@ const T = {
 // loop pins to its hold state.
 const D = {
   donutRing: 0,
-  donutRingDur: 1250,   // slices sweep round the ring one at a time
-  donutLabels: 500,
-  donutLabelsDur: 1100, // callouts follow their slice as it lands
+  donutRingDur: 1400,   // each slice fills in with its own gradient, in turn
+  donutLabels: 350,
+  donutLabelsDur: 1450, // callouts appear from the TOP down, one by one
   growth: 150,
   growthDur: 1350,
   barsAxis: 100,
   barsAxisDur: 600,
-  bars: 300,
-  barsDur: 1600,        // long window: bars arrive one by one, bottom to top
+  bars: 250,
+  barsDur: 1700,        // long window: bars arrive one by one, bottom to top
   count: 200,
   countDur: 1500,
+  trend: 250,
+  trendDur: 1400,       // the Business Lines arrow draws itself, then settles
+} as const;
+
+// Slow-clock choreography for the hero IP Assets figure (ms into SLOW_DRAW_MS).
+const S = {
+  count: 250,
+  countDur: 3600,       // long, gentle roll — slow and subtle, per the brief
 } as const;
 
 function useScaleToFit(): number {
@@ -128,16 +146,21 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
   const hasData = Boolean(snapshot?.meta.hasData);
   // Chrome: one shot, then frozen forever.
   const elapsed = useEntrance(hasData);
-  // Data marks: repeating cycle. Every value on the board re-draws itself here.
+  // Chart marks: repeating 10s cycle — donut, bars and growth line redraw here.
   const cycle = useDataLoop(hasData);
   const holding = cycle === Infinity;
+  // The hero IP Assets figure runs on its OWN, much slower clock (55s) so it
+  // rolls as an occasional accent instead of re-counting alongside the charts.
+  const slow = useDataLoop(hasData, SLOW_CYCLE_MS, SLOW_DRAW_MS);
 
-  // The hero figures roll up from 0 on every cycle, in step with the bars and
-  // donut, because they read the same loop clock. The patent-size table is
-  // deliberately excluded — a table of figures re-counting every 10s is noise,
-  // not information.
-  const ipTotal = useCountUp(snapshot?.ipAssets.total ?? 0, cycle, D.count, D.countDur);
+  // IP Assets total: slow, subtle roll-up on the 55s clock — the digits climb on
+  // a long ease while the whole figure fades up.
+  const ipAssets = useSoftCountUp(snapshot?.ipAssets.total ?? 0, slow, S.count, S.countDur);
+  // The latest-year figure still rides the chart cycle, next to its bars.
   const latestYearCount = useCountUp(snapshot?.patents.latestYearCount ?? 0, cycle, D.count, D.countDur);
+  // The Business Lines arrow pulses on the chart cycle; its NUMBER is static —
+  // per the brief, the badge moves and the value does not.
+  const trendProgress = progressAt(cycle, D.trend, D.trendDur);
 
   // The dot rides the growth line only while the cycle is holding, so it never
   // animates on top of the line drawing itself.
@@ -187,7 +210,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 style={{ flex: 1, display: 'flex' }}
               >
                 <StatCard
-                  value={fmt(ipTotal)}
+                  value={fmt(ipAssets.value)}
+                  valueOpacity={ipAssets.opacity}
                   label="Products / Platforms"
                   caption="IP Assets"
                   bg={COLORS.ipCard}
@@ -207,6 +231,7 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                   value={fmt(snapshot.ipAssets.byGbl.length)}
                   label="Business Lines"
                   caption="Contributing to the IP portfolio"
+                  trendProgress={trendProgress}
                 />
               </Reveal>
             </div>
@@ -415,6 +440,7 @@ function Card({
 
 function StatCard({
   value,
+  valueOpacity = 1,
   label,
   caption,
   bg,
@@ -424,6 +450,8 @@ function StatCard({
   style,
 }: {
   value: string;
+  /** Fades the figure up as it rolls; the card itself never fades. */
+  valueOpacity?: number;
   label: string;
   caption: string;
   bg: string;
@@ -448,7 +476,14 @@ function StatCard({
       <div style={{ fontSize: 13, color: captionColor, marginBottom: 2 }}>{caption}</div>
       <div
         className="ipp-head"
-        style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, color: valueColor, fontVariantNumeric: 'tabular-nums' }}
+        style={{
+          fontSize: 46,
+          fontWeight: 800,
+          lineHeight: 1,
+          color: valueColor,
+          fontVariantNumeric: 'tabular-nums',
+          opacity: valueOpacity,
+        }}
       >
         {value}
       </div>
@@ -460,7 +495,18 @@ function StatCard({
 // Second header card on the IP panel: a teal highlight tile (mirrors the two-up
 // header in the reference design). Shows a real derived metric — the number of
 // business lines feeding the donut below — not a hard-coded figure.
-function IpHighlightCard({ value, label, caption }: { value: string; label: string; caption: string }) {
+function IpHighlightCard({
+  value,
+  label,
+  caption,
+  trendProgress = 1,
+}: {
+  value: string;
+  label: string;
+  caption: string;
+  /** 0→1 draw of the trend arrow. The card's NUMBER never animates. */
+  trendProgress?: number;
+}) {
   return (
     <div
       style={{
@@ -475,7 +521,7 @@ function IpHighlightCard({ value, label, caption }: { value: string; label: stri
         gap: 2,
       }}
     >
-      <TrendBadge />
+      <TrendBadge progress={trendProgress} />
       <div className="ipp-head" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, color: COLORS.patentHeading }}>
         {value}
       </div>
@@ -485,7 +531,21 @@ function IpHighlightCard({ value, label, caption }: { value: string; label: stri
   );
 }
 
-function TrendBadge() {
+// The rising-trend arrow. Its zigzag DRAWS ITSELF left to right each cycle,
+// then the arrowhead snaps in and the whole badge gives a small lift — this is
+// the animated element on the Business Lines card, while its number stays put.
+//
+// `strokeDasharray`/`strokeDashoffset` are safe to animate here: unlike the
+// charts, this badge carries no SVG filter, so there is nothing to re-rasterize.
+const TREND_LEN = 26; // ≈ path length of the zigzag in viewBox units
+
+function TrendBadge({ progress = 1 }: { progress?: number }) {
+  // The line draws over the first 65% of the window, the head follows, and the
+  // badge's lift settles last.
+  const draw = Math.min(1, progress / 0.65);
+  const head = Math.max(0, Math.min(1, (progress - 0.6) / 0.4));
+  const lift = Math.max(0, Math.min(1, (progress - 0.5) / 0.5));
+
   return (
     <div
       style={{
@@ -497,6 +557,8 @@ function TrendBadge() {
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 6,
+        // a subtle rise as the arrow completes, echoing the upward trend
+        transform: lift >= 1 ? undefined : `translate3d(0, ${2.5 * (1 - lift)}px, 0)`,
       }}
     >
       <svg
@@ -509,8 +571,20 @@ function TrendBadge() {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <polyline points="3 17 9 11 13 15 21 7" />
-        <polyline points="15 7 21 7 21 13" />
+        <polyline
+          points="3 17 9 11 13 15 21 7"
+          strokeDasharray={TREND_LEN}
+          strokeDashoffset={TREND_LEN * (1 - draw)}
+        />
+        {/* the corner arrowhead fades + scales in once the line reaches it */}
+        <polyline
+          points="15 7 21 7 21 13"
+          opacity={head}
+          style={{
+            transform: head >= 1 ? undefined : `scale(${0.7 + 0.3 * head})`,
+            transformOrigin: '21px 7px',
+          }}
+        />
       </svg>
     </div>
   );

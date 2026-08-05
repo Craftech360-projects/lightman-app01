@@ -96,14 +96,23 @@ export function useEntrance(start: boolean): number {
 
 // --- data-mark loop ---------------------------------------------------------
 
-/** Full cycle: the values draw themselves, then hold until the next cycle. */
+/** Default cycle for the chart marks: draw, then hold until the next pass. */
 export const CYCLE_MS = 10000;
 /**
- * How much of each cycle is spent drawing. The remaining ~8s is a hold with the
- * board fully painted — and, critically, with NO frames scheduled, so the
- * expensive filtered geometry is rasterized once and then left alone.
+ * How much of each cycle is spent drawing. The rest is a hold with the board
+ * fully painted — and, critically, with NO frames scheduled, so the expensive
+ * filtered geometry is rasterized once and then left alone.
  */
 export const DRAW_MS = 2000;
+
+/**
+ * Slow cycle for the hero IP Assets figure. It re-counts far less often than
+ * the charts so the number reads as a deliberate, occasional accent rather than
+ * something that keeps twitching in the corner of the eye.
+ */
+export const SLOW_CYCLE_MS = 55000;
+/** Long, gentle roll-up for that figure — slow and subtle, per the brief. */
+export const SLOW_DRAW_MS = 4200;
 
 /**
  * Milliseconds into the current draw phase, or `Infinity` while holding.
@@ -111,11 +120,15 @@ export const DRAW_MS = 2000;
  * `Infinity` is the same "render the final state" sentinel `progressAt` already
  * understands, so a held cycle renders exactly the finished board. During the
  * hold we stop calling requestAnimationFrame entirely and wake back up with a
- * single timer, rather than spinning rAF for 8s to re-render an identical frame.
+ * single timer, rather than spinning rAF to re-render an identical frame.
+ *
+ * `cycleMs`/`drawMs` are parameters, not constants, because the sections on this
+ * board deliberately run at different rhythms — the charts redraw every 10s
+ * while the hero figure rolls once every 55s.
  *
  * Returns `Infinity` permanently when reduced motion is requested.
  */
-export function useDataLoop(start: boolean): number {
+export function useDataLoop(start: boolean, cycleMs = CYCLE_MS, drawMs = DRAW_MS): number {
   const reduced = prefersReducedMotion();
   const [elapsed, setElapsed] = useState<number>(() => (reduced ? Infinity : 0));
 
@@ -141,10 +154,10 @@ export function useDataLoop(start: boolean): number {
         if (cancelled) return;
         if (t0 === null) t0 = now;
         const e = now - t0;
-        if (e >= DRAW_MS) {
+        if (e >= drawMs) {
           raf = null;
           setElapsed(Infinity); // hold the finished board
-          timer = setTimeout(runCycle, Math.max(CYCLE_MS - DRAW_MS, 0));
+          timer = setTimeout(runCycle, Math.max(cycleMs - drawMs, 0));
           return;
         }
         setElapsed(e);
@@ -162,7 +175,7 @@ export function useDataLoop(start: boolean): number {
       if (raf !== null) cancelAnimationFrame(raf);
       if (timer !== null) clearTimeout(timer);
     };
-  }, [start, reduced]);
+  }, [start, reduced, cycleMs, drawMs]);
 
   return elapsed;
 }
@@ -171,6 +184,15 @@ export function useDataLoop(start: boolean): number {
 
 export function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
+}
+
+/**
+ * Gentler than cubic: decelerates over a longer tail, so a long count-up spends
+ * most of its window easing toward the final value instead of snapping to it
+ * early and then sitting still. Used for the slow hero figure.
+ */
+export function easeOutQuint(t: number): number {
+  return 1 - Math.pow(1 - t, 5);
 }
 
 /**
@@ -254,6 +276,31 @@ export function Reveal({
 export function useCountUp(value: number, elapsed: number, delay: number, duration: number): number {
   const p = progressAt(elapsed, delay, duration);
   return Math.round(value * p);
+}
+
+/**
+ * The hero figure's slow roll-up: the digits climb on a long quintic ease while
+ * the whole number fades up from near-transparent, so it materialises rather
+ * than ticking over. Returns both the shown value and its opacity.
+ *
+ * The fade finishes well before the count does — the number is fully legible
+ * for most of the roll, and only the digits are still settling.
+ */
+export function useSoftCountUp(
+  value: number,
+  elapsed: number,
+  delay: number,
+  duration: number,
+): { value: number; opacity: number } {
+  if (Number.isNaN(elapsed)) return { value: 0, opacity: 1 };
+  if (elapsed === Infinity) return { value, opacity: 1 };
+  const raw = elapsed <= delay ? 0 : Math.min(1, (elapsed - delay) / duration);
+  return {
+    value: Math.round(value * easeOutQuint(raw)),
+    // Fade over the first third of the window, from a soft 0.25 rather than 0
+    // so the figure never fully disappears between cycles.
+    opacity: 0.25 + 0.75 * Math.min(1, raw / 0.33),
+  };
 }
 
 // --- Accent 1: travelling dot ----------------------------------------------

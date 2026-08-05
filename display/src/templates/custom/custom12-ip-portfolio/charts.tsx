@@ -154,7 +154,15 @@ export function DonutChart({
   layoutSide(1);
   layoutSide(-1);
 
+  // Top-to-bottom order of the callouts, computed AFTER the de-clutter pass so
+  // it reflects where each label actually lands on screen. Drives the arrival
+  // stagger: highest label first, both columns interleaved.
+  const labelOrder = [...items].sort((a, b) => a.y - b.y).map((l) => l.label);
+
+  // Two independent running offsets: the base ring and the coloured pass each
+  // walk the circumference once, in separate <g> elements.
   let offset = 0;
+  let fillOffset = 0;
 
   return (
     <svg
@@ -177,57 +185,79 @@ export function DonutChart({
         </filter>
       </defs>
 
-      {/* ring — each slice SWEEPS OUT its own arc, in order, by animating its
-          real `strokeDasharray` length. `ringProgress` walks a cursor around the
-          full circumference; each slice draws only the part of its arc the
-          cursor has passed, so the ring is laid down clockwise one category at
-          a time instead of the whole ring fading in as a unit.
-          This animates geometry under `feDropShadow` and therefore re-rasterizes
-          the filter each frame — confined to the draw phase of the cycle, see
-          animation.tsx. */}
+      {/* ring — every slice holds its FULL arc from the start; what animates is
+          the COLOUR filling in. Each slice sits on a pale base and its real
+          gradient washes over it in turn, so the ring reads as being coloured
+          category by category rather than drawn stroke by stroke.
+          Only per-slice `opacity` changes, so the geometry under `feDropShadow`
+          is stable and the filter is not re-rasterized by the fill itself. */}
       <g filter={`url(#${uid}-ringShadow)`}>
         <g transform={`rotate(-90 ${cx} ${cy})`}>
+          {/* pale base ring: the un-filled state each slice colours in over */}
           {items.map((it) => {
-            // How far the sweep cursor has travelled, in circumference units.
-            const cursor = ringProgress * C;
-            // This slice draws from its own start up to the cursor, clamped to
-            // its own length — 0 before the cursor reaches it, full once past.
-            const drawn = Math.max(0, Math.min(it.len, cursor - offset));
-            const el =
-              drawn <= 0 ? null : (
-                <circle
-                  key={it.label}
-                  cx={cx}
-                  cy={cy}
-                  r={rStroke}
-                  fill="none"
-                  stroke={`url(#${uid}-slice-${it.rank})`}
-                  strokeWidth={thickness}
-                  strokeDasharray={`${drawn} ${C - drawn}`}
-                  strokeDashoffset={-offset}
-                />
-              );
+            const el = (
+              <circle
+                key={`base-${it.label}`}
+                cx={cx}
+                cy={cy}
+                r={rStroke}
+                fill="none"
+                stroke={lighten(it.color, 0.82)}
+                strokeWidth={thickness}
+                strokeDasharray={`${it.len} ${C - it.len}`}
+                strokeDashoffset={-offset}
+              />
+            );
             offset += it.len;
             return el;
           })}
         </g>
       </g>
+      {/* the coloured pass, unfiltered: it fades in on top of the base ring.
+          Kept OUT of the filtered group above so the per-slice opacity changes
+          never re-run the ring's drop shadow. */}
+      <g transform={`rotate(-90 ${cx} ${cy})`}>
+        {items.map((it, i) => {
+          // Each slice fills in turn, anchored on where it sits around the ring
+          // so the colour travels clockwise rather than by list order.
+          const at = items.length <= 1 ? 0 : i / items.length;
+          const fp = windowed(ringProgress, at, 0.42);
+          const el =
+            fp <= 0 ? null : (
+              <circle
+                key={`fill-${it.label}`}
+                cx={cx}
+                cy={cy}
+                r={rStroke}
+                fill="none"
+                stroke={`url(#${uid}-slice-${it.rank})`}
+                strokeWidth={thickness}
+                strokeDasharray={`${it.len} ${C - it.len}`}
+                strokeDashoffset={-fillOffset}
+                opacity={fp}
+              />
+            );
+          fillOffset += it.len;
+          return el;
+        })}
+      </g>
 
       {/* callouts: a clean L. The leader rises straight up out of the ring, turns
           exactly once, then runs dead-level to the label — no angled stub, no
-          second bend. The % value always lands on the horizontal stretch. */}
+          second bend. The % value always lands on the horizontal stretch.
+          They arrive from the TOP DOWN, one after another — ordered by each
+          label's settled y, so the sequence follows what the eye sees on screen
+          (both columns interleaved top to bottom) rather than the data order. */}
       {items.map((l) => {
+        const topRank = labelOrder.indexOf(l.label);
         const p0x = cx + (rOuter - INSET) * l.sin; // start a little inside the ring band
         const p0y = cy - (rOuter - INSET) * l.cos;
         const railX = cx + l.side * (rOuter + RAIL); // where the label sits
         const textX = railX + l.side * 8;
         const anchor = l.side === 1 ? 'start' : 'end';
-        // Each callout is gated on ITS OWN slice being swept, not on a blind
-        // positional stagger — otherwise a label could fade in beside an arc the
-        // ring sweep has not drawn yet. `sliceMid` is where this slice sits
-        // around the circumference; the label starts once the sweep passes it.
-        const sliceMid = (l.offset + l.len / 2) / C;
-        const lp = windowed(labelProgress, sliceMid, 0.3);
+        // Staggered strictly by vertical rank, so the callouts come in from the
+        // top of the board downward regardless of which side they sit on.
+        const lp = staggered(labelProgress, topRank, items.length, 0.42);
         return (
           <g
             key={l.label}
