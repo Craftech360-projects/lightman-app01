@@ -216,7 +216,7 @@ export function DonutChart({
       {/* callouts: a clean L. The leader rises straight up out of the ring, turns
           exactly once, then runs dead-level to the label — no angled stub, no
           second bend. The % value always lands on the horizontal stretch. */}
-      {items.map((l, i) => {
+      {items.map((l) => {
         const p0x = cx + (rOuter - INSET) * l.sin; // start a little inside the ring band
         const p0y = cy - (rOuter - INSET) * l.cos;
         const railX = cx + l.side * (rOuter + RAIL); // where the label sits
