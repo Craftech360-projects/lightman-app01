@@ -46,10 +46,14 @@ export interface OscTriggerConfig {
   // Content
   videoUrl?: string;             // video to play on trigger
   idleImageUrl?: string;         // image shown when idle (idleMode === 'image')
-  idleGifUrl?: string;           // GIF/MP4 shown when idle (idleMode === 'gif')
+  idleVideoLoopUrl?: string;     // looping muted video shown when idle (idleMode === 'video-loop')
+  idleGifUrl?: string;           // final rendered GIF shown when idle (idleMode === 'gif')
 
   // Which idle content to render. Absent/'image' = legacy single-image behaviour.
-  idleMode?: 'image' | 'slideshow' | 'gif';
+  // 'gif' pre-dates the video-loop/gif split and may still point at an MP4 on
+  // existing configs — the display keeps rendering it as a <video> in that case
+  // (see idleGifIsVideo in OscTriggerTemplate.tsx).
+  idleMode?: 'image' | 'slideshow' | 'video-loop' | 'gif';
 
   // Idle slideshow (idleMode === 'slideshow') — images cycle while idle,
   // stop on trigger, and restart from the first image when the video ends.
@@ -58,6 +62,15 @@ export interface OscTriggerConfig {
     durationSec?: number;                // seconds per image, shared by all (default 8)
     transition?: IdleSlideshowTransition; // default 'fade'
     transitionMs?: number;               // default 800
+  };
+
+  // GIF builder state (idleMode === 'gif', admin-only; not read by this
+  // template — the admin panel copies the result into idleGifUrl on generate).
+  idleGif?: {
+    sourceImages: IdleSlideshowImage[];
+    delayMs?: number;
+    generatedUrl?: string;
+    generatedAt?: string;
   };
 
   // Idle screen

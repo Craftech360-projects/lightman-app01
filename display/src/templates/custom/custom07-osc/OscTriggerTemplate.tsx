@@ -170,7 +170,14 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
     : undefined;
 
   const idleImage = singleSlide || (!useSlideshow ? (cfg.idleImageUrl || cfg.idle?.imageUrl) : undefined);
-  const idleGif = cfg.idleMode === 'gif' ? cfg.idleGifUrl : undefined;
+  // 'video-loop' is the new dedicated mode; 'gif' with idleGifUrl ending in a
+  // video extension covers pre-split configs that never got migrated (see
+  // types.ts comment on idleMode).
+  const idleVideoLoop = cfg.idleMode === 'video-loop' ? cfg.idleVideoLoopUrl : undefined;
+  const idleGifIsVideo = cfg.idleMode === 'gif' && /\.(mp4|webm|mov|m4v)$/i.test(cfg.idleGifUrl || '');
+  const idleGifVideo = idleGifIsVideo ? cfg.idleGifUrl : undefined;
+  const idleGifImage = cfg.idleMode === 'gif' && !idleGifIsVideo ? cfg.idleGifUrl : undefined;
+  const idleLoopingVideo = idleVideoLoop || idleGifVideo;
 
   // Idle↔video swap uses the same transition the slideshow is configured with,
   // so the trigger reads as part of the same piece rather than a hard cut.
@@ -222,7 +229,7 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
           slideshow's own timer is parked via `active` the moment playback starts,
           so nothing advances behind the video. When the swap isn't animated the
           wrapper is simply hidden, matching the previous hard cut. */}
-      {(useSlideshow || idleImage || idleGif || idleFallback) && (!isPlaying || swapAnimates) && (
+      {(useSlideshow || idleImage || idleLoopingVideo || idleGifImage || idleFallback) && (!isPlaying || swapAnimates) && (
         <div style={{
           position: 'absolute',
           top: 0,
@@ -242,14 +249,30 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
             />
           )}
 
-          {/* Idle GIF / MP4 loop — plays muted on repeat while idle */}
-          {idleGif && (
+          {/* Idle video loop — plays muted on repeat while idle */}
+          {idleLoopingVideo && (
             <video
-              src={idleGif}
+              src={idleLoopingVideo}
               autoPlay
               loop
               muted
               playsInline
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+              }}
+            />
+          )}
+
+          {/* Idle GIF — animates natively in <img>, no autoplay/loop wiring needed */}
+          {idleGifImage && (
+            <img
+              src={idleGifImage}
+              alt=""
               style={{
                 width: '100%',
                 height: '100%',
@@ -278,7 +301,7 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
           )}
 
           {/* Idle screen fallback */}
-          {!idleImage && !useSlideshow && !idleGif && idleFallback && (
+          {!idleImage && !useSlideshow && !idleLoopingVideo && !idleGifImage && idleFallback && (
             <IdleScreen isIdle={true} idle={idleFallback} />
           )}
         </div>
