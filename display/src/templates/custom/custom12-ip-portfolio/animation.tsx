@@ -18,10 +18,14 @@ import { useEffect, useRef, useState } from 'react';
 // and the donut its real `strokeDashoffset` rather than faking it with a
 // transform, because the brief is that the ACTUAL VALUES animate. That does
 // re-rasterize the `feDropShadow` filters underneath them every frame (the
-// effect documented to cost these Intel UHD 770 kiosks ~56fps → ~21fps), so it
-// is confined to the DRAW_MS window of each cycle: the loop goes fully idle for
-// the remaining ~8s and schedules no frames at all. If the kiosks still stutter,
-// drop the two bar/donut `feDropShadow` filters — not the animation.
+// effect documented to cost these Intel UHD 770 kiosks ~56fps → ~21fps).
+//
+// Per the brief, this board's data marks now loop CONTINUOUSLY — CYCLE_MS ===
+// DRAW_MS, so there is no idle hold between passes and the filtered geometry
+// re-rasterizes on every frame, indefinitely, rather than for ~2.5s in 10s.
+// If the kiosks stutter under this, drop the two bar/donut `feDropShadow`
+// filters first — not the animation — and re-measure with fps.ps1 (see
+// CLAUDE.md) before reaching for anything else.
 
 export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
@@ -96,27 +100,21 @@ export function useEntrance(start: boolean): number {
 
 // --- data-mark loop ---------------------------------------------------------
 
-/** Default cycle for the chart marks: draw, then hold until the next pass. */
-export const CYCLE_MS = 10000;
 /**
- * How much of each cycle is spent drawing. The rest is a hold with the board
- * fully painted — and, critically, with NO frames scheduled, so the expensive
- * filtered geometry is rasterized once and then left alone.
- *
- * Long enough to fit two SEQUENTIAL phases, not one overlapping pass: the donut
- * colours itself in first, and only once that has finished do the callout
- * indicators start arriving one by one.
+ * Default cycle for the chart marks. Equal to `DRAW_MS`, so there is NO hold —
+ * the moment one draw phase finishes, the next begins on the same tick and the
+ * board is continuously mid-animation rather than sitting static for a beat
+ * between passes.
  */
-export const DRAW_MS = 2500;
-
+export const CYCLE_MS = 4800;
 /**
- * Slow cycle for the hero IP Assets figure. It re-counts far less often than
- * the charts so the number reads as a deliberate, occasional accent rather than
- * something that keeps twitching in the corner of the eye.
+ * How much of each cycle is spent drawing. Since `CYCLE_MS === DRAW_MS`, this
+ * is the whole cycle: no frames are ever skipped for a hold. Long enough to fit
+ * two SEQUENTIAL phases, not one overlapping pass: the donut colours itself in
+ * first, and only once that has finished do the callout indicators start
+ * arriving one by one, each with a slow, visible gap before the next.
  */
-export const SLOW_CYCLE_MS = 55000;
-/** Long, gentle roll-up for that figure — slow and subtle, per the brief. */
-export const SLOW_DRAW_MS = 4200;
+export const DRAW_MS = 4800;
 
 /**
  * Milliseconds into the current draw phase, or `Infinity` while holding.
@@ -127,8 +125,12 @@ export const SLOW_DRAW_MS = 4200;
  * single timer, rather than spinning rAF to re-render an identical frame.
  *
  * `cycleMs`/`drawMs` are parameters, not constants, because the sections on this
- * board deliberately run at different rhythms — the charts redraw every 10s
- * while the hero figure rolls once every 55s.
+ * board deliberately run at different rhythms — the charts redraw continuously
+ * while the hero figure rolls once every 55s (with a hold in between).
+ *
+ * When `cycleMs <= drawMs` (the chart marks' default) there is no hold at all:
+ * the moment one draw finishes, the next begins on the same tick, so the board
+ * is always mid-animation rather than sitting static between passes.
  *
  * Returns `Infinity` permanently when reduced motion is requested.
  */
@@ -147,9 +149,11 @@ export function useDataLoop(start: boolean, cycleMs = CYCLE_MS, drawMs = DRAW_MS
     let raf: number | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
+    const holdMs = Math.max(cycleMs - drawMs, 0);
 
-    // One draw phase: tick every frame until DRAW_MS, then pin to Infinity and
-    // sleep until the cycle's remaining time has passed.
+    // One draw phase: tick every frame until DRAW_MS. If there's a hold left in
+    // the cycle, pin to Infinity and sleep for it; otherwise loop straight back
+    // into the next draw phase with no pause at all.
     const runCycle = () => {
       if (cancelled) return;
       let t0: number | null = null;
@@ -159,9 +163,16 @@ export function useDataLoop(start: boolean, cycleMs = CYCLE_MS, drawMs = DRAW_MS
         if (t0 === null) t0 = now;
         const e = now - t0;
         if (e >= drawMs) {
-          raf = null;
-          setElapsed(Infinity); // hold the finished board
-          timer = setTimeout(runCycle, Math.max(cycleMs - drawMs, 0));
+          if (holdMs > 0) {
+            raf = null;
+            setElapsed(Infinity); // hold the finished board
+            timer = setTimeout(runCycle, holdMs);
+          } else {
+            // No hold: restart the draw phase immediately, same rAF chain.
+            t0 = now;
+            setElapsed(0);
+            raf = requestAnimationFrame(tick);
+          }
           return;
         }
         setElapsed(e);
@@ -191,15 +202,6 @@ export function easeOutCubic(t: number): number {
 }
 
 /**
- * Gentler than cubic: decelerates over a longer tail, so a long count-up spends
- * most of its window easing toward the final value instead of snapping to it
- * early and then sitting still. Used for the slow hero figure.
- */
-export function easeOutQuint(t: number): number {
-  return 1 - Math.pow(1 - t, 5);
-}
-
-/**
  * Normalised 0→1 progress for a window [delay, delay+duration] of the cycle.
  *
  * `Infinity` is the deliberate "render the final state" sentinel (reduced
@@ -214,6 +216,57 @@ export function progressAt(elapsed: number, delay: number, duration: number): nu
   if (elapsed <= delay) return 0;
   if (elapsed >= delay + duration) return 1;
   return easeOutCubic((elapsed - delay) / duration);
+}
+
+/**
+ * How long, right after a new pass resets to `elapsed = 0`, the previous
+ * pass's finished visuals are still allowed to fade out. Kept short relative
+ * to `CYCLE_MS` so it reads as a gentle crossfade, not a lingering overlap.
+ */
+export const CROSSFADE_MS = 450;
+
+/**
+ * Opacity for a mark that resets every cycle, WITHOUT ever visually flashing
+ * to blank. On a continuous (no-hold) loop, `elapsed` snaps back to 0 the
+ * instant a pass finishes — so an item's own arrival progress alone would drop
+ * straight from 1 to 0 at that instant, reading as a flash. This blends the
+ * item's own arrival opacity with a quick fade-out keyed off how far into the
+ * NEW pass we are, so anything that was fully visible a moment ago eases out
+ * instead of vanishing on the reset frame.
+ *
+ * `wasVisible` is whatever that item's opacity settled at by the end of the
+ * previous pass (pass 1 → 0, since nothing has been visible yet).
+ */
+export function crossfadeOpacity(elapsed: number, entering: number, wasVisible: number): number {
+  if (elapsed === Infinity || wasVisible <= 0) return entering;
+  const leaving = elapsed <= CROSSFADE_MS ? wasVisible * (1 - elapsed / CROSSFADE_MS) : 0;
+  return Math.max(entering, leaving);
+}
+
+/**
+ * Tracks whether the looping clock has finished at least one full pass, so the
+ * very first draw-in (nothing was visible before) doesn't get a phantom
+ * crossfade from a "previous" state that never existed. Detects a reset by
+ * `elapsed` dropping after having climbed close to a full pass.
+ */
+export function useHasCompletedPass(elapsed: number): boolean {
+  const [done, setDone] = useState(false);
+  const prevRef = useRef(0);
+  const seenHighRef = useRef(false);
+
+  useEffect(() => {
+    if (done) return;
+    if (elapsed === Infinity) {
+      setDone(true);
+      return;
+    }
+    if (!Number.isFinite(elapsed)) return;
+    if (elapsed > 100) seenHighRef.current = true;
+    if (elapsed < prevRef.current && seenHighRef.current) setDone(true);
+    prevRef.current = elapsed;
+  }, [elapsed, done]);
+
+  return done;
 }
 
 // --- Reveal wrapper ---------------------------------------------------------
@@ -280,31 +333,6 @@ export function Reveal({
 export function useCountUp(value: number, elapsed: number, delay: number, duration: number): number {
   const p = progressAt(elapsed, delay, duration);
   return Math.round(value * p);
-}
-
-/**
- * The hero figure's slow roll-up: the digits climb on a long quintic ease while
- * the whole number fades up from near-transparent, so it materialises rather
- * than ticking over. Returns both the shown value and its opacity.
- *
- * The fade finishes well before the count does — the number is fully legible
- * for most of the roll, and only the digits are still settling.
- */
-export function useSoftCountUp(
-  value: number,
-  elapsed: number,
-  delay: number,
-  duration: number,
-): { value: number; opacity: number } {
-  if (Number.isNaN(elapsed)) return { value: 0, opacity: 1 };
-  if (elapsed === Infinity) return { value, opacity: 1 };
-  const raw = elapsed <= delay ? 0 : Math.min(1, (elapsed - delay) / duration);
-  return {
-    value: Math.round(value * easeOutQuint(raw)),
-    // Fade over the first third of the window, from a soft 0.25 rather than 0
-    // so the figure never fully disappears between cycles.
-    opacity: 0.25 + 0.75 * Math.min(1, raw / 0.33),
-  };
 }
 
 // --- Business Lines trend arrow ---------------------------------------------

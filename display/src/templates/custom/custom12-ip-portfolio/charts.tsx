@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { crossfadeOpacity } from './animation';
 import { TEAL_SCALE } from './theme';
 import type { LabelCount, YearCount } from './types';
 
@@ -24,6 +25,14 @@ interface DonutProps {
   ringProgress?: number;
   /** Callout leaders + labels entrance 0→1. */
   labelProgress?: number;
+  /**
+   * Raw ms into the current draw pass (0 right after a reset). Combined with
+   * `settled`, lets the ring/callouts crossfade out of the PREVIOUS pass's
+   * finished state instead of snapping to blank the instant a new pass begins.
+   */
+  cycleElapsed?: number;
+  /** True once at least one full pass has completed — see useHasCompletedPass. */
+  settled?: boolean;
 }
 
 // Greedy word-wrap into lines of at most `maxChars`, capped at 4 lines.
@@ -56,6 +65,8 @@ export function DonutChart({
   maxSlices = 8,
   ringProgress = 1,
   labelProgress = 1,
+  cycleElapsed = Infinity,
+  settled = false,
 }: DonutProps) {
   const uid = useId().replace(/:/g, '');
   const trimmed = [...data].sort((a, b) => b.count - a.count);
@@ -222,8 +233,12 @@ export function DonutChart({
           // so the colour travels clockwise rather than by list order.
           const at = items.length <= 1 ? 0 : i / items.length;
           const fp = windowed(ringProgress, at, 0.42);
+          // Every slice was fully coloured in by the end of the previous pass
+          // once the board has settled once, so crossfade its exit rather than
+          // letting it snap to blank the instant this pass resets.
+          const op = crossfadeOpacity(cycleElapsed, fp, settled ? 1 : 0);
           const el =
-            fp <= 0 ? null : (
+            op <= 0 ? null : (
               <circle
                 key={`fill-${it.label}`}
                 cx={cx}
@@ -234,7 +249,7 @@ export function DonutChart({
                 strokeWidth={thickness}
                 strokeDasharray={`${it.len} ${C - it.len}`}
                 strokeDashoffset={-fillOffset}
-                opacity={fp}
+                opacity={op}
               />
             );
           fillOffset += it.len;
@@ -256,20 +271,47 @@ export function DonutChart({
         const textX = railX + l.side * 8;
         const anchor = l.side === 1 ? 'start' : 'end';
         // Staggered strictly by vertical rank, so the callouts come in from the
-        // top of the board downward regardless of which side they sit on.
-        // The tight overlap is what makes them read as arriving ONE BY ONE:
-        // each indicator gets a short window of its own, so there is a visible
-        // beat between one landing and the next starting.
-        const lp = staggered(labelProgress, topRank, items.length, 0.16);
+        // top of the board downward regardless of which side they sit on. A
+        // wide overlap gives each indicator a generous window of its own, so
+        // there is a clear, unhurried beat between one landing and the next
+        // starting rather than a fast cascade.
+        const lp = staggered(labelProgress, topRank, items.length, 0.45);
+        // The leader line draws itself in over the first half of the item's
+        // window (riser then run), and the label text only fades up once the
+        // line has actually reached it — a subtle, sequential reveal rather
+        // than the whole indicator popping in fully-formed.
+        const linep = Math.min(1, lp / 0.6);
+        const textp = Math.max(0, (lp - 0.55) / 0.45);
+        const riserLen = Math.abs(l.y - p0y);
+        const runLen = Math.abs(railX - p0x);
+        const totalLen = riserLen + runLen || 1;
+        const drawn = linep * totalLen;
+        const onRun = drawn >= riserLen; // riser fully drawn, now extending the run
+        const midX = p0x;
+        const midY = onRun ? l.y : p0y + (l.y - p0y) * (drawn / (riserLen || 1));
+        const endX = onRun ? p0x + (railX - p0x) * ((drawn - riserLen) / (runLen || 1)) : p0x;
+        // Every callout was fully drawn by the end of the previous pass once
+        // the board has settled once. Crossfade the group's opacity so it eases
+        // out instead of vanishing on reset — and while doing so, hold the
+        // GEOMETRY at its fully-drawn state (not the just-reset draw-in state)
+        // so the fading-out copy still reads as the finished line, not a
+        // half-drawn one snapping backwards.
+        const groupOp = crossfadeOpacity(cycleElapsed, Math.max(linep, textp), settled ? 1 : 0);
+        const leaving = groupOp > Math.max(linep, textp);
+        const gMidY = leaving ? l.y : midY;
+        const gEndX = leaving ? railX : endX;
+        const gTextp = leaving ? 1 : textp;
+        const gLp = leaving ? 1 : lp;
         return (
           <g
             key={l.label}
-            opacity={lp}
-            transform={lp >= 1 ? undefined : `translate(${l.side * 6 * (1 - lp)} 0)`}
+            opacity={groupOp}
+            transform={gLp >= 1 ? undefined : `translate(${l.side * 4 * (1 - gLp)} 0)`}
           >
-            {/* straight riser to the label's level, one turn, straight run out */}
+            {/* straight riser to the label's level, one turn, straight run out —
+                drawn progressively rather than appearing at full length */}
             <polyline
-              points={`${p0x},${p0y} ${p0x},${l.y} ${railX},${l.y}`}
+              points={`${p0x},${p0y} ${midX},${gMidY} ${gEndX},${l.y}`}
               fill="none"
               stroke={mutedColor}
               strokeOpacity={0.6}
@@ -282,6 +324,7 @@ export function DonutChart({
               x={textX}
               y={l.y - 6}
               textAnchor={anchor}
+              opacity={gTextp}
               style={{ fontWeight: 800, fontSize: 16, fill: textColor }}
             >
               {l.pct}%
@@ -292,6 +335,7 @@ export function DonutChart({
                 x={textX}
                 y={l.y + 13 + k * CAT_H}
                 textAnchor={anchor}
+                opacity={gTextp}
                 style={{ fontSize: 11, fill: mutedColor }}
               >
                 {line}
@@ -316,6 +360,14 @@ interface BarsProps {
   axisProgress?: number;
   /** Bars + inline labels entrance 0→1. */
   barProgress?: number;
+  /**
+   * Raw ms into the current draw pass (0 right after a reset). Combined with
+   * `settled`, lets the bars/axis crossfade out of the PREVIOUS pass's
+   * finished state instead of snapping to blank the instant a new pass begins.
+   */
+  cycleElapsed?: number;
+  /** True once at least one full pass has completed — see useHasCompletedPass. */
+  settled?: boolean;
 }
 
 export function HorizontalBars({
@@ -325,6 +377,8 @@ export function HorizontalBars({
   rowHeight = 28,
   axisProgress = 1,
   barProgress = 1,
+  cycleElapsed = Infinity,
+  settled = false,
 }: BarsProps) {
   const uid = useId().replace(/:/g, '');
   if (data.length === 0) return null;
@@ -366,11 +420,17 @@ export function HorizontalBars({
       </defs>
 
       {/* horizontal axis line at the bottom, just above the value labels —
-          draws out from the left as the bars arrive */}
+          draws out from the left as the bars arrive. Its own length crossfades
+          on reset (frozen at full length while the previous pass's line eases
+          out) rather than snapping straight back to zero width. */}
       <line
         x1={padL}
         y1={height}
-        x2={padL + barArea * axisProgress}
+        x2={
+          padL +
+          barArea *
+            (crossfadeOpacity(cycleElapsed, axisProgress, settled ? 1 : 0) > axisProgress ? 1 : axisProgress)
+        }
         y2={height}
         stroke={textColor}
         strokeOpacity={0.95}
@@ -383,19 +443,27 @@ export function HorizontalBars({
         const w = Math.max((d.count / max) * barArea, 2);
         // Rows arrive from the BOTTOM UP, one after another: the last row starts
         // first, so the chart builds upward. `staggered` is fed a reversed index
-        // for that, with a tight overlap so the bars read as arriving in
-        // sequence rather than all swelling together.
-        const bp = staggered(barProgress, data.length - 1 - i, data.length, 0.34);
+        // for that, with a wide overlap so each bar gets a slow, unhurried
+        // growth and there is a clear pause before the next one starts, rather
+        // than the rows cascading closely together.
+        const bp = staggered(barProgress, data.length - 1 - i, data.length, 0.55);
+        // Every bar was fully grown by the end of the previous pass once the
+        // board has settled once. Crossfade its opacity so it eases out instead
+        // of vanishing on reset, and while doing so hold its WIDTH at full
+        // value (not the just-reset zero width) so the fading-out copy still
+        // reads as the finished bar, not one snapping back to nothing.
+        const op = crossfadeOpacity(cycleElapsed, bp, settled ? 1 : 0);
+        const leaving = op > bp;
         // The bar's REAL width animates from 0 to its value — the value itself
         // growing, not a scaled-up picture of it. This does re-rasterize the
         // bar's `feDropShadow` each frame, which is why the whole loop idles
         // between cycles (see animation.tsx).
-        const wNow = Math.max(w * bp, 0.001);
+        const wNow = leaving ? w : Math.max(w * bp, 0.001);
         // The label rides the bar's growing end, so it is carried out to its
         // place by the value rather than appearing at a fixed spot.
-        const lp = Math.max(0, (bp - 0.55) / 0.45);
+        const lp = leaving ? 1 : Math.max(0, (bp - 0.55) / 0.45);
         return (
-          <g key={d.label} opacity={bp}>
+          <g key={d.label} opacity={op}>
             <rect
               x={padL}
               y={barY}
@@ -427,8 +495,9 @@ export function HorizontalBars({
         // cycle's fade when the next one resets, leaving the ticks flickering
         // out of step with the axis.
         const tp = windowed(axisProgress, max === 0 ? 0 : t / max, 0.18);
+        const tickOp = crossfadeOpacity(cycleElapsed, tp, settled ? 1 : 0);
         return (
-          <g key={`t${t}`} opacity={tp} data-tick={i}>
+          <g key={`t${t}`} opacity={tickOp} data-tick={i}>
             {/* short tick mark dropping from the axis toward its value */}
             <line x1={x} y1={height} x2={x} y2={height + 5} stroke={textColor} strokeOpacity={0.95} strokeWidth={1.6} />
             <text x={x} y={height + 20} textAnchor="middle" style={{ fontSize: 13, fill: textColor }}>
@@ -456,11 +525,31 @@ interface GrowthLineProps {
    * the only element that keeps moving once the board has settled.
    */
   dotAt?: number;
+  /**
+   * Raw ms into the current draw pass (0 right after a reset). Combined with
+   * `settled`, lets the line crossfade out of the PREVIOUS pass's finished
+   * state instead of snapping its wipe back to zero width on reset.
+   */
+  cycleElapsed?: number;
+  /** True once at least one full pass has completed — see useHasCompletedPass. */
+  settled?: boolean;
 }
 
-export function GrowthLine({ points, lineColor, textColor, mutedColor, progress = 1, dotAt = -1 }: GrowthLineProps) {
+export function GrowthLine({
+  points,
+  lineColor,
+  textColor,
+  mutedColor,
+  progress = 1,
+  dotAt = -1,
+  cycleElapsed = Infinity,
+  settled = false,
+}: GrowthLineProps) {
   const uid = useId().replace(/:/g, '');
   if (points.length < 2) return null;
+  // Crossfade the wipe itself: hold it at fully-drawn width while the previous
+  // pass's line eases out, rather than snapping the clip back to zero on reset.
+  const drawProgress = crossfadeOpacity(cycleElapsed, progress, settled ? 1 : 0) > progress ? 1 : progress;
   const width = 520;
   const height = 210;
   const padL = 44;
@@ -510,13 +599,13 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
             usual strokeDashoffset draw-on, which would re-run `feDropShadow`
             on every frame. The path is rasterized once; only the clip moves. */}
         <clipPath id={`${uid}-wipe`}>
-          <rect x="0" y="0" width={Math.max(width * progress, 0.001)} height={height} />
+          <rect x="0" y="0" width={Math.max(width * drawProgress, 0.001)} height={height} />
         </clipPath>
       </defs>
 
       <line x1={padL} y1={height - padB} x2={width - padR} y2={height - padB} stroke={mutedColor} strokeOpacity={0.3} />
 
-      <g clipPath={progress >= 1 ? undefined : `url(#${uid}-wipe)`}>
+      <g clipPath={drawProgress >= 1 ? undefined : `url(#${uid}-wipe)`}>
         <polygon points={area} fill={`url(#${uid}-area)`} />
         <polyline
           points={line}
@@ -543,8 +632,8 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
       ) : null}
 
       {/* endpoint dots + value labels land as the wipe passes them. Opacity is
-          derived from `progress` rather than a CSS transition on a boolean, so
-          the cycle reset snaps cleanly instead of easing across the restart. */}
+          derived from `drawProgress` (the crossfaded wipe), so the previous
+          pass's endpoints ease out on reset instead of snapping to blank. */}
       {[first, last].map((p, i) => (
         <circle
           key={p.year}
@@ -552,7 +641,7 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
           cy={y(p.count)}
           r={4.5}
           fill={darken(lineColor, 0.05)}
-          opacity={windowed(progress, i === 0 ? 0.04 : 0.9, 0.12)}
+          opacity={windowed(drawProgress, i === 0 ? 0.04 : 0.9, 0.12)}
         />
       ))}
 
@@ -561,7 +650,7 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
         x={x(first.year)}
         y={y(first.count) - 12}
         textAnchor="start"
-        opacity={windowed(progress, 0.08, 0.14)}
+        opacity={windowed(drawProgress, 0.08, 0.14)}
         style={{ fontWeight: 700, fontSize: 13, fill: textColor }}
       >
         {first.count}
@@ -576,7 +665,7 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
         // Sits clear ABOVE the endpoint dot (r=4.5) rather than on top of it.
         y={y(last.count) - 18}
         textAnchor="end"
-        opacity={windowed(progress, 0.3, 0.2)}
+        opacity={windowed(drawProgress, 0.3, 0.2)}
         style={{
           fontWeight: 800,
           fontSize: 15,
@@ -584,7 +673,7 @@ export function GrowthLine({ points, lineColor, textColor, mutedColor, progress 
           fontVariantNumeric: 'tabular-nums',
         }}
       >
-        {progress >= 1 ? last.count : Math.round(last.count * progress)}
+        {drawProgress >= 1 ? last.count : Math.round(last.count * drawProgress)}
       </text>
 
       <text x={padL} y={height - 8} textAnchor="start" style={{ fontSize: 11, fill: mutedColor }}>

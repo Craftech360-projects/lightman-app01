@@ -170,6 +170,7 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
     : undefined;
 
   const idleImage = singleSlide || (!useSlideshow ? (cfg.idleImageUrl || cfg.idle?.imageUrl) : undefined);
+  const idleGif = cfg.idleMode === 'gif' ? cfg.idleGifUrl : undefined;
 
   // Idle↔video swap uses the same transition the slideshow is configured with,
   // so the trigger reads as part of the same piece rather than a hard cut.
@@ -221,7 +222,7 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
           slideshow's own timer is parked via `active` the moment playback starts,
           so nothing advances behind the video. When the swap isn't animated the
           wrapper is simply hidden, matching the previous hard cut. */}
-      {(useSlideshow || idleImage || idleFallback) && (!isPlaying || swapAnimates) && (
+      {(useSlideshow || idleImage || idleGif || idleFallback) && (!isPlaying || swapAnimates) && (
         <div style={{
           position: 'absolute',
           top: 0,
@@ -238,6 +239,25 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
               transition={cfg.idleSlideshow?.transition}
               transitionMs={cfg.idleSlideshow?.transitionMs}
               active={!isPlaying}
+            />
+          )}
+
+          {/* Idle GIF / MP4 loop — plays muted on repeat while idle */}
+          {idleGif && (
+            <video
+              src={idleGif}
+              autoPlay
+              loop
+              muted
+              playsInline
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+              }}
             />
           )}
 
@@ -258,7 +278,7 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
           )}
 
           {/* Idle screen fallback */}
-          {!idleImage && !useSlideshow && idleFallback && (
+          {!idleImage && !useSlideshow && !idleGif && idleFallback && (
             <IdleScreen isIdle={true} idle={idleFallback} />
           )}
         </div>

@@ -26,6 +26,7 @@ const SECTIONS: SectionDef[] = [
 const IDLE_MODE_OPTIONS = [
   { value: 'image', label: 'Single Image' },
   { value: 'slideshow', label: 'Slideshow' },
+  { value: 'gif', label: 'GIF / Video Loop' },
 ];
 
 const TRANSITION_OPTIONS = [
@@ -91,9 +92,20 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
               onChange={(v) => set('idleMode', v)}
             />
 
-            {idleMode === 'image' ? (
+            {idleMode === 'image' && (
               contentPicker('idleImageUrl', 'Idle Image', images, 'Select idle image...', config, onChange, siteId, 'image/*')
-            ) : (
+            )}
+
+            {idleMode === 'gif' && (
+              <div className="space-y-3">
+                {contentPicker('idleGifUrl', 'Idle GIF / MP4', videos, 'Select GIF or MP4...', config, onChange, siteId, 'video/*,image/gif')}
+                <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+                  Upload a GIF or short MP4 to loop on the idle screen. The file plays muted in a continuous loop until a trigger starts the main video.
+                </p>
+              </div>
+            )}
+
+            {idleMode === 'slideshow' && (
               <div className="space-y-3">
                 {slides.length === 0 && (
                   <div className="px-4 py-8 text-center text-sm text-surface-400 border border-dashed border-surface-200 rounded-xl">

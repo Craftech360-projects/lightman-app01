@@ -4,14 +4,12 @@ import { config } from '@/lib/config';
 import { DonutChart, GrowthLine, HorizontalBars } from './charts';
 import {
   Reveal,
-  SLOW_CYCLE_MS,
-  SLOW_DRAW_MS,
   progressAt,
   useArrowLoop,
   useCountUp,
   useDataLoop,
   useEntrance,
-  useSoftCountUp,
+  useHasCompletedPass,
   useTravellingDot,
 } from './animation';
 import { COLORS } from './theme';
@@ -40,39 +38,31 @@ const T = {
   cardStagger: 70,
 } as const;
 
-// Data-mark choreography (ms from the start of each DRAW_MS phase). REPEATS on
-// the CYCLE_MS loop — these are the actual values re-drawing themselves. Every
-// window below must finish within DRAW_MS or that mark would be cut off when the
-// loop pins to its hold state.
+// Data-mark choreography (ms from the start of each DRAW_MS phase). REPEATS
+// continuously on the CYCLE_MS loop with NO hold — the moment one pass
+// finishes, the next starts on the same tick. Every window below must finish
+// within DRAW_MS or that mark would be cut off when the next pass begins.
 const D = {
   donutRing: 0,
-  donutRingDur: 850,    // each slice fills in with its own gradient, in turn
+  donutRingDur: 1000,    // each slice fills in with its own gradient, in turn
   // The callout indicators start only AFTER the ring has finished colouring in
-  // (donutRing + donutRingDur = 850), then arrive one by one down the board.
-  // Sequential, not overlapping: the ring reads as completing first and the
-  // labels annotate a finished chart — but both are brisk, so the whole donut
-  // is done inside ~2.4s rather than dawdling.
-  donutLabels: 850,
-  donutLabelsDur: 1550, // each indicator still lands distinctly, just quicker
+  // (donutRing + donutRingDur = 1000), then arrive one by one down the board,
+  // slowly and with a clear beat between each — subtle leader lines drawing
+  // in one at a time, not a fast cascade.
+  donutLabels: 1000,
+  donutLabelsDur: 3400,
   growth: 100,
   growthDur: 1300,
   barsAxis: 80,
   barsAxisDur: 500,
   bars: 180,
-  // Spans roughly the same phase as the donut's ring + callouts, so the right
-  // panel is not finished and sitting idle while the left one is still
-  // arriving. Bars still run bottom-to-top, one by one.
-  barsDur: 2150,
+  // Bars grow slowly, bottom-to-top, with a visible pause between one
+  // finishing and the next starting rather than cascading closely together.
+  barsDur: 3400,
   count: 150,
   countDur: 1400,
   // No `trend` entry: the Business Lines arrow runs on its own continuous loop
   // (useArrowLoop), independent of this draw phase.
-} as const;
-
-// Slow-clock choreography for the hero IP Assets figure (ms into SLOW_DRAW_MS).
-const S = {
-  count: 250,
-  countDur: 3600,       // long, gentle roll — slow and subtle, per the brief
 } as const;
 
 function useScaleToFit(): number {
@@ -155,26 +145,32 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
   const hasData = Boolean(snapshot?.meta.hasData);
   // Chrome: one shot, then frozen forever.
   const elapsed = useEntrance(hasData);
-  // Chart marks: repeating 10s cycle — donut, bars and growth line redraw here.
+  // Chart marks: continuous back-to-back cycle, no hold — donut, bars and
+  // growth line redraw immediately, one pass into the next.
   const cycle = useDataLoop(hasData);
-  const holding = cycle === Infinity;
-  // The hero IP Assets figure runs on its OWN, much slower clock (55s) so it
-  // rolls as an occasional accent instead of re-counting alongside the charts.
-  const slow = useDataLoop(hasData, SLOW_CYCLE_MS, SLOW_DRAW_MS);
+  // Once true, every pass after the first crossfades its finished visuals into
+  // the next draw instead of snapping to blank on reset — see crossfadeOpacity.
+  const settled = useHasCompletedPass(cycle);
+  // The dot only rides once the growth line has finished drawing for this
+  // pass — not a global "cycle is idle" state, since the loop never idles.
+  const lineDrawn = progressAt(cycle, D.growth, D.growthDur) >= 1;
 
-  // IP Assets total: slow, subtle roll-up on the 55s clock — the digits climb on
-  // a long ease while the whole figure fades up.
-  const ipAssets = useSoftCountUp(snapshot?.ipAssets.total ?? 0, slow, S.count, S.countDur);
+  // IP Assets total now rides the SAME chart cycle as Business Lines, so both
+  // hero counts roll up from zero together, concurrently, instead of IP Assets
+  // running on its own separate slow clock out of step with the rest.
+  const ipAssetsCount = useCountUp(snapshot?.ipAssets.total ?? 0, cycle, D.count, D.countDur);
   // The latest-year figure still rides the chart cycle, next to its bars.
   const latestYearCount = useCountUp(snapshot?.patents.latestYearCount ?? 0, cycle, D.count, D.countDur);
-  // The Business Lines arrow draws itself on its OWN continuous loop, not once
-  // per chart pass — it keeps cycling while the charts hold. Its NUMBER stays
-  // static: per the brief, the badge moves and the value does not.
+  // Business Lines count rides the same chart cycle as the other data marks, so
+  // it rolls up from zero alongside the bars/donut on every pass.
+  const businessLinesCount = useCountUp(snapshot?.ipAssets.byGbl.length ?? 0, cycle, D.count, D.countDur);
+  // The Business Lines arrow draws itself on its OWN continuous loop, not tied
+  // to the chart pass at all — it keeps cycling independently on its own beat.
   const trendProgress = useArrowLoop(hasData);
 
-  // The dot rides the growth line only while the cycle is holding, so it never
-  // animates on top of the line drawing itself.
-  const dotAt = useTravellingDot(holding);
+  // The dot rides the growth line only once it has finished drawing for this
+  // pass, so it never animates on top of the line drawing itself.
+  const dotAt = useTravellingDot(lineDrawn);
 
   return (
     <div className="ipp-root" style={ROOT_STYLE}>
@@ -220,8 +216,7 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 style={{ flex: 1, display: 'flex' }}
               >
                 <StatCard
-                  value={fmt(ipAssets.value)}
-                  valueOpacity={ipAssets.opacity}
+                  value={fmt(ipAssetsCount)}
                   label="Products / Platforms"
                   caption="IP Assets"
                   bg={COLORS.ipCard}
@@ -238,7 +233,7 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 style={{ flex: 1.25, display: 'flex' }}
               >
                 <IpHighlightCard
-                  value={fmt(snapshot.ipAssets.byGbl.length)}
+                  value={fmt(businessLinesCount)}
                   label="Business Lines"
                   caption="Contributing to the IP portfolio"
                   trendProgress={trendProgress}
@@ -255,6 +250,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 mutedColor={COLORS.ipMuted}
                 ringProgress={progressAt(cycle, D.donutRing, D.donutRingDur)}
                 labelProgress={progressAt(cycle, D.donutLabels, D.donutLabelsDur)}
+                cycleElapsed={cycle}
+                settled={settled}
               />
             </div>
 
@@ -314,6 +311,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                   mutedColor={COLORS.patentMuted}
                   progress={progressAt(cycle, D.growth, D.growthDur)}
                   dotAt={dotAt}
+                  cycleElapsed={cycle}
+                  settled={settled}
                 />
               </Card>
               </Reveal>
@@ -352,6 +351,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                     barColor={COLORS.patentHeading}
                     axisProgress={progressAt(cycle, D.barsAxis, D.barsAxisDur)}
                     barProgress={progressAt(cycle, D.bars, D.barsDur)}
+                    cycleElapsed={cycle}
+                    settled={settled}
                   />
                 </div>
 
@@ -514,7 +515,7 @@ function IpHighlightCard({
   value: string;
   label: string;
   caption: string;
-  /** 0→1 draw of the trend arrow. The card's NUMBER never animates. */
+  /** 0→1 draw of the trend arrow. */
   trendProgress?: number;
 }) {
   return (
@@ -542,8 +543,8 @@ function IpHighlightCard({
 }
 
 // The rising-trend arrow. Its zigzag DRAWS ITSELF left to right each cycle,
-// then the arrowhead snaps in and the whole badge gives a small lift — this is
-// the animated element on the Business Lines card, while its number stays put.
+// then the arrowhead snaps in and the whole badge gives a small lift, alongside
+// the Business Lines count rolling up on the same chart cycle.
 //
 // `strokeDasharray`/`strokeDashoffset` are safe to animate here: unlike the
 // charts, this badge carries no SVG filter, so there is nothing to re-rasterize.

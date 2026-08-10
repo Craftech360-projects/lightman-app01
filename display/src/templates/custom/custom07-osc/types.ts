@@ -46,9 +46,10 @@ export interface OscTriggerConfig {
   // Content
   videoUrl?: string;             // video to play on trigger
   idleImageUrl?: string;         // image shown when idle (idleMode === 'image')
+  idleGifUrl?: string;           // GIF/MP4 shown when idle (idleMode === 'gif')
 
   // Which idle content to render. Absent/'image' = legacy single-image behaviour.
-  idleMode?: 'image' | 'slideshow';
+  idleMode?: 'image' | 'slideshow' | 'gif';
 
   // Idle slideshow (idleMode === 'slideshow') — images cycle while idle,
   // stop on trigger, and restart from the first image when the video ends.
