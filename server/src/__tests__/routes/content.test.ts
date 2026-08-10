@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
+import sharp from 'sharp';
+import { Readable } from 'stream';
 import { getTestApp } from '../helpers/testApp.js';
 import { getDb } from '../../lib/db.js';
 import { createMockKnex } from '../helpers/mockDb.js';
-import { storeFile } from '../../services/storage.js';
+import { storeFile, getFileStream } from '../../services/storage.js';
 import {
   generateTestToken,
   SUPER_ADMIN,
@@ -328,5 +330,141 @@ describe('routes/content', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
     });
+  });
+
+  describe('POST /api/content/generate-gif', () => {
+    const sourceImage = (id: string, name: string) => ({
+      id,
+      site_id: TEST_SITE_ID,
+      name,
+      type: 'image',
+      description: null,
+      current_version: 1,
+      is_active: true,
+      created_by: SUPER_ADMIN.id,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      file_path: `${TEST_SITE_ID}/image/${id}/v1/${name}.png`,
+      file_size: 100,
+      hash: `hash-${id}`,
+      metadata: { originalName: `${name}.png`, mimeType: 'image/png' },
+    });
+
+    it('returns 401 without auth', async () => {
+      const res = await request(app).post('/api/content/generate-gif');
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 403 for operator role', async () => {
+      const token = generateTestToken(OPERATOR);
+      mockKnex._setTableData('users', [{ ...OPERATOR, token_valid_after: null }]);
+
+      const res = await request(app)
+        .post('/api/content/generate-gif')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ site_id: TEST_SITE_ID, image_ids: ['img-1', 'img-2'] });
+
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 400 with fewer than 2 image_ids', async () => {
+      const token = generateTestToken(CONTENT_MANAGER);
+      mockKnex._setTableData('users', [{ ...CONTENT_MANAGER, token_valid_after: null }]);
+
+      const res = await request(app)
+        .post('/api/content/generate-gif')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ site_id: TEST_SITE_ID, image_ids: ['img-1'] });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 400 when an image_id does not resolve to type=image', async () => {
+      const token = generateTestToken(CONTENT_MANAGER);
+      mockKnex._setTableData('users', [{ ...CONTENT_MANAGER, token_valid_after: null }]);
+      mockKnex._setTableData('content', [
+        sourceImage('img-1', 'one'),
+        { ...testContent, id: 'vid-1' }, // type: 'video'
+      ]);
+
+      const res = await request(app)
+        .post('/api/content/generate-gif')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ site_id: TEST_SITE_ID, image_ids: ['img-1', 'vid-1'] });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 404 when an image_id does not exist', async () => {
+      const token = generateTestToken(CONTENT_MANAGER);
+      mockKnex._setTableData('users', [{ ...CONTENT_MANAGER, token_valid_after: null }]);
+      mockKnex._setTableData('content', [sourceImage('img-1', 'one')]);
+
+      const res = await request(app)
+        .post('/api/content/generate-gif')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ site_id: TEST_SITE_ID, image_ids: ['img-1', 'missing-id'] });
+
+      expect(res.status).toBe(404);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 403 when an image belongs to a different site', async () => {
+      const otherSiteAdmin = {
+        ...SITE_ADMIN,
+        site_id: '00000000-0000-0000-0000-000000000099',
+        site_ids: ['00000000-0000-0000-0000-000000000099'],
+      };
+      const token = generateTestToken(otherSiteAdmin);
+      mockKnex._setTableData('users', [{ ...otherSiteAdmin, token_valid_after: null }]);
+      mockKnex._setTableData('content', [sourceImage('img-1', 'one'), sourceImage('img-2', 'two')]);
+
+      const res = await request(app)
+        .post('/api/content/generate-gif')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ site_id: TEST_SITE_ID, image_ids: ['img-1', 'img-2'] });
+
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 201 with generated GIF content on success', async () => {
+      const token = generateTestToken(CONTENT_MANAGER);
+      mockKnex._setTableData('users', [{ ...CONTENT_MANAGER, token_valid_after: null }]);
+      mockKnex._setTableData('content', [sourceImage('img-1', 'one'), sourceImage('img-2', 'two')]);
+      mockKnex._setTableData('content_versions', [{
+        id: 'v-gif',
+        content_id: TEST_CONTENT_ID,
+        version_number: 1,
+        file_path: `${TEST_SITE_ID}/image/${TEST_CONTENT_ID}/v1/generated.gif`,
+        file_size: 2048,
+        hash: 'gif-hash',
+        metadata: { originalName: 'generated.gif', mimeType: 'image/gif' },
+      }]);
+      vi.mocked(storeFile).mockResolvedValueOnce({
+        filePath: `${TEST_SITE_ID}/image/${TEST_CONTENT_ID}/v1/generated.gif`,
+        fileSize: 2048,
+        hash: 'gif-hash',
+      });
+
+      const fixture = await sharp({ create: { width: 10, height: 10, channels: 3, background: { r: 200, g: 0, b: 0 } } }).png().toBuffer();
+      vi.mocked(getFileStream)
+        .mockResolvedValueOnce(Readable.from(fixture))
+        .mockResolvedValueOnce(Readable.from(fixture));
+
+      const res = await request(app)
+        .post('/api/content/generate-gif')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ site_id: TEST_SITE_ID, image_ids: ['img-1', 'img-2'], delay_ms: 500 });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.url).toContain('generated.gif');
+    }, 15000);
   });
 });

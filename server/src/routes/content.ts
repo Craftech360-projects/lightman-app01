@@ -5,11 +5,12 @@ import { getDb } from '../lib/db.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../lib/errors.js';
 import { buildContentUrl } from '../lib/contentFiles.js';
 import { sendSuccess, sendCreated } from '../lib/response.js';
-import { validateQuery } from '../middleware/validate.js';
+import { validateBody, validateQuery } from '../middleware/validate.js';
 import { authUser, requireRole } from '../middleware/auth.js';
 import { createUploadMiddleware, resolveUploadType } from '../middleware/upload.js';
 import { storeFile } from '../services/storage.js';
 import { touchAndRefreshAppsUsingContent, findAppIdsUsingContent, touchAndRefreshApps } from '../services/appRefresh.js';
+import { encodeGifFromImages, GIF_CANVAS } from '../services/gifGenerator.js';
 
 const router = Router();
 const upload = createUploadMiddleware();
@@ -25,6 +26,14 @@ const updateContentSchema = z.object({
   name: z.string().min(1).optional(),
   description: z.string().optional(),
   is_active: z.boolean().optional(),
+});
+
+const generateGifSchema = z.object({
+  site_id: z.string().uuid(),
+  image_ids: z.array(z.string()).min(2).max(30),
+  delay_ms: z.number().int().min(100).max(10000).optional(),
+  loop: z.boolean().optional(),
+  name: z.string().min(1).optional(),
 });
 
 function checkSiteAccess(req: import('express').Request, siteId: string): void {
@@ -200,6 +209,106 @@ router.post(
         .returning('*');
 
       const url = buildContentUrl(siteId, contentType, content.id, 1, filePath);
+
+      sendCreated(res, {
+        ...content,
+        file_path: version.file_path,
+        file_size: version.file_size,
+        hash: version.hash,
+        metadata: version.metadata,
+        url,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/content/generate-gif
+ * Generate an animated GIF from 2+ existing image content items, then
+ * persist it through the normal content/content_versions pipeline.
+ */
+router.post(
+  '/generate-gif',
+  authUser,
+  requireRole(['super_admin', 'site_admin', 'content_manager']),
+  validateBody(generateGifSchema),
+  async (req, res, next) => {
+    try {
+      const { site_id, image_ids, delay_ms, loop, name } = req.body as z.infer<typeof generateGifSchema>;
+
+      checkSiteAccess(req, site_id);
+
+      const db = getDb();
+
+      const rows = await db('content').whereIn('id', image_ids);
+      const byId = new Map(rows.map((r: any) => [r.id, r]));
+
+      for (const id of image_ids) {
+        const row = byId.get(id);
+        if (!row) {
+          throw new NotFoundError('Content', id);
+        }
+        if (row.type !== 'image') {
+          throw new ValidationError(`Content '${id}' is not an image (type: ${row.type})`);
+        }
+        checkSiteAccess(req, row.site_id);
+        if (row.site_id !== site_id) {
+          throw new ForbiddenError(`Content '${id}' does not belong to site '${site_id}'`);
+        }
+      }
+
+      // Preserve the caller's requested order (whereIn does not guarantee it).
+      const orderedFilePaths = image_ids.map((id) => byId.get(id)!.file_path as string);
+
+      const gifBuffer = await encodeGifFromImages({
+        filePaths: orderedFilePaths,
+        delayMs: delay_ms ?? 800,
+        loop: loop ?? true,
+      });
+
+      const contentName = (name && name.trim()) || `generated-gif-${Date.now()}`;
+
+      const [content] = await db('content')
+        .insert({
+          site_id,
+          name: contentName,
+          type: 'image',
+          description: null,
+          current_version: 1,
+          is_active: true,
+          created_by: req.user!.id,
+        })
+        .returning('*');
+
+      const { filePath, fileSize, hash } = await storeFile({
+        siteId: site_id,
+        contentType: 'image',
+        contentId: content.id,
+        version: 1,
+        filename: `${contentName}.gif`,
+        buffer: gifBuffer,
+      });
+
+      const [version] = await db('content_versions')
+        .insert({
+          content_id: content.id,
+          version_number: 1,
+          file_path: filePath,
+          file_size: fileSize,
+          hash,
+          metadata: {
+            originalName: `${contentName}.gif`,
+            mimeType: 'image/gif',
+            generatedFrom: image_ids,
+            canvas: GIF_CANVAS,
+          },
+          created_by: req.user!.id,
+        })
+        .returning('*');
+
+      const url = buildContentUrl(site_id, 'image', content.id, 1, filePath);
 
       sendCreated(res, {
         ...content,
