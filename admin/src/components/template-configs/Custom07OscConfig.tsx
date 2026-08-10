@@ -24,6 +24,10 @@ interface IdleGifBuilder {
   delayMs?: number;
   generatedUrl?: string;
   generatedAt?: string;
+  /** Snapshot of the source image URLs the last generation was produced from. */
+  generatedFromUrls?: string[];
+  /** Snapshot of delayMs the last generation was produced from. */
+  generatedFromDelayMs?: number;
 }
 
 const SECTIONS: SectionDef[] = [
@@ -84,7 +88,6 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
   const idleGif: IdleGifBuilder = (config.idleGif as IdleGifBuilder) || {};
   const gifSourceImages: SlideshowImage[] = Array.isArray(idleGif.sourceImages) ? idleGif.sourceImages : [];
   const gifDelayMs = idleGif.delayMs ?? DEFAULT_GIF_DELAY_MS;
-  const filledGifImages = gifSourceImages.filter((s) => s.url).length;
 
   const setIdleGif = (patch: Partial<IdleGifBuilder>) =>
     set('idleGif', { ...idleGif, ...patch });
@@ -101,29 +104,43 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
     next.splice(to, 0, moved);
     setIdleGif({ sourceImages: next });
   };
+  // `images` comes from a React Query cache that ContentMultiUpload invalidates but
+  // does not synchronously refetch before calling back — so newly uploaded ids won't
+  // resolve via images.find() yet. Store the real content id (not url) so the entry
+  // resolves itself once the cache updates, the same pattern App06BrowserConfig uses
+  // for _selectedContentIds. resolveGifImageUrl() does the lookup wherever a URL is needed.
   const addUploadedGifImages = (contentIds: string[]) => {
-    const newImages = contentIds
-      .map((id) => images.find((img) => img.id === id))
-      .filter((img): img is NonNullable<typeof img> => !!img)
-      .map((img) => ({ id: genId(), url: img.url }));
+    const newImages = contentIds.map((id) => ({ id, url: '' }));
     if (newImages.length) setIdleGif({ sourceImages: [...gifSourceImages, ...newImages] });
   };
+  const resolveGifImageUrl = (s: SlideshowImage) =>
+    s.url || images.find((img) => img.id === s.id)?.url || '';
+  // Resolves the underlying content id for a source image: uploaded entries store
+  // the real content id directly (see addUploadedGifImages); manually-picked entries
+  // (via SearchableContentPicker) store a synthetic row id and a real url, so those
+  // are matched by url against the live content cache instead.
+  const resolveGifImageContentId = (s: SlideshowImage) =>
+    images.find((img) => img.id === s.id)?.id || images.find((img) => img.url === s.url)?.id;
+
+  const gifResolvedUrls = gifSourceImages.map(resolveGifImageUrl);
+  const filledGifImages = gifResolvedUrls.filter((url) => !!url).length;
 
   const [gifGenerating, setGifGenerating] = useState(false);
   const [gifError, setGifError] = useState('');
 
   // Compares the current builder state against the snapshot the last
-  // generation was produced from, to prompt "regenerate" after edits.
+  // generation was produced from, to prompt "regenerate" after edits (images or timing).
   const gifStaleSinceGeneration = !!idleGif.generatedUrl && (
     idleGif.generatedAt === undefined ||
-    JSON.stringify(gifSourceImages.map((s) => s.url)) !== JSON.stringify((idleGif as { generatedFromUrls?: string[] }).generatedFromUrls || [])
+    JSON.stringify(gifResolvedUrls) !== JSON.stringify(idleGif.generatedFromUrls || []) ||
+    gifDelayMs !== idleGif.generatedFromDelayMs
   );
 
   const generateGif = async () => {
-    const urls = gifSourceImages.filter((s) => s.url).map((s) => s.url);
+    const urls = gifResolvedUrls.filter((url) => !!url);
     if (urls.length < 2 || !siteId) return;
-    const imageIds = urls
-      .map((url) => images.find((img) => img.url === url)?.id)
+    const imageIds = gifSourceImages
+      .map(resolveGifImageContentId)
       .filter((id): id is string => !!id);
     if (imageIds.length < 2) {
       setGifError('Selected images must be uploaded content, not external URLs.');
@@ -137,12 +154,21 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
         image_ids: imageIds,
         delay_ms: gifDelayMs,
       });
-      setIdleGif({
-        generatedUrl: result.url,
-        generatedAt: new Date().toISOString(),
-        ...(({ generatedFromUrls: urls } as unknown) as Partial<IdleGifBuilder>),
+      // Single combined onChange: `onChange` in the parent (AppEditorPage) is a raw,
+      // non-merging state setter, so two sequential onChange(...) calls in the same
+      // tick would each spread the same stale `config` and the second would clobber
+      // the first's patch. Must write idleGif and idleGifUrl in one call.
+      onChange({
+        ...config,
+        idleGif: {
+          ...idleGif,
+          generatedUrl: result.url,
+          generatedAt: new Date().toISOString(),
+          generatedFromUrls: urls,
+          generatedFromDelayMs: gifDelayMs,
+        },
+        idleGifUrl: result.url,
       });
-      set('idleGifUrl', result.url);
     } catch (err) {
       setGifError(err instanceof Error ? err.message : 'Failed to generate GIF');
     } finally {
@@ -209,7 +235,7 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
                     <div className="flex-1 min-w-0">
                       <SearchableContentPicker
                         label=""
-                        value={s.url || ''}
+                        value={resolveGifImageUrl(s)}
                         onChange={(url) => updateGifImage(idx, url)}
                         items={images}
                         placeholder="Select image..."
