@@ -206,6 +206,11 @@ export interface Schedule {
   cron_expression: string;
   payload: Record<string, unknown> | null;
   is_enabled: boolean;
+  /**
+   * Seconds between each device when a power action runs across several targets.
+   * Null/0 fires them all on the same tick.
+   */
+  stagger_seconds: number | null;
   created_by: string;
   created_at: string;
 }
@@ -345,4 +350,43 @@ export interface Floor {
   level: number;
   background_image: string | null;
   created_at: string;
+}
+
+// Analytics types
+
+export type Grain = 'day' | 'week' | 'month';
+
+/**
+ * `GET /api/analytics/overview` — mirrors the payload assembled in
+ * server/src/routes/analytics.ts. Two blocks in one round trip: the fleet half
+ * (total / status / online_pct / avg_* / alerts) and the visitor half
+ * (kpis / hourly / heatmap / top). Shared by the Dashboard and Analytics so
+ * the two screens can never drift on field names.
+ */
+export interface AnalyticsOverview {
+  total: number;
+  status: Record<string, number>;
+  online_pct: number;
+  avg_cpu: number | null;
+  avg_mem: number | null;
+  avg_temp: number | null;
+  alerts: { low: number; medium: number; high: number; critical: number; total: number };
+  grain: Grain;
+  /** Server-set flag: false while every figure comes from a real sensor or touch. */
+  simulated: boolean;
+  kpis: {
+    visitors: number;
+    visitorsPrev: number;
+    sessions: number;
+    avgDwellS: number;
+    interactions: number;
+    devicesOnline: number;
+    devicesTotal: number;
+    /** Estimated, not metered — label it as such wherever it is shown. */
+    powerKwh: number;
+  };
+  /** 24 entries, indexed by the site's local hour. */
+  hourly: number[];
+  heatmap: Array<{ zone: string; visitors: number }>;
+  top: Array<{ code: string; name: string; visitors: number }>;
 }

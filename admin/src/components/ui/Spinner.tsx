@@ -3,20 +3,21 @@ import clsx from 'clsx';
 interface SpinnerProps {
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  /** When given, renders the canonical centred "Loading…" block instead of a bare ring. */
+  label?: string;
 }
 
-export function Spinner({ size = 'md', className }: SpinnerProps) {
+const PX: Record<NonNullable<SpinnerProps['size']>, number> = { sm: 11, md: 16, lg: 22 };
+
+export function Spinner({ size = 'md', className, label }: SpinnerProps) {
+  const ring = <span className={clsx('spin', className)} style={{ width: PX[size], height: PX[size] }} />;
+
+  if (label === undefined) return ring;
+
   return (
-    <div
-      className={clsx(
-        'animate-spin rounded-full border-2 border-current border-t-transparent',
-        {
-          'h-4 w-4': size === 'sm',
-          'h-6 w-6': size === 'md',
-          'h-8 w-8': size === 'lg',
-        },
-        className
-      )}
-    />
+    <div className="row" style={{ justifyContent: 'center', gap: 10, padding: 40, color: 'var(--text-2)' }}>
+      {ring}
+      <span className="sm">{label}</span>
+    </div>
   );
 }

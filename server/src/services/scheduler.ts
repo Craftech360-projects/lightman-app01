@@ -23,6 +23,11 @@ interface ScheduleRecord {
   cron_expression: string;
   payload: Record<string, unknown>;
   is_enabled: boolean;
+  /**
+   * Gap in seconds inserted between each device when this schedule's power
+   * action runs across multiple targets. Null/0 fires every target at once.
+   */
+  stagger_seconds?: number | null;
 }
 
 interface ExecuteResult {
@@ -183,15 +188,22 @@ export async function executeSchedule(
       .whereIn('id', deviceIds)
       .select('id', 'display_name', 'mac_address', 'last_health', 'type', 'config', 'agent_connected');
 
+    const staggerCtx: StaggerContext = {
+      staggerSeconds: Number(schedule.stagger_seconds) || 0,
+      scheduleId: schedule.id,
+      scheduleName: schedule.name,
+      siteId: schedule.site_id,
+    };
+
     // Execute action
     switch (schedule.action) {
       case 'power_on': {
-        await executeScheduledPowerOn(targetDevices, schedule);
+        await executeScheduledPowerOn(targetDevices, schedule, staggerCtx);
         break;
       }
 
       case 'power_off': {
-        await executeScheduledPowerOff(targetDevices, schedule);
+        await executeScheduledPowerOff(targetDevices, schedule, staggerCtx);
         await db('devices')
           .whereIn('id', deviceIds)
           .update({ status: 'offline', updated_at: db.fn.now() });
@@ -530,96 +542,194 @@ async function wakePcWithRetry(
   await raisePowerOnFailedAlert(device, schedule);
 }
 
+export interface StaggerContext {
+  /** Seconds to wait between devices. 0 keeps the original all-at-once behaviour. */
+  staggerSeconds: number;
+  scheduleId?: string;
+  scheduleName?: string;
+  siteId?: string;
+}
+
+/**
+ * A stable order for a staggered run.
+ *
+ * With a gap between devices the sequence becomes visible to staff — screens
+ * come up one after another — so it must be the same every morning rather than
+ * whatever order Postgres happened to return. Sorted by display name, falling
+ * back to id so unnamed devices still land somewhere deterministic.
+ */
+function orderForStagger(devices: TargetDeviceRecord[]): TargetDeviceRecord[] {
+  return [...devices].sort((a, b) =>
+    (a.display_name || a.id).localeCompare(b.display_name || b.id)
+  );
+}
+
+/**
+ * Report which device a staggered run is on, so the admin UI can show progress
+ * instead of a schedule that appears to hang for several minutes.
+ */
+function pushStaggerProgress(
+  ctx: StaggerContext,
+  phase: 'power_on' | 'power_off',
+  index: number,
+  total: number,
+  device: TargetDeviceRecord
+): void {
+  if (ctx.staggerSeconds <= 0) return;
+  pushToAdmins(
+    {
+      type: 'scheduler:progress',
+      payload: {
+        scheduleId: ctx.scheduleId,
+        scheduleName: ctx.scheduleName,
+        phase,
+        index,
+        total,
+        deviceId: device.id,
+        deviceName: device.display_name,
+      },
+      timestamp: Date.now(),
+    },
+    ctx.siteId
+  );
+}
+
 async function executeScheduledPowerOn(
   targetDevices: TargetDeviceRecord[],
-  schedule: ScheduleRecord
+  schedule: ScheduleRecord,
+  ctx: StaggerContext
 ): Promise<void> {
-  for (const device of targetDevices) {
+  const ordered = orderForStagger(targetDevices);
+  const gapMs = Math.max(0, ctx.staggerSeconds) * 1000;
+
+  for (let i = 0; i < ordered.length; i++) {
+    const device = ordered[i];
     const displayName = device.display_name || device.id;
     const config = toDeviceConfig(device.config);
 
-    // Hardware-specific power control (projectors / Samsung displays) — single shot.
-    if (device.type === 'projector') {
-      const pjlinkClient = getPJLinkClient(config);
-      if (!pjlinkClient) {
-        console.warn(`[Scheduler] Projector ${displayName} has no PJLink host configured`);
-        continue;
-      }
-      const result = await pjlinkClient.powerOn();
-      if (!result.success) {
-        console.warn(`[Scheduler] PJLink power_on failed for ${displayName}: ${result.error}`);
-      }
-      continue;
-    }
-    if (device.type === 'samsung_display') {
-      const ssspClient = getSSSPClient(config);
-      if (!ssspClient) {
-        console.warn(`[Scheduler] Samsung display ${displayName} has no SSSP host configured`);
-        continue;
-      }
-      const result = await ssspClient.powerOn();
-      if (!result.success) {
-        console.warn(`[Scheduler] SSSP power_on failed for ${displayName}: ${result.error}`);
-      }
-      continue;
-    }
+    await powerOnOneDevice(device, displayName, config, schedule);
+    pushStaggerProgress(ctx, 'power_on', i + 1, ordered.length, device);
 
-    // PC/kiosk devices: Wake-on-LAN with verification + retry, detached so a slow
-    // device doesn't hold up the others. This is the fix for missed overnight wakes.
-    void wakePcWithRetry(device, schedule);
+    // The gap goes between devices, never after the last one — a trailing sleep
+    // would just delay the schedule's completion for no benefit.
+    if (gapMs > 0 && i < ordered.length - 1) {
+      await delay(gapMs);
+    }
   }
+}
+
+/** Power on one device, whatever it is. Extracted so the staggered loop above stays legible. */
+async function powerOnOneDevice(
+  device: TargetDeviceRecord,
+  displayName: string,
+  config: Record<string, unknown>,
+  schedule: ScheduleRecord
+): Promise<void> {
+  // Hardware-specific power control (projectors / Samsung displays) — single shot.
+  if (device.type === 'projector') {
+    const pjlinkClient = getPJLinkClient(config);
+    if (!pjlinkClient) {
+      console.warn(`[Scheduler] Projector ${displayName} has no PJLink host configured`);
+      return;
+    }
+    const result = await pjlinkClient.powerOn();
+    if (!result.success) {
+      console.warn(`[Scheduler] PJLink power_on failed for ${displayName}: ${result.error}`);
+    }
+    return;
+  }
+  if (device.type === 'samsung_display') {
+    const ssspClient = getSSSPClient(config);
+    if (!ssspClient) {
+      console.warn(`[Scheduler] Samsung display ${displayName} has no SSSP host configured`);
+      return;
+    }
+    const result = await ssspClient.powerOn();
+    if (!result.success) {
+      console.warn(`[Scheduler] SSSP power_on failed for ${displayName}: ${result.error}`);
+    }
+    return;
+  }
+
+  // PC/kiosk devices: Wake-on-LAN with verification + retry, detached so a slow
+  // device doesn't hold up the others. This is the fix for missed overnight wakes.
+  //
+  // Detached matters for the stagger too: the retry window is ~12 minutes, so
+  // awaiting it would make the gap between devices the retry window rather than
+  // the operator's configured seconds.
+  void wakePcWithRetry(device, schedule);
 }
 
 async function executeScheduledPowerOff(
   targetDevices: TargetDeviceRecord[],
-  schedule: ScheduleRecord
+  schedule: ScheduleRecord,
+  ctx: StaggerContext
 ): Promise<void> {
-  for (const device of targetDevices) {
+  const ordered = orderForStagger(targetDevices);
+  const gapMs = Math.max(0, ctx.staggerSeconds) * 1000;
+
+  for (let i = 0; i < ordered.length; i++) {
+    const device = ordered[i];
     const displayName = device.display_name || device.id;
     const config = toDeviceConfig(device.config);
 
-    // Hardware-specific power control
-    if (device.type === 'projector') {
-      const pjlinkClient = getPJLinkClient(config);
-      if (!pjlinkClient) {
-        console.warn(`[Scheduler] Projector ${displayName} has no PJLink host configured`);
-      } else {
-        const result = await pjlinkClient.powerOff();
-        if (!result.success) {
-          console.warn(`[Scheduler] PJLink power_off failed for ${displayName}: ${result.error}`);
-        }
-      }
-      continue;
-    }
-    if (device.type === 'samsung_display') {
-      const ssspClient = getSSSPClient(config);
-      if (!ssspClient) {
-        console.warn(`[Scheduler] Samsung display ${displayName} has no SSSP host configured`);
-      } else {
-        const result = await ssspClient.powerOff();
-        if (!result.success) {
-          console.warn(`[Scheduler] SSSP power_off failed for ${displayName}: ${result.error}`);
-        }
-      }
-      continue;
-    }
+    await powerOffOneDevice(device, displayName, config, schedule);
+    pushStaggerProgress(ctx, 'power_off', i + 1, ordered.length, device);
 
-    // Put display into idle immediately (visual feedback) when connected.
-    sendToDevice(device.id, {
-      type: 'command:idle',
-      payload: {
-        scheduleId: schedule.id,
-        scheduleName: schedule.name,
-      },
-      timestamp: Date.now(),
-    });
+    if (gapMs > 0 && i < ordered.length - 1) {
+      await delay(gapMs);
+    }
+  }
+}
 
-    // Ask agent to shut down the OS for real power-off.
-    if (device.agent_connected) {
-      const deliveredAgent = sendAgentCommand(device.id, 'system:shutdown');
-      if (!deliveredAgent) {
-        console.warn(`[Scheduler] Could not deliver shutdown command to ${displayName}`);
+/** Power off one device, whatever it is. */
+async function powerOffOneDevice(
+  device: TargetDeviceRecord,
+  displayName: string,
+  config: Record<string, unknown>,
+  schedule: ScheduleRecord
+): Promise<void> {
+  // Hardware-specific power control
+  if (device.type === 'projector') {
+    const pjlinkClient = getPJLinkClient(config);
+    if (!pjlinkClient) {
+      console.warn(`[Scheduler] Projector ${displayName} has no PJLink host configured`);
+    } else {
+      const result = await pjlinkClient.powerOff();
+      if (!result.success) {
+        console.warn(`[Scheduler] PJLink power_off failed for ${displayName}: ${result.error}`);
       }
+    }
+    return;
+  }
+  if (device.type === 'samsung_display') {
+    const ssspClient = getSSSPClient(config);
+    if (!ssspClient) {
+      console.warn(`[Scheduler] Samsung display ${displayName} has no SSSP host configured`);
+    } else {
+      const result = await ssspClient.powerOff();
+      if (!result.success) {
+        console.warn(`[Scheduler] SSSP power_off failed for ${displayName}: ${result.error}`);
+      }
+    }
+    return;
+  }
+
+  // Put display into idle immediately (visual feedback) when connected.
+  sendToDevice(device.id, {
+    type: 'command:idle',
+    payload: {
+      scheduleId: schedule.id,
+      scheduleName: schedule.name,
+    },
+    timestamp: Date.now(),
+  });
+
+  // Ask agent to shut down the OS for real power-off.
+  if (device.agent_connected) {
+    const deliveredAgent = sendAgentCommand(device.id, 'system:shutdown');
+    if (!deliveredAgent) {
+      console.warn(`[Scheduler] Could not deliver shutdown command to ${displayName}`);
     }
   }
 }

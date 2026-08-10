@@ -1,0 +1,452 @@
+/*
+ * Lightman admin design system — ported from Curato (museum-os).
+ * Monochrome brand chrome; functional colour for status/data only.
+ *
+ * This file must stay UNLAYERED (see the header of index.css for why).
+ * The single exception is the @layer base block below, which is deliberate.
+ */
+:root {
+  --bg: #fff; --surface: #fff; --surface-1: #f5f5f5; --border: #e5e5e5; --border-strong: #c7c7c7;
+  --text: #000; --text-2: #8a8a8a; --text-3: #4a4a4a; --invert: #000; --invert-text: #fff;
+  --ok: #15803d; --ok-bg: #dcfce7; --bad: #dc2626; --bad-bg: #fee2e2;
+  --warn: #b45309; --warn-bg: #fef3c7; --info: #1d4ed8; --info-bg: #dbeafe; --purple: #7c3aed; --purple-bg: #ede9fe;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+[data-theme='dark'] {
+  --bg: #000; --surface: #0a0a0a; --surface-1: #161616; --border: #262626; --border-strong: #3a3a3a;
+  --text: #fff; --text-2: #8a8a8a; --text-3: #a8a8a8; --invert: #fff; --invert-text: #000;
+  --ok: #4ade80; --ok-bg: #14321f; --bad: #f87171; --bad-bg: #3a1414;
+  --warn: #fbbf24; --warn-bg: #3a2a0a; --info: #60a5fa; --info-bg: #13233f; --purple: #a78bfa; --purple-bg: #241a3a;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px; line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/*
+ * THE most consequential block in the port. Read before touching.
+ *
+ * These two element resets are wrapped in @layer base instead of sitting
+ * unlayered like the rest of this file. Unlayered rules beat layered ones, and
+ * Tailwind emits its utilities into @layer utilities — so left unlayered,
+ * `color: inherit` here silently overrides EVERY text-* colour utility on any
+ * button, input or link. With 2100+ `surface-*` and 380+ `primary-*` utilities
+ * still in this codebase, that renders half the app black-on-black.
+ *
+ * In @layer base they still beat UA defaults and still let this file's own
+ * unlayered rules (.btn.primary, .badge, …) win, while un-migrated Tailwind
+ * pages keep their colours. Remove the wrapper only once nothing uses text-*.
+ */
+@layer base {
+  a { color: inherit; text-decoration: none; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+}
+
+h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-2); font-weight: 500; }
+.t2 { color: var(--text-2); } .t3 { color: var(--text-3); }
+.sm { font-size: 12px; } .xs { font-size: 11px; }
+.mono { font-feature-settings: 'tnum'; }
+
+/* Lucide icon metrics — lighter stroke to match the system.
+   DELIBERATELY no width/height: this admin sizes icons with Tailwind classes
+   (h-4 w-4, h-[18px] w-[18px], …). Those live in @layer utilities and would
+   LOSE to an unlayered element selector, flattening every icon to 16px. */
+svg.lucide { stroke-width: 1.5px; }
+
+/* ---- layout shell ---- */
+.shell { display: flex; height: 100%; }
+.sidebar {
+  width: 232px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--surface);
+  display: flex; flex-direction: column; overflow-y: auto; padding: 16px 0;
+}
+.logo { padding: 8px 20px 20px; }
+
+/* The Wipro mark is a dark-inked wordmark on transparency. On --surface it is
+   fine in light mode and near-illegible in dark (#0a0a0a). Branding is
+   preserved verbatim by instruction, so the asset is never filtered, recoloured
+   or swapped — it sits on a white plate instead. In light mode the plate is
+   invisible against a white surface; in dark it is the only thing keeping the
+   wordmark readable. This is the one sanctioned hardcoded #fff outside .switch. */
+.logo-plate {
+  display: inline-flex; align-items: center; background: #fff;
+  border-radius: 4px; padding: 4px 7px; flex-shrink: 0;
+}
+[data-theme='dark'] .logo-plate { box-shadow: 0 0 0 1px var(--border); }
+
+.nav-sec { padding: 14px 20px 6px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 20px; cursor: pointer;
+  color: var(--text-3); border-left: 2px solid transparent; transition: all 120ms var(--ease);
+  font-size: 13.5px; user-select: none;
+}
+.nav-item:hover { color: var(--text); background: var(--surface-1); }
+.nav-item.active { color: var(--text); border-left-color: var(--text); font-weight: 600; background: var(--surface-1); }
+.nav-item svg { flex-shrink: 0; }
+.nb {
+  margin-left: auto; background: var(--bad); color: #fff; border-radius: 9px; font-size: 10.5px;
+  min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 5px; font-weight: 600;
+}
+
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.topbar {
+  height: 56px; flex-shrink: 0; border-bottom: 1px solid var(--border); display: flex; align-items: center;
+  gap: 12px; padding: 0 24px; background: var(--surface);
+}
+.content { flex: 1; overflow-y: auto; padding: 28px 32px 48px; }
+
+/* The mobile menu button and the drawer scrim. Curato drove the button's
+   visibility from an inline <style> tag in the layout; a class is cleaner.
+   The <h2> hides rather than the search, so Ctrl+K stays usable on tablets.
+
+   NOTE the `.btn.mobile-menu-btn` compound: the button also carries `.btn`,
+   which sets `display: inline-flex` further down this file. At equal
+   specificity the later rule wins, so a bare `.mobile-menu-btn` selector left
+   the hamburger visible at every width. */
+.btn.mobile-menu-btn { display: none; }
+.nav-scrim { display: none; }
+@media (max-width: 860px) {
+  .sidebar { position: fixed; z-index: 50; height: 100%; transform: translateX(-100%); transition: transform 200ms var(--ease); }
+  .sidebar.open { transform: none; }
+  .content { padding: 16px 16px 40px; }
+  .topbar { padding: 0 12px; }
+  .btn.mobile-menu-btn { display: inline-flex; }
+  .topbar h2 { display: none; }
+  /* A real scrim element, not Curato's oversized box-shadow trick — that
+     paints a dim layer but captures no pointer events, so tapping outside
+     the drawer does nothing and you can only close it by picking a nav item. */
+  .nav-scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0.35); }
+}
+
+/* ---- components ---- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+
+/* Config section header anchor — a rounded square holding one glyph, so each
+   section (and the Advanced disclosure) reads at a glance. */
+.cfg-sec-icon {
+  width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-1);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-2);
+}
+.cfg-sec-icon svg { width: 18px; height: 18px; }
+
+/* A control's own name and its one-line explanation. Flex, so a trailing
+   marker (the changed-dot) stays on the label's own line. */
+.cfg-label {
+  font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.35;
+  display: flex; align-items: center; gap: 0; flex-wrap: wrap; row-gap: 2px;
+}
+.cfg-desc { font-size: 12.5px; color: var(--text-2); margin-top: 3px; line-height: 1.45; max-width: 560px; }
+
+/* A switch row: name + description on the left, the toggle held to the right. */
+.cfg-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.cfg-switch-row > .cfg-switch-text { min-width: 0; flex: 1; }
+
+/* Visible to a screen reader, not to the eye. Used where a visual cue needs a
+   text equivalent on the same element. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ---- config setting rows ----------------------------------------------------
+   One setting is one row: what it is on the left, the control that changes it on
+   the right, and — only when the value has moved off its default — the way back
+   at the far end. A fixed text column is what makes reading down the labels a
+   single vertical scan. Rows own their separators via `+`, so a section never
+   ends in a stray hairline. */
+.cfg-rows { display: grid; }
+.cfg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 15px 0;
+}
+.cfg-row + .cfg-row { border-top: 1px solid var(--border); }
+.cfg-row-text { min-width: 0; }
+.cfg-row-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+
+/* Reserved even when empty, so a control does not shift sideways the moment its
+   value stops matching the default. */
+.cfg-row-reset { width: 52px; flex-shrink: 0; display: flex; justify-content: flex-end; }
+.cfg-reset {
+  background: none; border: none; padding: 2px 4px; cursor: pointer;
+  font-size: 12px; color: var(--text-3); border-radius: 3px;
+  transition: color 120ms var(--ease), background 120ms var(--ease);
+}
+.cfg-reset:hover { color: var(--text); background: var(--surface-1); }
+.cfg-reset:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+
+/* Marks a setting as moved off its default. Colour is not the only signal —
+   the Reset button appears on the same row. */
+.cfg-dot {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--info); flex-shrink: 0; vertical-align: middle;
+}
+
+/* Below the two-column threshold the control has nowhere to sit beside its
+   label, so the row stacks and the reset returns to the label line. */
+@media (max-width: 900px) {
+  .cfg-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; }
+  .cfg-row-text { grid-column: 1; }
+  .cfg-row-reset { grid-column: 2; grid-row: 1; }
+  .cfg-row-control { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+/* Editing a setting makes three things appear at once — the row's Reset, the
+   defaults count, the Save bar's "Unsaved changes". At full opacity a small
+   edit felt like an alarm; a short fade says the same thing without the flinch. */
+@keyframes cfg-fade-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to   { opacity: 1; transform: none; }
+}
+.cfg-fade-in { animation: cfg-fade-in 160ms var(--ease) both; }
+.cfg-reset { animation: cfg-fade-in 160ms var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .cfg-fade-in, .cfg-reset { animation: none; }
+}
+
+/* Advanced disclosure — a <details> that reads as a card. The default triangle
+   is replaced by a chevron that rotates on open. */
+details.card > summary { position: relative; padding-right: 40px; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::marker { content: ''; }
+details.card > summary::after {
+  content: ''; position: absolute; right: 20px; top: 18px; width: 7px; height: 7px;
+  border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2);
+  transform: rotate(-45deg); transition: transform 120ms var(--ease);
+}
+details.card[open] > summary::after { transform: rotate(45deg); }
+details.card > summary:hover { background: var(--surface-1); }
+
+/* Config left column: content sections portal in here. When a template has no
+   media of its own to manage the slot is empty, and this stands in so the
+   column never reads as a rendering bug. */
+.content-slot:empty::after {
+  content: 'This template has no separate media to manage — configure it in Controls.';
+  display: block; padding: 16px; border: 1px dashed var(--border); border-radius: 6px;
+  color: var(--text-2); font-size: 12px; line-height: 1.5;
+}
+
+.btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 4px;
+  border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer;
+  font-size: 13px; font-weight: 500; transition: all 120ms var(--ease); min-height: 34px;
+}
+.btn:hover { border-color: var(--text); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--invert); color: var(--invert-text); border-color: var(--invert); }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn.sm { padding: 4px 10px; min-height: 27px; font-size: 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 12.5px;
+  transition: all 120ms var(--ease); user-select: none;
+}
+.chip:hover { border-color: var(--border-strong); }
+.chip.on { background: var(--invert); color: var(--invert-text); border-color: var(--invert); }
+/* Roomier chip for config choice groups. */
+.chip.accent { padding: 7px 15px; font-size: 13px; }
+.input, select.input, textarea.input {
+  width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: 4px;
+  background: var(--surface); outline: none; transition: border-color 120ms var(--ease);
+}
+.input:focus { border-color: var(--text); }
+.row { display: flex; align-items: center; gap: 10px; }
+.grid { display: grid; gap: 14px; }
+
+table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th {
+  text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--text-2); font-weight: 500; padding: 8px 12px; border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--surface); z-index: 1;
+}
+.tbl td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.tbl tbody tr:nth-child(even) { background: var(--surface-1); }
+.tbl tbody tr.click { cursor: pointer; }
+.tbl tbody tr.click:hover td { background: var(--info-bg); }
+
+/* status — colour AND shape together, so it never depends on hue alone.
+   Note offline outranks error: offline means the screen in front of a visitor
+   is dark, while error means the agent is still up and reporting a fault. */
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.dot.online { background: var(--ok); }
+.dot.offline { background: transparent; border: 2px solid var(--bad); width: 7px; height: 7px; }
+.dot.warning { background: var(--warn); }
+.dot.error { background: var(--warn); box-shadow: 0 0 0 2px var(--warn-bg); }
+.dot.updating { background: var(--info); }
+.dot.unavailable { background: transparent; border: 2px dashed var(--border-strong); width: 7px; height: 7px; }
+.dot.scheduled_off { background: var(--border-strong); }
+/* Sync phases this admin has that Curato's set didn't cover. */
+.dot.restarting { background: var(--info); }
+.dot.syncing { background: var(--info); }
+.dot.rendering { background: var(--info); }
+.dot.live { background: var(--ok); }
+.dot.waiting { background: var(--border-strong); }
+.dot.failed { background: var(--bad); }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px;
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.bad { background: var(--bad-bg); color: var(--bad); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.info { background: var(--info-bg); color: var(--info); }
+.badge.muted { background: var(--surface-1); color: var(--text-2); }
+.badge.pur { background: var(--purple-bg); color: var(--purple); }
+
+/* drawer + modal */
+.drawer-veil, .modal-veil {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); z-index: 90;
+  animation: fade 200ms var(--ease);
+}
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 96vw); background: var(--surface);
+  border-left: 1px solid var(--border); z-index: 95; overflow-y: auto; padding: 24px;
+  animation: slide 200ms var(--ease);
+}
+.modal {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 95;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  width: min(520px, 94vw); max-height: 88vh; overflow-y: auto; padding: 24px;
+  animation: pop 200ms var(--ease);
+}
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide { from { transform: translateX(40px); opacity: 0; } }
+@keyframes pop { from { transform: translate(-50%, -48%); opacity: 0; } }
+
+.toast-host {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 120;
+  display: flex; flex-direction: column; gap: 8px; align-items: center;
+}
+.toast {
+  background: var(--invert); color: var(--invert-text); padding: 10px 18px; border-radius: 6px;
+  font-size: 13px; animation: rise 200ms var(--ease); max-width: 92vw; cursor: pointer;
+}
+.toast.err { background: var(--bad); color: #fff; }
+/* This admin's toast store emits four types; without this a warning toast is
+   visually identical to a success one. */
+.toast.warn { background: var(--warn); color: #fff; }
+@keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+
+/* Save bar — sticks to the top of the scrolling `.content` so the Save button
+   follows you down a long editor. An edit made at the bottom of the page is
+   otherwise a scroll away from the only way to keep it, which is how changes
+   get forgotten. Idle it is quiet; dirty it lifts off the page. */
+.save-sticky {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid transparent; border-radius: 6px;
+  background: var(--bg);
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease), background 140ms var(--ease);
+}
+.save-sticky.dirty {
+  border-color: var(--border-strong); background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
+}
+[data-theme='dark'] .save-sticky.dirty { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); }
+.save-sticky .unsaved-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex-shrink: 0;
+  animation: unsaved-pulse 1.6s var(--ease) infinite;
+}
+@keyframes unsaved-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .save-sticky .unsaved-dot { animation: none; } }
+
+/* misc */
+.kpi { display: flex; flex-direction: column; gap: 4px; }
+.kpi .v { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; }
+.spin { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: rot 0.8s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.switch { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--border-strong); cursor: pointer; transition: background 120ms var(--ease); flex-shrink: 0; border: none; padding: 0; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 120ms var(--ease); }
+.switch.on { background: var(--ok); }
+.switch.on::after { transform: translateX(16px); }
+/* Larger toggle for config switch rows, where the switch is the row's main
+   affordance and sits alone on the right. Monochrome: on inverts to solid
+   with a contrasting knob so it never reads as knob-on-same-colour. */
+.switch.lg { width: 50px; height: 28px; }
+.switch.lg::after { width: 24px; height: 24px; }
+.switch.lg.on { background: var(--invert); }
+.switch.lg.on::after { transform: translateX(22px); background: var(--invert-text); }
+
+.avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--invert); color: var(--invert-text); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; overflow: hidden; flex-shrink: 0; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Slider — a thin track with a real thumb, drawn rather than left to the UA.
+   `accent-color` alone gave a different control in every browser and a thumb
+   too small to grab confidently. */
+input[type='range'] {
+  width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+input[type='range']:focus { outline: none; }
+input[type='range']:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; border-radius: 4px; }
+input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: var(--border-strong); }
+input[type='range']::-moz-range-track { height: 4px; border-radius: 999px; background: var(--border-strong); }
+/* Firefox fills the portion left of the thumb; WebKit has no equivalent, so the
+   two do differ here — a filled lead-in is a bonus, not the control's meaning. */
+input[type='range']::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--text); }
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 14px; height: 14px; margin-top: -5px;
+  border-radius: 50%; background: var(--text);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  transition: transform 120ms var(--ease);
+}
+input[type='range']::-moz-range-thumb {
+  width: 14px; height: 14px;
+  border-radius: 50%; background: var(--text);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  transition: transform 120ms var(--ease);
+}
+input[type='range']:hover::-webkit-slider-thumb { transform: scale(1.15); }
+input[type='range']:hover::-moz-range-thumb { transform: scale(1.15); }
+input[type='range']:active::-webkit-slider-thumb { transform: scale(1.05); }
+input[type='range']:active::-moz-range-thumb { transform: scale(1.05); }
+
+.bar { height: 8px; border-radius: 4px; background: var(--surface-1); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--ok); transition: width 300ms var(--ease); }
+
+/* A row in a card's body list — the card equivalent of a table row. Hairline
+   separators between, none after the last. Rows that navigate are rendered as
+   <button>, so they are reachable by keyboard; their hover tint bleeds into the
+   card's padding via negative margins so it reads as a full-width row rather
+   than a floating pill. */
+.list-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 0; font-size: 12px; text-align: left;
+  background: none; border: 0; border-bottom: 1px solid var(--border);
+}
+.list-row:last-child { border-bottom: 0; }
+button.list-row {
+  cursor: pointer; border-radius: 4px;
+  margin-inline: -8px; padding-inline: 8px; width: calc(100% + 16px);
+  transition: background 120ms var(--ease);
+}
+button.list-row:hover { background: var(--surface-1); }
+/* The flexible cell: takes the slack and truncates rather than wrapping.
+   Named `ell`, not `grow`, because Tailwind ships a `.grow` utility and an
+   unlayered rule of that name would shadow it everywhere inside a row. */
+.list-row .ell { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Shortcut tile — a .card that is a link, so it needs the .btn hover cue. */
+.jump-tile { transition: border-color 120ms var(--ease); }
+.jump-tile:hover { border-color: var(--text); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-track { background: transparent; }

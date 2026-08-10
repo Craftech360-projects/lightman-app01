@@ -1,0 +1,195 @@
+/*
+ * Compatibility bridge: Lightman's legacy design tokens → the monochrome system.
+ *
+ * This file is UNLAYERED on purpose. Tailwind emits everything inside @layer,
+ * and per CSS spec unlayered rules beat layered ones regardless of specificity,
+ * so these declarations win over Tailwind utilities without !important.
+ *
+ * Its job is to re-skin the pages that have NOT been migrated to the new class
+ * vocabulary yet, so the app is never half-styled mid-port. Every rule here is
+ * temporary — delete a block once its "retire when" grep returns zero.
+ */
+
+/* ---- legacy variable names, re-pointed at the new palette ------------------
+   retire when: rg 'var\(--(glass|card-bg|header|page-bg|page-gradient|nav-|accent-|sidebar-)' admin/src  →  0 */
+:root {
+  --page-bg: var(--bg);
+  --card-bg: var(--surface);
+  --card-bg-solid: var(--surface);
+  --glass-bg: var(--surface);
+  --glass-bg-hover: var(--surface-1);
+  --glass-border: var(--border);
+  --header-bg: var(--surface);
+  --header-border: var(--border);
+
+  /* The sidebar is now LIGHT — the single biggest visual change in the port. */
+  --sidebar-bg: var(--surface);
+  --sidebar-border: var(--border);
+  --sidebar-muted: var(--text-2);
+  --sidebar-text: var(--text-3);
+  --sidebar-active: var(--text);
+
+  /* Page-background gradient orbs are gone; the vars stay so any straggler
+     resolves to nothing visible rather than to an unset value. */
+  --page-gradient-1: transparent;
+  --page-gradient-2: transparent;
+  --page-gradient-3: transparent;
+
+  --nav-pill-bg: transparent;
+  --nav-pill-border: var(--border);
+  --nav-active-bg: var(--surface-1);
+  --nav-active-text: var(--text);
+  --nav-inactive-text: var(--text-3);
+
+  --accent-cyan: var(--info);
+  --accent-gold: var(--ok);
+  --accent-gold-light: var(--ok-bg);
+
+  --app-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --app-mono-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+
+  /* ---- @theme feeder vars --------------------------------------------------
+     These back the --color-surface-* / --color-primary-* scales declared in
+     index.css, so every surviving `bg-surface-100` / `text-primary-600`
+     utility resolves to the new palette without touching a call site.
+     retire when: rg -o '(text|bg|border|ring|divide|placeholder)-(surface|primary)-[0-9]+' admin/src  →  0 */
+  --theme-surface-50: var(--surface-1);
+  --theme-surface-100: var(--surface-1);
+  --theme-surface-200: var(--border);
+  --theme-surface-300: var(--border-strong);
+  --theme-surface-400: var(--text-2);
+  --theme-surface-500: var(--text-2);
+  --theme-surface-600: var(--text-3);
+  --theme-surface-700: var(--text-3);
+  --theme-surface-800: var(--text);
+  --theme-surface-900: var(--text);
+  --theme-surface-950: var(--text);
+
+  /*
+   * DIVERGENCE FROM CURATO — deliberate, do not "fix" back.
+   *
+   * Curato maps --theme-primary-* onto --info (blue), because there `primary`
+   * marks links and selection. Here `primary` is the brand CHROME accent:
+   * ~72 `ring-primary-500` focus rings, ~99 `text-primary-600/700`,
+   * ~80 `border-primary-*`, ~51 `bg-primary-*`. Mapping those to blue would
+   * scatter ~385 blue spots across a monochrome page and break the rule that
+   * colour is reserved for status. So primary goes to the grey ramp, and a
+   * focus ring lands black — the same treatment as .input:focus.
+   */
+  --theme-primary-50: var(--surface-1);
+  --theme-primary-100: var(--surface-1);
+  --theme-primary-200: var(--border);
+  --theme-primary-300: var(--border-strong);
+  --theme-primary-400: var(--border-strong);
+  --theme-primary-500: var(--text);
+  --theme-primary-600: var(--text);
+  --theme-primary-700: var(--text);
+  --theme-primary-800: var(--text);
+  --theme-primary-900: var(--text);
+  --theme-primary-950: var(--text);
+}
+
+/*
+ * The solid-button trap. With primary on the grey ramp, `bg-primary-600
+ * text-white` is black-on-white in light mode (correct) but WHITE-ON-WHITE in
+ * dark, because --text is #fff there. Pin both ends to the invert pair — the
+ * same solid as .btn.primary.
+ * retire when: rg 'bg-primary-(500|600|700)' admin/src  →  0
+ */
+.bg-primary-500,
+.bg-primary-600,
+.bg-primary-700 {
+  background-color: var(--invert);
+  color: var(--invert-text);
+}
+
+/*
+ * `bg-white` and friends. 83 of these predate dark mode; there, a literal white
+ * box is a hole in the page. Bridged here rather than by remapping --color-white
+ * in @theme, because that var also backs the 42 `text-white`, which must stay
+ * white on a red danger badge.
+ *
+ * Deliberately NOT bridged: bg-white/5, /10, /20 (correct on dark image chrome),
+ * and every bg-black/* + from-black/50 (modal scrims and image overlays).
+ * retire when: rg '\bbg-white\b|\bborder-white\b|\bring-white\b' admin/src  →  0
+ */
+.bg-white { background-color: var(--surface); }
+.bg-white\/90 { background-color: color-mix(in oklab, var(--surface) 90%, transparent); }
+.bg-white\/80 { background-color: color-mix(in oklab, var(--surface) 80%, transparent); }
+.border-white { border-color: var(--border); }
+.ring-white { --tw-ring-color: var(--border); }
+
+/*
+ * The bespoke card vocabulary — flattened at the source. These were defined in
+ * index.css inside @layer utilities; they live here unlayered now so they win.
+ *
+ * NOTE: no `padding` here on purpose. The .card class in lightman.css hardcodes
+ * padding:16px, but these 150+ existing call sites already carry their own
+ * p-5 / p-6, and adding padding would reflow every one of them on day one.
+ * retire when: rg 'bryzos-card|glass-card|card-bg-solid|\bcard-bg\b' admin/src  →  0
+ */
+.glass-card,
+.bryzos-card,
+.card-bg-solid {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.card-bg {
+  background: var(--surface);
+}
+
+/*
+ * .page-bg carried three radial-gradient orbs. `background-image: none` is
+ * required — re-pointing --page-bg alone leaves the orbs painted.
+ *
+ * Five of its six uses are in ReceptionEditorPage, which renders at
+ * /reception/:deviceId OUTSIDE MainLayout — so the shell rebuild does not
+ * cover it. This rule is the only thing monochroming that route.
+ * retire when: rg 'page-bg' admin/src  →  0
+ */
+.page-bg {
+  background-color: var(--bg);
+  background-image: none;
+}
+
+/* ---- dark-mode form and autofill fixes ----
+   Replaces the old .dark rules that hardcoded #1c1435 / #f4f0f8. Permanent. */
+[data-theme='dark'] { color-scheme: dark; }
+[data-theme='dark'] input,
+[data-theme='dark'] textarea,
+[data-theme='dark'] select { color-scheme: dark; }
+[data-theme='dark'] select,
+[data-theme='dark'] select option {
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+/* Browser autofill forces its own colours; pin them back to the themed surface. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--text);
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  caret-color: var(--text);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+/* ---- reduced motion ----
+   The app is dense with framer-motion transitions and had no handling at all.
+   Permanent — keep this even after the bridge is otherwise gone. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,7 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Search,
   FileText,
   Monitor,
   ChevronDown,
@@ -10,13 +9,13 @@ import {
   ChevronUp,
   X,
 } from 'lucide-react';
-import clsx from 'clsx';
 import { api } from '../lib/api';
 import { useSiteStore } from '../stores/site';
 import { formatDateTime } from '../lib/utils';
 import { Badge } from '../components/ui/Badge';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
+import { SearchInput, TableCard, Tabs } from '../components/ui/Controls';
 import type { AuditLog, Device } from '../lib/types';
 
 // ---------------------------------------------------------------------------
@@ -97,23 +96,28 @@ interface AuditLogsResponse {
 
 function AuditDetailRow({ log }: { log: AuditLog }) {
   return (
-    <tr>
-      <td colSpan={6} className="px-3 py-3 bg-surface-50">
-        <div className="space-y-2">
+    // Explicit background — see the note on AlertsPage's AlertDetailRow: as a
+    // sibling <tr> this gets its own nth-child zebra turn otherwise.
+    <tr style={{ background: 'var(--surface-1)' }}>
+      <td colSpan={6}>
+        <div className="grid" style={{ gap: 10 }}>
           <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Details (JSON)</span>
-            <pre className="mt-1 p-2 rounded-xl bg-surface-100 text-xs text-surface-700 font-mono overflow-x-auto max-h-48">
+            <div className="lbl">Details (JSON)</div>
+            <pre className="xs t3 mono" style={{
+              marginTop: 4, padding: 8, borderRadius: 4, background: 'var(--bg)',
+              border: '1px solid var(--border)', overflowX: 'auto', maxHeight: 192,
+            }}>
               {log.details ? JSON.stringify(log.details, null, 2) : 'No details available'}
             </pre>
           </div>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-base">
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '6px 24px' }}>
             <div>
-              <span className="text-xs font-medium text-surface-500 uppercase">Log ID</span>
-              <p className="text-surface-600 font-mono text-xs">{log.id}</p>
+              <div className="lbl">Log ID</div>
+              <div className="sm t3 mono" style={{ wordBreak: 'break-all' }}>{log.id}</div>
             </div>
             <div>
-              <span className="text-xs font-medium text-surface-500 uppercase">User ID</span>
-              <p className="text-surface-600 font-mono text-xs">{log.user_id || '--'}</p>
+              <div className="lbl">User ID</div>
+              <div className="sm t3 mono" style={{ wordBreak: 'break-all' }}>{log.user_id || '—'}</div>
             </div>
           </div>
         </div>
@@ -184,102 +188,74 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
   }, [resetPage]);
 
   return (
-    <div className="space-y-4">
+    <div className="grid">
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-surface-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              resetPage();
-            }}
-            className="h-10 w-full pl-8 pr-3 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
-            placeholder="Search logs..."
-          />
-        </div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <SearchInput
+          value={search}
+          onChange={(v) => { setSearch(v); resetPage(); }}
+          placeholder="Search logs…"
+          style={{ flex: '0 1 300px' }}
+        />
 
-        {/* Action */}
         <select
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="Filter by action"
           value={action}
-          onChange={(e) => {
-            setAction(e.target.value as AuditActionFilter);
-            resetPage();
-          }}
-          className="h-10 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          onChange={(e) => { setAction(e.target.value as AuditActionFilter); resetPage(); }}
         >
           {AUDIT_ACTION_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt === 'all' ? 'All Actions' : capitalize(opt)}
-            </option>
+            <option key={opt} value={opt}>{opt === 'all' ? 'All actions' : capitalize(opt)}</option>
           ))}
         </select>
 
-        {/* Entity type */}
         <select
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="Filter by entity"
           value={entityType}
-          onChange={(e) => {
-            setEntityType(e.target.value as AuditEntityFilter);
-            resetPage();
-          }}
-          className="h-10 w-[130px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          onChange={(e) => { setEntityType(e.target.value as AuditEntityFilter); resetPage(); }}
         >
           {AUDIT_ENTITY_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt === 'all' ? 'All Entities' : capitalize(opt)}
-            </option>
+            <option key={opt} value={opt}>{opt === 'all' ? 'All entities' : capitalize(opt)}</option>
           ))}
         </select>
 
-        {/* Date from */}
         <input
           type="date"
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="From date"
           value={dateFrom}
-          onChange={(e) => {
-            setDateFrom(e.target.value);
-            resetPage();
-          }}
-          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          onChange={(e) => { setDateFrom(e.target.value); resetPage(); }}
         />
 
-        {/* Date to */}
         <input
           type="date"
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="To date"
           value={dateTo}
-          onChange={(e) => {
-            setDateTo(e.target.value);
-            resetPage();
-          }}
-          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          onChange={(e) => { setDateTo(e.target.value); resetPage(); }}
         />
 
-        {/* Clear */}
         {hasActiveFilters && (
-          <button
-            onClick={clearFilters}
-            className="h-10 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-500 hover:text-surface-700 hover:bg-surface-100"
-          >
-            <X className="h-3.5 w-3.5" />
+          <button className="btn sm" onClick={clearFilters}>
+            <X />
             Clear
           </button>
         )}
       </div>
 
       {/* Loading */}
-      {isLoading && (
-        <div className="flex items-center justify-center py-16">
-          <Spinner size="lg" className="text-surface-400" />
-        </div>
-      )}
+      {isLoading && <Spinner size="lg" label="Loading audit logs" />}
 
       {/* Empty */}
       {!isLoading && logs.length === 0 && (
         <EmptyState
           icon={FileText}
-          title={hasActiveFilters ? 'No Matching Logs' : 'No Audit Logs'}
+          title={hasActiveFilters ? 'No matching logs' : 'No audit logs'}
           description={
             hasActiveFilters
               ? 'Try adjusting your search or filters.'
@@ -287,12 +263,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
           }
           action={
             hasActiveFilters ? (
-              <button
-                onClick={clearFilters}
-                className="h-10 px-3 rounded-xl border border-surface-300 text-base text-surface-600 hover:bg-surface-50"
-              >
-                Clear filters
-              </button>
+              <button className="btn" onClick={clearFilters}>Clear filters</button>
             ) : undefined
           }
         />
@@ -300,72 +271,48 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
 
       {/* Table */}
       {!isLoading && logs.length > 0 && (
-        <div className="bryzos-card rounded-3xl overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
-              <tr>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  Timestamp
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  User
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  Action
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden sm:table-cell">
-                  Entity Type
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden md:table-cell">
-                  Entity ID
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-10">
-                  {/* expand icon column */}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-100">
-              {logs.map((log) => {
-                const isExpanded = expanded.has(log.id);
-                return (
-                  <AuditLogRow
-                    key={log.id}
-                    log={log}
-                    isExpanded={isExpanded}
-                    onToggle={() => toggleExpand(log.id)}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TableCard>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>User</th>
+              <th>Action</th>
+              <th className="hidden sm:table-cell">Entity type</th>
+              <th className="hidden md:table-cell">Entity ID</th>
+              <th style={{ width: 40 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {logs.map((log) => {
+              const isExpanded = expanded.has(log.id);
+              return (
+                <AuditLogRow
+                  key={log.id}
+                  log={log}
+                  isExpanded={isExpanded}
+                  onToggle={() => toggleExpand(log.id)}
+                />
+              );
+            })}
+          </tbody>
+        </TableCard>
       )}
 
       {/* Pagination */}
       {!isLoading && total > PER_PAGE && (
-        <div className="flex items-center justify-between">
-          <span className="text-base text-surface-500">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span className="sm t2">
             Showing {(page - 1) * PER_PAGE + 1}-{Math.min(page * PER_PAGE, total)} of {total}
           </span>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="h-9 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+              <ChevronLeft />
               Prev
             </button>
-            <span className="text-base text-surface-600 px-2">
-              {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="h-9 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
-            >
+            <span className="sm t2">{page} / {totalPages}</span>
+            <button className="btn sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
               Next
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight />
             </button>
           </div>
         </div>
@@ -388,46 +335,40 @@ function AuditLogRow({ log, isExpanded, onToggle }: AuditLogRowProps) {
   return (
     <>
       <tr
+        className="click"
         onClick={onToggle}
-        className={clsx(
-          'hover:bg-surface-50 transition-colors cursor-pointer',
-          isExpanded && 'bg-surface-50'
-        )}
+        style={isExpanded ? { background: 'var(--surface-1)' } : undefined}
       >
-        <td className="px-3 py-2">
-          <div className="text-base text-surface-700" title={formatDateTime(log.created_at)}>
-            {formatRelativeTime(log.created_at)}
-          </div>
+        <td className="t3" title={formatDateTime(log.created_at)}>
+          {formatRelativeTime(log.created_at)}
         </td>
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            <div className="h-6 w-6 rounded-full bg-primary-500/10 text-primary-500 flex items-center justify-center text-sm font-semibold shrink-0">
+        <td>
+          <span className="row" style={{ gap: 8 }}>
+            <span className="avatar" style={{ width: 24, height: 24, fontSize: 11 }}>
               {userInitial(log.user_name)}
-            </div>
-            <span className="text-base text-surface-800 truncate max-w-[120px]">
+            </span>
+            <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {log.user_name || 'System'}
             </span>
-          </div>
+          </span>
         </td>
-        <td className="px-3 py-2">
+        <td>
           <Badge variant="neutral">{capitalize(log.action)}</Badge>
         </td>
-        <td className="px-3 py-2 text-base text-surface-600 hidden sm:table-cell">
-          {log.entity_type ? capitalize(log.entity_type) : '--'}
+        <td className="t3 hidden sm:table-cell">
+          {log.entity_type ? capitalize(log.entity_type) : '—'}
         </td>
-        <td className="px-3 py-2 hidden md:table-cell">
+        <td className="hidden md:table-cell">
           {log.entity_id ? (
-            <span className="font-mono text-xs text-surface-500">{log.entity_id.slice(0, 8)}</span>
+            <span className="sm t2 mono">{log.entity_id.slice(0, 8)}</span>
           ) : (
-            <span className="text-base text-surface-400">--</span>
+            <span className="t2">—</span>
           )}
         </td>
-        <td className="px-3 py-2">
-          {isExpanded ? (
-            <ChevronUp className="h-3.5 w-3.5 text-surface-400" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5 text-surface-400" />
-          )}
+        <td>
+          {isExpanded
+            ? <ChevronUp style={{ color: 'var(--text-2)' }} />
+            : <ChevronDown style={{ color: 'var(--text-2)' }} />}
         </td>
       </tr>
       {isExpanded && <AuditDetailRow log={log} />}
@@ -448,11 +389,11 @@ interface DeviceLog {
 
 type DeviceLogLevel = 'all' | 'error' | 'warn' | 'info' | 'debug';
 
-const LEVEL_BADGE_STYLES: Record<DeviceLog['level'], string> = {
-  error: 'bg-red-500/5 text-red-500',
-  warn: 'bg-amber-500/5 text-amber-500',
-  info: 'bg-sky-500/5 text-sky-500',
-  debug: 'bg-surface-100 text-surface-500',
+const LEVEL_BADGE: Record<DeviceLog['level'], 'danger' | 'warning' | 'info' | 'neutral'> = {
+  error: 'danger',
+  warn: 'warning',
+  info: 'info',
+  debug: 'neutral',
 };
 
 function DeviceLogsTab({ siteId }: { siteId: string }) {
@@ -477,30 +418,30 @@ function DeviceLogsTab({ siteId }: { siteId: string }) {
       : (logs ?? []).filter((l) => l.level === levelFilter);
 
   return (
-    <div className="space-y-4">
+    <div className="grid">
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Device selector */}
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         <select
+          className="input"
+          style={{ width: 'auto', minWidth: 200 }}
+          aria-label="Device"
           value={selectedDeviceId}
           onChange={(e) => setSelectedDeviceId(e.target.value)}
-          className="h-10 w-[200px] px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           <option value="">Select a device…</option>
           {(devices ?? []).map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.display_name}
-            </option>
+            <option key={d.id} value={d.id}>{d.display_name}</option>
           ))}
         </select>
 
-        {/* Level filter */}
         <select
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="Filter by level"
           value={levelFilter}
           onChange={(e) => setLevelFilter(e.target.value as DeviceLogLevel)}
-          className="h-10 w-[200px] px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
-          <option value="all">All Levels</option>
+          <option value="all">All levels</option>
           <option value="error">Error</option>
           <option value="warn">Warn</option>
           <option value="info">Info</option>
@@ -509,81 +450,53 @@ function DeviceLogsTab({ siteId }: { siteId: string }) {
       </div>
 
       {/* Loading devices */}
-      {devicesLoading && (
-        <div className="flex items-center justify-center py-16">
-          <Spinner size="lg" className="text-surface-400" />
-        </div>
-      )}
+      {devicesLoading && <Spinner size="lg" label="Loading devices" />}
 
       {/* No device selected */}
       {!devicesLoading && !selectedDeviceId && (
         <EmptyState
           icon={Monitor}
-          title="Select a Device"
+          title="Select a device"
           description="Select a device to view its logs."
         />
       )}
 
       {/* Loading logs */}
-      {selectedDeviceId && logsLoading && (
-        <div className="flex items-center justify-center py-16">
-          <Spinner size="lg" className="text-surface-400" />
-        </div>
-      )}
+      {selectedDeviceId && logsLoading && <Spinner size="lg" label="Loading logs" />}
 
       {/* No logs */}
       {selectedDeviceId && !logsLoading && filteredLogs.length === 0 && (
         <EmptyState
           icon={Monitor}
-          title="No Logs Available"
+          title="No logs available"
           description="No logs available for this device."
         />
       )}
 
       {/* Logs table */}
       {selectedDeviceId && !logsLoading && filteredLogs.length > 0 && (
-        <div className="bryzos-card rounded-3xl overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
-              <tr>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[80px]">
-                  Level
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  Message
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[160px]">
-                  Timestamp
-                </th>
+        <TableCard>
+          <thead>
+            <tr>
+              <th style={{ width: 80 }}>Level</th>
+              <th>Message</th>
+              <th style={{ width: 160 }}>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredLogs.map((log) => (
+              <tr key={log.id}>
+                <td>
+                  <Badge variant={LEVEL_BADGE[log.level]}>{log.level.toUpperCase()}</Badge>
+                </td>
+                <td className="t3">{log.message}</td>
+                <td className="sm t2" title={formatDateTime(log.created_at)}>
+                  {formatRelativeTime(log.created_at)}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-100">
-              {filteredLogs.map((log) => (
-                <tr key={log.id} className="hover:bg-surface-50 transition-colors">
-                  <td className="px-3 py-2">
-                    <span
-                      className={clsx(
-                        'inline-flex px-1.5 py-0.5 rounded text-sm font-medium',
-                        LEVEL_BADGE_STYLES[log.level]
-                      )}
-                    >
-                      {log.level.toUpperCase()}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-base text-surface-700">
-                    {log.message}
-                  </td>
-                  <td
-                    className="px-3 py-2 text-base text-surface-500"
-                    title={formatDateTime(log.created_at)}
-                  >
-                    {formatRelativeTime(log.created_at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </TableCard>
       )}
     </div>
   );
@@ -599,11 +512,11 @@ export function LogsPage() {
 
   if (!activeSiteId) {
     return (
-      <div>
-        <h1 className="text-3xl font-bold text-surface-900 leading-tight mb-4">Logs</h1>
+      <div className="grid">
+        <h1>Logs</h1>
         <EmptyState
           icon={FileText}
-          title="No Site Selected"
+          title="No site selected"
           description="Please select a site from the header to view logs."
         />
       </div>
@@ -611,39 +524,17 @@ export function LogsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Header with tabs */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Logs</h1>
-      </div>
+    <div className="grid">
+      <h1>Logs</h1>
 
-      {/* Tab bar */}
-      <div className="flex items-center border border-surface-300 rounded-xl overflow-hidden w-fit">
-        <button
-          onClick={() => setTab('audit')}
-          className={clsx(
-            'h-10 px-4 text-base font-medium transition-colors inline-flex items-center gap-1.5',
-            tab === 'audit'
-              ? 'bg-surface-100 text-surface-900'
-              : 'text-surface-500 hover:text-surface-700 hover:bg-surface-50'
-          )}
-        >
-          <FileText className="h-3.5 w-3.5" />
-          Audit Logs
-        </button>
-        <button
-          onClick={() => setTab('device')}
-          className={clsx(
-            'h-10 px-4 text-base font-medium transition-colors inline-flex items-center gap-1.5',
-            tab === 'device'
-              ? 'bg-surface-100 text-surface-900'
-              : 'text-surface-500 hover:text-surface-700 hover:bg-surface-50'
-          )}
-        >
-          <Monitor className="h-3.5 w-3.5" />
-          Device Logs
-        </button>
-      </div>
+      <Tabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { key: 'audit', label: <span className="row" style={{ gap: 6 }}><FileText />Audit logs</span> },
+          { key: 'device', label: <span className="row" style={{ gap: 6 }}><Monitor />Device logs</span> },
+        ]}
+      />
 
       {/* Tab content */}
       {tab === 'audit' && <AuditLogsTab siteId={activeSiteId} />}

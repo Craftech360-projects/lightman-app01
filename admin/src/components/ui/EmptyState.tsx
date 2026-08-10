@@ -9,13 +9,14 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 px-4">
-      <div className="rounded-full bg-surface-100 p-4 mb-4">
-        <Icon className="h-8 w-8 text-surface-400" />
-      </div>
-      <h3 className="text-lg font-semibold text-surface-900 mb-1">{title}</h3>
-      <p className="text-sm text-surface-500 mb-6 text-center max-w-md">{description}</p>
-      {action}
+    <div className="card" style={{ padding: '42px 16px', textAlign: 'center', color: 'var(--text-2)' }}>
+      <Icon style={{ width: 20, height: 20, margin: '0 auto 10px' }} />
+      <div style={{ fontWeight: 500, color: 'var(--text-3)' }}>{title}</div>
+      <div className="sm" style={{ marginTop: 4 }}>{description}</div>
+      {action && <div style={{ marginTop: 14 }}>{action}</div>}
     </div>
   );
 }
+
+/** Alias kept so both spellings resolve while pages are converted. */
+export { EmptyState as Empty };

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
@@ -31,6 +32,8 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Overlay';
+import { Field as ControlField } from '../components/ui/Controls';
 import { formatDateTime } from '../lib/utils';
 import type { Site } from '../lib/types';
 
@@ -510,24 +513,104 @@ function DataTransferSection() {
 
 // -- Danger Zone ------------------------------------------------------------
 
-function DangerZone() {
+/**
+ * Retiring a site retires an entire exhibition — every device, group, schedule
+ * and assignment hangs off it. The server soft-deletes (is_active=false), so
+ * the data survives, but the site disappears from the switcher and there is no
+ * UI to bring it back. That asymmetry is why this asks for the name rather than
+ * a plain yes/no.
+ */
+function DangerZone({ site }: { site: Site }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const addToast = useToastStore((s) => s.addToast);
+  const role = useAuthStore((s) => s.user?.role);
+  const { sites, setSites, setActiveSite } = useSiteStore();
+
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+
+  const isSuperAdmin = role === 'super_admin';
+  const isLastSite = sites.length <= 1;
+  const nameMatches = typed.trim() === site.name;
+
+  const mutation = useMutation({
+    mutationFn: () => api.delete(`/sites/${site.id}`),
+    onSuccess: () => {
+      addToast('success', `Site "${site.name}" deleted`);
+      const remaining = sites.filter((s) => s.id !== site.id);
+      setSites(remaining);
+      setActiveSite(remaining[0]?.id ?? null);
+      queryClient.invalidateQueries({ queryKey: ['sites'] });
+      setOpen(false);
+      navigate('/');
+    },
+    onError: (err: Error) => addToast('error', err.message),
+  });
+
+  const blockedReason = !isSuperAdmin
+    ? 'Only a super admin can delete a site.'
+    : isLastSite
+    ? 'This is the only site. Create another before deleting this one.'
+    : null;
+
   return (
-    <Section icon={Shield} title="Danger Zone" danger>
-      <div className="flex items-center gap-4">
-        <div className="flex-1">
-          <p className="text-sm font-medium text-red-700">Delete this site</p>
-          <p className="text-xs text-red-500/70 mt-0.5">
-            This site cannot be deleted from the UI. Contact your system administrator.
-          </p>
+    <>
+      <Section icon={Shield} title="Danger Zone" danger>
+        <div className="flex items-center gap-4">
+          <div className="flex-1">
+            <p className="text-sm font-medium text-red-700">Delete this site</p>
+            <p className="text-xs text-red-500/70 mt-0.5">
+              {blockedReason ??
+                'Removes the site and everything under it from the admin. Devices, groups, schedules and assignments stay in the database but become unreachable.'}
+            </p>
+          </div>
+          <Button
+            variant="danger"
+            disabled={!!blockedReason}
+            onClick={() => {
+              setTyped('');
+              setOpen(true);
+            }}
+          >
+            Delete site
+          </Button>
         </div>
-        <button
-          disabled
-          className="h-9 px-4 rounded-xl border border-red-200 text-sm font-medium text-red-400 cursor-not-allowed opacity-50"
-        >
-          Delete Site
-        </button>
-      </div>
-    </Section>
+      </Section>
+
+      {open && (
+        <Modal onClose={mutation.isPending ? () => {} : () => setOpen(false)} title="Delete site">
+          <div className="grid" style={{ gap: 12 }}>
+            <div className="sm t3" style={{ lineHeight: 1.6 }}>
+              This removes <strong>{site.name}</strong> from the site switcher along with everything
+              scoped to it. There is no way to restore it from the admin.
+            </div>
+            <ControlField label={`Type "${site.name}" to confirm`}>
+              <input
+                className="input"
+                autoFocus
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder={site.name}
+              />
+            </ControlField>
+            <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <Button variant="secondary" onClick={() => setOpen(false)} disabled={mutation.isPending}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!nameMatches}
+                loading={mutation.isPending}
+                onClick={() => mutation.mutate()}
+              >
+                Delete site
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -585,7 +668,7 @@ export function SettingsPage() {
       <IntegrationForm site={site} />
       <SystemInfo site={site} />
       <DataTransferSection />
-      <DangerZone />
+      <DangerZone site={site} />
     </div>
   );
 }

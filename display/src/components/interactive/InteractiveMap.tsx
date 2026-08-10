@@ -5,6 +5,8 @@ interface InteractiveMapProps {
   mapImageUrl: string;
   hotspots: MapHotspot[];
   onInteraction: () => void;
+  /** Fired when a visitor opens a hotspot's detail panel (engagement telemetry). */
+  onHotspotOpen?: (hotspot: MapHotspot) => void;
 }
 
 interface TouchState {
@@ -22,6 +24,7 @@ export function InteractiveMap({
   mapImageUrl,
   hotspots,
   onInteraction,
+  onHotspotOpen,
 }: InteractiveMapProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [touchState, setTouchState] = React.useState<TouchState>({
@@ -153,9 +156,10 @@ export function InteractiveMap({
       return () => {
         onInteraction();
         setSelectedHotspot(hotspot);
+        onHotspotOpen?.(hotspot);
       };
     },
-    [onInteraction]
+    [onInteraction, onHotspotOpen]
   );
 
   const handleCloseDetail = React.useCallback(

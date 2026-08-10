@@ -1,123 +1,97 @@
-import { useEffect, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Monitor,
-  ArrowRight,
-  AlertTriangle,
+  Activity,
   AppWindow,
-  CalendarClock,
-  Plus,
-  Pencil,
-  Trash2,
-  Upload,
+  Bell,
+  CheckCircle2,
+  Clock,
+  FileImage,
   Link2,
   Link2Off,
-  CheckCircle2,
   LogIn,
-  Activity,
-  Zap,
+  Monitor,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
 } from 'lucide-react';
-import clsx from 'clsx';
 import { api } from '../lib/api';
 import { adminWs } from '../lib/ws';
 import { useSiteStore } from '../stores/site';
-import { useToastStore } from '../stores/toast';
+import { useAuthStore } from '../stores/auth';
+import { Card, KPI } from '../components/ui/Card';
+import { Chip } from '../components/ui/Controls';
+import { StatusDot } from '../components/ui/Status';
 import { Spinner } from '../components/ui/Spinner';
-import type { Device, Alert, AuditLog } from '../lib/types';
+import { formatDwell, formatRelativeTime } from '../lib/utils';
+import { statusLabel } from '../lib/status';
+import type { AnalyticsOverview, Alert, AuditLog, Device, Grain } from '../lib/types';
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+/**
+ * Blocks, top to bottom: grain chips -> 4 KPIs -> Systems health / Usage trends /
+ * Latest alerts -> Needs attention / Recent activity -> Jump to.
+ *
+ * The visitor figures come from real presence sensors and real touches, so they
+ * read zero on a site whose sensors are not installed yet or whose devices are
+ * not grouped into zones. That is the honest answer, not a bug.
+ */
 
 interface Schedule {
   id: string;
   is_enabled: boolean;
 }
 
-interface AlertSummary {
-  high: number;
-  medium: number;
-  low: number;
-  critical: number;
-}
+const GRAINS: Grain[] = ['day', 'week', 'month'];
 
-// ---------------------------------------------------------------------------
-// Animation variants
-// ---------------------------------------------------------------------------
+const JUMP = [
+  { to: '/devices', label: 'Devices', icon: Monitor },
+  { to: '/apps', label: 'Apps', icon: AppWindow },
+  { to: '/content', label: 'Media', icon: FileImage },
+  { to: '/schedules', label: 'Schedules', icon: Clock },
+  { to: '/alerts', label: 'Alerts', icon: Bell },
+];
 
-const staggerContainer = {
-  initial: {},
-  animate: {
-    transition: { staggerChildren: 0.07 },
-  },
-};
+/** Same roles the sidebar gates /analytics on — keep the two in step. */
+const ANALYTICS_ROLES = ['super_admin', 'site_admin', 'content_manager'];
 
-const fadeInUp = {
-  initial: { opacity: 0, y: 16 },
-  animate: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const },
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function formatRelativeTime(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diffMs = now - then;
-  if (diffMs < 0) return 'just now';
-  const seconds = Math.floor(diffMs / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
-
-type ActionMeta = { icon: React.ElementType; bg: string; iconColor: string };
-
-function getActionMeta(action: string): ActionMeta {
+/**
+ * An audit action maps to an icon, never to a colour. The action succeeded —
+ * a deletion is not an error — so hue would be lying; the glyph carries the
+ * distinction instead, the same way status is shape-coded rather than hue-coded.
+ */
+function actionIcon(action: string): typeof Activity {
   const a = action.toLowerCase();
-  if (a.includes('delet') || a.includes('remov'))
-    return { icon: Trash2, bg: 'bg-red-100', iconColor: 'text-red-500' };
-  if (a.includes('upload'))
-    return { icon: Upload, bg: 'bg-violet-100', iconColor: 'text-violet-600' };
-  if (a.includes('unassign'))
-    return { icon: Link2Off, bg: 'bg-orange-100', iconColor: 'text-orange-500' };
-  if (a.includes('assign'))
-    return { icon: Link2, bg: 'bg-cyan-100', iconColor: 'text-cyan-600' };
-  if (a.includes('ack'))
-    return { icon: CheckCircle2, bg: 'bg-emerald-100', iconColor: 'text-emerald-600' };
-  if (a.includes('login') || a.includes('log in'))
-    return { icon: LogIn, bg: 'bg-blue-100', iconColor: 'text-blue-600' };
+  if (a.includes('delet') || a.includes('remov')) return Trash2;
+  if (a.includes('upload')) return Upload;
+  if (a.includes('unassign')) return Link2Off;
+  if (a.includes('assign')) return Link2;
+  if (a.includes('ack')) return CheckCircle2;
+  if (a.includes('login') || a.includes('log in')) return LogIn;
   if (a.includes('updat') || a.includes('edit') || a.includes('modif') || a.includes('sav') || a.includes('chang'))
-    return { icon: Pencil, bg: 'bg-blue-100', iconColor: 'text-blue-600' };
-  if (a.includes('creat') || a.includes('add'))
-    return { icon: Plus, bg: 'bg-emerald-100', iconColor: 'text-emerald-600' };
-  return { icon: Activity, bg: 'bg-surface-100', iconColor: 'text-surface-500' };
+    return Pencil;
+  if (a.includes('creat') || a.includes('add')) return Plus;
+  return Activity;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export function DashboardPage() {
   const activeSiteId = useSiteStore((s) => s.activeSiteId);
-  const addToast = useToastStore((s) => s.addToast);
+  const sites = useSiteStore((s) => s.sites);
+  const role = useAuthStore((s) => s.user?.role);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [grain, setGrain] = useState<Grain>('week');
 
   // -- Queries ---
+
+  const overviewQuery = useQuery({
+    queryKey: ['analytics-overview', activeSiteId, grain],
+    queryFn: () =>
+      api.get<AnalyticsOverview>(`/analytics/overview?site_id=${activeSiteId}&grain=${grain}`),
+    enabled: !!activeSiteId,
+    refetchInterval: 60_000,
+  });
 
   const devicesQuery = useQuery({
     queryKey: ['devices', activeSiteId],
@@ -131,6 +105,12 @@ export function DashboardPage() {
     enabled: !!activeSiteId,
   });
 
+  const appsQuery = useQuery({
+    queryKey: ['apps', activeSiteId],
+    queryFn: () => api.get<{ id: string; name: string }[]>(`/apps?site_id=${activeSiteId}`),
+    enabled: !!activeSiteId,
+  });
+
   const alertsQuery = useQuery({
     queryKey: ['alerts', activeSiteId, 'unack'],
     queryFn: async () => {
@@ -139,19 +119,6 @@ export function DashboardPage() {
       );
       return res.alerts;
     },
-    enabled: !!activeSiteId,
-  });
-
-  const alertSummaryQuery = useQuery({
-    queryKey: ['alertSummary', activeSiteId],
-    queryFn: () =>
-      api.get<AlertSummary>(`/alerts/summary?site_id=${activeSiteId}`),
-    enabled: !!activeSiteId,
-  });
-
-  const appsQuery = useQuery({
-    queryKey: ['apps', activeSiteId],
-    queryFn: () => api.get<{ id: string; name: string }[]>(`/apps?site_id=${activeSiteId}`),
     enabled: !!activeSiteId,
   });
 
@@ -167,38 +134,19 @@ export function DashboardPage() {
     refetchInterval: 60_000,
   });
 
-  // -- Mutations ---
-
-  const ackMutation = useMutation({
-    mutationFn: (alertId: string) =>
-      api.post(`/alerts/${alertId}/ack`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['alerts', activeSiteId] });
-      queryClient.invalidateQueries({ queryKey: ['alertSummary', activeSiteId] });
-    },
-    onError: () => addToast('error', 'Failed to acknowledge alert'),
-  });
-  void ackMutation; // suppress unused warning
-
   // -- Real-time updates ---
 
   useEffect(() => {
     const unsubStatus = adminWs.on('device:status', (_event, data) => {
       const payload = data as { device_id: string; status: Device['status'] };
-      queryClient.setQueryData<Device[]>(
-        ['devices', activeSiteId],
-        (prev) => {
-          if (!prev) return prev;
-          return prev.map((d) =>
-            d.id === payload.device_id ? { ...d, status: payload.status } : d
-          );
-        }
+      queryClient.setQueryData<Device[]>(['devices', activeSiteId], (prev) =>
+        prev?.map((d) => (d.id === payload.device_id ? { ...d, status: payload.status } : d))
       );
     });
 
     const unsubAlert = adminWs.on('alert:created', () => {
       queryClient.invalidateQueries({ queryKey: ['alerts', activeSiteId] });
-      queryClient.invalidateQueries({ queryKey: ['alertSummary', activeSiteId] });
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview', activeSiteId] });
     });
 
     return () => {
@@ -209,26 +157,20 @@ export function DashboardPage() {
 
   // -- Derived data ---
 
-  const devices = devicesQuery.data ?? [];
+  const ov = overviewQuery.data;
+  const devices = useMemo(() => devicesQuery.data ?? [], [devicesQuery.data]);
   const apps = appsQuery.data ?? [];
   const schedules = schedulesQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
-  const alertSummary = alertSummaryQuery.data;
-  const auditLogs = auditQuery.data ?? [];
+  const auditLogs = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
 
   const onlineCount = devices.filter((d) => d.status === 'online').length;
   const offlineCount = devices.filter((d) => d.status === 'offline').length;
   const errorCount = devices.filter((d) => d.status === 'error').length;
   const enabledSchedules = schedules.filter((s) => s.is_enabled).length;
   const unassignedDevices = devices.filter((d) => !d.app_id).length;
-  const openAlertCount = alertSummary
-    ? alertSummary.critical + alertSummary.high + alertSummary.medium + alertSummary.low
-    : 0;
-  const highSeverityCount = alertSummary
-    ? alertSummary.critical + alertSummary.high
-    : 0;
 
-  const onlinePct = devices.length > 0 ? Math.round((onlineCount / devices.length) * 100) : 0;
+  const openAlertCount = ov?.alerts.total ?? 0;
 
   const attentionDevices = useMemo(() => {
     const errors = devices.filter((d) => d.status === 'error');
@@ -244,460 +186,373 @@ export function DashboardPage() {
     return auditLogs.filter((log) => new Date(log.created_at) >= yesterday);
   }, [auditLogs]);
 
-  const topAlert = useMemo(() => {
-    const sorted = [...alerts].sort((a, b) => {
-      const order: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
-      return (order[a.severity] ?? 4) - (order[b.severity] ?? 4);
-    });
-    return sorted[0] ?? null;
-  }, [alerts]);
+  const visitorDelta = ov ? ov.kpis.visitors - ov.kpis.visitorsPrev : 0;
+  const maxZone = ov ? Math.max(...ov.heatmap.map((z) => z.visitors), 1) : 1;
+  /* The server returns the five highest-ranked devices whether or not any of
+     them saw a visitor. A leaderboard of zeroes is noise, so drop them and let
+     the empty state say what is actually true. */
+  const topDevices = (ov?.top ?? []).filter((t) => t.visitors > 0);
+  const attentionCount = attentionDevices.length + (unassignedDevices > 0 ? 1 : 0);
+  const site = sites.find((s) => s.id === activeSiteId);
+  const canSeeAnalytics = !!role && ANALYTICS_ROLES.includes(role);
 
-  // -- Loading / No site ---
+  // -- Loading / no site ---
 
-  if (!activeSiteId) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <p className="text-sm text-surface-500">Select a site to view the dashboard.</p>
-      </div>
-    );
+  if (!activeSiteId) return <div className="sm t2">Select a site to view the dashboard.</div>;
+
+  if (devicesQuery.isLoading || appsQuery.isLoading || schedulesQuery.isLoading) {
+    return <Spinner label="Loading dashboard" />;
   }
-
-  const isLoading =
-    devicesQuery.isLoading ||
-    appsQuery.isLoading ||
-    schedulesQuery.isLoading ||
-    alertSummaryQuery.isLoading;
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Spinner />
-      </div>
-    );
-  }
-
-  // -- Donut chart math ---
-  const radius = 42;
-  const circumference = 2 * Math.PI * radius;
-  const onlineArc = devices.length > 0 ? (onlineCount / devices.length) * circumference : 0;
-  const offlineArc = devices.length > 0 ? (offlineCount / devices.length) * circumference : 0;
-  const errorArc = devices.length > 0 ? (errorCount / devices.length) * circumference : 0;
-  const gap = devices.length > 0 ? 4 : 0;
 
   // -- Render ---
 
   return (
-    <motion.div
-      className="space-y-5 max-w-[1400px] mx-auto"
-      initial="initial"
-      animate="animate"
-      variants={staggerContainer}
-    >
-      {/* ============================================================= */}
-      {/* Active Alerts — compact banner with left accent border         */}
-      {/* ============================================================= */}
-      {openAlertCount > 0 && topAlert && (
-        <motion.div variants={fadeInUp}>
-          <Link
-            to="/alerts"
-            className={clsx(
-              'flex items-center gap-3 px-5 py-3.5 rounded-2xl transition-all',
-              highSeverityCount > 0
-                ? 'bg-red-50 border border-red-200/80 hover:bg-red-100/80'
-                : 'bg-amber-50 border border-amber-200/80 hover:bg-amber-100/80'
-            )}
-            style={{
-              borderLeft: `3px solid ${highSeverityCount > 0 ? '#ef4444' : '#f59e0b'}`,
-            }}
-          >
-            <div className="relative shrink-0">
-              <AlertTriangle className={clsx(
-                'h-4 w-4',
-                highSeverityCount > 0 ? 'text-red-500' : 'text-amber-500'
-              )} />
-              {highSeverityCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-              )}
-            </div>
-            <span className="text-sm text-surface-700 truncate flex-1">
-              <span className="font-semibold">
-                {openAlertCount} active alert{openAlertCount > 1 ? 's' : ''}
-              </span>
-              <span className="text-surface-400 mx-2">—</span>
-              <span className="text-surface-600">{topAlert.message}</span>
-            </span>
-            <span className={clsx(
-              'text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shrink-0 flex items-center gap-1',
-              highSeverityCount > 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
-            )}>
-              View all
-              <ArrowRight className="h-3 w-3" />
-            </span>
-          </Link>
-        </motion.div>
-      )}
+    <div className="grid" style={{ gap: 20 }}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h1>{site?.name ?? 'Dashboard'}</h1>
+          <div className="sm t2" style={{ marginTop: 2 }}>
+            {devices.length} devices &middot; {apps.length} apps &middot; {enabledSchedules} of{' '}
+            {schedules.length} schedules active
+          </div>
+        </div>
+        <div className="row" style={{ gap: 4 }}>
+          {GRAINS.map((g) => (
+            <Chip key={g} on={grain === g} onClick={() => setGrain(g)}>
+              {g[0].toUpperCase() + g.slice(1)}
+            </Chip>
+          ))}
+        </div>
+      </div>
 
-      {/* ============================================================= */}
-      {/* KPI row — 4 stat cards                                         */}
-      {/* ============================================================= */}
-      <motion.div variants={fadeInUp} className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Devices */}
-        <OverviewCard
-          icon={<Monitor className="h-5 w-5" style={{ color: '#c2185b' }} />}
-          label="Total Devices"
-          value={devices.length}
-          accentColor="#c2185b"
-          onClick={() => navigate('/devices')}
-          extra={
-            devices.length > 0 ? (
-              <div className="mt-2.5 space-y-1.5">
-                <div className="flex h-[5px] rounded-full overflow-hidden gap-[2px]">
-                  <div
-                    className="bg-emerald-500 transition-all duration-700 rounded-l-full"
-                    style={{ width: `${onlineCount / devices.length * 100}%` }}
-                  />
-                  <div
-                    className="bg-surface-300 transition-all duration-700"
-                    style={{ width: `${offlineCount / devices.length * 100}%` }}
-                  />
-                  {errorCount > 0 && (
-                    <div
-                      className="bg-red-400 transition-all duration-700 rounded-r-full"
-                      style={{ width: `${errorCount / devices.length * 100}%` }}
-                    />
-                  )}
-                </div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="flex items-center gap-1 text-[11px] text-surface-500">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    {onlineCount} on
-                  </span>
-                  <span className="flex items-center gap-1 text-[11px] text-surface-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-surface-300 shrink-0" />
-                    {offlineCount} off
-                  </span>
-                  {errorCount > 0 && (
-                    <span className="flex items-center gap-1 text-[11px] text-red-500 font-medium">
-                      <span className="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0" />
-                      {errorCount} err
-                    </span>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-surface-400 mt-2">No devices yet</p>
-            )
-          }
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        <KPI
+          label={`Visitors (${grain})`}
+          value={ov ? ov.kpis.visitors.toLocaleString() : '—'}
+          sub={ov ? `${visitorDelta >= 0 ? '+' : ''}${visitorDelta.toLocaleString()} vs prev` : ''}
         />
-
-        {/* Apps */}
-        <OverviewCard
-          icon={<AppWindow className="h-5 w-5" style={{ color: '#7c3aed' }} />}
-          label="Applications"
-          value={apps.length}
-          accentColor="#7c3aed"
-          detail="configured"
-          onClick={() => navigate('/apps')}
+        <KPI
+          label="Devices online"
+          value={onlineCount}
+          sub={`of ${devices.length || '—'}`}
+          color={offlineCount > 0 || errorCount > 0 ? 'warn' : 'ok'}
         />
-
-        {/* Schedules */}
-        <OverviewCard
-          icon={<CalendarClock className="h-5 w-5" style={{ color: '#2563eb' }} />}
-          label="Active Schedules"
-          value={enabledSchedules}
-          accentColor="#2563eb"
-          detail={`of ${schedules.length} total`}
-          onClick={() => navigate('/schedules')}
+        <KPI
+          label="Avg dwell"
+          value={ov ? formatDwell(ov.kpis.avgDwellS) : '—'}
+          sub={ov ? `${ov.kpis.sessions.toLocaleString()} sessions` : ''}
         />
+        <KPI
+          label="Open alerts"
+          value={openAlertCount}
+          sub={openAlertCount > 0 ? `${ov?.alerts.critical ?? 0} critical` : 'all clear'}
+          color={openAlertCount ? 'warn' : 'ok'}
+        />
+      </div>
 
-        {/* Device Health — donut card */}
-        <button
-          onClick={() => navigate('/devices')}
-          className="bryzos-card rounded-2xl overflow-hidden flex flex-col hover:shadow-md transition-all duration-200 group text-left"
-        >
+      <div
+        className="grid"
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', alignItems: 'start' }}
+      >
+        <Card title="Systems health" action={<Link to="/devices" className="sm t2">Devices →</Link>}>
+          <HealthBar online={onlineCount} error={errorCount} offline={offlineCount} />
           <div
-            className="h-[3px] w-full shrink-0"
-            style={{ background: 'linear-gradient(90deg, #22c55e 0%, #06b6d4 100%)' }}
-          />
-          <div className="flex flex-col items-center justify-center p-5 flex-1">
-            <div className="relative h-[72px] w-[72px] mb-2">
-              <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-                <circle
-                  cx="50" cy="50" r={radius}
-                  fill="none" stroke="currentColor"
-                  className="text-surface-100"
-                  strokeWidth="12"
-                />
-                <circle
-                  cx="50" cy="50" r={radius}
-                  fill="none" stroke="#22c55e"
-                  strokeWidth="12"
-                  strokeDasharray={`${Math.max(0, onlineArc - gap)} ${circumference - Math.max(0, onlineArc - gap)}`}
-                  strokeDashoffset="0"
-                  strokeLinecap="round"
-                />
-                {offlineCount > 0 && (
-                  <circle
-                    cx="50" cy="50" r={radius}
-                    fill="none" stroke="#94a3b8"
-                    strokeWidth="12"
-                    strokeDasharray={`${Math.max(0, offlineArc - gap)} ${circumference - Math.max(0, offlineArc - gap)}`}
-                    strokeDashoffset={`${-(onlineArc)}`}
-                    strokeLinecap="round"
-                  />
-                )}
-                {errorCount > 0 && (
-                  <circle
-                    cx="50" cy="50" r={radius}
-                    fill="none" stroke="#ef4444"
-                    strokeWidth="12"
-                    strokeDasharray={`${Math.max(0, errorArc - gap)} ${circumference - Math.max(0, errorArc - gap)}`}
-                    strokeDashoffset={`${-(onlineArc + offlineArc)}`}
-                    strokeLinecap="round"
-                  />
-                )}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-xl font-bold text-surface-900 leading-none tabular-nums">
-                  {onlinePct}%
-                </span>
-              </div>
-            </div>
-            <div className="text-[11px] font-semibold text-surface-400 uppercase tracking-widest">
-              Device Health
-            </div>
-            <div className="flex items-center gap-3 mt-1.5">
-              <span className="flex items-center gap-1 text-[11px] text-surface-500">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{onlineCount}
-              </span>
-              <span className="flex items-center gap-1 text-[11px] text-surface-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-surface-300" />{offlineCount}
-              </span>
-              {errorCount > 0 && (
-                <span className="flex items-center gap-1 text-[11px] text-red-500 font-medium">
-                  <span className="h-1.5 w-1.5 rounded-full bg-red-500" />{errorCount}
-                </span>
-              )}
-            </div>
-          </div>
-        </button>
-      </motion.div>
-
-      {/* ============================================================= */}
-      {/* Two panels — Needs Attention + Recent Activity                 */}
-      {/* ============================================================= */}
-      <motion.div variants={fadeInUp} className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-        {/* ── Needs Attention ── */}
-        <div className="bryzos-card rounded-3xl overflow-hidden">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)]">
-            <div className="flex items-center gap-2.5">
-              <h2 className="font-bold text-surface-900 text-lg leading-tight">
-                Needs Attention
-              </h2>
-              {(attentionDevices.length + (unassignedDevices > 0 ? 1 : 0)) > 0 && (
-                <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-full">
-                  {attentionDevices.length + (unassignedDevices > 0 ? 1 : 0)}
-                </span>
-              )}
-            </div>
-            <Link
-              to="/devices"
-              className="text-[11px] font-semibold text-surface-400 hover:text-surface-700 uppercase tracking-widest transition-colors"
-            >
-              View all
-            </Link>
+            className="grid sm"
+            style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px 18px', marginTop: 12 }}
+          >
+            <span className="row" style={{ gap: 6 }}>
+              <StatusDot status="online" /> Online <b style={{ marginLeft: 'auto' }}>{onlineCount}</b>
+            </span>
+            <span className="row" style={{ gap: 6 }}>
+              <StatusDot status="error" /> Error <b style={{ marginLeft: 'auto' }}>{errorCount}</b>
+            </span>
+            <span className="row" style={{ gap: 6 }}>
+              <StatusDot status="offline" /> Offline <b style={{ marginLeft: 'auto' }}>{offlineCount}</b>
+            </span>
           </div>
 
-          {attentionDevices.length === 0 && unassignedDevices === 0 ? (
-            <div className="flex items-center gap-3 px-6 py-8">
-              <div className="h-8 w-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              </div>
-              <span className="text-sm text-surface-500">All devices healthy</span>
+          <div className="lbl" style={{ margin: '14px 0 6px' }}>
+            Fleet averages
+          </div>
+          {ov && (ov.avg_cpu !== null || ov.avg_mem !== null || ov.avg_temp !== null) ? (
+            <div className="grid sm" style={{ gap: 6 }}>
+              <Meter label="CPU" value={ov.avg_cpu} pct={ov.avg_cpu} unit="%" warnAt={70} badAt={90} />
+              <Meter label="Memory" value={ov.avg_mem} pct={ov.avg_mem} unit="%" warnAt={80} badAt={92} />
+              {/* Temperature is not a percentage. The bar is scaled against an 80 °C
+                  ceiling so it stays readable, while the printed figure stays in °C.
+                  50 °C is the same "running hot" line the server's analytics use. */}
+              <Meter
+                label="Temperature"
+                value={ov.avg_temp}
+                pct={ov.avg_temp === null ? null : (ov.avg_temp / 80) * 100}
+                unit="°C"
+                warnAt={62.5}
+                badAt={87.5}
+              />
             </div>
           ) : (
-            <div className="divide-y divide-[var(--glass-border)]">
+            <div className="sm t2">No health data reported yet.</div>
+          )}
+        </Card>
+
+        <Card
+          title="Usage trends"
+          action={canSeeAnalytics ? <Link to="/analytics" className="sm t2">Analytics →</Link> : undefined}
+        >
+          <div className="lbl" style={{ marginBottom: 6 }}>
+            Visitors by hour
+          </div>
+          {/* An all-zero series would draw a bare axis with nothing above it,
+              which reads as a broken chart rather than an empty one. */}
+          {ov && ov.hourly.some((v) => v > 0) ? (
+            <HourlyBars values={ov.hourly} />
+          ) : (
+            <div className="sm t2">No visitors recorded in this window.</div>
+          )}
+
+          <div className="lbl" style={{ margin: '14px 0 6px' }}>
+            Top devices this {grain}
+          </div>
+          {topDevices.length > 0 ? (
+            topDevices.map((t, i) => (
+              <div
+                key={t.code}
+                className="row sm"
+                style={{ justifyContent: 'space-between', padding: '2px 0' }}
+              >
+                <span>
+                  {i + 1}. {t.name}
+                </span>
+                <b>{t.visitors.toLocaleString()}</b>
+              </div>
+            ))
+          ) : (
+            <div className="sm t2">No interactions recorded in this window.</div>
+          )}
+        </Card>
+
+        <Card title="Latest alerts" action={<Link to="/alerts" className="sm t2">All →</Link>}>
+          {alerts.length === 0 ? (
+            <div className="sm t2" style={{ padding: '6px 0' }}>
+              No open alerts. The exhibition is quiet.
+            </div>
+          ) : (
+            alerts.slice(0, 4).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className="list-row"
+                onClick={() => navigate('/alerts')}
+              >
+                <span
+                  className={`badge ${a.severity === 'critical' || a.severity === 'high' ? 'bad' : 'warn'}`}
+                >
+                  {a.severity}
+                </span>
+                <span className="ell" title={a.message}>
+                  {a.message}
+                </span>
+              </button>
+            ))
+          )}
+
+          <div className="lbl" style={{ margin: '14px 0 6px' }}>
+            Busiest zones
+          </div>
+          {ov && ov.heatmap.length > 0 ? (
+            [...ov.heatmap]
+              .sort((a, b) => b.visitors - a.visitors)
+              .slice(0, 5)
+              .map((z) => (
+                <div key={z.zone} style={{ marginBottom: 4 }}>
+                  <div className="row xs" style={{ justifyContent: 'space-between' }}>
+                    <span>{z.zone}</span>
+                    <b>{z.visitors.toLocaleString()}</b>
+                  </div>
+                  <div className="bar">
+                    <i style={{ width: `${(z.visitors / maxZone) * 100}%`, background: 'var(--info)' }} />
+                  </div>
+                </div>
+              ))
+          ) : (
+            <div className="sm t2">No zones defined.</div>
+          )}
+        </Card>
+      </div>
+
+      <div
+        className="grid"
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', alignItems: 'start' }}
+      >
+        <Card
+          title={
+            <div className="row" style={{ gap: 8 }}>
+              <h2>Needs attention</h2>
+              {attentionCount > 0 && <span className="badge warn">{attentionCount}</span>}
+            </div>
+          }
+          action={<Link to="/devices" className="sm t2">Devices →</Link>}
+        >
+          {attentionCount === 0 ? (
+            <div className="row sm t2" style={{ gap: 8, padding: '6px 0' }}>
+              <StatusDot status="online" /> Every device is online and assigned.
+            </div>
+          ) : (
+            <div className="grid" style={{ gap: 0 }}>
               {attentionDevices.map((device) => (
                 <button
                   key={device.id}
+                  type="button"
+                  className="list-row"
                   onClick={() => navigate(`/devices/${device.id}`)}
-                  className="flex items-center gap-3.5 px-6 py-3.5 w-full text-left hover:bg-[var(--glass-bg-hover)] transition-colors group"
                 >
-                  <div className={clsx(
-                    'relative h-9 w-9 rounded-xl flex items-center justify-center shrink-0',
-                    device.status === 'error' ? 'bg-red-100' : 'bg-surface-100'
-                  )}>
-                    <Monitor className={clsx(
-                      'h-4 w-4',
-                      device.status === 'error' ? 'text-red-500' : 'text-surface-400'
-                    )} />
-                    {device.status === 'error' && (
-                      <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-500 border-2 border-white dark:border-surface-200" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-surface-900 truncate">
-                      {device.display_name}
-                    </div>
-                    <div className="text-[11px] text-surface-400 mt-0.5">
-                      {device.status === 'error' ? 'Error state' : 'Offline'}
-                    </div>
-                  </div>
-                  <span className={clsx(
-                    'text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0',
-                    device.status === 'error'
-                      ? 'bg-red-100 text-red-600'
-                      : 'bg-surface-100 text-surface-500'
-                  )}>
-                    {device.status.toUpperCase()}
+                  <StatusDot status={device.status} />
+                  <span className="ell">{device.display_name}</span>
+                  <span className={`badge ${device.status === 'error' ? 'warn' : 'bad'}`}>
+                    {statusLabel(device.status)}
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-surface-300 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </button>
               ))}
 
               {unassignedDevices > 0 && (
-                <button
-                  onClick={() => navigate('/devices')}
-                  className="flex items-center gap-3.5 px-6 py-3.5 w-full text-left hover:bg-[var(--glass-bg-hover)] transition-colors group"
-                >
-                  <div className="h-9 w-9 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
-                    <Monitor className="h-4 w-4 text-amber-500" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-sm font-semibold text-surface-900">
-                      {unassignedDevices} unassigned
-                    </div>
-                    <div className="text-[11px] text-surface-400 mt-0.5">No app assigned</div>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-600 shrink-0">
-                    ASSIGN
+                <button type="button" className="list-row" onClick={() => navigate('/devices')}>
+                  <StatusDot status="unavailable" />
+                  <span className="ell">
+                    {unassignedDevices} device{unassignedDevices > 1 ? 's' : ''} with no app assigned
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-surface-300 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <span className="badge muted">Assign</span>
                 </button>
               )}
             </div>
           )}
-        </div>
+        </Card>
 
-        {/* ── Recent Activity ── */}
-        <div className="bryzos-card rounded-3xl overflow-hidden">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--glass-border)]">
-            <h2 className="font-bold text-surface-900 text-lg leading-tight">
-              Recent Activity
-            </h2>
-            <Link
-              to="/logs"
-              className="text-[11px] font-semibold text-surface-400 hover:text-surface-700 uppercase tracking-widest transition-colors"
-            >
-              See all
-            </Link>
-          </div>
-
+        <Card title="Recent activity" action={<Link to="/logs" className="sm t2">Logs →</Link>}>
           {recentLogs.length === 0 ? (
-            <div className="flex items-center gap-3 px-6 py-8">
-              <div className="h-8 w-8 rounded-full bg-surface-100 flex items-center justify-center shrink-0">
-                <Zap className="h-4 w-4 text-surface-300" />
-              </div>
-              <span className="text-sm text-surface-400">No recent activity</span>
+            <div className="sm t2" style={{ padding: '6px 0' }}>
+              Nothing has changed since yesterday.
             </div>
           ) : (
-            <div className="divide-y divide-[var(--glass-border)]">
-              {recentLogs.slice(0, 6).map((entry, idx) => {
-                const meta = getActionMeta(entry.action);
-                const ActionIcon = meta.icon;
-                return (
-                  <motion.div
-                    key={entry.id}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: idx * 0.04, duration: 0.3, ease: 'easeOut' }}
-                    className="flex items-center gap-3.5 px-6 py-3.5 hover:bg-[var(--glass-bg-hover)] transition-colors"
-                  >
-                    <div className={clsx(
-                      'h-8 w-8 rounded-lg flex items-center justify-center shrink-0',
-                      meta.bg
-                    )}>
-                      <ActionIcon className={clsx('h-3.5 w-3.5', meta.iconColor)} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm text-surface-700 truncate">
-                        <span className="font-semibold text-surface-900">
-                          {entry.user_name ?? 'System'}
-                        </span>{' '}
-                        <span className="text-surface-600">{entry.action}</span>
-                        {entry.entity_type && (
-                          <span className="text-surface-400 ml-1 text-xs">{entry.entity_type}</span>
-                        )}
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-surface-400 shrink-0 font-mono tabular-nums">
-                      {formatRelativeTime(entry.created_at)}
-                    </span>
-                  </motion.div>
-                );
-              })}
-            </div>
+            recentLogs.slice(0, 6).map((entry) => {
+              const Icon = actionIcon(entry.action);
+              return (
+                <div key={entry.id} className="list-row">
+                  <Icon className="h-4 w-4 t2" style={{ flexShrink: 0 }} />
+                  <span className="ell">
+                    <b>{entry.user_name ?? 'System'}</b> {entry.action}
+                    {entry.entity_type && <span className="t3"> {entry.entity_type}</span>}
+                  </span>
+                  <span className="xs t3 mono" style={{ flexShrink: 0 }}>
+                    {formatRelativeTime(entry.created_at)}
+                  </span>
+                </div>
+              );
+            })
           )}
+        </Card>
+      </div>
+
+      <div>
+        <div className="lbl" style={{ marginBottom: 10 }}>
+          Jump to
         </div>
-      </motion.div>
-    </motion.div>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+          {JUMP.map((j) => {
+            const Icon = j.icon;
+            return (
+              <Link key={j.to} to={j.to} className="card row jump-tile" style={{ gap: 12 }}>
+                <Icon className="h-5 w-5" />
+                <b>{j.label}</b>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
+/**
+ * Stacked proportion bar over the three connectivity states this system has.
+ * Offline is red and error amber, per the shape-and-hue scheme in Status.tsx:
+ * a dark screen in front of a visitor outranks an agent that is up and complaining.
+ */
+function HealthBar({ online, error, offline }: { online: number; error: number; offline: number }) {
+  const total = Math.max(1, online + error + offline);
+  const seg = (n: number, c: string) => (
+    <i style={{ height: '100%', width: `${(n / total) * 100}%`, background: c, float: 'left' }} />
+  );
+  return (
+    <div className="bar" style={{ height: 12 }}>
+      {seg(online, 'var(--ok)')}
+      {seg(error, 'var(--warn)')}
+      {seg(offline, 'var(--bad)')}
+    </div>
+  );
+}
 
-function OverviewCard({
-  icon,
+/** Labelled proportion bar that colours itself once it crosses a threshold. */
+function Meter({
   label,
   value,
-  detail,
-  detailColor,
-  accentColor,
-  onClick,
-  extra,
+  pct,
+  unit,
+  warnAt,
+  badAt,
 }: {
-  icon: React.ReactNode;
   label: string;
-  value: number;
-  detail?: string;
-  detailColor?: string;
-  accentColor: string;
-  onClick?: () => void;
-  extra?: React.ReactNode;
+  value: number | null;
+  /** 0-100. Separate from `value` so a °C reading can be plotted against a ceiling. */
+  pct: number | null;
+  unit: string;
+  warnAt: number;
+  badAt: number;
 }) {
+  if (value === null || pct === null) return null;
+  const w = Math.max(0, Math.min(100, pct));
+  const color = w >= badAt ? 'var(--bad)' : w >= warnAt ? 'var(--warn)' : 'var(--ok)';
   return (
-    <button
-      onClick={onClick}
-      className="bryzos-card rounded-2xl overflow-hidden flex flex-col text-left w-full hover:shadow-md transition-all duration-200 group"
-    >
-      {/* Colored top accent bar */}
-      <div className="h-[3px] w-full shrink-0" style={{ background: accentColor }} />
-      <div className="p-5 flex items-start gap-4 flex-1">
-        <div
-          className="h-11 w-11 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-          style={{ background: `${accentColor}16` }}
-        >
-          {icon}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-3xl font-bold text-surface-900 tracking-tight leading-none tabular-nums">
-            {value}
-          </div>
-          <div className="text-[11px] text-surface-400 font-semibold uppercase tracking-widest mt-1 leading-none">
-            {label}
-          </div>
-          {extra ?? (
-            detail ? (
-              <div className={clsx('text-xs mt-2', detailColor || 'text-surface-400')}>
-                {detail}
-              </div>
-            ) : null
-          )}
-        </div>
+    <div>
+      <div className="row sm" style={{ justifyContent: 'space-between' }}>
+        <span>{label}</span>
+        <b>
+          {value}
+          {unit}
+        </b>
       </div>
-    </button>
+      <div className="bar" style={{ marginTop: 3 }}>
+        <i style={{ width: `${w}%`, background: color }} />
+      </div>
+    </div>
+  );
+}
+
+/** Visitors per hour of the site's local day. */
+function HourlyBars({ values }: { values: number[] }) {
+  const max = Math.max(...values, 1);
+  return (
+    <svg viewBox={`0 0 ${Math.max(values.length, 1) * 10} 56`} style={{ width: '100%' }} role="img" aria-label="Visitors by hour of day">
+      {values.map((v, i) => (
+        <rect
+          key={i}
+          x={i * 10 + 1.5}
+          y={46 - (v / max) * 42}
+          width={7}
+          height={(v / max) * 42}
+          rx={1}
+          fill="var(--info)"
+        >
+          <title>{`${String(i).padStart(2, '0')}:00 — ${v}`}</title>
+        </rect>
+      ))}
+      {values.map(
+        (_, i) =>
+          i % 3 === 0 && (
+            <text key={i} x={i * 10 + 5} y={54} fontSize={5} textAnchor="middle" fill="var(--text-2)">
+              {i}
+            </text>
+          )
+      )}
+    </svg>
   );
 }

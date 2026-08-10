@@ -11,6 +11,7 @@ import { usePlaylist } from '@/hooks/usePlaylist';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
+import { useInteractionTelemetry } from '@/hooks/useInteractionTelemetry';
 import { getMediaType } from '@/lib/mediaType';
 import { wipro } from '@/lib/wiproTheme';
 import type { MediaExplorerConfig, PlaylistItem } from '@/lib/types';
@@ -68,8 +69,12 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   useAppShell();
   const config = props.config;
   const backgroundColor = config.backgroundColor || '#fff';
+  const track = useInteractionTelemetry();
 
   const [mode, setMode] = useState<Mode>('attract');
+  // Mirrors `mode` for callbacks that must read it without re-subscribing.
+  const modeRef = useRef<Mode>('attract');
+  modeRef.current = mode;
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [cycle, setCycle] = useState(0); // bumps on auto-advance to restart same/looping media
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -186,9 +191,14 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   // ─── Mode transitions ─────────────────────────────────────────
   // Any touch wakes BROWSE; the idle hook's global listeners reset the timer.
   const wake = useCallback(() => {
+    // Only the attract -> browse transition is a wake. Reporting every touch
+    // here would double-count the strip taps and Home below. Read through a ref
+    // rather than emitting inside the setMode updater — React may invoke that
+    // updater twice, which would send the event twice.
+    if (modeRef.current === 'attract') track('screensaver-wake');
     setMode((m) => (m === 'reading' ? m : 'browse'));
     idle.resetInactivityTimer();
-  }, [idle]);
+  }, [idle, track]);
 
   // 30s of no interaction → back to the attract loop (full, un-filtered).
   useEffect(() => {
@@ -216,14 +226,18 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   // opens the splitscreen reader.
   const handleStripTap = useCallback((index: number) => {
     if (index >= filteredItems.length) {
-      setReadingDocIndex(index - filteredItems.length);
+      const docIndex = index - filteredItems.length;
+      setReadingDocIndex(docIndex);
       setMode('reading');
+      // Opening a document is the deeper engagement, so it gets its own event.
+      track('poi-open', { target: `document-${docIndex + 1}` });
     } else {
       const it = browseItems[index];
       if (it) setCurrentId(it.id);
+      track('navigate', { target: `media-${index + 1}` });
     }
     idle.resetInactivityTimer();
-  }, [filteredItems.length, browseItems, idle]);
+  }, [filteredItems.length, browseItems, idle, track]);
 
   const handleActivity = useCallback(() => {
     idle.resetInactivityTimer();
@@ -233,10 +247,11 @@ function MediaBrowserTemplate(props: MediaBrowserTemplateProps) {
   // place the 30s inactivity timeout lands on (filter cleared with it). Touching
   // the screen again brings the strip straight back.
   const goHome = useCallback(() => {
+    track('navigate', { target: 'home' });
     setMode('attract');
     setSelectedCategory(null);
     idle.resetInactivityTimer();
-  }, [idle]);
+  }, [idle, track]);
 
   // ─── Heartbeat ────────────────────────────────────────────────
   const offHoursIdle =

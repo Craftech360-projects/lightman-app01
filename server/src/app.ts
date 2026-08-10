@@ -36,6 +36,8 @@ import dbTransferRoutes from './routes/dbTransfer.js';
 import ipPortfolioRoutes from './routes/ipPortfolio.js';
 import receptionRoutes from './routes/reception.js';
 import audioRoutes, { firmwareRouter } from './routes/audio.js';
+import analyticsRoutes from './routes/analytics.js';
+import engagementRoutes from './routes/engagement.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -374,6 +376,8 @@ export function createApp(): express.Application {
   app.use('/api/devices', agentCommandsRoutes);
   app.use('/api/devices', deviceLogsRoutes);
   app.use('/api/audio', audioRoutes);
+  app.use('/api/analytics', analyticsRoutes);
+  app.use('/api/engagement', engagementRoutes);
   // Device-facing firmware download (ESP32 OTA pulls /firmware/<variant>-<ver>.bin)
   app.use('/firmware', firmwareRouter);
   app.use(receptionRoutes);

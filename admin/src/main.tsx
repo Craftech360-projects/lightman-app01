@@ -1,14 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { initTheme } from './stores/theme';
 import './index.css';
 
-// Initialize theme before render to avoid flash
-const savedTheme = localStorage.getItem('lightman_theme') || 'light';
-document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+// Applies the stored theme to <html> before first paint, so a dark-mode user
+// never sees a flash of light. Must stay above createRoot.
+initTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary variant="app">
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );

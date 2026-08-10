@@ -10,12 +10,14 @@ import { Spinner } from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { Chip, SearchInput, TableCard } from '../components/ui/Controls';
+import { StatusBadge, StatusDot } from '../components/ui/Status';
+import { STATUS_LABEL } from '../lib/status';
 import { DeviceSyncBadge } from '../components/DeviceSyncBadge';
 import { useDeviceSyncTracking } from '../hooks/useDeviceSyncTracking';
 import type { Device } from '../lib/types';
 import { useDeviceSyncStore } from '../stores/deviceSync';
 import {
-  Search,
   Monitor,
   Plus,
   X,
@@ -26,25 +28,11 @@ import {
   Cpu,
   Terminal,
   Trash2,
-  Pencil,
 } from 'lucide-react';
 
-// Status configuration
-const STATUS_CONFIG: Record<Device['status'], { dot: string; bg: string; text: string; label: string }> = {
-  online: { dot: 'bg-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-600', label: 'Active' },
-  error: { dot: 'bg-red-400', bg: 'bg-red-50', text: 'text-red-600', label: 'Error' },
-  offline: { dot: 'bg-surface-300', bg: 'bg-surface-100', text: 'text-surface-500', label: 'Down' },
-};
-
-function StatusDot({ status }: { status: Device['status'] }) {
-  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.offline;
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium ${cfg.bg} ${cfg.text}`}>
-      <span className={`h-2 w-2 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
-  );
-}
+/** The three connectivity states, as filter chips. Each carries its StatusDot,
+ *  so the filter reads by shape and not by hue alone. */
+const STATUS_CHIPS: Array<Device['status']> = ['online', 'offline', 'error'];
 
 function formatHeartbeat(ts: string | null): string {
   if (!ts) return 'Never';
@@ -240,11 +228,11 @@ export function DeviceListPage() {
   // No site selected
   if (!activeSiteId) {
     return (
-      <div>
-        <h1 className="font-bold text-surface-900 mb-4" style={{ fontSize: '32px' }}>Devices</h1>
+      <div className="grid">
+        <h1>Devices</h1>
         <EmptyState
           icon={Monitor}
-          title="No Site Selected"
+          title="No site selected"
           description="Please select a site from the header to view devices."
         />
       </div>
@@ -252,72 +240,59 @@ export function DeviceListPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="grid">
       {/* Header */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1 className="font-bold text-surface-900 leading-tight" style={{ fontSize: '32px' }}>Devices</h1>
+          <h1>Devices</h1>
           {!isLoading && devices.length > 0 && (
-            <p className="text-sm text-surface-500 mt-1">
+            <div className="sm t2" style={{ marginTop: 2 }}>
               {devices.length} total &middot; {onlineCount} online
-              {errorCount > 0 && <span className="text-red-500"> &middot; {errorCount} error</span>}
-              {selected.size > 0 && <span className="text-primary-600 font-medium"> &middot; {selected.size} selected</span>}
-            </p>
+              {errorCount > 0 && <span style={{ color: 'var(--warn)' }}> &middot; {errorCount} error</span>}
+              {selected.size > 0 && <span style={{ color: 'var(--text)', fontWeight: 500 }}> &middot; {selected.size} selected</span>}
+            </div>
           )}
         </div>
-        <Button onClick={() => navigate('/devices/new')} className="h-11 px-6 rounded-xl text-base font-semibold">
-          <Plus className="h-5 w-5" />
-          Add Device
+        <Button onClick={() => navigate('/devices/new')}>
+          <Plus />
+          Add device
         </Button>
       </div>
 
-      {/* Search + Filters */}
+      {/* Search + filters */}
       {!isLoading && devices.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-surface-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-11 w-full pl-11 pr-10 rounded-xl border border-surface-200 bg-white text-base text-surface-800 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
-              placeholder="Search devices..."
-            />
-            {search && (
-              <button onClick={() => setSearch('')} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-600">
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search devices…"
+            style={{ flex: '1 1 240px', minWidth: 180, maxWidth: 420 }}
+          />
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-11 px-3.5 rounded-xl border border-surface-200 bg-white text-base text-surface-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
-          >
-            <option value="">All Status</option>
-            <option value="online">Online</option>
-            <option value="offline">Offline</option>
-            <option value="error">Error</option>
-          </select>
+          {STATUS_CHIPS.map((s) => (
+            <Chip key={s} on={statusFilter === s} onClick={() => setStatusFilter(statusFilter === s ? '' : s)}>
+              <StatusDot status={s} />
+              {STATUS_LABEL[s]}
+            </Chip>
+          ))}
 
+          {/* Open-ended set derived from the data, so a select rather than chips. */}
           <select
+            className="input"
+            style={{ width: 'auto' }}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="h-11 px-3.5 rounded-xl border border-surface-200 bg-white text-base text-surface-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all"
+            aria-label="Filter by type"
           >
-            <option value="">All Types</option>
+            <option value="">All types</option>
             {deviceTypes.map((t) => (
               <option key={t} value={t}>{t}</option>
             ))}
           </select>
 
           {hasActiveFilters && (
-            <button
-              onClick={clearFilters}
-              className="h-11 px-4 inline-flex items-center gap-1.5 rounded-xl text-sm text-surface-500 hover:text-surface-700 hover:bg-surface-100 transition-all"
-            >
-              <X className="h-4 w-4" />
+            <button className="btn sm" onClick={clearFilters}>
+              <X />
               Clear
             </button>
           )}
@@ -326,91 +301,74 @@ export function DeviceListPage() {
 
       {/* Bulk actions bar */}
       {selected.size > 0 && (
-        <div className="rounded-xl border border-primary-200 bg-primary-50/50 px-5 py-3 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-primary-700 mr-2">{selected.size} selected</span>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setBulkPowerConfirm({ action: 'power_on', label: 'Power On' })}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
-            >
-              <Power className="h-4 w-4 text-emerald-500" />
-              Power On
-            </button>
-            <button
-              onClick={() => setBulkPowerConfirm({ action: 'power_off', label: 'Power Off' })}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
-            >
-              <PowerOff className="h-4 w-4 text-red-500" />
-              Power Off
-            </button>
-            <button
-              onClick={() => setBulkPowerConfirm({ action: 'restart', label: 'Restart' })}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
-            >
-              <RotateCcw className="h-4 w-4 text-amber-500" />
-              Restart
-            </button>
+        <div className="card row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span className="sm"><b>{selected.size} selected</b></span>
 
-            <div className="w-px h-6 bg-surface-200 mx-1" />
+          <button className="btn sm" disabled={bulkLoading} onClick={() => setBulkPowerConfirm({ action: 'power_on', label: 'Power On' })}>
+            <Power />
+            Power On
+          </button>
+          <button className="btn sm" disabled={bulkLoading} onClick={() => setBulkPowerConfirm({ action: 'power_off', label: 'Power Off' })}>
+            <PowerOff />
+            Power Off
+          </button>
+          <button className="btn sm" disabled={bulkLoading} onClick={() => setBulkPowerConfirm({ action: 'restart', label: 'Restart' })}>
+            <RotateCcw />
+            Restart
+          </button>
 
-            <button
-              onClick={() => setBulkAgentConfirm({ command: 'system:reboot', label: 'Reboot' })}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
-              title="Send reboot command to selected agents"
-            >
-              <Cpu className="h-4 w-4 text-sky-500" />
-              Reboot
-            </button>
-            <button
-              onClick={() => bulkAgentAction('kiosk:restart', 'Restart Browser')}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
-              title="Restart browser on selected agents"
-            >
-              <Terminal className="h-4 w-4 text-pink-500" />
-              Browser
-            </button>
-            <button
-              onClick={() => bulkAgentAction('kiosk:screenshot', 'Screenshot')}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-surface-200 bg-white text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50 transition-all"
-              title="Capture screenshots from selected agents"
-            >
-              <Camera className="h-4 w-4 text-teal-500" />
-              Screenshot
-            </button>
+          <span style={{ width: 1, height: 18, background: 'var(--border)' }} />
 
-            <div className="w-px h-6 bg-surface-200 mx-1" />
+          <button
+            className="btn sm"
+            disabled={bulkLoading}
+            onClick={() => setBulkAgentConfirm({ command: 'system:reboot', label: 'Reboot' })}
+            title="Send reboot command to selected agents"
+          >
+            <Cpu />
+            Reboot
+          </button>
+          <button
+            className="btn sm"
+            disabled={bulkLoading}
+            onClick={() => bulkAgentAction('kiosk:restart', 'Restart Browser')}
+            title="Restart browser on selected agents"
+          >
+            <Terminal />
+            Browser
+          </button>
+          <button
+            className="btn sm"
+            disabled={bulkLoading}
+            onClick={() => bulkAgentAction('kiosk:screenshot', 'Screenshot')}
+            title="Capture screenshots from selected agents"
+          >
+            <Camera />
+            Screenshot
+          </button>
 
-            <button
-              onClick={() => setBulkDeleteConfirm(true)}
-              disabled={bulkLoading}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white text-sm font-medium text-red-500 hover:bg-red-50 disabled:opacity-50 transition-all"
-              title="Delete selected devices"
-            >
-              <Trash2 className="h-4 w-4" />
-              Delete
-            </button>
-          </div>
+          <span style={{ width: 1, height: 18, background: 'var(--border)' }} />
+
+          <button
+            className="btn sm danger"
+            disabled={bulkLoading}
+            onClick={() => setBulkDeleteConfirm(true)}
+            title="Delete selected devices"
+          >
+            <Trash2 />
+            Delete
+          </button>
         </div>
       )}
 
       {/* Loading */}
-      {isLoading && (
-        <div className="flex items-center justify-center py-20">
-          <Spinner size="lg" className="text-surface-400" />
-        </div>
-      )}
+      {isLoading && <Spinner size="lg" label="Loading devices" />}
 
       {/* Empty state */}
       {!isLoading && filtered.length === 0 && (
         <EmptyState
           icon={Monitor}
-          title={hasActiveFilters ? 'No Matching Devices' : 'No Devices'}
+          title={hasActiveFilters ? 'No matching devices' : 'No devices'}
           description={
             hasActiveFilters
               ? 'Try adjusting your search or filters.'
@@ -418,10 +376,7 @@ export function DeviceListPage() {
           }
           action={
             hasActiveFilters ? (
-              <button
-                onClick={clearFilters}
-                className="h-10 px-5 rounded-xl border border-surface-200 text-sm text-surface-600 hover:bg-surface-50"
-              >
+              <button className="btn" onClick={clearFilters}>
                 Clear filters
               </button>
             ) : undefined
@@ -429,137 +384,95 @@ export function DeviceListPage() {
         />
       )}
 
-      {/* Data table */}
+      {/* Data table — all nine columns kept, including the ones Curato drops. */}
       {!isLoading && filtered.length > 0 && (
-        <div className="rounded-2xl bg-white border border-surface-200 overflow-hidden shadow-sm">
-          <table className="w-full">
-            <thead className="bg-surface-50 border-b border-surface-200">
-              <tr>
-                <th className="w-12 px-4 py-3">
+        <TableCard>
+          <thead>
+            <tr>
+              <th style={{ width: 38 }}>
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someSelected;
+                  }}
+                  onChange={toggleAll}
+                  aria-label="Select all devices"
+                  style={{ cursor: 'pointer' }}
+                />
+              </th>
+              <th style={{ width: 100 }}>Status</th>
+              <th>Name</th>
+              <th className="hidden md:table-cell">App</th>
+              <th>Type</th>
+              <th className="hidden md:table-cell" style={{ width: 120 }}>System</th>
+              <th className="hidden lg:table-cell">IP address</th>
+              <th className="hidden sm:table-cell">Last seen</th>
+              <th style={{ width: 52 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((device) => (
+              <tr key={device.id} className="click" onClick={() => navigate(`/devices/${device.id}`)}>
+                <td onClick={(e) => e.stopPropagation()}>
                   <input
                     type="checkbox"
-                    checked={allSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = someSelected;
-                    }}
-                    onChange={toggleAll}
-                    className="h-4 w-4 rounded border-surface-300 cursor-pointer"
+                    checked={selected.has(device.id)}
+                    onChange={() => toggleOne(device.id)}
+                    aria-label={`Select ${device.display_name}`}
+                    style={{ cursor: 'pointer' }}
                   />
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider w-[100px]">
-                  Display
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider">
-                  Name
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden md:table-cell">
-                  App
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider">
-                  Type
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden md:table-cell w-[120px]">
-                  System
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden lg:table-cell">
-                  IP Address
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-surface-500 uppercase tracking-wider hidden sm:table-cell">
-                  Last Seen
-                </th>
-                <th className="w-12 px-4 py-3" />
+                </td>
+                <td>
+                  <StatusBadge status={device.status} />
+                </td>
+                <td>
+                  <b>{device.display_name}</b>
+                  {device.app_id && (
+                    <div style={{ marginTop: 3 }}>
+                      <DeviceSyncBadge status={deviceSyncStatuses[device.id]} />
+                    </div>
+                  )}
+                </td>
+                <td className="hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+                  {device.app_id ? (
+                    <button className="btn sm" onClick={() => navigate(`/apps/${device.app_id}`)}>
+                      {device.app_name || 'View app'}
+                    </button>
+                  ) : (
+                    <span className="t2">—</span>
+                  )}
+                </td>
+                <td className="t3 capitalize">{device.type}</td>
+                <td className="hidden md:table-cell">
+                  <StatusBadge status={device.agent_connected ? 'online' : 'offline'} />
+                </td>
+                <td className="sm t2 hidden lg:table-cell mono">{device.ip_address || '—'}</td>
+                <td className="sm t2 hidden sm:table-cell">{formatHeartbeat(device.last_seen)}</td>
+                {/* Delete appears once the row is selected rather than on hover.
+                    The old opacity-0/group-hover pair left it invisible to
+                    keyboard and touch; the checkbox is the discoverable step. */}
+                <td onClick={(e) => e.stopPropagation()}>
+                  {selected.has(device.id) && (
+                    <button
+                      className="btn sm danger"
+                      onClick={() => setDeleteTarget(device)}
+                      aria-label={`Delete ${device.display_name}`}
+                      title="Delete device"
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-100">
-              {filtered.map((device) => (
-                <tr
-                  key={device.id}
-                  onClick={() => navigate(`/devices/${device.id}`)}
-                  className="hover:bg-surface-50 transition-colors cursor-pointer group"
-                >
-                  <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(device.id)}
-                      onChange={() => toggleOne(device.id)}
-                      className="h-4 w-4 rounded border-surface-300 cursor-pointer"
-                    />
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <StatusDot status={device.status} />
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <div className="text-base font-semibold text-surface-900 group-hover:text-primary-600 transition-colors">
-                      {device.display_name}
-                    </div>
-                    {device.app_id && (
-                      <div className="mt-1">
-                        <DeviceSyncBadge status={deviceSyncStatuses[device.id]} />
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
-                    {device.app_id ? (
-                      <button
-                        onClick={() => navigate(`/apps/${device.app_id}`)}
-                        className="text-base text-primary-600 hover:text-primary-700 hover:underline"
-                      >
-                        {device.app_name || 'View app'}
-                      </button>
-                    ) : (
-                      <span className="text-base text-surface-400">--</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-base text-surface-600 capitalize">
-                    {device.type}
-                  </td>
-                  <td className="px-4 py-3.5 hidden md:table-cell">
-                    {device.agent_connected ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium bg-emerald-50 text-emerald-600">
-                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                        Online
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-sm font-medium bg-surface-100 text-surface-500">
-                        <span className="h-2 w-2 rounded-full bg-surface-300" />
-                        Offline
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-sm text-surface-500 hidden lg:table-cell font-mono tabular-nums">
-                    {device.ip_address || '--'}
-                  </td>
-                  <td className="px-4 py-3.5 text-sm text-surface-400 hidden sm:table-cell">
-                    {formatHeartbeat(device.last_seen)}
-                  </td>
-                  <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => navigate(`/devices/${device.id}`)}
-                        className="h-8 w-8 rounded-lg flex items-center justify-center text-surface-400 hover:text-primary-600 hover:bg-primary-100 transition-all"
-                        title="Edit device"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(device)}
-                        className="h-8 w-8 rounded-lg flex items-center justify-center text-surface-400 hover:text-red-500 hover:bg-red-50 transition-all"
-                        title="Delete device"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </TableCard>
       )}
 
       {/* Footer count */}
       {!isLoading && filtered.length > 0 && (
-        <div className="text-sm text-surface-400">
+        <div className="sm t2">
           Showing {filtered.length} of {devices.length} device(s)
         </div>
       )}

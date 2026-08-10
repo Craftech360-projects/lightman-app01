@@ -189,7 +189,18 @@ interface FormState {
   cron: string;
   payload: string;
   enabled: boolean;
+  /** Kept as a string so the input can be emptied while typing. */
+  staggerSeconds: string;
 }
+
+/**
+ * Default gap for a new power schedule.
+ *
+ * 5s per device is enough to spread the inrush and stop every kiosk asking the
+ * server for its config on the same tick, while keeping a whole-building wake
+ * short — ten screens are all up within a minute.
+ */
+const DEFAULT_STAGGER_SECONDS = '5';
 
 function getInitialForm(): FormState {
   return {
@@ -201,6 +212,7 @@ function getInitialForm(): FormState {
     cron: '0 9 * * *',
     payload: '',
     enabled: true,
+    staggerSeconds: DEFAULT_STAGGER_SECONDS,
   };
 }
 
@@ -214,7 +226,15 @@ function scheduleToForm(s: Schedule): FormState {
     cron: s.cron_expression,
     payload: s.payload ? JSON.stringify(s.payload, null, 2) : '',
     enabled: s.is_enabled,
+    staggerSeconds: s.stagger_seconds ? String(s.stagger_seconds) : '',
   };
+}
+
+/** Parse the stagger input to what the API wants: a positive number, or null for "all at once". */
+function parseStagger(raw: string): number | null {
+  const n = Number(raw);
+  if (!raw.trim() || !Number.isFinite(n) || n <= 0) return null;
+  return Math.min(3600, Math.floor(n));
 }
 
 // ---------------------------------------------------------------------------
@@ -752,6 +772,28 @@ export function ScheduleEditorPage() {
   const [form, setForm] = useState<FormState>(getInitialForm);
   const [initialized, setInitialized] = useState(!isEdit);
 
+  // Only power_on / power_off walk the target list device by device, so the
+  // stagger gap only means anything for those two.
+  const isPowerAction = form.action === 'power_on' || form.action === 'power_off';
+
+  // The number an operator actually needs is not the gap but how long the whole
+  // run takes — that is what tells them whether an 8 AM wake finishes before the
+  // doors open. Only exact for device targets; a group's size isn't known here.
+  const staggerHint = useMemo(() => {
+    const gap = parseStagger(form.staggerSeconds);
+    if (!gap) return 'No gap — every device is sent the command at once.';
+    if (form.target_type !== 'device' || form.target_ids.length < 2) {
+      return `${gap}s between each device, in name order.`;
+    }
+    const totalSec = gap * (form.target_ids.length - 1);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    const span = mins > 0 ? `${mins}m${secs > 0 ? ` ${secs}s` : ''}` : `${secs}s`;
+    return `${gap}s apart, in name order — the last of ${form.target_ids.length} devices ${
+      form.action === 'power_on' ? 'comes up' : 'shuts down'
+    } ${span} after the first.`;
+  }, [form.staggerSeconds, form.target_type, form.target_ids.length, form.action]);
+
   // Fetch existing schedule for edit mode
   const { data: existing, isLoading: loadingExisting } = useQuery({
     queryKey: ['schedule', id],
@@ -848,6 +890,9 @@ export function ScheduleEditorPage() {
         action: form.action,
         cron_expression: form.cron,
         is_enabled: form.enabled,
+        // Only power actions run device-by-device, so the gap is meaningless
+        // elsewhere and is cleared rather than carried along invisibly.
+        stagger_seconds: isPowerAction ? parseStagger(form.staggerSeconds) : null,
         ...(parsedPayload ? { payload: parsedPayload } : {}),
       };
 
@@ -1039,6 +1084,30 @@ export function ScheduleEditorPage() {
                   </p>
                 )}
               </div>
+
+              {isPowerAction && (
+                <div>
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5">
+                    Stagger between devices
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={3600}
+                      step={1}
+                      value={form.staggerSeconds}
+                      onChange={(e) => updateField('staggerSeconds', e.target.value)}
+                      placeholder={DEFAULT_STAGGER_SECONDS}
+                      className="h-10 w-28 px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                    />
+                    <span className="text-sm text-surface-500">seconds</span>
+                  </div>
+                  <p className="text-xs text-surface-400 mt-1">
+                    {staggerHint}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Section: Schedule (Cron) */}

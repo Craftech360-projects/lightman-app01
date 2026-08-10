@@ -1,25 +1,12 @@
 import clsx from 'clsx';
-import { Spinner } from './Spinner';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  /** Two real sizes exist: default (34px) and sm (27px). md and lg both map to default. */
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   children: React.ReactNode;
 }
-
-const variants = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-500 shadow-sm shadow-primary-500/20',
-  secondary: 'bg-surface-100 text-surface-700 border border-surface-300 hover:bg-surface-200 shadow-sm',
-  danger: 'bg-red-600 text-white hover:bg-red-500 shadow-sm shadow-red-500/20',
-  ghost: 'text-surface-600 hover:bg-surface-100',
-};
-
-const sizes = {
-  sm: 'px-3 py-1.5 text-sm',
-  md: 'px-4 py-2 text-sm',
-  lg: 'px-6 py-3 text-base',
-};
 
 export function Button({
   variant = 'primary',
@@ -28,20 +15,29 @@ export function Button({
   children,
   className,
   disabled,
+  style,
   ...props
 }: ButtonProps) {
+  const sm = size === 'sm';
   return (
     <button
-      className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all focus:outline-none focus:ring-2 focus:ring-primary-500/30 disabled:opacity-50 disabled:pointer-events-none',
-        variants[variant],
-        sizes[size],
-        className
-      )}
+      className={clsx('btn', variant === 'primary' && 'primary', variant === 'danger' && 'danger', sm && 'sm', className)}
       disabled={disabled || loading}
+      style={variant === 'ghost' ? { border: 'none', background: 'transparent', ...style } : style}
       {...props}
     >
-      {loading && <Spinner size="sm" />}
+      {loading && (
+        <span
+          className="spin"
+          style={{
+            width: sm ? 11 : 14,
+            height: sm ? 11 : 14,
+            // .spin hardcodes border-top-color: var(--text), which is invisible
+            // on a solid primary button. Flip it to the invert pair there.
+            borderTopColor: variant === 'primary' ? 'var(--invert-text)' : 'var(--text)',
+          }}
+        />
+      )}
       {children}
     </button>
   );

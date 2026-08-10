@@ -13,9 +13,21 @@ import type { Content, Exhibition } from '../../lib/types';
 // Styles
 // ==========================================
 
-export const INPUT_CLS =
-  'h-10 w-full px-3.5 rounded-xl border border-surface-200 bg-white text-sm text-surface-800 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-400 transition-all';
-export const LABEL_CLS = 'block text-sm font-semibold text-surface-700 mb-1.5';
+/*
+ * Re-pointed at the design system's own control classes. All 20 config files
+ * import these two constants, so this is a two-line re-skin of every template
+ * form with zero structural or data-flow change.
+ *
+ * `.input` (lightman.css) owns width, padding, border, radius and focus.
+ * LABEL_CLS uses `sm t3` rather than `.lbl` deliberately: `.lbl` is the
+ * uppercase eyebrow style for section headings, and shouting ~60 form-field
+ * labels reads as an error. `sm t3` is what <Field> renders.
+ *
+ * ~14 call sites append modifiers (`${INPUT_CLS} !h-9`, `${INPUT_CLS} max-w-[130px]`).
+ * Those still apply on top.
+ */
+export const INPUT_CLS = 'input';
+export const LABEL_CLS = 'block sm t3 mb-1.5';
 
 // ==========================================
 // Shared props for all template config panels
@@ -931,9 +943,12 @@ export function ConfigPageLayout({
                 onClick={() => scrollTo(s.id)}
                 className="flex items-center gap-2.5 w-full px-4 py-2.5 text-left text-surface-500 hover:text-surface-900 hover:bg-[var(--glass-bg-hover)] transition-colors"
               >
+                {/* s.color is still accepted and still passed by every call
+                    site — it is simply no longer painted. Colour is reserved
+                    for status; a jump-nav marker is chrome. */}
                 <span
                   className="h-2 w-2 rounded-full shrink-0"
-                  style={{ background: s.color || '#94a3b8' }}
+                  style={{ background: 'var(--text-2)' }}
                 />
                 <span className="text-[13px] font-medium leading-tight">{s.title}</span>
               </button>
@@ -967,20 +982,26 @@ export function ConfigSection({
   accentColor?: string;
   children: ReactNode;
 }) {
-  const accent = accentColor || '#94a3b8';
+  // `accentColor` keeps its type and every call site keeps passing it; the
+  // per-template hue is just no longer rendered. The left rule becomes a
+  // hairline and the glyph well a neutral tint.
+  void accentColor;
+  const accent = 'var(--border-strong)';
   return (
     <div
       id={id}
-      className="bg-white rounded-2xl border border-surface-200"
-      style={{ borderLeft: `3px solid ${accent}`, scrollMarginTop: '84px' }}
+      className="card"
+      style={{ padding: 0, borderLeft: `3px solid ${accent}`, scrollMarginTop: '84px' }}
     >
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-3.5 border-b border-surface-100 bg-surface-50/60">
+        {/* The old `${accent}14` alpha-hex concat cannot take a var(), so this
+            one has to become an explicit token rather than an interpolation. */}
         <div
           className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0"
-          style={{ background: `${accent}14` }}
+          style={{ background: 'var(--surface-1)' }}
         >
-          <div className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
+          <div className="h-2.5 w-2.5 rounded-full" style={{ background: 'var(--text-2)' }} />
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-bold text-surface-900 leading-tight">{title}</h3>

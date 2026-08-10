@@ -1,13 +1,42 @@
+/*
+ * IMPORTANT: lightman.css and lightman-compat.css must stay UNLAYERED.
+ *
+ * Tailwind v4 emits all of its output (preflight, theme, utilities) inside
+ * `@layer`. Per CSS spec, unlayered rules beat layered rules regardless of
+ * specificity or source order — so importing the design system unlayered is
+ * what lets `.card` win over `bryzos-card`, `rounded-2xl` and `shadow-xl`
+ * without a single !important. Wrapping either file in @layer silently undoes
+ * the entire port, with no error and no warning. Tailwind's preflight sits
+ * harmlessly underneath.
+ *
+ * @import must precede every other rule in a CSS file, hence the ordering.
+ *
+ * FONTS — admin UI only: Cabinet Grotesk / General Sans (CLAUDE.md § Typography)
+ * are waived here by explicit decision. The admin runs the Curato-derived
+ * Inter-based monochrome system. display/ and every template keep the mandated
+ * pair; they are a separate Vite app with their own index.css and @font-face.
+ */
 @import "tailwindcss";
+@import "./styles/lightman.css";
+@import "./styles/lightman-compat.css";
 
-@font-face {
-  font-family: 'Cabinet Grotesk';
-  src: url('./assets/fonts/CabinetGrotesk-Variable.ttf') format('truetype');
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
+/*
+ * Bind Tailwind's `dark:` variant to the [data-theme] ATTRIBUTE rather than a
+ * .dark class. The design system keys its whole dark theme off
+ * [data-theme='dark'], and stores/theme.ts now sets that attribute.
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/*
+ * Tailwind's colour scales, re-pointed at the monochrome palette via
+ * lightman-compat.css. This is the block that makes the "day one reskin" work:
+ * ~2100 `surface-*`, ~385 `primary-*` and ~503 built-in palette utilities
+ * across 27 un-migrated pages all resolve to tokens without touching a call
+ * site. Retired family-by-family as pages are converted.
+ *
+ * Plain @theme, NOT @theme inline — inline bakes the light-mode value into
+ * every utility at build time and dark mode stops working for every family here.
+ */
 @theme {
   --color-primary-50: var(--theme-primary-50);
   --color-primary-100: var(--theme-primary-100);
@@ -33,228 +62,283 @@
   --color-surface-900: var(--theme-surface-900);
   --color-surface-950: var(--theme-surface-950);
 
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-info: #06b6d4;
+  --color-success: var(--ok);
+  --color-warning: var(--warn);
+  --color-danger: var(--bad);
+  --color-info: var(--info);
 
-  --font-sans: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Semantic families -> status tokens. 50-200 are light tints. */
+  --color-red-50: var(--bad-bg);
+  --color-red-100: var(--bad-bg);
+  --color-red-200: var(--bad-bg);
+  --color-red-300: var(--bad);
+  --color-red-400: var(--bad);
+  --color-red-500: var(--bad);
+  --color-red-600: var(--bad);
+  --color-red-700: var(--bad);
+  --color-red-800: var(--bad);
+  --color-red-900: var(--bad);
+  --color-red-950: var(--bad);
+  --color-rose-50: var(--bad-bg);
+  --color-rose-100: var(--bad-bg);
+  --color-rose-200: var(--bad-bg);
+  --color-rose-300: var(--bad);
+  --color-rose-400: var(--bad);
+  --color-rose-500: var(--bad);
+  --color-rose-600: var(--bad);
+  --color-rose-700: var(--bad);
+  --color-rose-800: var(--bad);
+  --color-rose-900: var(--bad);
+  --color-rose-950: var(--bad);
+  --color-pink-50: var(--bad-bg);
+  --color-pink-100: var(--bad-bg);
+  --color-pink-200: var(--bad-bg);
+  --color-pink-300: var(--bad);
+  --color-pink-400: var(--bad);
+  --color-pink-500: var(--bad);
+  --color-pink-600: var(--bad);
+  --color-pink-700: var(--bad);
+  --color-pink-800: var(--bad);
+  --color-pink-900: var(--bad);
+  --color-pink-950: var(--bad);
+  --color-emerald-50: var(--ok-bg);
+  --color-emerald-100: var(--ok-bg);
+  --color-emerald-200: var(--ok-bg);
+  --color-emerald-300: var(--ok);
+  --color-emerald-400: var(--ok);
+  --color-emerald-500: var(--ok);
+  --color-emerald-600: var(--ok);
+  --color-emerald-700: var(--ok);
+  --color-emerald-800: var(--ok);
+  --color-emerald-900: var(--ok);
+  --color-emerald-950: var(--ok);
+  --color-green-50: var(--ok-bg);
+  --color-green-100: var(--ok-bg);
+  --color-green-200: var(--ok-bg);
+  --color-green-300: var(--ok);
+  --color-green-400: var(--ok);
+  --color-green-500: var(--ok);
+  --color-green-600: var(--ok);
+  --color-green-700: var(--ok);
+  --color-green-800: var(--ok);
+  --color-green-900: var(--ok);
+  --color-green-950: var(--ok);
+  --color-teal-50: var(--ok-bg);
+  --color-teal-100: var(--ok-bg);
+  --color-teal-200: var(--ok-bg);
+  --color-teal-300: var(--ok);
+  --color-teal-400: var(--ok);
+  --color-teal-500: var(--ok);
+  --color-teal-600: var(--ok);
+  --color-teal-700: var(--ok);
+  --color-teal-800: var(--ok);
+  --color-teal-900: var(--ok);
+  --color-teal-950: var(--ok);
+  --color-lime-50: var(--ok-bg);
+  --color-lime-100: var(--ok-bg);
+  --color-lime-200: var(--ok-bg);
+  --color-lime-300: var(--ok);
+  --color-lime-400: var(--ok);
+  --color-lime-500: var(--ok);
+  --color-lime-600: var(--ok);
+  --color-lime-700: var(--ok);
+  --color-lime-800: var(--ok);
+  --color-lime-900: var(--ok);
+  --color-lime-950: var(--ok);
+  --color-amber-50: var(--warn-bg);
+  --color-amber-100: var(--warn-bg);
+  --color-amber-200: var(--warn-bg);
+  --color-amber-300: var(--warn);
+  --color-amber-400: var(--warn);
+  --color-amber-500: var(--warn);
+  --color-amber-600: var(--warn);
+  --color-amber-700: var(--warn);
+  --color-amber-800: var(--warn);
+  --color-amber-900: var(--warn);
+  --color-amber-950: var(--warn);
+  --color-orange-50: var(--warn-bg);
+  --color-orange-100: var(--warn-bg);
+  --color-orange-200: var(--warn-bg);
+  --color-orange-300: var(--warn);
+  --color-orange-400: var(--warn);
+  --color-orange-500: var(--warn);
+  --color-orange-600: var(--warn);
+  --color-orange-700: var(--warn);
+  --color-orange-800: var(--warn);
+  --color-orange-900: var(--warn);
+  --color-orange-950: var(--warn);
+  --color-yellow-50: var(--warn-bg);
+  --color-yellow-100: var(--warn-bg);
+  --color-yellow-200: var(--warn-bg);
+  --color-yellow-300: var(--warn);
+  --color-yellow-400: var(--warn);
+  --color-yellow-500: var(--warn);
+  --color-yellow-600: var(--warn);
+  --color-yellow-700: var(--warn);
+  --color-yellow-800: var(--warn);
+  --color-yellow-900: var(--warn);
+  --color-yellow-950: var(--warn);
+  --color-blue-50: var(--info-bg);
+  --color-blue-100: var(--info-bg);
+  --color-blue-200: var(--info-bg);
+  --color-blue-300: var(--info);
+  --color-blue-400: var(--info);
+  --color-blue-500: var(--info);
+  --color-blue-600: var(--info);
+  --color-blue-700: var(--info);
+  --color-blue-800: var(--info);
+  --color-blue-900: var(--info);
+  --color-blue-950: var(--info);
+  --color-sky-50: var(--info-bg);
+  --color-sky-100: var(--info-bg);
+  --color-sky-200: var(--info-bg);
+  --color-sky-300: var(--info);
+  --color-sky-400: var(--info);
+  --color-sky-500: var(--info);
+  --color-sky-600: var(--info);
+  --color-sky-700: var(--info);
+  --color-sky-800: var(--info);
+  --color-sky-900: var(--info);
+  --color-sky-950: var(--info);
+  --color-indigo-50: var(--info-bg);
+  --color-indigo-100: var(--info-bg);
+  --color-indigo-200: var(--info-bg);
+  --color-indigo-300: var(--info);
+  --color-indigo-400: var(--info);
+  --color-indigo-500: var(--info);
+  --color-indigo-600: var(--info);
+  --color-indigo-700: var(--info);
+  --color-indigo-800: var(--info);
+  --color-indigo-900: var(--info);
+  --color-indigo-950: var(--info);
+  --color-cyan-50: var(--info-bg);
+  --color-cyan-100: var(--info-bg);
+  --color-cyan-200: var(--info-bg);
+  --color-cyan-300: var(--info);
+  --color-cyan-400: var(--info);
+  --color-cyan-500: var(--info);
+  --color-cyan-600: var(--info);
+  --color-cyan-700: var(--info);
+  --color-cyan-800: var(--info);
+  --color-cyan-900: var(--info);
+  --color-cyan-950: var(--info);
+  --color-purple-50: var(--purple-bg);
+  --color-purple-100: var(--purple-bg);
+  --color-purple-200: var(--purple-bg);
+  --color-purple-300: var(--purple);
+  --color-purple-400: var(--purple);
+  --color-purple-500: var(--purple);
+  --color-purple-600: var(--purple);
+  --color-purple-700: var(--purple);
+  --color-purple-800: var(--purple);
+  --color-purple-900: var(--purple);
+  --color-purple-950: var(--purple);
+  --color-violet-50: var(--purple-bg);
+  --color-violet-100: var(--purple-bg);
+  --color-violet-200: var(--purple-bg);
+  --color-violet-300: var(--purple);
+  --color-violet-400: var(--purple);
+  --color-violet-500: var(--purple);
+  --color-violet-600: var(--purple);
+  --color-violet-700: var(--purple);
+  --color-violet-800: var(--purple);
+  --color-violet-900: var(--purple);
+  --color-violet-950: var(--purple);
+  --color-fuchsia-50: var(--purple-bg);
+  --color-fuchsia-100: var(--purple-bg);
+  --color-fuchsia-200: var(--purple-bg);
+  --color-fuchsia-300: var(--purple);
+  --color-fuchsia-400: var(--purple);
+  --color-fuchsia-500: var(--purple);
+  --color-fuchsia-600: var(--purple);
+  --color-fuchsia-700: var(--purple);
+  --color-fuchsia-800: var(--purple);
+  --color-fuchsia-900: var(--purple);
+  --color-fuchsia-950: var(--purple);
+
+  /* Neutral families -> grey ramp. */
+  --color-slate-50: var(--surface-1);
+  --color-slate-100: var(--surface-1);
+  --color-slate-200: var(--border);
+  --color-slate-300: var(--border-strong);
+  --color-slate-400: var(--text-2);
+  --color-slate-500: var(--text-2);
+  --color-slate-600: var(--text-3);
+  --color-slate-700: var(--text-3);
+  --color-slate-800: var(--text);
+  --color-slate-900: var(--text);
+  --color-slate-950: var(--text);
+  --color-gray-50: var(--surface-1);
+  --color-gray-100: var(--surface-1);
+  --color-gray-200: var(--border);
+  --color-gray-300: var(--border-strong);
+  --color-gray-400: var(--text-2);
+  --color-gray-500: var(--text-2);
+  --color-gray-600: var(--text-3);
+  --color-gray-700: var(--text-3);
+  --color-gray-800: var(--text);
+  --color-gray-900: var(--text);
+  --color-gray-950: var(--text);
+  --color-zinc-50: var(--surface-1);
+  --color-zinc-100: var(--surface-1);
+  --color-zinc-200: var(--border);
+  --color-zinc-300: var(--border-strong);
+  --color-zinc-400: var(--text-2);
+  --color-zinc-500: var(--text-2);
+  --color-zinc-600: var(--text-3);
+  --color-zinc-700: var(--text-3);
+  --color-zinc-800: var(--text);
+  --color-zinc-900: var(--text);
+  --color-zinc-950: var(--text);
+  --color-neutral-50: var(--surface-1);
+  --color-neutral-100: var(--surface-1);
+  --color-neutral-200: var(--border);
+  --color-neutral-300: var(--border-strong);
+  --color-neutral-400: var(--text-2);
+  --color-neutral-500: var(--text-2);
+  --color-neutral-600: var(--text-3);
+  --color-neutral-700: var(--text-3);
+  --color-neutral-800: var(--text);
+  --color-neutral-900: var(--text);
+  --color-neutral-950: var(--text);
+  --color-stone-50: var(--surface-1);
+  --color-stone-100: var(--surface-1);
+  --color-stone-200: var(--border);
+  --color-stone-300: var(--border-strong);
+  --color-stone-400: var(--text-2);
+  --color-stone-500: var(--text-2);
+  --color-stone-600: var(--text-3);
+  --color-stone-700: var(--text-3);
+  --color-stone-800: var(--text);
+  --color-stone-900: var(--text);
+  --color-stone-950: var(--text);
+
+  /* A 4px-radius, shadowless system. rounded-full is not a theme var, so
+     pills, avatars and badges stay round. */
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+  --radius-4xl: 4px;
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }
 
-:root {
-  --app-font-family: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
-}
-
-/* ------------------------------------------------------------------ */
-/* Light theme (default) — Wipro Museum vibrant palette                */
-/* ------------------------------------------------------------------ */
-:root {
-  --theme-primary-50: #fdf2f8;
-  --theme-primary-100: #fce7f3;
-  --theme-primary-200: #fbcfe8;
-  --theme-primary-300: #f9a8d4;
-  --theme-primary-400: #e879a8;
-  --theme-primary-500: #c2185b;
-  --theme-primary-600: #a01550;
-  --theme-primary-700: #831146;
-  --theme-primary-800: #6b0f3b;
-  --theme-primary-900: #500b2d;
-  --theme-primary-950: #3a0720;
-
-  --theme-surface-50: #fdfcfa;
-  --theme-surface-100: #f8f5f0;
-  --theme-surface-200: #f0ebe3;
-  --theme-surface-300: #ddd5c8;
-  --theme-surface-400: #a89e8f;
-  --theme-surface-500: #766c5e;
-  --theme-surface-600: #594f43;
-  --theme-surface-700: #3f3830;
-  --theme-surface-800: #2a2520;
-  --theme-surface-900: #1a1613;
-  --theme-surface-950: #0d0b09;
-
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-border: rgba(210, 195, 170, 0.35);
-  --glass-bg-hover: rgba(255, 255, 255, 0.88);
-  --card-bg: rgba(255, 255, 255, 0.80);
-  --card-bg-solid: #ffffff;
-  --header-bg: rgba(255, 253, 248, 0.80);
-  --header-border: rgba(180, 165, 140, 0.15);
-  --page-bg: #f3efe8;
-  --page-gradient-1: rgba(194, 24, 91, 0.06);
-  --page-gradient-2: rgba(200, 170, 80, 0.06);
-  --page-gradient-3: rgba(156, 39, 176, 0.05);
-  --nav-pill-bg: rgba(255, 255, 255, 0.6);
-  --nav-pill-border: rgba(255, 255, 255, 0.8);
-  --nav-active-bg: #3a0720;
-  --nav-active-text: #ffffff;
-  --nav-inactive-text: #766c5e;
-  --accent-cyan: #00bcd4;
-  --accent-gold: #c9a84c;
-  --accent-gold-light: rgba(201, 168, 76, 0.12);
-  --sidebar-bg: linear-gradient(180deg, #2a1f1a 0%, #1a1210 100%);
-}
-
-/* ------------------------------------------------------------------ */
-/* Dark theme                                                          */
-/* ------------------------------------------------------------------ */
-.dark {
-  color-scheme: dark;
-
-  --theme-primary-50: #3a0720;
-  --theme-primary-100: #500b2d;
-  --theme-primary-200: #6b0f3b;
-  --theme-primary-300: #c2185b;
-  --theme-primary-400: #e879a8;
-  --theme-primary-500: #e879a8;
-  --theme-primary-600: #f9a8d4;
-  --theme-primary-700: #fbcfe8;
-  --theme-primary-800: #fce7f3;
-  --theme-primary-900: #fdf2f8;
-  --theme-primary-950: #fff1f2;
-
-  --theme-surface-50: #141210;
-  --theme-surface-100: #1c1916;
-  --theme-surface-200: #2a2520;
-  --theme-surface-300: #3f3830;
-  --theme-surface-400: #766c5e;
-  --theme-surface-500: #a89e8f;
-  --theme-surface-600: #ddd5c8;
-  --theme-surface-700: #f0ebe3;
-  --theme-surface-800: #f8f5f0;
-  --theme-surface-900: #fdfcfa;
-  --theme-surface-950: #ffffff;
-
-  --glass-bg: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-bg-hover: rgba(255, 255, 255, 0.1);
-  --card-bg: rgba(255, 255, 255, 0.05);
-  --card-bg-solid: #1c1916;
-  --header-bg: rgba(20, 18, 16, 0.85);
-  --header-border: rgba(255, 255, 255, 0.06);
-  --page-bg: #111010;
-  --page-gradient-1: rgba(194, 24, 91, 0.08);
-  --page-gradient-2: rgba(201, 168, 76, 0.05);
-  --page-gradient-3: rgba(156, 39, 176, 0.06);
-  --nav-pill-bg: rgba(255, 255, 255, 0.08);
-  --nav-pill-border: rgba(255, 255, 255, 0.12);
-  --nav-active-bg: rgba(232, 121, 168, 0.2);
-  --nav-active-text: #ffffff;
-  --nav-inactive-text: rgba(255, 255, 255, 0.5);
-  --accent-cyan: #00bcd4;
-  --accent-gold: #c9a84c;
-  --accent-gold-light: rgba(201, 168, 76, 0.15);
-  --sidebar-bg: linear-gradient(180deg, #1a1210 0%, #111010 100%);
-}
-
-/* ------------------------------------------------------------------ */
-/* Global styles                                                       */
-/* ------------------------------------------------------------------ */
-body {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-*,
-*::before,
-*::after {
-  font-family: var(--app-font-family) !important;
-}
-
-/* Page background with subtle gradient orbs — warm cream style */
-.page-bg {
-  background-color: var(--page-bg);
-  background-image:
-    radial-gradient(ellipse 80% 60% at 20% 10%, var(--page-gradient-1), transparent 70%),
-    radial-gradient(ellipse 60% 50% at 80% 20%, var(--page-gradient-2), transparent 60%),
-    radial-gradient(ellipse 70% 60% at 50% 90%, var(--page-gradient-3), transparent 70%);
-}
-
-/* ------------------------------------------------------------------ */
-/* Glassmorphism utilities                                             */
-/* ------------------------------------------------------------------ */
-@layer utilities {
-  .glass-card {
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.04),
-      0 4px 16px rgba(0, 0, 0, 0.04);
-  }
-
-  .card-bg {
-    background: var(--card-bg);
-  }
-
-  .card-bg-solid {
-    background: var(--card-bg-solid);
-  }
-
-  .bryzos-card {
-    background: var(--card-bg);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid var(--glass-border);
-    box-shadow:
-      0 1px 3px rgba(0, 0, 0, 0.03),
-      0 8px 32px rgba(0, 0, 0, 0.05);
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Animations                                                          */
-/* ------------------------------------------------------------------ */
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
-}
-
-.animate-pulse-dot {
-  animation: pulse-dot 1.5s ease-in-out infinite;
-}
-
-/* ------------------------------------------------------------------ */
-/* Dark mode native selects & inputs                                   */
-/* ------------------------------------------------------------------ */
-.dark select,
-.dark select option {
-  background-color: #1c1435;
-  color: #f4f0f8;
-}
-
-.dark input,
-.dark textarea {
-  color-scheme: dark;
-}
-
-/* ------------------------------------------------------------------ */
-/* Custom scrollbar                                                    */
-/* ------------------------------------------------------------------ */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.1);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.18);
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+/*
+ * The template-config jump-nav rail drops away on narrow viewports exactly like
+ * the sidebar does — the sections stay reachable by scrolling.
+ */
+@media (max-width: 1024px) {
+  .cfg-nav { display: none; }
 }
