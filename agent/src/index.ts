@@ -32,6 +32,7 @@ import { PowerScheduler } from './services/powerScheduler.js';
 import { SerialBridge } from './services/serialBridge.js';
 import { OscBridge } from './services/oscBridge.js';
 import { LocalEventServer } from './services/localEvents.js';
+import { BacnetBridge, type BacnetBridgeConfig } from './services/bacnetBridge.js';
 import { PresenceSensor } from './services/presenceSensor.js';
 import { DisplayRevisionCache } from './services/displayRevisionCache.js';
 import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity, ScreenMapping } from './lib/types.js';
@@ -138,7 +139,23 @@ async function main(): Promise<void> {
   const staticServer = new StaticServer(3403, displayDistPath, config.serverUrl, logger, displayCache);
   staticServer.start();
 
-  const localEventServer = new LocalEventServer(config.localEventsPort || 3402, logger);
+  // Declared ahead of the local event server so its inbound handlers can reach
+  // the bridge; it is created later, once device config has been fetched.
+  let bacnetBridge: BacnetBridge | null = null;
+
+  const localEventServer = new LocalEventServer(config.localEventsPort || 3402, logger, {
+    onMessage: (msg) => {
+      if (msg.type !== 'lighting:signal') return;
+      if (!bacnetBridge) {
+        logger.debug('[BACnet] Lighting signal received but no bridge configured — ignoring');
+        return;
+      }
+      if (msg.payload.action === 'assert') bacnetBridge.assert(msg.payload.signal);
+      else bacnetBridge.release();
+    },
+    // Chrome crashed, reloaded or navigated away — never leave a fixture lit.
+    onLastClientGone: () => bacnetBridge?.release(),
+  });
   localEventServer.start();
 
   let wsClient: WsClient | null = null;
@@ -542,6 +559,40 @@ async function main(): Promise<void> {
     if (oscBridge) { oscBridge.stop(); oscBridge = null; }
   };
 
+  // BACnet bridge — drives Lutron fixtures for the local display (bubble open/close)
+  const startBacnetBridge = (bacnetConfig: BacnetBridgeConfig) => {
+    if (bacnetBridge) {
+      logger.info('[BACnet] Stopping existing bridge before restart');
+      bacnetBridge.stop();
+      bacnetBridge = null;
+    }
+    bacnetBridge = new BacnetBridge({ wsClient: liveWsClient, logger, config: bacnetConfig });
+    bacnetBridge.start();
+  };
+
+  const stopBacnetBridge = () => {
+    if (bacnetBridge) { bacnetBridge.stop(); bacnetBridge = null; }
+  };
+
+  commandExecutor.register('bacnet:status', async () => {
+    return bacnetBridge?.status() || { running: false, reason: 'not configured' };
+  });
+
+  // Prove a fixture from the admin UI without waiting for a visitor to tap.
+  // Asserts the given signal, then releases it after `holdMs` (default 3s).
+  commandExecutor.register('bacnet:test', async (args) => {
+    if (!bacnetBridge) return { ok: false, error: 'BACnet bridge not configured on this device' };
+    const signal = Number(args?.signal);
+    if (!Number.isInteger(signal) || signal < 0) {
+      return { ok: false, error: 'signal must be a non-negative integer' };
+    }
+    const holdMs = Math.min(Math.max(Number(args?.holdMs) || 3000, 250), 30_000);
+    bacnetBridge.assert(signal);
+    await new Promise((resolve) => setTimeout(resolve, holdMs));
+    bacnetBridge?.release();
+    return { ok: true, signal, holdMs };
+  });
+
   // Serial bridge â€” reads COM port chars (* â†’ pickup, # â†’ hangup) and forwards to server
   let serialBridge: SerialBridge | null = null;
 
@@ -731,6 +782,13 @@ async function main(): Promise<void> {
       logger.info(`[SERIAL] Starting from cache: ${cComPort}`);
       startSerialBridge(cComPort, cControllerId, cBaudRate);
     }
+    // Lighting must work even when the server is unreachable — the display is
+    // served locally, so the exhibit keeps running and so should its lights.
+    const cBacnet = parseBacnetConfig(cachedCfg.bacnet);
+    if (cBacnet) {
+      logger.info(`[BACnet] Starting from cache: host=${cBacnet.host}`);
+      startBacnetBridge(cBacnet);
+    }
   }
 
   const cachedDisplayManifest = displayCache.getCurrentManifest();
@@ -797,6 +855,14 @@ async function main(): Promise<void> {
           startOscBridge(deviceCfg.oscPort, deviceCfg.oscAddress, deviceCfg.oscHost);
         } else {
           logger.info('[OSC] No OSC config on this device â€” OSC bridge not started');
+        }
+
+        // BACnet bridge — auto-start when a Lutron processor is configured
+        if (deviceCfg?.bacnet?.host) {
+          logger.info(`[BACnet] Config found: host=${deviceCfg.bacnet.host}`);
+          startBacnetBridge(deviceCfg.bacnet);
+        } else {
+          logger.info('[BACnet] No Lutron config on this device — BACnet bridge not started');
         }
 
         // Display orientation — enforce the configured orientation (defaults to
@@ -913,6 +979,8 @@ async function main(): Promise<void> {
     if (presenceSensor) presenceSensor.stop();
     if (serialBridge) serialBridge.stop();
     if (oscBridge) oscBridge.stop();
+    // Before the sockets go: relinquish any fixture we are still holding.
+    stopBacnetBridge();
     watchdog.stop();
     healthMonitor.stop();
     multiScreenKiosk.destroy();
@@ -1197,6 +1265,34 @@ function saveCachedDeviceConfig(config: Record<string, unknown>, logger: Logger)
   }
 }
 
+/**
+ * Normalise the admin-entered Lutron settings. Returns null (bridge stays off)
+ * unless a processor host is present — a half-filled form must never leave the
+ * bridge running against a bad target.
+ */
+function parseBacnetConfig(raw: unknown): BacnetBridgeConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const host = typeof r.host === 'string' ? r.host.trim() : '';
+  if (!host) return null;
+
+  const num = (v: unknown): number | undefined =>
+    typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+
+  return {
+    host,
+    port: num(r.port),
+    net: num(r.net),
+    adr: Array.isArray(r.adr) ? r.adr.filter((b): b is number => typeof b === 'number') : undefined,
+    priority: num(r.priority),
+    objectType: r.objectType === 'analogValue' ? 'analogValue' : 'binaryValue',
+    onLevel: num(r.onLevel),
+    holdTimeoutMs: num(r.holdTimeoutMs),
+    localPort: num(r.localPort),
+    apduTimeoutMs: num(r.apduTimeoutMs),
+  };
+}
+
 async function fetchDeviceConfig(
   serverUrl: string,
   identity: Identity,
@@ -1212,6 +1308,7 @@ async function fetchDeviceConfig(
   oscHost: string;
   templateType: string;
   orientation: string;
+  bacnet: BacnetBridgeConfig | null;
 } | null> {
   try {
     const url = `${serverUrl}/api/devices/${identity.deviceId}/config`;
@@ -1259,7 +1356,12 @@ async function fetchDeviceConfig(
     const templateType = (assignedApp?.templateType as string) || '';
     const orientation = (device?.orientation as string) || 'landscape';
 
-    const result = { comPort, controllerId, baudRate, screenMap, totalScreens, oscPort, oscAddress, oscHost, templateType, orientation };
+    // Lutron BACnet settings — stored on the device (not the app) because the
+    // processor address is a property of where the kiosk sits, while the
+    // per-computer signal numbers travel with the app config.
+    const bacnet = parseBacnetConfig(device?.bacnet);
+
+    const result = { comPort, controllerId, baudRate, screenMap, totalScreens, oscPort, oscAddress, oscHost, templateType, orientation, bacnet };
     saveCachedDeviceConfig(result as unknown as Record<string, unknown>, logger);
     return result;
   } catch (err) {

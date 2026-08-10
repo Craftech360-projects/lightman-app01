@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
+import { useLightingSignal } from '@/hooks/useLightingSignal';
 import { config } from '@/lib/config';
 import computersSvg from './svg/computers.svg';
 import { HOTSPOTS, SVG_VIEWBOX } from './data/hotspots';
@@ -150,11 +151,16 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         items: images[label] || [],
       }));
       const color = catColors[categoryKey(comp.category)] || DEFAULT_CATEGORY_COLORS[UNCATEGORIZED];
+      // Lutron signal doubles as the BACnet object instance; only positive
+      // integers are meaningful, so anything else is treated as "no light".
+      const signal = typeof c.signal === 'number' && Number.isInteger(c.signal) && c.signal >= 0
+        ? c.signal
+        : undefined;
       for (const marker of markers) {
         if (typeof marker !== 'number' || marker < 0 || marker >= HOTSPOTS.length) continue;
         // Last computer claiming a marker wins (admin should avoid collisions).
         map.set(marker, {
-          hotspot: { index: marker, title: comp.name, category: comp.category, sections },
+          hotspot: { index: marker, title: comp.name, category: comp.category, sections, signal },
           color,
         });
       }
@@ -201,11 +207,16 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   const openDefRef = useRef<HotspotDef | null>(null);
   const anchorCorrectedRef = useRef(false);
 
+  // Lutron fixture for the open computer — lit while its bubble is open, handed
+  // back to Lutron when it closes.
+  const { assert: assertLight, release: releaseLight } = useLightingSignal();
+
   const closeBubble = useCallback(() => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
     idleTimerRef.current = null;
+    releaseLight();
     setOpen(null);
-  }, []);
+  }, [releaseLight]);
 
   const armIdleTimer = useCallback(() => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -222,8 +233,11 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     anchorCorrectedRef.current = false;
     const g = markerGeom(def, target.getBoundingClientRect());
     setOpen({ hotspot, color, anchorX: g.x, anchorY: g.y, obstruction: g.obstruction });
+    // No-ops when the computer has no signal configured, and releases whatever
+    // the previous bubble had lit.
+    assertLight(hotspot.signal);
     armIdleTimer();
-  }, [armIdleTimer]);
+  }, [armIdleTimer, assertLight]);
 
   // Opening the bubble pauses the scroll (see animationPlayState below), but the
   // freeze lands a frame or two after the tap — long enough on slow kiosk GPUs
@@ -271,6 +285,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
             }
           : null,
       });
+      assertLight(content.hotspot.signal);
       armIdleTimer();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

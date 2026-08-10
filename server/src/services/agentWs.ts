@@ -529,6 +529,46 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
       }
       break;
     }
+    case 'bacnet:event': {
+      // Agent's BACnet bridge asserted or released a Lutron fixture. Purely
+      // observational — the write has already happened on the kiosk, so this
+      // never blocks lighting and is safe to drop if the server is down.
+      if (msg.payload) {
+        const eventType = msg.payload.type as string;
+        const signal = msg.payload.signal as number;
+        console.log(`[AgentWS] BACnet event from ${deviceId}: ${eventType} signal=${signal}`);
+
+        pushToDeviceSubscribers(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
+    case 'osc-bridge:event': {
+      // The agent has always sent this (oscBridge.emitTrigger), but no case
+      // existed, so OSC triggers only ever reached Chrome via the agent's local
+      // socket and fell through to the unknown-type log here. Fan out like
+      // serial-bridge:event so admin sees them too.
+      if (msg.payload) {
+        const eventType = msg.payload.type as string;
+        console.log(`[AgentWS] OSC bridge event from ${deviceId}: ${eventType}`);
+
+        sendToDevice(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+
+        pushToDeviceSubscribers(deviceId, {
+          type: 'hardware:event',
+          payload: { deviceId, ...msg.payload },
+          timestamp: Date.now(),
+        });
+      }
+      break;
+    }
     default:
       console.log(
         `[AgentWS] Unknown message type from ${deviceId}: ${msg.type}`

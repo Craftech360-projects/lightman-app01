@@ -39,6 +39,7 @@ import {
   Cpu,
   Usb,
   ScreenShare,
+  Lightbulb,
 } from 'lucide-react';
 
 interface ScheduleBasic {
@@ -47,6 +48,86 @@ interface ScheduleBasic {
   schedule_type: string;
   is_enabled: boolean;
   cron_expression: string;
+}
+
+// ---------- Lutron BACnet ----------
+// Kept as strings so the inputs stay controlled and a half-typed value never
+// collapses to 0. Converted on save; a blank host means "bridge off".
+
+interface BacnetForm {
+  host: string;
+  port: string;
+  net: string;
+  adr: string;
+  priority: string;
+  objectType: 'binaryValue' | 'analogValue';
+  holdTimeoutMs: string;
+}
+
+const BACNET_INPUT_CLS =
+  'h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all';
+
+const EMPTY_BACNET: BacnetForm = {
+  host: '',
+  port: '',
+  net: '',
+  adr: '',
+  priority: '',
+  objectType: 'binaryValue',
+  holdTimeoutMs: '',
+};
+
+const str = (v: unknown): string =>
+  v === undefined || v === null ? '' : String(v);
+
+function toBacnetForm(raw: unknown): BacnetForm {
+  if (!raw || typeof raw !== 'object') return EMPTY_BACNET;
+  const r = raw as Record<string, unknown>;
+  return {
+    host: str(r.host),
+    port: str(r.port),
+    net: str(r.net),
+    adr: Array.isArray(r.adr) ? r.adr.join('.') : '',
+    priority: str(r.priority),
+    objectType: r.objectType === 'analogValue' ? 'analogValue' : 'binaryValue',
+    holdTimeoutMs: str(r.holdTimeoutMs),
+  };
+}
+
+/** Build the payload the agent consumes. Returns null when no host is set. */
+function fromBacnetForm(form: BacnetForm): Record<string, unknown> | null {
+  const host = form.host.trim();
+  if (!host) return null;
+
+  const numOrUndef = (v: string): number | undefined => {
+    const t = v.trim();
+    if (t === '') return undefined;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const adr = form.adr
+    .split(/[.,\s]+/)
+    .map((p) => p.trim())
+    .filter((p) => p !== '')
+    .map((p) => Number(p))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 255);
+
+  return {
+    host,
+    port: numOrUndef(form.port),
+    net: numOrUndef(form.net),
+    adr: adr.length > 0 ? adr : undefined,
+    priority: numOrUndef(form.priority),
+    objectType: form.objectType,
+    holdTimeoutMs: numOrUndef(form.holdTimeoutMs),
+  };
+}
+
+/** Compare two forms so the Save button only appears on real edits. */
+function bacnetFormEqual(a: BacnetForm, b: BacnetForm): boolean {
+  return (Object.keys(EMPTY_BACNET) as Array<keyof BacnetForm>)
+    .every((k) => a[k] === b[k]);
 }
 
 // Status configuration
@@ -99,6 +180,10 @@ export function DeviceDetailPage() {
   const [editIpAddress, setEditIpAddress] = useState('');
   const [editComPort, setEditComPort] = useState('');
   const [editOrientation, setEditOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  // Lutron BACnet — the processor address is a property of where this kiosk
+  // sits; the per-computer signal numbers live in the app config.
+  const [editBacnet, setEditBacnet] = useState<BacnetForm>(EMPTY_BACNET);
+  const [testSignal, setTestSignal] = useState('');
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [screenMap, setScreenMap] = useState<Array<{ hardwareId: string; url: string; label?: string }>>([]);
@@ -136,6 +221,7 @@ export function DeviceDetailPage() {
       setEditIpAddress(device.ip_address || '');
       setEditComPort((device.config as Record<string, unknown>)?.com_port as string || '');
       setEditOrientation(((device.config as Record<string, unknown>)?.orientation as string || 'landscape') as 'landscape' | 'portrait');
+      setEditBacnet(toBacnetForm((device.config as Record<string, unknown>)?.bacnet));
       setSelectedAppId(device.app_id);
       const cfg = device.config as Record<string, unknown> || {};
       const existingMap = (cfg.screenMap as Array<{ hardwareId: string; url: string; label?: string }>) || [];
@@ -211,6 +297,9 @@ export function DeviceDetailPage() {
         ip_address: editIpAddress.trim() || null,
         config: {
           com_port: editComPort.trim() || null,
+          // The server shallow-merges config, so sending the whole bacnet
+          // object replaces it wholesale while leaving apiKey et al. intact.
+          bacnet: fromBacnetForm(editBacnet),
         },
       }),
     onSuccess: () => {
@@ -228,6 +317,25 @@ export function DeviceDetailPage() {
     },
     onError: (err) => {
       addToast('error', err instanceof Error ? err.message : 'Failed to save');
+    },
+  });
+
+  // Fixture test — asserts the signal, then the agent releases it after 3s.
+  // Awaits the response so the operator sees a real pass/fail, not just
+  // "delivered"; timeout must exceed the agent's hold.
+  const bacnetTestMutation = useMutation({
+    mutationFn: () =>
+      sendAgentCommand(id!, 'bacnet:test', { signal: Number(testSignal), holdMs: 3000 }, true, 15_000),
+    onSuccess: (res) => {
+      const data = res.result as { ok?: boolean; error?: string } | undefined;
+      if (data?.ok === false) {
+        addToast('error', data.error || 'Fixture test failed');
+      } else {
+        addToast('success', `Signal ${testSignal} pulsed for 3s, then released`);
+      }
+    },
+    onError: (err) => {
+      addToast('error', err instanceof Error ? err.message : 'Fixture test failed');
     },
   });
 
@@ -560,7 +668,10 @@ export function DeviceDetailPage() {
               <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
                 <h2 className="text-lg font-bold text-surface-900">Device Info</h2>
                 <div className="flex items-center gap-2">
-                  {(editName !== device.display_name || editIpAddress !== (device.ip_address || '') || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '')) && (
+                  {(editName !== device.display_name
+                    || editIpAddress !== (device.ip_address || '')
+                    || editComPort !== ((device.config as Record<string, unknown>)?.com_port as string || '')
+                    || !bacnetFormEqual(editBacnet, toBacnetForm((device.config as Record<string, unknown>)?.bacnet))) && (
                     <Button
                       size="sm"
                       onClick={() => saveMutation.mutate()}
@@ -637,6 +748,130 @@ export function DeviceDetailPage() {
                     className="h-10 w-full px-3.5 rounded-xl border border-surface-300 card-bg text-base text-surface-700 placeholder:text-surface-400 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 transition-all"
                   />
                   <p className="text-xs text-surface-400 mt-1">Hardware port for monophone / ESP32. Leave blank if none.</p>
+                </div>
+                <div className="pt-3 border-t border-surface-100">
+                  <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
+                    <Lightbulb className="h-4 w-4 text-surface-400" />
+                    Lutron Lighting (BACnet)
+                  </label>
+                  <input
+                    type="text"
+                    value={editBacnet.host}
+                    onChange={(e) => setEditBacnet((p) => ({ ...p, host: e.target.value }))}
+                    placeholder="Processor IP, e.g. 192.168.10.50"
+                    className={BACNET_INPUT_CLS}
+                  />
+                  <p className="text-xs text-surface-400 mt-1">
+                    Leave blank to disable. Per-computer signal numbers are set in the app editor.
+                  </p>
+
+                  {editBacnet.host.trim() !== '' && (
+                    <div className="mt-3 space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <div className="text-xs font-semibold text-surface-500 mb-1">Port</div>
+                          <input
+                            type="number"
+                            value={editBacnet.port}
+                            onChange={(e) => setEditBacnet((p) => ({ ...p, port: e.target.value }))}
+                            placeholder="47808"
+                            className={BACNET_INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-surface-500 mb-1">Write Priority</div>
+                          <input
+                            type="number"
+                            min={1}
+                            max={16}
+                            value={editBacnet.priority}
+                            onChange={(e) => setEditBacnet((p) => ({ ...p, priority: e.target.value }))}
+                            placeholder="10"
+                            className={BACNET_INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-surface-500 mb-1">Object Type</div>
+                          <select
+                            value={editBacnet.objectType}
+                            onChange={(e) =>
+                              setEditBacnet((p) => ({ ...p, objectType: e.target.value as BacnetForm['objectType'] }))
+                            }
+                            className={BACNET_INPUT_CLS}
+                          >
+                            <option value="binaryValue">Binary Value (on/off)</option>
+                            <option value="analogValue">Analog Value (0-100%)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-surface-500 mb-1">Hold Timeout (ms)</div>
+                          <input
+                            type="number"
+                            value={editBacnet.holdTimeoutMs}
+                            onChange={(e) => setEditBacnet((p) => ({ ...p, holdTimeoutMs: e.target.value }))}
+                            placeholder="60000"
+                            className={BACNET_INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-surface-500 mb-1">Network No.</div>
+                          <input
+                            type="number"
+                            value={editBacnet.net}
+                            onChange={(e) => setEditBacnet((p) => ({ ...p, net: e.target.value }))}
+                            placeholder="blank if not routed"
+                            className={BACNET_INPUT_CLS}
+                          />
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-surface-500 mb-1">MAC (dotted)</div>
+                          <input
+                            type="text"
+                            value={editBacnet.adr}
+                            onChange={(e) => setEditBacnet((p) => ({ ...p, adr: e.target.value }))}
+                            placeholder="e.g. 1.2"
+                            className={BACNET_INPUT_CLS}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-xs text-surface-400">
+                        Network No. and MAC are only needed when fixtures sit behind the processor&rsquo;s
+                        BACnet router — the Lutron integrator&rsquo;s points list will say.
+                        Hold Timeout is the safety net: a fixture is released automatically if the
+                        display stops refreshing.
+                      </p>
+
+                      <div className="pt-3 border-t border-surface-100">
+                        <div className="text-xs font-semibold text-surface-500 mb-1">Test a fixture</div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            value={testSignal}
+                            onChange={(e) => setTestSignal(e.target.value)}
+                            placeholder="Signal / instance"
+                            className={`${BACNET_INPUT_CLS} flex-1`}
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-10 px-3.5 text-sm shrink-0"
+                            loading={bacnetTestMutation.isPending}
+                            disabled={testSignal.trim() === '' || !device.agent_connected}
+                            onClick={() => bacnetTestMutation.mutate()}
+                          >
+                            <Lightbulb className="h-4 w-4" />
+                            Test
+                          </Button>
+                        </div>
+                        <p className="text-xs text-surface-400 mt-1">
+                          {device.agent_connected
+                            ? 'Lights the fixture for 3 seconds, then releases it back to Lutron.'
+                            : 'Agent is offline — connect it to run a test.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="pt-3 border-t border-surface-100">
                   <label className="block text-sm font-semibold text-surface-600 mb-1.5 flex items-center gap-1.5">
