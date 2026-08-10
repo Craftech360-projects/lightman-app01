@@ -71,6 +71,8 @@ export interface OscTriggerConfig {
     delayMs?: number;
     generatedUrl?: string;
     generatedAt?: string;
+    generatedFromUrls?: string[];  // admin-only; not read by this template — snapshot of source image URLs the last generation was produced from
+    generatedFromDelayMs?: number; // admin-only; not read by this template — snapshot of delayMs the last generation was produced from
   };
 
   // Idle screen

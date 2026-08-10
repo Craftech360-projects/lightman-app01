@@ -329,7 +329,7 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
     idle: null,
     schedule: null,
   },
-  'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idle: null },
+  'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, idle: null },
   'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], idleImageUrl: '', fit: 'cover', idle: null },
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },

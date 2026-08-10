@@ -93,8 +93,12 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
     set('idleGif', { ...idleGif, ...patch });
 
   const addGifImage = () => setIdleGif({ sourceImages: [...gifSourceImages, { id: genId(), url: '' }] });
+  // Regenerates the row id (not just the url) so a manually re-picked row can't keep
+  // a stale id from a previous selection (e.g. an uploaded content id) — see
+  // resolveGifImageContentId, which trusts `id` first and would otherwise silently
+  // resolve to the old image while the UI shows the newly picked one.
   const updateGifImage = (index: number, url: string) =>
-    setIdleGif({ sourceImages: gifSourceImages.map((s, i) => (i === index ? { ...s, url } : s)) });
+    setIdleGif({ sourceImages: gifSourceImages.map((s, i) => (i === index ? { id: genId(), url } : s)) });
   const removeGifImage = (index: number) =>
     setIdleGif({ sourceImages: gifSourceImages.filter((_, i) => i !== index) });
   const moveGifImage = (from: number, to: number) => {
