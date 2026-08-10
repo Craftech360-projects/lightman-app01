@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import {
   useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig, SegmentedControl,
-  LABEL_CLS, INPUT_CLS,
+  LABEL_CLS, INPUT_CLS, ContentMultiUpload,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
 import { SearchableContentPicker } from '../SearchableContentPicker';
+import { api } from '../../lib/api';
 
 interface SlideshowImage {
   id: string;
@@ -17,6 +19,13 @@ interface IdleSlideshow {
   transitionMs?: number;
 }
 
+interface IdleGifBuilder {
+  sourceImages?: SlideshowImage[];
+  delayMs?: number;
+  generatedUrl?: string;
+  generatedAt?: string;
+}
+
 const SECTIONS: SectionDef[] = [
   { id: 'input', title: 'Input Source', color: '#d97706' },
   { id: 'content', title: 'Content', color: '#c2185b' },
@@ -26,8 +35,11 @@ const SECTIONS: SectionDef[] = [
 const IDLE_MODE_OPTIONS = [
   { value: 'image', label: 'Single Image' },
   { value: 'slideshow', label: 'Slideshow' },
-  { value: 'gif', label: 'GIF / Video Loop' },
+  { value: 'video-loop', label: 'Video Loop' },
+  { value: 'gif', label: 'GIF' },
 ];
+
+const DEFAULT_GIF_DELAY_MS = 800;
 
 const TRANSITION_OPTIONS = [
   { value: 'fade', label: 'Fade (cross-fade)' },
@@ -67,6 +79,77 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
     setSlides(next);
   };
 
+  const idleVideoLoopUrl = (config.idleVideoLoopUrl as string) || '';
+
+  const idleGif: IdleGifBuilder = (config.idleGif as IdleGifBuilder) || {};
+  const gifSourceImages: SlideshowImage[] = Array.isArray(idleGif.sourceImages) ? idleGif.sourceImages : [];
+  const gifDelayMs = idleGif.delayMs ?? DEFAULT_GIF_DELAY_MS;
+  const filledGifImages = gifSourceImages.filter((s) => s.url).length;
+
+  const setIdleGif = (patch: Partial<IdleGifBuilder>) =>
+    set('idleGif', { ...idleGif, ...patch });
+
+  const addGifImage = () => setIdleGif({ sourceImages: [...gifSourceImages, { id: genId(), url: '' }] });
+  const updateGifImage = (index: number, url: string) =>
+    setIdleGif({ sourceImages: gifSourceImages.map((s, i) => (i === index ? { ...s, url } : s)) });
+  const removeGifImage = (index: number) =>
+    setIdleGif({ sourceImages: gifSourceImages.filter((_, i) => i !== index) });
+  const moveGifImage = (from: number, to: number) => {
+    if (to < 0 || to >= gifSourceImages.length) return;
+    const next = [...gifSourceImages];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setIdleGif({ sourceImages: next });
+  };
+  const addUploadedGifImages = (contentIds: string[]) => {
+    const newImages = contentIds
+      .map((id) => images.find((img) => img.id === id))
+      .filter((img): img is NonNullable<typeof img> => !!img)
+      .map((img) => ({ id: genId(), url: img.url }));
+    if (newImages.length) setIdleGif({ sourceImages: [...gifSourceImages, ...newImages] });
+  };
+
+  const [gifGenerating, setGifGenerating] = useState(false);
+  const [gifError, setGifError] = useState('');
+
+  // Compares the current builder state against the snapshot the last
+  // generation was produced from, to prompt "regenerate" after edits.
+  const gifStaleSinceGeneration = !!idleGif.generatedUrl && (
+    idleGif.generatedAt === undefined ||
+    JSON.stringify(gifSourceImages.map((s) => s.url)) !== JSON.stringify((idleGif as { generatedFromUrls?: string[] }).generatedFromUrls || [])
+  );
+
+  const generateGif = async () => {
+    const urls = gifSourceImages.filter((s) => s.url).map((s) => s.url);
+    if (urls.length < 2 || !siteId) return;
+    const imageIds = urls
+      .map((url) => images.find((img) => img.url === url)?.id)
+      .filter((id): id is string => !!id);
+    if (imageIds.length < 2) {
+      setGifError('Selected images must be uploaded content, not external URLs.');
+      return;
+    }
+    setGifGenerating(true);
+    setGifError('');
+    try {
+      const result = await api.post<{ url: string }>('/content/generate-gif', {
+        site_id: siteId,
+        image_ids: imageIds,
+        delay_ms: gifDelayMs,
+      });
+      setIdleGif({
+        generatedUrl: result.url,
+        generatedAt: new Date().toISOString(),
+        ...(({ generatedFromUrls: urls } as unknown) as Partial<IdleGifBuilder>),
+      });
+      set('idleGifUrl', result.url);
+    } catch (err) {
+      setGifError(err instanceof Error ? err.message : 'Failed to generate GIF');
+    } finally {
+      setGifGenerating(false);
+    }
+  };
+
   const filledSlides = slides.filter((s) => s.url).length;
 
   return (
@@ -96,12 +179,104 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
               contentPicker('idleImageUrl', 'Idle Image', images, 'Select idle image...', config, onChange, siteId, 'image/*')
             )}
 
+            {idleMode === 'video-loop' && (
+              <div className="space-y-3">
+                {contentPicker('idleVideoLoopUrl', 'Idle Video Loop', videos, 'Select video...', config, onChange, siteId, 'video/*')}
+                <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+                  Upload a short MP4 to loop on the idle screen. It plays muted in a continuous loop until a trigger starts the main video.
+                </p>
+              </div>
+            )}
+
             {idleMode === 'gif' && (
               <div className="space-y-3">
-                {contentPicker('idleGifUrl', 'Idle GIF / MP4', videos, 'Select GIF or MP4...', config, onChange, siteId, 'video/*,image/gif')}
-                <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
-                  Upload a GIF or short MP4 to loop on the idle screen. The file plays muted in a continuous loop until a trigger starts the main video.
-                </p>
+                {gifSourceImages.length === 0 && (
+                  <div className="px-4 py-8 text-center text-sm text-surface-400 border border-dashed border-surface-200 rounded-xl">
+                    No images yet. Add at least 2 images to build a GIF.
+                  </div>
+                )}
+
+                {gifSourceImages.map((s, idx) => (
+                  <div key={s.id || idx} className="flex items-start gap-3 p-3 rounded-xl border border-surface-200 bg-surface-50/60">
+                    <div className="flex flex-col gap-1 pt-1 shrink-0">
+                      <button type="button" onClick={() => moveGifImage(idx, idx - 1)} disabled={idx === 0}
+                        className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-xs leading-none" title="Move up">▲</button>
+                      <span className="text-xs text-surface-400 text-center">{idx + 1}</span>
+                      <button type="button" onClick={() => moveGifImage(idx, idx + 1)} disabled={idx === gifSourceImages.length - 1}
+                        className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-xs leading-none" title="Move down">▼</button>
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <SearchableContentPicker
+                        label=""
+                        value={s.url || ''}
+                        onChange={(url) => updateGifImage(idx, url)}
+                        items={images}
+                        placeholder="Select image..."
+                      />
+                    </div>
+
+                    <button type="button" onClick={() => removeGifImage(idx)}
+                      className="p-1.5 mt-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove image">
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                    </button>
+                  </div>
+                ))}
+
+                <div className="flex items-center gap-3">
+                  <button type="button" onClick={addGifImage}
+                    className="h-9 px-4 rounded-xl border border-surface-300 text-sm font-medium text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1.5">
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg>
+                    Add Image
+                  </button>
+                  <ContentMultiUpload siteId={siteId} accept="image/*" onUploaded={addUploadedGifImages} />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <div>
+                    <label className={LABEL_CLS}>Ms per Frame</label>
+                    <input
+                      type="number"
+                      value={gifDelayMs}
+                      onChange={(e) => setIdleGif({ delayMs: Math.max(100, Math.min(10000, Number(e.target.value) || DEFAULT_GIF_DELAY_MS)) })}
+                      min={100}
+                      max={10000}
+                      className={INPUT_CLS}
+                      title="How long each frame is held before advancing, in milliseconds"
+                    />
+                  </div>
+                </div>
+
+                {filledGifImages < 2 && (
+                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                    Add at least 2 images to enable GIF generation.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={filledGifImages < 2 || gifGenerating}
+                  onClick={generateGif}
+                  className="h-10 px-4 rounded-xl bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {gifGenerating ? 'Generating…' : 'Generate GIF'}
+                </button>
+
+                {gifError && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 leading-relaxed">{gifError}</p>
+                )}
+
+                {idleGif.generatedUrl && (
+                  <div className="space-y-2">
+                    {gifStaleSinceGeneration && (
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                        Images or timing changed since the last generation — click &quot;Generate GIF&quot; again to update the preview below.
+                      </p>
+                    )}
+                    <label className={LABEL_CLS}>Preview</label>
+                    <img src={idleGif.generatedUrl} alt="Generated GIF preview" className="max-w-full max-h-64 rounded-xl border border-surface-200" />
+                  </div>
+                )}
               </div>
             )}
 
