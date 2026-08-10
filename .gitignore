@@ -48,3 +48,6 @@ server/installers/*.msi
 .env.production.local
 # Local-only compose override (Windows Docker Desktop networking)
 docker-compose.override.yml
+
+# git worktrees (isolated scratch checkouts for agent-driven work)
+.worktrees/
