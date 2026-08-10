@@ -1,0 +1,40 @@
+/* ==========================================
+   Portrait (1080 x 1920) shell
+   ==========================================
+   portrait.svg carries the entire composition — map, callouts, legend, faded
+   backdrop and the headline / paragraph copy. This shell only scales that
+   artwork to the viewport and overlays the photo.
+
+   The stage is a fixed 387 x 689 design box scaled with a CSS transform, so
+   1px here == 1px in Figma. */
+
+.gm-portrait {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--gm-bg, #c1d3ed);
+}
+
+.gm-portrait__stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  /* width / height / transform are supplied inline from the design box */
+}
+
+/* Full-bleed artwork + interaction layer. */
+.gm-portrait__map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Photo — sits above the artwork, inert so it never swallows a map press. */
+.gm-portrait__photo {
+  position: absolute;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}

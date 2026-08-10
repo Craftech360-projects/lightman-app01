@@ -63,7 +63,7 @@ describe('BacnetBridge', () => {
   it('writes the signal number directly as the object instance', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
 
     expect(writeProperty).toHaveBeenCalledTimes(1);
@@ -78,11 +78,11 @@ describe('BacnetBridge', () => {
   it('releases by writing NULL at the same priority', async () => {
     const bridge = makeBridge({ priority: 8 });
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
     writeProperty.mockClear();
 
-    bridge.release();
+    bridge.sync([]);
     await flush();
 
     expect(writeProperty).toHaveBeenCalledTimes(1);
@@ -92,70 +92,96 @@ describe('BacnetBridge', () => {
     expect(options).toEqual({ priority: 8 });
   });
 
-  it('releases the previous signal before asserting a new one', async () => {
+  it('lights both zones at once', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
-    await flush();
-    writeProperty.mockClear();
-
-    bridge.assert(102);
+    bridge.sync([101, 202]);
     await flush();
 
     expect(writeProperty).toHaveBeenCalledTimes(2);
-    // First the old fixture is relinquished...
-    const [, oldId, , oldValues] = writeProperty.mock.calls[0] as unknown[];
-    expect(oldId).toEqual({ type: 5, instance: 101 });
-    expect(oldValues).toEqual([{ type: 0, value: null }]);
-    // ...then the new one is lit.
-    const [, newId, , newValues] = writeProperty.mock.calls[1] as unknown[];
-    expect(newId).toEqual({ type: 5, instance: 102 });
-    expect(newValues).toEqual([{ type: 9, value: 1 }]);
+    const instances = writeProperty.mock.calls.map((c) => (c[1] as { instance: number }).instance);
+    expect(instances.sort()).toEqual([101, 202]);
+    for (const call of writeProperty.mock.calls) {
+      expect(call[3]).toEqual([{ type: 9, value: 1 }]);
+    }
   });
 
-  it('does not re-release when the same signal is re-asserted', async () => {
+  it('releases only the zone that closed, leaving the other lit', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101, 202]);
     await flush();
     writeProperty.mockClear();
 
-    bridge.assert(101);
-    await flush();
-
-    // Only the assert — no spurious relinquish that would blink the light.
-    expect(writeProperty).toHaveBeenCalledTimes(1);
-    const [, , , values] = writeProperty.mock.calls[0] as unknown[];
-    expect(values).toEqual([{ type: 9, value: 1 }]);
-  });
-
-  it('auto-releases when the hold watchdog expires', async () => {
-    vi.useFakeTimers();
-    const bridge = makeBridge({ holdTimeoutMs: 5000 });
-    bridge.start();
-    bridge.assert(101);
-    await flush();
-    writeProperty.mockClear();
-
-    vi.advanceTimersByTime(5001);
+    bridge.sync([202]);
     await flush();
 
     expect(writeProperty).toHaveBeenCalledTimes(1);
     const [, objectId, , values] = writeProperty.mock.calls[0] as unknown[];
     expect(objectId).toEqual({ type: 5, instance: 101 });
     expect(values).toEqual([{ type: 0, value: null }]);
-    expect(logger.warn).toHaveBeenCalled();
   });
 
-  it('re-arms the watchdog on each assert', async () => {
+  it('releases before asserting when the set swaps entirely', async () => {
+    const bridge = makeBridge();
+    bridge.start();
+    bridge.sync([101]);
+    await flush();
+    writeProperty.mockClear();
+
+    bridge.sync([102]);
+    await flush();
+
+    expect(writeProperty).toHaveBeenCalledTimes(2);
+    const [, oldId, , oldValues] = writeProperty.mock.calls[0] as unknown[];
+    expect(oldId).toEqual({ type: 5, instance: 101 });
+    expect(oldValues).toEqual([{ type: 0, value: null }]);
+    const [, newId, , newValues] = writeProperty.mock.calls[1] as unknown[];
+    expect(newId).toEqual({ type: 5, instance: 102 });
+    expect(newValues).toEqual([{ type: 9, value: 1 }]);
+  });
+
+  it('writes nothing when an identical set is re-synced', async () => {
+    const bridge = makeBridge();
+    bridge.start();
+    bridge.sync([101, 202]);
+    await flush();
+    writeProperty.mockClear();
+
+    // The display re-syncs to feed the watchdog; the lights must not blink.
+    bridge.sync([202, 101]);
+    await flush();
+
+    expect(writeProperty).not.toHaveBeenCalled();
+  });
+
+  it('auto-releases everything when the hold watchdog expires', async () => {
     vi.useFakeTimers();
     const bridge = makeBridge({ holdTimeoutMs: 5000 });
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101, 202]);
+    await flush();
+    writeProperty.mockClear();
+
+    vi.advanceTimersByTime(5001);
+    await flush();
+
+    expect(writeProperty).toHaveBeenCalledTimes(2);
+    for (const call of writeProperty.mock.calls) {
+      expect(call[3]).toEqual([{ type: 0, value: null }]);
+    }
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('re-arms the watchdog on each sync', async () => {
+    vi.useFakeTimers();
+    const bridge = makeBridge({ holdTimeoutMs: 5000 });
+    bridge.start();
+    bridge.sync([101]);
     await flush();
 
     vi.advanceTimersByTime(4000);
-    bridge.assert(101); // refresh
+    bridge.sync([101]); // refresh
     await flush();
     writeProperty.mockClear();
 
@@ -165,10 +191,25 @@ describe('BacnetBridge', () => {
     expect(writeProperty).not.toHaveBeenCalled();
   });
 
-  it('release is a no-op when nothing is held', async () => {
+  it('stops the watchdog once nothing is held', async () => {
+    vi.useFakeTimers();
+    const bridge = makeBridge({ holdTimeoutMs: 5000 });
+    bridge.start();
+    bridge.sync([101]);
+    await flush();
+    bridge.sync([]);
+    await flush();
+    writeProperty.mockClear();
+
+    vi.advanceTimersByTime(10_000);
+    await flush();
+    expect(writeProperty).not.toHaveBeenCalled();
+  });
+
+  it('syncing an empty set is a no-op when nothing is held', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.release();
+    bridge.sync([]);
     await flush();
     expect(writeProperty).not.toHaveBeenCalled();
   });
@@ -176,17 +217,27 @@ describe('BacnetBridge', () => {
   it('ignores invalid signals rather than writing a bogus instance', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(-1);
-    bridge.assert(1.5);
+    bridge.sync([-1, 1.5]);
     await flush();
     expect(writeProperty).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalled();
   });
 
+  it('keeps valid signals when the set also contains an invalid one', async () => {
+    const bridge = makeBridge();
+    bridge.start();
+    bridge.sync([-1, 101]);
+    await flush();
+
+    expect(writeProperty).toHaveBeenCalledTimes(1);
+    const [, objectId] = writeProperty.mock.calls[0] as unknown[];
+    expect(objectId).toEqual({ type: 5, instance: 101 });
+  });
+
   it('writes a REAL level for analogValue fixtures', async () => {
     const bridge = makeBridge({ objectType: 'analogValue', onLevel: 75 });
     bridge.start();
-    bridge.assert(7);
+    bridge.sync([7]);
     await flush();
 
     const [, objectId, , values] = writeProperty.mock.calls[0] as unknown[];
@@ -197,7 +248,7 @@ describe('BacnetBridge', () => {
   it('clamps the analog level to 0-100', async () => {
     const bridge = makeBridge({ objectType: 'analogValue', onLevel: 250 });
     bridge.start();
-    bridge.assert(7);
+    bridge.sync([7]);
     await flush();
 
     const [, , , values] = writeProperty.mock.calls[0] as unknown[];
@@ -207,7 +258,7 @@ describe('BacnetBridge', () => {
   it('includes routing when net/adr are configured', async () => {
     const bridge = makeBridge({ net: 2001, adr: [1, 2] });
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
 
     const [receiver] = writeProperty.mock.calls[0] as unknown[];
@@ -217,32 +268,49 @@ describe('BacnetBridge', () => {
   it('honours a port embedded in the host', async () => {
     const bridge = makeBridge({ host: '10.0.0.5:47809' });
     bridge.start();
-    bridge.assert(1);
+    bridge.sync([1]);
     await flush();
 
     const [receiver] = writeProperty.mock.calls[0] as unknown[];
     expect(receiver).toEqual({ address: '10.0.0.5:47809' });
   });
 
-  it('relinquishes on stop so a light is never left on', async () => {
+  it('relinquishes every held fixture on stop', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101, 202]);
     await flush();
     writeProperty.mockClear();
 
     bridge.stop();
     await flush();
 
-    expect(writeProperty).toHaveBeenCalledTimes(1);
-    const [, , , values] = writeProperty.mock.calls[0] as unknown[];
-    expect(values).toEqual([{ type: 0, value: null }]);
+    expect(writeProperty).toHaveBeenCalledTimes(2);
+    for (const call of writeProperty.mock.calls) {
+      expect(call[3]).toEqual([{ type: 0, value: null }]);
+    }
     expect(close).toHaveBeenCalled();
   });
 
-  it('ignores asserts before start and after stop', async () => {
+  it('releaseAll relinquishes everything held', async () => {
     const bridge = makeBridge();
-    bridge.assert(101); // not started
+    bridge.start();
+    bridge.sync([101, 202]);
+    await flush();
+    writeProperty.mockClear();
+
+    bridge.releaseAll();
+    await flush();
+
+    expect(writeProperty).toHaveBeenCalledTimes(2);
+    for (const call of writeProperty.mock.calls) {
+      expect(call[3]).toEqual([{ type: 0, value: null }]);
+    }
+  });
+
+  it('ignores syncs before start and after stop', async () => {
+    const bridge = makeBridge();
+    bridge.sync([101]); // not started
     await flush();
     expect(writeProperty).not.toHaveBeenCalled();
 
@@ -251,7 +319,7 @@ describe('BacnetBridge', () => {
     await flush();
     writeProperty.mockClear();
 
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
     expect(writeProperty).not.toHaveBeenCalled();
   });
@@ -259,7 +327,7 @@ describe('BacnetBridge', () => {
   it('reports each change to the server without blocking on it', async () => {
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
 
     expect(wsClient.send).toHaveBeenCalledWith(
@@ -274,7 +342,7 @@ describe('BacnetBridge', () => {
     wsClient.send.mockImplementation(() => { throw new Error('server gone'); });
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
 
     expect(writeProperty).toHaveBeenCalledTimes(1);
@@ -284,14 +352,23 @@ describe('BacnetBridge', () => {
     writeProperty.mockRejectedValueOnce(new Error('APDU timeout'));
     const bridge = makeBridge();
     bridge.start();
-    bridge.assert(101);
+    bridge.sync([101]);
     await flush();
     expect(logger.error).toHaveBeenCalled();
 
     // A later command still goes through.
     writeProperty.mockClear();
-    bridge.assert(102);
+    bridge.sync([102]);
     await flush();
     expect(writeProperty).toHaveBeenCalled();
+  });
+
+  it('reports held signals in status', async () => {
+    const bridge = makeBridge();
+    bridge.start();
+    bridge.sync([101, 202]);
+    await flush();
+
+    expect(bridge.status()).toMatchObject({ running: true, heldSignals: [101, 202] });
   });
 });

@@ -18,14 +18,20 @@ import type { Logger } from '../lib/logger.js';
  * straight off the Lutron points list via the admin panel, so there is no
  * mapping table to keep in sync.
  *
+ * The display sends a FULL SET of signals that should be lit, not deltas — the
+ * banner can be split into two zones with a bubble open in each, so more than
+ * one fixture may be lit at a time. Reconciling against a set also makes the
+ * protocol idempotent: a dropped message self-heals on the next sync instead of
+ * stranding a fixture on.
+ *
  * Writes land in a priority slot and STAY there until relinquished, which would
  * permanently override Lutron's own occupancy, daylighting and timeclock logic.
- * So every assert is paired with a relinquish (writing NULL at the same
- * priority), and three independent safety nets guarantee one happens:
+ * So everything asserted is eventually relinquished (writing NULL at the same
+ * priority), and three independent safety nets guarantee it:
  *
- *   1. single-slot   — asserting a new signal releases the previous one
- *   2. watchdog      — auto-release after holdTimeoutMs with no refresh
- *   3. disconnect    — release when the browser or the agent goes away
+ *   1. reconcile   — a signal absent from the latest sync is released
+ *   2. watchdog    — release everything if no sync arrives within holdTimeoutMs
+ *   3. disconnect  — release when the browser or the agent goes away
  *
  * Uses `@bacnet-js/client`, which is pure TypeScript — no native dependencies,
  * matching the constraint in serialBridge.ts and presenceSensor.ts.
@@ -70,8 +76,8 @@ export class BacnetBridge {
   private client: BACnetClient | null = null;
   private running = false;
 
-  /** The signal currently asserted, or null. At most one at a time. */
-  private held: number | null = null;
+  /** Signals currently asserted. More than one when both zones are in use. */
+  private held = new Set<number>();
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   /** Serialises writes so a rapid assert/release pair cannot interleave. */
   private queue: Promise<void> = Promise.resolve();
@@ -117,19 +123,19 @@ export class BacnetBridge {
 
     // Best-effort release before tearing the socket down — a light left on
     // after the agent stops would stay on until someone notices.
-    const pending = this.held;
-    this.held = null;
+    const pending = [...this.held];
+    this.held = new Set();
     const closeClient = () => {
       try { this.client?.close(); } catch { /* ignore */ }
       this.client = null;
       this.logger.info('[BACnet] Bridge stopped');
     };
 
-    if (pending === null) {
+    if (pending.length === 0) {
       closeClient();
       return;
     }
-    this.writeRelease(pending)
+    Promise.all(pending.map((s) => this.writeRelease(s)))
       .catch((err) => this.logger.warn('[BACnet] Release on stop failed:', err))
       .finally(closeClient);
   }
@@ -145,41 +151,51 @@ export class BacnetBridge {
       objectType: this.objectTypeName(),
       priority: this.priority(),
       holdTimeoutMs: this.holdTimeoutMs(),
-      heldSignal: this.held,
+      heldSignals: [...this.held],
     };
   }
 
   /**
-   * Light the fixture at `signal`. Releases whatever was previously held —
-   * only one artifact is ever lit at a time, matching the display's
-   * single-open-bubble model.
+   * Reconcile the lit fixtures to exactly `signals`.
+   *
+   * Anything newly present is asserted, anything no longer present is released,
+   * and unchanged entries are left alone so a re-sync never blinks a light.
    */
-  assert(signal: number): void {
+  sync(signals: number[]): void {
     if (!this.running || !this.client) return;
-    if (!Number.isInteger(signal) || signal < 0) {
-      this.logger.warn(`[BACnet] Ignoring invalid signal: ${String(signal)}`);
-      return;
+
+    const desired = new Set<number>();
+    for (const s of signals) {
+      if (Number.isInteger(s) && s >= 0) desired.add(s);
+      else this.logger.warn(`[BACnet] Ignoring invalid signal: ${String(s)}`);
     }
 
-    const previous = this.held;
-    this.held = signal;
-    this.armHoldTimer();
+    const toAssert = [...desired].filter((s) => !this.held.has(s));
+    const toRelease = [...this.held].filter((s) => !desired.has(s));
+
+    this.held = desired;
+    if (desired.size > 0) this.armHoldTimer();
+    else this.clearHoldTimer();
+
+    if (toAssert.length === 0 && toRelease.length === 0) return;
 
     this.enqueue(async () => {
-      if (previous !== null && previous !== signal) {
-        await this.writeRelease(previous);
-      }
-      await this.writeAssert(signal);
+      // Release first, so a fixture moving between zones never has both
+      // writes outstanding at once.
+      for (const s of toRelease) await this.writeRelease(s);
+      for (const s of toAssert) await this.writeAssert(s);
     });
   }
 
-  /** Hand the currently held fixture back to Lutron. No-op if nothing is held. */
-  release(): void {
-    const pending = this.held;
-    if (pending === null) return;
-    this.held = null;
+  /** Hand every held fixture back to Lutron. No-op if nothing is held. */
+  releaseAll(): void {
+    if (this.held.size === 0) return;
+    const pending = [...this.held];
+    this.held = new Set();
     this.clearHoldTimer();
-    this.enqueue(() => this.writeRelease(pending));
+    this.enqueue(async () => {
+      for (const s of pending) await this.writeRelease(s);
+    });
   }
 
   // ---- internals ----
@@ -223,12 +239,12 @@ export class BacnetBridge {
     this.clearHoldTimer();
     this.holdTimer = setTimeout(() => {
       this.holdTimer = null;
-      if (this.held === null) return;
+      if (this.held.size === 0) return;
       this.logger.warn(
-        `[BACnet] Hold watchdog fired for signal ${this.held} — releasing. `
-        + 'The display stopped refreshing (crashed tab or lost socket).',
+        `[BACnet] Hold watchdog fired for signal(s) ${[...this.held].join(', ')} — releasing. `
+        + 'The display stopped syncing (crashed tab or lost socket).',
       );
-      this.release();
+      this.releaseAll();
     }, this.holdTimeoutMs());
   }
 

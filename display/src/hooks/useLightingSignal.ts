@@ -1,61 +1,78 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { localEventManager } from '@/lib/localEvents';
 
 /** Message type understood by the agent's BACnet bridge. */
 const LIGHTING_SIGNAL = 'lighting:signal';
 
 /**
- * Drives a Lutron fixture from the display while a piece of content is open.
+ * How often to re-send the current set while anything is lit.
  *
- * The browser cannot speak BACnet — it is UDP — so the signal is handed to the
- * local agent over ws://127.0.0.1:3402, and the agent performs the write.
- *
- * `assert(signal)` lights the fixture at that BACnet object instance;
- * `release()` hands it back to Lutron. Only one signal is ever held at a time,
- * matching the template's single-open-bubble model — asserting a new signal
- * implicitly releases the previous one on the agent side.
- *
- * The agent also releases on its own when this browser disconnects or when the
- * hold watchdog expires, so a crashed tab can never leave a light stuck on.
+ * The agent releases everything if it hears nothing for its configured hold
+ * timeout (default 60s). That watchdog exists for a page that is still
+ * connected but wedged — a killed tab is already covered by the agent's
+ * disconnect handler. Re-sending well inside that window keeps a legitimately
+ * long-lived bubble alive.
  */
-export function useLightingSignal(enabled = true) {
-  // Tracks what we believe is lit, so unmount can release without the caller
-  // having to remember the signal number.
-  const heldRef = useRef<number | null>(null);
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
+const RESYNC_INTERVAL_MS = 15_000;
+
+function sameSet(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}
+
+/**
+ * Keeps the Lutron fixtures in step with whatever the display is showing.
+ *
+ * The browser cannot speak BACnet — it is UDP — so the desired set of lit
+ * fixtures is handed to the local agent over ws://127.0.0.1:3402 and the agent
+ * performs the writes.
+ *
+ * The protocol is a full-state sync rather than assert/release deltas: each
+ * message names every signal that should be lit right now. That makes it
+ * idempotent, so a dropped message self-heals on the next one instead of
+ * leaving a fixture stranded on. Pass an empty set to release everything.
+ *
+ * @param signals BACnet object instances that should currently be lit.
+ */
+export function useLightingSignals(signals: Set<number>) {
+  // What we last told the agent, so we only transmit on real changes.
+  const sentRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
-    if (!enabled) return;
     localEventManager.connect();
-  }, [enabled]);
-
-  const release = useCallback(() => {
-    if (heldRef.current === null) return;
-    heldRef.current = null;
-    // queue: false — a release replayed after a reconnect is meaningless, and
-    // the agent has already released on disconnect anyway.
-    localEventManager.send(LIGHTING_SIGNAL, { action: 'release' }, { queue: false });
   }, []);
 
-  const assert = useCallback((signal: number | undefined) => {
-    if (!enabledRef.current) return;
-    if (typeof signal !== 'number' || !Number.isInteger(signal) || signal < 0) {
-      // This computer has no fixture — drop whatever was lit and stop.
-      release();
-      return;
-    }
-    heldRef.current = signal;
-    localEventManager.send(LIGHTING_SIGNAL, { action: 'assert', signal }, { queue: false });
-  }, [release]);
+  useEffect(() => {
+    if (sameSet(signals, sentRef.current)) return;
+    sentRef.current = new Set(signals);
+    // queue: false — a stale set replayed after a reconnect would drive
+    // fixtures for bubbles the visitor closed long ago.
+    localEventManager.send(
+      LIGHTING_SIGNAL,
+      { action: 'sync', signals: [...signals] },
+      { queue: false },
+    );
+  }, [signals]);
 
-  // Belt and braces: release on unmount. The agent's disconnect handler covers
-  // a killed tab, but an in-app navigation keeps the socket open.
+  // Feed the agent's watchdog while anything is lit.
+  useEffect(() => {
+    if (signals.size === 0) return;
+    const id = setInterval(() => {
+      localEventManager.send(
+        LIGHTING_SIGNAL,
+        { action: 'sync', signals: [...sentRef.current] },
+        { queue: false },
+      );
+    }, RESYNC_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [signals]);
+
+  // Release everything on unmount. The agent also releases when this browser
+  // disconnects, but an in-app navigation keeps the socket open.
   useEffect(() => () => {
-    if (heldRef.current === null) return;
-    heldRef.current = null;
-    localEventManager.send(LIGHTING_SIGNAL, { action: 'release' }, { queue: false });
+    if (sentRef.current.size === 0) return;
+    sentRef.current = new Set();
+    localEventManager.send(LIGHTING_SIGNAL, { action: 'sync', signals: [] }, { queue: false });
   }, []);
-
-  return { assert, release };
 }

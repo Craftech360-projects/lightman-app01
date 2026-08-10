@@ -67,6 +67,13 @@ export interface ComputersConfig {
   categoryColors?: Record<string, string>;
   /** seconds of inactivity before an open bubble closes and scrolling resumes (default 30) */
   bubbleTimeoutSec?: number;
+  /** allow two people to use the banner at once: a second touch far from the
+   *  first splits the screen into two independently scrolling zones, which
+   *  rejoin once both go idle (default false) */
+  multiUser?: boolean;
+  /** seconds both zones must be idle before they start converging back into
+   *  one banner (default 30). Only used when multiUser is on. */
+  idleMergeSec?: number;
   // Configs are stored as free-form JSON — allow unknown keys.
   [key: string]: unknown;
 }

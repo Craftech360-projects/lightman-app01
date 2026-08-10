@@ -91,7 +91,9 @@ export function AttractLoop(props: AttractLoopProps) {
           {(eyebrow || title) && (
             <div style={{
               position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4,
-              padding: `${S(72)}px ${S(48)}px ${S(40)}px ${S(48)}px`,
+              // Bottom padding sets how far the title sits above the screen edge;
+              // trimmed from 40 so the caption rides lower in the frame.
+              padding: `${S(72)}px ${S(48)}px ${S(20)}px ${S(48)}px`,
               background: T.captionScrim,
               display: 'flex', flexDirection: 'column', gap: S(6),
               pointerEvents: 'none',

@@ -11,10 +11,12 @@ import type { Logger } from '../lib/logger.js';
  */
 const inboundMessageSchema = z.object({
   type: z.literal('lighting:signal'),
-  payload: z.union([
-    z.object({ action: z.literal('assert'), signal: z.number().int().min(0) }),
-    z.object({ action: z.literal('release') }),
-  ]),
+  // Full-state sync: every signal that should be lit right now. Idempotent, so
+  // a dropped message self-heals on the next one. An empty array releases all.
+  payload: z.object({
+    action: z.literal('sync'),
+    signals: z.array(z.number().int().min(0)).max(64),
+  }),
 });
 
 export type LocalInboundMessage = z.infer<typeof inboundMessageSchema>;

@@ -55,6 +55,9 @@ interface MediaStageProps {
   documentBackgroundColor?: string;
   /** Disable auto-scrolling & pan-scrolling for tall images, showing them static 'contain'. */
   disableImageScroll?: boolean;
+  /** Extra px of breathing room above the caption block, pushing it further down
+   *  the stage. Defaults to 0 so existing templates keep the 14px gap. */
+  captionOffset?: number;
 }
 
 // Caption is the admin-entered per-item caption only (config.caption). No
@@ -294,7 +297,8 @@ export function MediaStage(props: MediaStageProps) {
       ? { width: '100%', height: '100%', objectFit: 'cover', display: 'block', userSelect: 'none' }
       : mediaStyle;
   const captionWrapStyle: React.CSSProperties = {
-    flexShrink: 0, marginTop: 14, display: 'flex', flexDirection: 'column', gap: 5,
+    flexShrink: 0, marginTop: 14 + (props.captionOffset || 0),
+    display: 'flex', flexDirection: 'column', gap: 5,
   };
   const eyebrowStyle: React.CSSProperties = {
     ['--app-font-family' as any]: FONT_BODY,

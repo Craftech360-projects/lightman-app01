@@ -1,0 +1,87 @@
+/* ==========================================
+   Portrait map
+   ==========================================
+   One copy of the artwork. Callout parts carry data-callout="<id>"; they are
+   hidden by default and only the held location's parts are shown. Map geometry
+   is untagged, so it is never affected. */
+
+.portrait-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.portrait-map__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.portrait-map__art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* The company names are set very small in design units (~1.5 cap height).
+     Favour geometric precision over speed so their outlines stay true when the
+     artwork is scaled up to the 1080x1920 panel. */
+  shape-rendering: geometricPrecision;
+  text-rendering: geometricPrecision;
+}
+
+/* Legend overlay — its own svg so it rasterises at the card's scale. */
+.portrait-map__legend {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+}
+
+.portrait-map__legend svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: geometricPrecision;
+  text-rendering: geometricPrecision;
+}
+
+/* Hide every callout by default. `display` rather than `visibility`, because a
+   hidden ancestor's visibility can be overridden by descendants in SVG. */
+.portrait-map__art [data-callout] {
+  display: none;
+}
+
+/* Reveal only the held location's callout. One rule per id so the selector
+   stays a simple attribute match — generated to mirror data/portraitPins.ts. */
+.portrait-map[data-active='sweden'] [data-callout='sweden'],
+.portrait-map[data-active='finland'] [data-callout='finland'],
+.portrait-map[data-active='romania'] [data-callout='romania'],
+.portrait-map[data-active='canada'] [data-callout='canada'],
+.portrait-map[data-active='germany'] [data-callout='germany'],
+.portrait-map[data-active='italy'] [data-callout='italy'],
+.portrait-map[data-active='usa'] [data-callout='usa'],
+.portrait-map[data-active='israel'] [data-callout='israel'],
+.portrait-map[data-active='jaipur'] [data-callout='jaipur'],
+.portrait-map[data-active='mexico'] [data-callout='mexico'],
+.portrait-map[data-active='maharashtra'] [data-callout='maharashtra'],
+.portrait-map[data-active='hindupur'] [data-callout='hindupur'],
+.portrait-map[data-active='bengaluru'] [data-callout='bengaluru'],
+.portrait-map[data-active='chennai'] [data-callout='chennai'],
+.portrait-map[data-active='brazil'] [data-callout='brazil'] {
+  display: inline;
+}
+
+.portrait-map__hotspots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.portrait-map__hotspot {
+  fill: #000;
+  fill-opacity: 0;
+  cursor: pointer;
+}

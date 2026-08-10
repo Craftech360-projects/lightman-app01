@@ -110,8 +110,8 @@ from `app06-media-browser` keeps working with its existing admin fields.
 | `categories` | filter chips; derived from `metadata.category` when omitted |
 | `backgroundColor` | default paper `#FAFAFA` |
 | `audioEnabled` | video starts unmuted in the viewer when true |
-| `transition` | attract item-to-item swap: `fade` (default) · `dissolve` · `slide-left` · `slide-right` · `none` |
-| `transitionDuration` | ms for that swap; default 600 |
+| `transition` | attract item-to-item swap: `fade` (default) · `slide-left` · `slide-right` · `none`. `fade` and the legacy `dissolve` both render the same out-then-in dissolve |
+| `transitionDuration` | ms per half of that swap; a dissolve takes 2× this end to end. Default 600 |
 | `documentScrollSpeed` | px/sec doc auto-scroll in attract; 0 disables |
 | `documentHomeTimeoutSec` | idle secs before the doc reader returns |
 | `gridColumns` | fixed column count; omit/0 for auto-fill |

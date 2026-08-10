@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { config } from '@/lib/config';
 import { DonutChart, GrowthLine, HorizontalBars } from './charts';
+import {
+  Reveal,
+  progressAt,
+  useArrowLoop,
+  useCountUp,
+  useDataLoop,
+  useEntrance,
+  useHasCompletedPass,
+  useTravellingDot,
+} from './animation';
 import { COLORS } from './theme';
 import type { IpPortfolioConfig, PortfolioSnapshot } from './types';
 
@@ -16,6 +26,44 @@ const REFRESH_MS = 10 * 60 * 1000; // pick up re-imports without a reload
 // full Page-2 layout is always visible without scrolling.
 const DESIGN_W = 1600;
 const DESIGN_H = 900;
+
+// Chrome choreography (ms from the first snapshot painting). ONE SHOT — the
+// panels, cards and titles draw in once and then hold still forever, so nothing
+// structural blinks on the wall. Transform/opacity only.
+const T = {
+  panel: 0,
+  panelDur: 420,
+  card: 150,        // first card; each subsequent card offset by cardStagger
+  cardDur: 480,
+  cardStagger: 70,
+} as const;
+
+// Data-mark choreography (ms from the start of each DRAW_MS phase). REPEATS
+// continuously on the CYCLE_MS loop with NO hold — the moment one pass
+// finishes, the next starts on the same tick. Every window below must finish
+// within DRAW_MS or that mark would be cut off when the next pass begins.
+const D = {
+  donutRing: 0,
+  donutRingDur: 1000,    // each slice fills in with its own gradient, in turn
+  // The callout indicators start only AFTER the ring has finished colouring in
+  // (donutRing + donutRingDur = 1000), then arrive one by one down the board,
+  // slowly and with a clear beat between each — subtle leader lines drawing
+  // in one at a time, not a fast cascade.
+  donutLabels: 1000,
+  donutLabelsDur: 3400,
+  growth: 100,
+  growthDur: 1300,
+  barsAxis: 80,
+  barsAxisDur: 500,
+  bars: 180,
+  // Bars grow slowly, bottom-to-top, with a visible pause between one
+  // finishing and the next starting rather than cascading closely together.
+  barsDur: 3400,
+  count: 150,
+  countDur: 1400,
+  // No `trend` entry: the Business Lines arrow runs on its own continuous loop
+  // (useArrowLoop), independent of this draw phase.
+} as const;
 
 function useScaleToFit(): number {
   const [scale, setScale] = useState(1);
@@ -90,6 +138,40 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
     return snapshot.patents.byTechnologyArea.slice(0, n);
   }, [snapshot, cfg.maxTechnologyBars]);
 
+  // Start both clocks as soon as there's data to draw. `hasData` is derived
+  // straight from state (not a ref mutated during render, which would not
+  // re-render and could strand the ticker), so the effects start on the same
+  // commit that first paints the data.
+  const hasData = Boolean(snapshot?.meta.hasData);
+  // Chrome: one shot, then frozen forever.
+  const elapsed = useEntrance(hasData);
+  // Chart marks: continuous back-to-back cycle, no hold — donut, bars and
+  // growth line redraw immediately, one pass into the next.
+  const cycle = useDataLoop(hasData);
+  // Once true, every pass after the first crossfades its finished visuals into
+  // the next draw instead of snapping to blank on reset — see crossfadeOpacity.
+  const settled = useHasCompletedPass(cycle);
+  // The dot only rides once the growth line has finished drawing for this
+  // pass — not a global "cycle is idle" state, since the loop never idles.
+  const lineDrawn = progressAt(cycle, D.growth, D.growthDur) >= 1;
+
+  // IP Assets total now rides the SAME chart cycle as Business Lines, so both
+  // hero counts roll up from zero together, concurrently, instead of IP Assets
+  // running on its own separate slow clock out of step with the rest.
+  const ipAssetsCount = useCountUp(snapshot?.ipAssets.total ?? 0, cycle, D.count, D.countDur);
+  // The latest-year figure still rides the chart cycle, next to its bars.
+  const latestYearCount = useCountUp(snapshot?.patents.latestYearCount ?? 0, cycle, D.count, D.countDur);
+  // Business Lines count rides the same chart cycle as the other data marks, so
+  // it rolls up from zero alongside the bars/donut on every pass.
+  const businessLinesCount = useCountUp(snapshot?.ipAssets.byGbl.length ?? 0, cycle, D.count, D.countDur);
+  // The Business Lines arrow draws itself on its OWN continuous loop, not tied
+  // to the chart pass at all — it keeps cycling independently on its own beat.
+  const trendProgress = useArrowLoop(hasData);
+
+  // The dot rides the growth line only once it has finished drawing for this
+  // pass, so it never animates on top of the line drawing itself.
+  const dotAt = useTravellingDot(lineDrawn);
+
   return (
     <div className="ipp-root" style={ROOT_STYLE}>
       <style>{FONT_CSS}</style>
@@ -116,25 +198,47 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
           }}
         >
           {/* ---------- Left: IP Portfolio ---------- */}
-          <section style={{ ...PANEL_STYLE, background: COLORS.ipBg }}>
+          <Reveal
+            elapsed={elapsed}
+            delay={T.panel}
+            duration={T.panelDur}
+            y={0}
+            x={-16}
+            style={{ ...PANEL_STYLE, background: COLORS.ipBg }}
+          >
             <PanelTitle color={COLORS.ipHeading}>WIPRO IP PORTFOLIO SNAPSHOT</PanelTitle>
 
             <div style={{ display: 'flex', gap: 16 }}>
-              <StatCard
-                value={fmt(snapshot.ipAssets.total)}
-                label="Products / Platforms"
-                caption="IP Assets"
-                bg={COLORS.ipCard}
-                valueColor={COLORS.ipHeading}
-                labelColor={COLORS.ipText}
-                captionColor={COLORS.ipMuted}
-                style={{ flex: 1 }}
-              />
-              <IpHighlightCard
-                value={fmt(snapshot.ipAssets.byGbl.length)}
-                label="Business Lines"
-                caption="Contributing to the IP portfolio"
-              />
+              <Reveal
+                elapsed={elapsed}
+                delay={T.card}
+                duration={T.cardDur}
+                style={{ flex: 1, display: 'flex' }}
+              >
+                <StatCard
+                  value={fmt(ipAssetsCount)}
+                  label="Products / Platforms"
+                  caption="IP Assets"
+                  bg={COLORS.ipCard}
+                  valueColor={COLORS.ipHeading}
+                  labelColor={COLORS.ipText}
+                  captionColor={COLORS.ipMuted}
+                  style={{ flex: 1 }}
+                />
+              </Reveal>
+              <Reveal
+                elapsed={elapsed}
+                delay={T.card + T.cardStagger}
+                duration={T.cardDur}
+                style={{ flex: 1.25, display: 'flex' }}
+              >
+                <IpHighlightCard
+                  value={fmt(businessLinesCount)}
+                  label="Business Lines"
+                  caption="Contributing to the IP portfolio"
+                  trendProgress={trendProgress}
+                />
+              </Reveal>
             </div>
 
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -144,14 +248,25 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 thickness={68}
                 textColor={COLORS.ipText}
                 mutedColor={COLORS.ipMuted}
+                ringProgress={progressAt(cycle, D.donutRing, D.donutRingDur)}
+                labelProgress={progressAt(cycle, D.donutLabels, D.donutLabelsDur)}
+                cycleElapsed={cycle}
+                settled={settled}
               />
             </div>
 
-            <FootLabel color={COLORS.ipHeading}>IP Assets / Platforms Overview</FootLabel>
-          </section>
+            <Reveal elapsed={elapsed} delay={T.card + T.cardStagger * 2} duration={T.cardDur} style={{ marginTop: 'auto' }}>
+              <FootLabel color={COLORS.ipHeading}>IP Assets / Platforms Overview</FootLabel>
+            </Reveal>
+          </Reveal>
 
           {/* ---------- Right: Patent Portfolio ---------- */}
-          <section
+          <Reveal
+            elapsed={elapsed}
+            delay={T.panel}
+            duration={T.panelDur}
+            y={0}
+            x={16}
             style={{
               ...PANEL_STYLE,
               flex: 1.05,
@@ -161,7 +276,20 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
             <PanelTitle color={COLORS.patentHeading}>WIPRO PATENT PORTFOLIO SNAPSHOT</PanelTitle>
 
             <div style={{ display: 'flex', gap: 16 }}>
-              <PatentSizeTable snapshot={snapshot} />
+              <Reveal
+                elapsed={elapsed}
+                delay={T.card + T.cardStagger}
+                duration={T.cardDur}
+                style={{ display: 'flex' }}
+              >
+                <PatentSizeTable snapshot={snapshot} />
+              </Reveal>
+              <Reveal
+                elapsed={elapsed}
+                delay={T.card + T.cardStagger * 2}
+                duration={T.cardDur}
+                style={{ flex: 1, display: 'flex' }}
+              >
               <Card bg={COLORS.patentCard} grow>
                 <SectionLabel color={COLORS.patentHeading}>Portfolio Growth</SectionLabel>
                 {snapshot.patents.growthMultiple ? (
@@ -181,22 +309,37 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                   areaColor="rgba(14,111,96,0.15)"
                   textColor={COLORS.patentText}
                   mutedColor={COLORS.patentMuted}
+                  progress={progressAt(cycle, D.growth, D.growthDur)}
+                  dotAt={dotAt}
+                  cycleElapsed={cycle}
+                  settled={settled}
                 />
               </Card>
+              </Reveal>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
+            <Reveal
+              elapsed={elapsed}
+              delay={T.card + T.cardStagger * 3}
+              duration={T.cardDur}
+              style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}
+            >
               <span className="ipp-head" style={{ fontSize: 20, fontWeight: 800, color: COLORS.patentHeading }}>
                 Number of Patent Families:
               </span>
               <span className="ipp-head" style={{ fontSize: 20, fontWeight: 800, color: COLORS.patentText }}>
                 {fmt(snapshot.patents.families)}
               </span>
-            </div>
+            </Reveal>
 
             {/* One block: tech-area bars on the left, the latest-year stat as an
                 inset teal card on the right — same card, with a gap so the two
                 never touch or overlap. */}
+            <Reveal
+              elapsed={elapsed}
+              delay={T.card + T.cardStagger * 4}
+              duration={T.cardDur}
+            >
             <Card bg={COLORS.patentCard}>
               <SectionLabel color={COLORS.patentHeading}>Patents by Emerging Technology Area</SectionLabel>
               <div style={{ display: 'flex', gap: 24, alignItems: 'flex-end' }}>
@@ -206,6 +349,10 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                     textColor={COLORS.patentText}
                     mutedColor={COLORS.patentMuted}
                     barColor={COLORS.patentHeading}
+                    axisProgress={progressAt(cycle, D.barsAxis, D.barsAxisDur)}
+                    barProgress={progressAt(cycle, D.bars, D.barsDur)}
+                    cycleElapsed={cycle}
+                    settled={settled}
                   />
                 </div>
 
@@ -225,8 +372,11 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                       gap: 8,
                     }}
                   >
-                    <span className="ipp-head" style={{ fontSize: 54, fontWeight: 800, lineHeight: 1, color: COLORS.white }}>
-                      {snapshot.patents.latestYearCount}
+                    <span
+                      className="ipp-head"
+                      style={{ fontSize: 54, fontWeight: 800, lineHeight: 1, color: COLORS.white, fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {latestYearCount}
                     </span>
                     <span style={{ fontSize: 15, lineHeight: 1.45, color: 'rgba(255,255,255,0.92)' }}>
                       new patents filed in {snapshot.patents.latestYear}
@@ -238,7 +388,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 ) : null}
               </div>
             </Card>
-          </section>
+            </Reveal>
+          </Reveal>
         </div>
       )}
     </div>
@@ -257,7 +408,7 @@ function PanelTitle({ children, color }: { children: React.ReactNode; color: str
 
 function SectionLabel({ children, color }: { children: React.ReactNode; color: string }) {
   return (
-    <div className="ipp-head" style={{ fontSize: 16, fontWeight: 700, color, marginBottom: 10 }}>
+    <div className="ipp-head" style={{ fontSize: 16, fontWeight: 700, color }}>
       {children}
     </div>
   );
@@ -265,7 +416,7 @@ function SectionLabel({ children, color }: { children: React.ReactNode; color: s
 
 function FootLabel({ children, color }: { children: React.ReactNode; color: string }) {
   return (
-    <div className="ipp-head" style={{ fontSize: 22, fontWeight: 800, color, marginTop: 'auto' }}>
+    <div className="ipp-head" style={{ fontSize: 22, fontWeight: 800, color }}>
       {children}
     </div>
   );
@@ -300,6 +451,7 @@ function Card({
 
 function StatCard({
   value,
+  valueOpacity = 1,
   label,
   caption,
   bg,
@@ -309,6 +461,8 @@ function StatCard({
   style,
 }: {
   value: string;
+  /** Fades the figure up as it rolls; the card itself never fades. */
+  valueOpacity?: number;
   label: string;
   caption: string;
   bg: string;
@@ -331,7 +485,17 @@ function StatCard({
       }}
     >
       <div style={{ fontSize: 13, color: captionColor, marginBottom: 2 }}>{caption}</div>
-      <div className="ipp-head" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, color: valueColor }}>
+      <div
+        className="ipp-head"
+        style={{
+          fontSize: 46,
+          fontWeight: 800,
+          lineHeight: 1,
+          color: valueColor,
+          fontVariantNumeric: 'tabular-nums',
+          opacity: valueOpacity,
+        }}
+      >
         {value}
       </div>
       <div style={{ fontSize: 14, color: labelColor, marginTop: 4 }}>{label}</div>
@@ -342,11 +506,22 @@ function StatCard({
 // Second header card on the IP panel: a teal highlight tile (mirrors the two-up
 // header in the reference design). Shows a real derived metric — the number of
 // business lines feeding the donut below — not a hard-coded figure.
-function IpHighlightCard({ value, label, caption }: { value: string; label: string; caption: string }) {
+function IpHighlightCard({
+  value,
+  label,
+  caption,
+  trendProgress = 1,
+}: {
+  value: string;
+  label: string;
+  caption: string;
+  /** 0→1 draw of the trend arrow. */
+  trendProgress?: number;
+}) {
   return (
     <div
       style={{
-        flex: 1.25,
+        flex: 1,
         background: `linear-gradient(145deg, ${COLORS.patentBgTop}, ${COLORS.patentBgBottom})`,
         borderRadius: 20,
         padding: '18px 22px',
@@ -357,7 +532,7 @@ function IpHighlightCard({ value, label, caption }: { value: string; label: stri
         gap: 2,
       }}
     >
-      <TrendBadge />
+      <TrendBadge progress={trendProgress} />
       <div className="ipp-head" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, color: COLORS.patentHeading }}>
         {value}
       </div>
@@ -367,7 +542,21 @@ function IpHighlightCard({ value, label, caption }: { value: string; label: stri
   );
 }
 
-function TrendBadge() {
+// The rising-trend arrow. Its zigzag DRAWS ITSELF left to right each cycle,
+// then the arrowhead snaps in and the whole badge gives a small lift, alongside
+// the Business Lines count rolling up on the same chart cycle.
+//
+// `strokeDasharray`/`strokeDashoffset` are safe to animate here: unlike the
+// charts, this badge carries no SVG filter, so there is nothing to re-rasterize.
+const TREND_LEN = 26; // ≈ path length of the zigzag in viewBox units
+
+function TrendBadge({ progress = 1 }: { progress?: number }) {
+  // The line draws over the first 65% of the window, the head follows, and the
+  // badge's lift settles last.
+  const draw = Math.min(1, progress / 0.65);
+  const head = Math.max(0, Math.min(1, (progress - 0.6) / 0.4));
+  const lift = Math.max(0, Math.min(1, (progress - 0.5) / 0.5));
+
   return (
     <div
       style={{
@@ -379,6 +568,8 @@ function TrendBadge() {
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 6,
+        // a subtle rise as the arrow completes, echoing the upward trend
+        transform: lift >= 1 ? undefined : `translate3d(0, ${2.5 * (1 - lift)}px, 0)`,
       }}
     >
       <svg
@@ -391,8 +582,20 @@ function TrendBadge() {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <polyline points="3 17 9 11 13 15 21 7" />
-        <polyline points="15 7 21 7 21 13" />
+        <polyline
+          points="3 17 9 11 13 15 21 7"
+          strokeDasharray={TREND_LEN}
+          strokeDashoffset={TREND_LEN * (1 - draw)}
+        />
+        {/* the corner arrowhead fades + scales in once the line reaches it */}
+        <polyline
+          points="15 7 21 7 21 13"
+          opacity={head}
+          style={{
+            transform: head >= 1 ? undefined : `scale(${0.7 + 0.3 * head})`,
+            transformOrigin: '21px 7px',
+          }}
+        />
       </svg>
     </div>
   );

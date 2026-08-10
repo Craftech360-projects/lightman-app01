@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { GlobalMapConfig } from './types';
-import { GlobalMap } from './components/GlobalMap/GlobalMap';
+import { PortraitMap } from './components/PortraitMap/PortraitMap';
+import { PortraitFrame } from './components/PortraitFrame/PortraitFrame';
 import './styles/global.css';
 
 interface Custom10GlobalMapTemplateProps {
@@ -18,11 +19,13 @@ export function Custom10GlobalMapTemplate(_props: Custom10GlobalMapTemplateProps
 
   return (
     <div className="custom10-wipro-global-map">
-      <GlobalMap
-        activeId={activeId}
-        onActivate={handleActivate}
-        onRelease={handleRelease}
-      />
+      <PortraitFrame>
+        <PortraitMap
+          activeId={activeId}
+          onActivate={handleActivate}
+          onRelease={handleRelease}
+        />
+      </PortraitFrame>
     </div>
   );
 }

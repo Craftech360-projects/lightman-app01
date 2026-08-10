@@ -54,17 +54,33 @@ const SAMPLE_CONTENT: NonNullable<ComputersConfig['content']> = {
   },
 };
 
+// Let the URL override numeric/boolean config here, so behaviour that only
+// shows up after a timeout (bubble close, zone merge) can be exercised without
+// waiting out the production defaults.
+function numParam(name: string): number | undefined {
+  const v = Number(new URLSearchParams(window.location.search).get(name));
+  return Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
 export function ComputersPreview() {
+  const q = new URLSearchParams(window.location.search);
+  const cfg: ComputersConfig = {
+    speed: numParam('speed') ?? 60,
+    direction: 'left',
+    backgroundColor: '#606AA5',
+    content: SAMPLE_CONTENT,
+  };
+  if (q.get('multiUser') === '1') cfg.multiUser = true;
+  const bt = numParam('bubbleTimeoutSec');
+  if (bt !== undefined) cfg.bubbleTimeoutSec = bt;
+  const im = numParam('idleMergeSec');
+  if (im !== undefined) cfg.idleMergeSec = im;
+
   return React.createElement(
     'div',
     { style: { position: 'fixed', inset: 0, overflow: 'hidden', background: '#606AA5' } },
     React.createElement(ComputersTemplate, {
-      config: {
-        speed: 60,
-        direction: 'left',
-        backgroundColor: '#606AA5',
-        content: SAMPLE_CONTENT,
-      },
+      config: cfg,
       instanceId: 'preview-instance',
     }),
   );

@@ -150,11 +150,10 @@ async function main(): Promise<void> {
         logger.debug('[BACnet] Lighting signal received but no bridge configured — ignoring');
         return;
       }
-      if (msg.payload.action === 'assert') bacnetBridge.assert(msg.payload.signal);
-      else bacnetBridge.release();
+      bacnetBridge.sync(msg.payload.signals);
     },
     // Chrome crashed, reloaded or navigated away — never leave a fixture lit.
-    onLastClientGone: () => bacnetBridge?.release(),
+    onLastClientGone: () => bacnetBridge?.releaseAll(),
   });
   localEventServer.start();
 
@@ -587,9 +586,12 @@ async function main(): Promise<void> {
       return { ok: false, error: 'signal must be a non-negative integer' };
     }
     const holdMs = Math.min(Math.max(Number(args?.holdMs) || 3000, 250), 30_000);
-    bacnetBridge.assert(signal);
+    // Drive this fixture alone, then hand everything back. A test run while a
+    // visitor has a bubble open will briefly take over — acceptable for a
+    // deliberate, operator-triggered action.
+    bacnetBridge.sync([signal]);
     await new Promise((resolve) => setTimeout(resolve, holdMs));
-    bacnetBridge?.release();
+    bacnetBridge?.releaseAll();
     return { ok: true, signal, holdMs };
   });
 

@@ -1,7 +1,21 @@
 import {
-  useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig,
+  useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig, SegmentedControl,
+  LABEL_CLS, INPUT_CLS,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
+import { SearchableContentPicker } from '../SearchableContentPicker';
+
+interface SlideshowImage {
+  id: string;
+  url: string;
+}
+
+interface IdleSlideshow {
+  images?: SlideshowImage[];
+  durationSec?: number;
+  transition?: string;
+  transitionMs?: number;
+}
 
 const SECTIONS: SectionDef[] = [
   { id: 'input', title: 'Input Source', color: '#d97706' },
@@ -9,8 +23,51 @@ const SECTIONS: SectionDef[] = [
   { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
 ];
 
+const IDLE_MODE_OPTIONS = [
+  { value: 'image', label: 'Single Image' },
+  { value: 'slideshow', label: 'Slideshow' },
+  { value: 'gif', label: 'GIF / Video Loop' },
+];
+
+const TRANSITION_OPTIONS = [
+  { value: 'fade', label: 'Fade (cross-fade)' },
+  { value: 'dissolve', label: 'Dissolve (out, then in)' },
+  { value: 'cut', label: 'Cut (instant)' },
+  { value: 'slide-left', label: 'Slide Left' },
+  { value: 'slide-right', label: 'Slide Right' },
+];
+
+function genId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps) {
   const { images, videos } = useConfigData(siteId);
+  const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
+
+  const idleMode = (config.idleMode as string) || 'image';
+  const slideshow: IdleSlideshow = (config.idleSlideshow as IdleSlideshow) || {};
+  const slides: SlideshowImage[] = Array.isArray(slideshow.images) ? slideshow.images : [];
+
+  const setSlideshow = (patch: Partial<IdleSlideshow>) =>
+    set('idleSlideshow', { ...slideshow, ...patch });
+  const setSlides = (next: SlideshowImage[]) => setSlideshow({ images: next });
+
+  const addSlide = () => setSlides([...slides, { id: genId(), url: '' }]);
+  const updateSlide = (index: number, url: string) =>
+    setSlides(slides.map((s, i) => (i === index ? { ...s, url } : s)));
+  const removeSlide = (index: number) => setSlides(slides.filter((_, i) => i !== index));
+  const moveSlide = (from: number, to: number) => {
+    if (to < 0 || to >= slides.length) return;
+    const next = [...slides];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setSlides(next);
+  };
+
+  const filledSlides = slides.filter((s) => s.url).length;
 
   return (
     <ConfigPageLayout sections={SECTIONS}>
@@ -23,16 +80,120 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
 
       {/* Content */}
       <ConfigSection id="content" title="Content" accentColor="#c2185b"
-        description="Video to play on trigger and idle image">
+        description="Video to play on trigger, and what shows while idle">
         <div className="space-y-4">
           {contentPicker('videoUrl', 'Trigger Video', videos, 'Select video...', config, onChange, siteId, 'video/*')}
-          {contentPicker('idleImageUrl', 'Idle Image', images, 'Select idle image...', config, onChange, siteId, 'image/*')}
+
+          <div className="pt-2 border-t border-surface-100 space-y-4">
+            <SegmentedControl
+              label="Idle Content"
+              value={idleMode}
+              options={IDLE_MODE_OPTIONS}
+              onChange={(v) => set('idleMode', v)}
+            />
+
+            {idleMode === 'image' && (
+              contentPicker('idleImageUrl', 'Idle Image', images, 'Select idle image...', config, onChange, siteId, 'image/*')
+            )}
+
+            {idleMode === 'gif' && (
+              <div className="space-y-3">
+                {contentPicker('idleGifUrl', 'Idle GIF / MP4', videos, 'Select GIF or MP4...', config, onChange, siteId, 'video/*,image/gif')}
+                <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+                  Upload a GIF or short MP4 to loop on the idle screen. The file plays muted in a continuous loop until a trigger starts the main video.
+                </p>
+              </div>
+            )}
+
+            {idleMode === 'slideshow' && (
+              <div className="space-y-3">
+                {slides.length === 0 && (
+                  <div className="px-4 py-8 text-center text-sm text-surface-400 border border-dashed border-surface-200 rounded-xl">
+                    No images yet. Click &quot;Add Image&quot; to build the idle slideshow.
+                  </div>
+                )}
+
+                {slides.map((s, idx) => (
+                  <div key={s.id || idx} className="flex items-start gap-3 p-3 rounded-xl border border-surface-200 bg-surface-50/60">
+                    <div className="flex flex-col gap-1 pt-1 shrink-0">
+                      <button type="button" onClick={() => moveSlide(idx, idx - 1)} disabled={idx === 0}
+                        className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-xs leading-none" title="Move up">▲</button>
+                      <span className="text-xs text-surface-400 text-center">{idx + 1}</span>
+                      <button type="button" onClick={() => moveSlide(idx, idx + 1)} disabled={idx === slides.length - 1}
+                        className="text-surface-400 hover:text-surface-600 disabled:opacity-30 text-xs leading-none" title="Move down">▼</button>
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <SearchableContentPicker
+                        label=""
+                        value={s.url || ''}
+                        onChange={(url) => updateSlide(idx, url)}
+                        items={images}
+                        placeholder="Select image..."
+                      />
+                    </div>
+
+                    <button type="button" onClick={() => removeSlide(idx)}
+                      className="p-1.5 mt-1 text-surface-400 hover:text-red-500 transition-colors shrink-0" title="Remove image">
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                    </button>
+                  </div>
+                ))}
+
+                <button type="button" onClick={addSlide}
+                  className="h-9 px-4 rounded-xl border border-surface-300 text-sm font-medium text-surface-600 hover:bg-surface-50 inline-flex items-center gap-1.5">
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg>
+                  Add Image
+                </button>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  <div>
+                    <label className={LABEL_CLS}>Seconds per Image</label>
+                    <input
+                      type="number"
+                      value={slideshow.durationSec ?? 8}
+                      onChange={(e) => setSlideshow({ durationSec: Math.max(1, Number(e.target.value) || 1) })}
+                      min={1}
+                      max={300}
+                      className={INPUT_CLS}
+                      title="How long each image is held before advancing"
+                    />
+                  </div>
+                  <div>
+                    <label className={LABEL_CLS}>Transition</label>
+                    <select
+                      value={slideshow.transition || 'fade'}
+                      onChange={(e) => setSlideshow({ transition: e.target.value })}
+                      className={INPUT_CLS}
+                    >
+                      {TRANSITION_OPTIONS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
+                    </select>
+                  </div>
+                </div>
+
+                {filledSlides < 2 && (
+                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                    {filledSlides === 1
+                      ? 'Only one image selected — it will be shown as a static idle image, with no cycling. Add another to start the slideshow.'
+                      : 'No images selected yet — the app will fall back to the Idle Image, then the attract screen below.'}
+                  </p>
+                )}
+
+                {filledSlides >= 2 && (
+                  <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+                    {filledSlides} images cycle every {slideshow.durationSec ?? 8}s while idle. A trigger stops the
+                    slideshow and plays the video; when it ends, the slideshow restarts from the first image.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </ConfigSection>
 
       {/* Idle Screen */}
       <ConfigSection id="idle" title="Idle Screen" accentColor="#0891b2"
-        description="Fallback attract screen when no idle image is set">
+        description="Fallback attract screen when no idle image or slideshow is set">
         <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videos} siteId={siteId} />
       </ConfigSection>
 

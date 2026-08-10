@@ -40,9 +40,11 @@ const GRID_COLUMN_OPTIONS = [
 
 // Only the transitions the attract loop actually implements — the shared
 // TRANSITION_OPTIONS list offers a plain "slide" that no player handles.
+// One dissolve, not two: the old pair ('smooth' cross-fade and a 'stepped'
+// variant) were a distinction without a use, and the stepped one strobed.
+// 'fade' stays the stored value so existing device configs keep working.
 const TRANSITION_OPTIONS = [
-  { value: 'fade', label: 'Dissolve (smooth)' },
-  { value: 'dissolve', label: 'Dissolve (stepped)' },
+  { value: 'fade', label: 'Dissolve' },
   { value: 'slide-left', label: 'Slide Left' },
   { value: 'slide-right', label: 'Slide Right' },
   { value: 'none', label: 'None — hard cut' },
@@ -299,7 +301,7 @@ export function Custom13ArtExplorerConfig({ config, onChange, siteId }: ConfigPa
             {numberField('transitionDuration', 'Transition (ms)', { min: 0, max: 3000 })}
           </div>
         </div>
-        {note('Both dissolves cross-fade the outgoing item over the incoming one — the stepped variant does it in 8 visible steps. Set None for an instant cut. Each item’s caption and category also appear over the bottom of the attract loop, matching the photo and video viewers.')}
+        {note('Dissolve fades the outgoing item out, then fades the incoming one in. Set None for an instant cut. Each item’s caption and category also appear over the bottom of the attract loop, matching the photo and video viewers.')}
       </ConfigSection>
 
       {/* Viewers */}

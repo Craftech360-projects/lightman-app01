@@ -40,6 +40,17 @@ interface InfoBubbleProps {
   onClose: () => void;
   /** called on any interaction inside the bubble (resets the idle timer) */
   onInteract: () => void;
+  /**
+   * Horizontal band this bubble owns, as viewport px `[left, width]`. The
+   * tap-to-close backdrop is confined to it.
+   *
+   * In two-person mode the screen is split in half and each half has its own
+   * bubble. A full-width backdrop would then cover the OTHER half too, so the
+   * second person's taps would land on the first person's backdrop — closing
+   * their box and never reaching the computer underneath. Omit for the normal
+   * single-user banner, where full width is correct.
+   */
+  backdropBounds?: { left: number; width: number } | null;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -106,7 +117,7 @@ function ArrowButton({ dir, onClick, disabled, size, chevron }: { dir: 'prev' | 
 }
 
 export function InfoBubble(props: InfoBubbleProps) {
-  const { hotspot, anchorX, anchorY, obstruction, onClose, onInteract } = props;
+  const { hotspot, anchorX, anchorY, obstruction, onClose, onInteract, backdropBounds } = props;
   const bg = props.bgColor || BUBBLE_BG;
 
   const sections = useMemo(
@@ -281,10 +292,20 @@ export function InfoBubble(props: InfoBubbleProps) {
           both are !important, so the higher-specificity class selector wins. */}
       <style>{`.computers-info-bubble, .computers-info-bubble * { font-family: 'Cabinet Grotesk', system-ui, sans-serif !important; }`}</style>
 
-      {/* backdrop — tap anywhere outside to close */}
+      {/* backdrop — tap outside to close. Confined to this bubble's own half of
+          the screen when one is given, so it cannot intercept the other
+          person's taps in two-person mode. */}
       <div
         onPointerDown={onClose}
-        style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'transparent' }}
+        style={{
+          position: 'fixed',
+          top: 0,
+          bottom: 0,
+          left: backdropBounds ? backdropBounds.left : 0,
+          width: backdropBounds ? backdropBounds.width : '100%',
+          zIndex: 40,
+          background: 'transparent',
+        }}
       />
 
       {/* leader tail — drawn in absolute viewport coords so it always reaches
