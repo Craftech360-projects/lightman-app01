@@ -242,7 +242,16 @@ router.post(
 
       const db = getDb();
 
-      const rows = await db('content').whereIn('id', image_ids);
+      const rows = await db('content as c')
+        .leftJoin('content_versions as cv', function () {
+          this.on('cv.content_id', '=', 'c.id').andOn(
+            'cv.version_number',
+            '=',
+            'c.current_version'
+          );
+        })
+        .select('c.id', 'c.site_id', 'c.type', 'cv.file_path')
+        .whereIn('c.id', image_ids);
       const byId = new Map(rows.map((r: any) => [r.id, r]));
 
       for (const id of image_ids) {
@@ -252,6 +261,9 @@ router.post(
         }
         if (row.type !== 'image') {
           throw new ValidationError(`Content '${id}' is not an image (type: ${row.type})`);
+        }
+        if (!row.file_path) {
+          throw new ValidationError(`Content '${id}' has no uploaded file`);
         }
         checkSiteAccess(req, row.site_id);
         if (row.site_id !== site_id) {
