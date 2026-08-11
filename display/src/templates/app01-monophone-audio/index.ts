@@ -1,1 +1,0 @@
-export { MonophoneAudioTemplate } from './MonophoneAudioTemplate';

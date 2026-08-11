@@ -17,19 +17,11 @@ const router = Router();
 
 const TEMPLATE_TYPES = [
   // Catalog apps
-  'app01-monophone-audio',
-  'app01-monophone-audio-multi',
-  'app02-monophone-video',
   'app03-touch-carousel',
   'app04-media-loop',
-  'app05-interactive-map',
-  'app06-media-browser',
   'app08-quote-scroll',
   // Shared / utility
-  'proximity',
   'touch-scroll',
-  'multi-screen',
-  'diagnostics',
   // Custom
   'custom01-wipro-timeline',
   'custom06-reception-program',

@@ -19,15 +19,13 @@ const TOUCH_HOME_TIMEOUT_MS = 30000;
 
 const TOUCH_HOME_TEMPLATE_TYPES = new Set([
   'app03-touch-carousel',
-  'app05-interactive-map',
-  'app06-media-browser',
   'custom13-art-explorer',
   'touch-scroll',
 ]);
 
 /**
  * Templates that call useInteractionTelemetry() themselves, emitting rich
- * semantic events (navigate / poi-open / carousel-swipe / a targeted tap).
+ * semantic events (carousel-swipe / a targeted tap).
  * These self-report, so the universal capture below stays OFF for them —
  * otherwise every meaningful action would be counted twice, once as its
  * semantic event and once as a generic 'tap'. Keep this in sync with the
@@ -35,8 +33,6 @@ const TOUCH_HOME_TEMPLATE_TYPES = new Set([
  */
 const SELF_INSTRUMENTED_TEMPLATE_TYPES = new Set<string>([
   'app03-touch-carousel',
-  'app05-interactive-map',
-  'app06-media-browser',
 ]);
 
 // ==========================================

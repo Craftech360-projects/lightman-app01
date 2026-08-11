@@ -132,7 +132,7 @@ powershell -ep bypass -c "irm 'http://192.168.10.100:3401/setup.ps1' | iex"
 1. Edit agent code locally
 2. Bump version in `agent/package.json`
 3. `git push origin main`
-4. SSH to server: `cd ~/lightman-app01 && git pull origin main`
+4. Server pulls latest: `cd ~/lightman-app01 && git pull origin main`
 5. Build agent: `cd agent && npm install && npm run build && npm prune --omit=dev`
 6. Create tarball and upload for both platforms:
 ```bash
@@ -140,19 +140,17 @@ tar -czf /tmp/agent.tar.gz dist/ node_modules/ package.json agent.config.json
 # Upload for both linux and windows via /api/agent/upload
 ```
 7. Connected agents auto-update within 5 minutes
-8. The `scripts/auto-deploy-agent.sh` automates steps 4-6 (needs TypeScript globally: `sudo npm install -g typescript`)
-9. `scripts/auto-deploy-all.sh` handles server+admin+display+agent changes, rebuilds Docker if needed
+8. Steps 4-6 run automatically via `scripts/auto-deploy-agent.sh` on a cron on the server (needs TypeScript globally: `sudo npm install -g typescript`)
+9. `scripts/auto-deploy-all.sh` handles server+admin+display+agent changes and rebuilds Docker if needed — this runs on its own cron on the server, triggered by `git push origin main`. No manual server access is required for routine deploys.
 
 ### Server Rebuild (for admin UI, display, or server API changes)
+Handled automatically by `scripts/auto-deploy-all.sh` on its cron once changes land on `main`. Manual steps, for reference only:
 ```bash
 cd ~/lightman-app01
 git pull origin main
 docker build -t lightman-app .
 docker stop lightman-app && docker rm lightman-app
 # Then run the docker run command above
-```
-
-'
 ```
 
 ## API Endpoints
