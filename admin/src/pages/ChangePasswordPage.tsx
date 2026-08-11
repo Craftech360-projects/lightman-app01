@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 import { Button } from '../components/ui/Button';
+import { Field } from '../components/ui/Controls';
 
 export function ChangePasswordPage() {
   const navigate = useNavigate();
@@ -61,69 +62,85 @@ export function ChangePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-50 px-4">
-      <div className="w-full max-w-sm">
-        <div className="bryzos-card rounded-3xl shadow-sm p-6">
-          <h1 className="text-lg font-semibold text-surface-900 mb-1">Change Password</h1>
-          <p className="text-base text-surface-500 mb-5">
+    <div
+      className="min-h-screen flex items-center justify-center"
+      style={{ background: 'var(--surface-1)', padding: 24 }}
+    >
+      <div style={{ width: 360, maxWidth: '100%' }}>
+        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+          <span className="logo-plate">
+            <img src="/wipro-logo.png" alt="Wipro" style={{ height: 30, width: 'auto' }} />
+          </span>
+        </div>
+
+        <div className="card" style={{ padding: 24 }}>
+          <h1>Change Password</h1>
+          <p className="t2" style={{ marginTop: 4, marginBottom: 20 }}>
             You must change your password before continuing.
           </p>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
-                Current Password
-              </label>
+          <form onSubmit={handleSubmit} className="grid" style={{ gap: 12 }}>
+            <Field label="Current Password">
               <input
+                className="input"
                 type="password"
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 autoFocus
               />
-            </div>
+            </Field>
 
-            <div>
-              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
-                New Password
-              </label>
+            <Field label="New Password">
               <input
+                className="input"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 minLength={8}
               />
-            </div>
+            </Field>
 
-            <div>
-              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
-                Confirm New Password
-              </label>
+            <Field label="Confirm New Password">
               <input
+                className="input"
                 type="password"
+                autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="h-9 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 required
                 minLength={8}
               />
-            </div>
+            </Field>
 
             {error && (
-              <p className="text-base text-red-600">{error}</p>
+              <div className="sm" role="alert" style={{ color: 'var(--bad)' }}>
+                {error}
+              </div>
             )}
 
-            <Button type="submit" className="w-full" loading={loading} disabled={loading}>
+            <Button
+              type="submit"
+              loading={loading}
+              disabled={loading}
+              style={{ justifyContent: 'center', marginTop: 2 }}
+            >
               Change Password
             </Button>
 
             <button
               type="button"
               onClick={logout}
-              className="w-full text-center text-base text-surface-500 hover:text-surface-700 mt-2"
+              className="btn"
+              style={{
+                justifyContent: 'center',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-2)',
+              }}
             >
               Log out instead
             </button>

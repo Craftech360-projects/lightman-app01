@@ -1,6 +1,6 @@
 {
   "name": "lightman-agent",
-  "version": "1.0.71",
+  "version": "1.0.72",
   "description": "LIGHTMAN Agent - System-level daemon for museum display machines",
   "private": false,
   "type": "module",
@@ -37,6 +37,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@bacnet-js/client": "^3.3.2",
     "systeminformation": "^5.23.0",
     "ws": "^8.18.0",
     "zod": "^3.24.1"

@@ -4,8 +4,9 @@ import { InteractiveMap } from '@/components/interactive/InteractiveMap';
 import { IdleScreen } from '@/components/core/IdleScreen';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
+import { useInteractionTelemetry } from '@/hooks/useInteractionTelemetry';
 import { config } from '@/lib/config';
-import type { NavMapConfig } from '@/lib/types';
+import type { MapHotspot, NavMapConfig } from '@/lib/types';
 
 // ==========================================
 // Types
@@ -35,11 +36,23 @@ function InteractiveMapTemplate(props: InteractiveMapTemplateProps) {
     instanceId: props.instanceId,
   });
 
+  const track = useInteractionTelemetry();
+
   const handleInteraction = useCallback(
     () => {
       idle.resetInactivityTimer();
     },
     [idle.resetInactivityTimer]
+  );
+
+  // Only opening a point of interest is reported, not every pan/pinch — the
+  // engagement question is which exhibits visitors looked up, not how much they
+  // fidgeted with the map.
+  const handleHotspotOpen = useCallback(
+    (hotspot: MapHotspot) => {
+      track('poi-open', { target: hotspot.id || hotspot.label });
+    },
+    [track]
   );
 
   return (
@@ -48,6 +61,7 @@ function InteractiveMapTemplate(props: InteractiveMapTemplateProps) {
         mapImageUrl={navConfig.mapImageUrl}
         hotspots={navConfig.hotspots}
         onInteraction={handleInteraction}
+        onHotspotOpen={handleHotspotOpen}
       />
       {navConfig.idle && (
         <IdleScreen isIdle={idle.isIdle} idle={navConfig.idle} />

@@ -34,6 +34,12 @@ const createScheduleSchema = z.object({
     .refine(isValidCron, 'Invalid cron expression (field values out of range)'),
   payload: z.record(z.unknown()).optional(),
   is_enabled: z.boolean().optional(),
+  /**
+   * Seconds between each device when a power action runs across several targets.
+   * Null/0 fires them all at once. Capped at an hour so one schedule can't run
+   * past the next one's slot.
+   */
+  stagger_seconds: z.number().int().min(0).max(3600).nullable().optional(),
 });
 
 const updateScheduleSchema = createScheduleSchema.omit({ site_id: true }).partial();
@@ -171,6 +177,7 @@ router.post(
         cron_expression,
         payload,
         is_enabled,
+        stagger_seconds,
       } = req.body;
 
       checkSiteAccess(req, site_id);
@@ -188,6 +195,7 @@ router.post(
           cron_expression,
           payload: payload || null,
           is_enabled: is_enabled !== undefined ? is_enabled : true,
+          stagger_seconds: stagger_seconds ?? null,
           created_by: req.user!.id,
         })
         .returning('*');
@@ -274,6 +282,9 @@ router.put(
       }
       if (req.body.is_enabled !== undefined) {
         updates.is_enabled = req.body.is_enabled;
+      }
+      if (req.body.stagger_seconds !== undefined) {
+        updates.stagger_seconds = req.body.stagger_seconds;
       }
 
       const [updatedSchedule] = await db('schedules')
@@ -409,12 +420,32 @@ router.post(
 
       checkSiteAccess(req, schedule.site_id);
 
+      const staggerSeconds = Number(schedule.stagger_seconds) || 0;
+
+      // A staggered run deliberately takes minutes — longer than the 30s API
+      // timeout — so it is started detached and reported as in-progress. The
+      // admin watches it land through the scheduler:progress WebSocket events.
+      if (staggerSeconds > 0) {
+        void executeSchedule(schedule).catch((err) =>
+          console.error(`[Schedules] Staggered run of "${schedule.name}" failed:`, err)
+        );
+        sendSuccess(res, {
+          executed: true,
+          action: schedule.action,
+          staggered: true,
+          stagger_seconds: staggerSeconds,
+          success: true,
+        });
+        return;
+      }
+
       // Execute the schedule action on target devices
       const result = await executeSchedule(schedule);
 
       sendSuccess(res, {
         executed: true,
         action: schedule.action,
+        staggered: false,
         target_devices: result.deviceCount,
         success: result.success,
         error: result.error,

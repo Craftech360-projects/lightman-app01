@@ -43,6 +43,7 @@ const ALLOWED_COMMANDS = [
   'sensor:status', 'sensor:enable', 'sensor:disable',
   'system:powershell',
   'osc:bridge-status', 'osc:bridge-start', 'osc:bridge-stop',
+  'bacnet:status', 'bacnet:test',
 ] as const;
 
 const healthQuerySchema = z.object({

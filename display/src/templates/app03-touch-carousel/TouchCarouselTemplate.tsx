@@ -8,6 +8,7 @@ import { usePlaylist } from '@/hooks/usePlaylist';
 import { useIdleTimer } from '@/hooks/useIdleTimer';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useContentUpdates } from '@/hooks/useContentUpdates';
+import { useInteractionTelemetry } from '@/hooks/useInteractionTelemetry';
 import { CarouselStrip } from './CarouselStrip';
 import { DocumentViewer } from './DocumentViewer';
 import { config } from '@/lib/config';
@@ -58,6 +59,7 @@ function captionFromItem(item: PlaylistItem, index: number): string {
 function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
   const appShell = useAppShell();
   const slideshowConfig = props.config;
+  const track = useInteractionTelemetry();
 
   const hasIdle = slideshowConfig.idle && slideshowConfig.idle.url;
   const isSlideshowMode = slideshowConfig.displayMode === 'slideshow';
@@ -227,9 +229,14 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     appShell.send('error', { type: 'playback', message: error.message });
   }, [setStatus, appShell]);
 
-  // Thumbnail tap → jump to slide
+  // Thumbnail tap → jump to slide.
+  //
+  // Only this is reported, not `handleCarouselInteraction` below: CarouselStrip
+  // fires onThumbnailTap and onInteraction from the same tap (CarouselStrip.tsx:205),
+  // so instrumenting both would count every pick twice.
   const handleThumbnailTap = useCallback((index: number) => {
     const tappedItem = playlist.items[index];
+    track('navigate', { target: `slide-${index + 1}` });
     playlist.goTo(index);
     if (!isCarouselMode || !tappedItem) return;
 
@@ -240,7 +247,7 @@ function TouchCarouselTemplate(props: TouchCarouselTemplateProps) {
     }
 
     clearManualImageHold();
-  }, [playlist.items, playlist.goTo, isCarouselMode, startManualImageHold, clearManualImageHold]);
+  }, [playlist.items, playlist.goTo, isCarouselMode, startManualImageHold, clearManualImageHold, track]);
 
   const handleCarouselInteraction = useCallback(() => {
     if (hasIdle) idle.activate();

@@ -2,6 +2,8 @@ export { useContentUpdates } from './useContentUpdates';
 export { useFullscreen } from './useFullscreen';
 export { useHeartbeat } from './useHeartbeat';
 export { useIdleTimer } from './useIdleTimer';
+export { useInteractionTelemetry } from './useInteractionTelemetry';
+export type { TrackFn } from './useInteractionTelemetry';
 export { useLogger } from './useLogger';
 export { usePerformanceMonitor } from './usePerformanceMonitor';
 export { usePlaylist } from './usePlaylist';

@@ -9,14 +9,10 @@ import { DeviceCreatePage } from './pages/DeviceCreatePage';
 import { DeviceDetailPage } from './pages/DeviceDetailPage';
 import { ContentListPage } from './pages/ContentListPage';
 import { ContentDetailPage } from './pages/ContentDetailPage';
-import { PlaylistListPage } from './pages/PlaylistListPage';
-import { PlaylistEditorPage } from './pages/PlaylistEditorPage';
-import { ExhibitionListPage } from './pages/ExhibitionListPage';
-import { ExhibitionEditorPage } from './pages/ExhibitionEditorPage';
 import { ScheduleListPage } from './pages/ScheduleListPage';
 import { ScheduleEditorPage } from './pages/ScheduleEditorPage';
-import { FloorMapPage } from './pages/FloorMapPage';
 import { AlertsPage } from './pages/AlertsPage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import { LogsPage } from './pages/LogsPage';
 import { UsersPage } from './pages/UsersPage';
 import { GroupsPage } from './pages/GroupsPage';
@@ -82,15 +78,11 @@ export default function App() {
             <Route path="recycle-bin" element={<RecycleBinPage />} />
             <Route path="content" element={<ContentListPage />} />
             <Route path="content/:id" element={<ContentDetailPage />} />
-            <Route path="playlists" element={<PlaylistListPage />} />
-            <Route path="playlists/:id" element={<PlaylistEditorPage />} />
-            <Route path="exhibitions" element={<ExhibitionListPage />} />
-            <Route path="exhibitions/:id" element={<ExhibitionEditorPage />} />
             <Route path="schedules" element={<ScheduleListPage />} />
             <Route path="schedules/new" element={<ScheduleEditorPage />} />
             <Route path="schedules/:id/edit" element={<ScheduleEditorPage />} />
-            <Route path="map" element={<FloorMapPage />} />
             <Route path="groups" element={<GroupsPage />} />
+            <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="alerts" element={<AlertsPage />} />
             <Route path="logs" element={<LogsPage />} />
             <Route path="users" element={<UsersPage />} />

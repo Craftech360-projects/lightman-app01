@@ -170,6 +170,28 @@ docker stop lightman-app && docker rm lightman-app
 - `GET /api/devices/:id/agent` — Get agent info (version, health, capabilities)
 - `GET /api/devices/:id/health?limit=100` — Health history
 
+### Analytics & Visitor Engagement
+Admin UI: **Analytics** page (`/analytics`). Role-gated to super_admin / site_admin / content_manager.
+
+- `GET /api/analytics/overview?site_id=&grain=day|week|month[&device_id=]` — fleet block (status, avg CPU/mem/temp, alerts) **and** the visitor block (KPIs, hour-of-day, zone heatmap, top devices) in one call
+- `GET /api/analytics/drill?site_id=&grain=&level=site|zone|device[&id=]` — the same metric block at any level, plus children and a daily trend
+- `GET /api/analytics/operational?site_id=&hours=` — fleet uptime, status mix, projector lamp hours, devices running hot
+- `GET /api/analytics/health-timeseries?site_id=&hours=` — hourly CPU/mem/temp averages
+- `GET /api/analytics/zones?site_id=` — per-zone share of devices online
+- `GET /api/engagement/summary|dwell-by-exhibit|heatmap|busiest-hours?site_id=&hours=[&tz=]` — fast zone-level views off the hourly rollup
+- `GET /api/engagement/export.csv?site_id=&hours=[&device_id=]` — raw interaction events (50k row cap)
+
+**How the data gets there**
+- **Presence** — the agent's HLK-LD2410B sensor emits `sensor:present` / `sensor:clear`; `agentWs` persists them to `presence_events`.
+- **Interactions** — `display/src/hooks/useInteractionTelemetry.ts` sends `display:interaction` over the display WS into `interaction_events`. `TemplateRouter` adds a universal coalesced `tap` capture for every template *except* the self-instrumented ones (app03, app05, app06), which emit richer semantic events instead. Taps/swipes coalesce to ~1 message/sec, so this never touches the animation hot path.
+- **Rollup** — `engagementAggregator` upserts `engagement_rollup` every 5 min, bucketed on the **site's local hour** (UTC bucketing skews hour-of-day charts in half-hour zones like IST). Raw events kept 90 days, rollups 13 months.
+- A device with a presence sensor uses real occupancy; one without has visits inferred from its touch stream (60s sessionization gap). The two never double-count.
+
+### Schedule Stagger
+`schedules.stagger_seconds` inserts a gap between devices on `power_on` / `power_off` instead of firing the whole building on one tick. Null/0 keeps the all-at-once behaviour. Devices run in display-name order so the sequence is the same every morning. Capped at 3600s.
+
+Because a staggered run deliberately outlives the 30s API timeout, `POST /api/schedules/:id/execute` starts it detached and returns `{staggered: true}`; progress arrives as `scheduler:progress` on the admin WebSocket.
+
 ### Utility Endpoints
 - `GET /setup.ps1` — Windows agent setup/update script (server URL auto-injected)
 - `GET /ssh.ps1` — OpenSSH installation for Windows kiosk

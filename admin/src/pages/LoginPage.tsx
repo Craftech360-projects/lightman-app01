@@ -1,9 +1,20 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/auth';
-import { Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Eye, EyeOff, ArrowRight } from 'lucide-react';
+import { Field } from '../components/ui/Controls';
 
+/**
+ * Login — the one page every session starts on, and the only one besides
+ * ReceptionEditor that renders outside MainLayout.
+ *
+ * The split-screen layout and the Wipro lockup are kept deliberately: branding
+ * is preserved by instruction, so this is not Curato's 360px centred card. What
+ * changed is everything around them — the five-stop magenta gradient, three
+ * radial orbs, 27 hex literals and the two onFocus/onBlur handlers that wrote
+ * hex straight into e.target.style are gone, replaced by tokens and `.input`,
+ * whose :focus rule does the same job in CSS.
+ */
 export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -12,7 +23,6 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
-  const passwordRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,148 +39,111 @@ export function LoginPage() {
   };
 
   return (
-    <div
-      className="min-h-screen flex"
-      style={{ background: 'linear-gradient(135deg, #b0276e 0%, #c4246a 25%, #9b45c7 50%, #1ab5c4 80%, #d43a78 100%)' }}
-    >
-      {/* ═══ LEFT — Logo & branding ═══ */}
-      <div className="hidden lg:flex lg:w-1/2 relative items-center justify-center flex-col">
-        {/* Subtle orbs */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full" style={{ background: 'radial-gradient(circle, rgba(194,24,91,0.3), transparent 60%)' }} />
-          <div className="absolute top-20 right-0 w-[400px] h-[400px] rounded-full" style={{ background: 'radial-gradient(circle, rgba(0,150,220,0.35), transparent 55%)' }} />
-          <div className="absolute bottom-10 left-1/4 w-[350px] h-[350px] rounded-full" style={{ background: 'radial-gradient(circle, rgba(156,39,176,0.25), transparent 55%)' }} />
-        </div>
-
-        <motion.div
-          className="relative z-10 flex flex-col items-center"
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.6 }}
-        >
-          <img
-            src="/wipro-logo.png"
-            alt="Wipro"
-            className="w-72 mb-8 drop-shadow-2xl"
-            style={{ filter: 'brightness(1.15) drop-shadow(0 8px 24px rgba(0,0,0,0.2))' }}
-          />
-          <p className="text-white/50 tracking-wide text-center mt-4" style={{ fontSize: '24px', lineHeight: '1.4' }}>
-            Museum Content<br />Management System
-          </p>
-        </motion.div>
-
+    <div className="min-h-screen flex" style={{ background: 'var(--bg)' }}>
+      {/* ═══ LEFT — brand panel ═══ */}
+      <div
+        className="hidden lg:flex lg:w-1/2 items-center justify-center flex-col"
+        style={{ background: 'var(--surface-1)', borderRight: '1px solid var(--border)' }}
+      >
+        <span className="logo-plate" style={{ padding: '18px 22px' }}>
+          <img src="/wipro-logo.png" alt="Wipro" style={{ width: 208, height: 'auto' }} />
+        </span>
+        <p className="t2" style={{ marginTop: 24, fontSize: 18, lineHeight: 1.5, textAlign: 'center' }}>
+          Museum Content<br />Management System
+        </p>
       </div>
 
-      {/* ═══ RIGHT — Login form ═══ */}
-      <div className="flex-1 flex items-center justify-center relative">
-        <div
-          className="absolute inset-0 lg:rounded-l-[48px]"
-          style={{ background: 'rgba(253, 250, 245, 0.97)' }}
-        />
-
-        <motion.div
-          className="w-full max-w-lg px-12 relative z-10"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.15 }}
-        >
-          {/* Mobile logo */}
-          <div className="flex lg:hidden items-center gap-3 mb-10">
-            <img src="/wipro-logo.png" alt="Wipro" className="h-10" />
+      {/* ═══ RIGHT — sign-in form ═══ */}
+      <div className="flex-1 flex items-center justify-center" style={{ padding: 24 }}>
+        <div style={{ width: 360, maxWidth: '100%' }}>
+          {/* Mobile lockup — the left panel is hidden below lg. The responsive
+              class goes on a wrapper, NOT on .logo-plate: that class is
+              unlayered and sets display:inline-flex, which would beat the
+              layered `lg:hidden` utility and leave the logo visible at every
+              width (the same cascade trap as .btn.mobile-menu-btn). */}
+          <div className="lg:hidden" style={{ marginBottom: 28 }}>
+            <span className="logo-plate">
+              <img src="/wipro-logo.png" alt="Wipro" style={{ height: 34, width: 'auto' }} />
+            </span>
           </div>
 
-          <h2 className="font-bold mb-2" style={{ color: '#2a2520', fontSize: '36px' }}>Login</h2>
-          <p className="mb-10" style={{ color: '#a89e8f', fontSize: '20px' }}>Sign in to continue to CMS</p>
+          <h1>Login</h1>
+          <p className="t2" style={{ marginTop: 4, marginBottom: 22 }}>Sign in to continue to CMS</p>
 
-          <form onSubmit={handleSubmit} className="space-y-7">
-            {/* Username */}
-            <div>
-              <label className="block font-semibold mb-2" style={{ color: '#594f43', fontSize: '18px' }}>Username</label>
+          <form onSubmit={handleSubmit} className="grid" style={{ gap: 12 }}>
+            <Field label="Username">
               <input
+                className="input"
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full rounded-xl border-2 px-5 py-4 focus:outline-none focus:ring-2 transition-all"
-                style={{ borderColor: '#f0ebe3', background: '#f8f5f0', color: '#2a2520', fontSize: '18px' }}
-                onFocus={(e) => { e.target.style.borderColor = '#c2185b'; e.target.style.background = '#fff'; }}
-                onBlur={(e) => { e.target.style.borderColor = '#f0ebe3'; e.target.style.background = '#f8f5f0'; }}
                 placeholder="Enter your username"
               />
-            </div>
+            </Field>
 
-            {/* Password */}
-            <div>
-              <label className="block font-semibold mb-2" style={{ color: '#594f43', fontSize: '18px' }}>Password</label>
-              <div className="relative">
+            <Field label="Password">
+              <span style={{ position: 'relative', display: 'block' }}>
                 <input
-                  ref={passwordRef}
+                  className="input"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full rounded-xl border-2 px-5 py-4 pr-12 focus:outline-none focus:ring-2 transition-all"
-                  style={{ borderColor: '#f0ebe3', background: '#f8f5f0', color: '#2a2520', fontSize: '18px' }}
-                  onFocus={(e) => { e.target.style.borderColor = '#c2185b'; e.target.style.background = '#fff'; }}
-                  onBlur={(e) => { e.target.style.borderColor = '#f0ebe3'; e.target.style.background = '#f8f5f0'; }}
                   placeholder="Enter your password"
+                  style={{ paddingRight: 36 }}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 transition-colors"
-                  style={{ color: '#a89e8f' }}
+                  onClick={() => setShowPassword((v) => !v)}
                   tabIndex={-1}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: 8,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: 'var(--text-2)',
+                    display: 'inline-flex',
+                  }}
                 >
-                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  {showPassword ? <EyeOff /> : <Eye />}
                 </button>
+              </span>
+            </Field>
+
+            {error && (
+              <div className="sm" role="alert" style={{ color: 'var(--bad)' }}>
+                {error}
               </div>
-            </div>
+            )}
 
-            {/* Error */}
-            <AnimatePresence>
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex items-center gap-2 rounded-lg px-4 py-3 bg-red-50 border border-red-200 text-red-600" style={{ fontSize: '16px' }}>
-                    <AlertCircle size={18} className="shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Button */}
             <button
               type="submit"
+              className="btn primary"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl font-semibold text-white py-4.5 transition-all focus:outline-none focus:ring-2 focus:ring-pink-300 disabled:opacity-50 cursor-pointer group"
-              style={{
-                background: 'linear-gradient(135deg, #c2185b, #9c27b0)',
-                boxShadow: '0 4px 20px rgba(194, 24, 91, 0.3)',
-                fontSize: '20px',
-                padding: '18px',
-              }}
+              style={{ justifyContent: 'center', marginTop: 2 }}
             >
               {loading ? (
-                <div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <span className="spin" style={{ borderTopColor: 'var(--invert-text)' }} />
               ) : (
                 <>
                   Login to CMS
-                  <ArrowRight size={20} className="transition-transform group-hover:translate-x-0.5" />
+                  <ArrowRight />
                 </>
               )}
             </button>
           </form>
 
-          <p className="text-center mt-12" style={{ color: '#ddd5c8', fontSize: '14px' }}>
+          <p className="xs t2" style={{ textAlign: 'center', marginTop: 28 }}>
             Wipro Museum CMS &middot; Secure Access
           </p>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

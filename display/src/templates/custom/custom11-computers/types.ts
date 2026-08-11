@@ -34,6 +34,10 @@ export interface ComputerHotspot {
   /** category label (drives the bubble colour) */
   category?: string;
   sections: ComputerHotspotSection[];
+  /** Lutron BACnet object instance for this artifact's light. Carried through
+   *  from ComputerContent so the open/close handlers can drive the fixture —
+   *  undefined means this computer has no light and nothing is sent. */
+  signal?: number;
 }
 
 /** Admin-supplied content for one hardcoded computer, keyed by computer id. */
@@ -43,6 +47,10 @@ export interface ComputerContent {
   marker?: number | number[];
   /** uploaded media keyed by section label (matches data/computers.ts) */
   images?: Record<string, ComputerHotspotItem[]>;
+  /** Lutron signal number — used directly as the BACnet object instance for
+   *  this artifact's light. Taken from the Lutron points list. Omit if the
+   *  computer has no dedicated fixture. */
+  signal?: number;
 }
 
 export interface ComputersConfig {

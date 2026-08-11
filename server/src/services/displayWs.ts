@@ -3,6 +3,7 @@ import type { Server } from 'http';
 import { URL } from 'url';
 import { getDb } from '../lib/db.js';
 import { pushToDeviceSubscribers, pushToAdmins } from './adminWs.js';
+import { recordInteractionEvent } from './interactionEvents.js';
 
 // --- Types ---
 interface DisplayClient {
@@ -325,6 +326,27 @@ function handleClientMessage(deviceId: string, msg: WsMessage): void {
           type: 'display:revision-rendered',
           payload: { deviceId, ...msg.payload },
           timestamp: Date.now(),
+        });
+      }
+      break;
+    }
+    case 'display:interaction': {
+      // Visitor touch interaction (tap/navigate/button/etc.) reported by a
+      // display template — recorded for visitor-engagement analytics. The
+      // payload may carry a coalesced `count` for high-frequency events; the
+      // ingest service materialises one row per counted event.
+      const interactionClient = clients.get(deviceId);
+      if (interactionClient && msg.payload) {
+        const p = msg.payload;
+        void recordInteractionEvent({
+          siteId: interactionClient.siteId,
+          deviceId,
+          appId: p.appId as string | undefined,
+          templateType:
+            (p.templateType as string | undefined) ?? interactionClient.templateType,
+          eventType: (p.eventType as string) || 'other',
+          target: p.target as string | undefined,
+          count: p.count as number | undefined,
         });
       }
       break;

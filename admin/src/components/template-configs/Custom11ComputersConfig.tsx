@@ -135,6 +135,10 @@ interface HotspotItem {
 interface ComputerContent {
   marker?: number;
   images?: Record<string, HotspotItem[]>;
+  /** Lutron signal number — used directly as the BACnet object instance for
+   *  this artifact's light. Mirrors ComputerContent in
+   *  display/src/templates/custom/custom11-computers/types.ts */
+  signal?: number;
 }
 
 type ContentMap = Record<string, ComputerContent>;
@@ -265,6 +269,27 @@ function ComputerContentBuilder({
       return next;
     });
   };
+
+  const setSignal = (id: string, signal: number | undefined) => {
+    setComputer(id, (prev) => {
+      const next = { ...prev };
+      if (signal === undefined) delete next.signal;
+      else next.signal = signal;
+      return next;
+    });
+  };
+
+  // Which computers claim each Lutron signal. Two computers sharing an instance
+  // means tapping one lights the other's artifact, so flag it like markers.
+  const signalUsage = useMemo(() => {
+    const m = new Map<number, string[]>();
+    for (const comp of COMPUTERS) {
+      const s = content[comp.id]?.signal;
+      if (typeof s !== 'number') continue;
+      m.set(s, [...(m.get(s) || []), comp.id]);
+    }
+    return m;
+  }, [content]);
 
   const setImages = useCallback(
     (id: string, section: string, items: HotspotItem[]) => {
@@ -398,6 +423,9 @@ function ComputerContentBuilder({
           const markers = resolvedMarkers(comp);
           const collision = markers.some((mk) => (markerUsage.get(mk) || []).some((id) => id !== comp.id));
           const imgCount = totalImages(comp.id);
+          const signal = content[comp.id]?.signal;
+          const signalCollision =
+            typeof signal === 'number' && (signalUsage.get(signal) || []).some((id) => id !== comp.id);
           return (
             <div key={comp.id} className="border border-surface-200 rounded-2xl bg-white overflow-hidden">
               <div className="px-4 py-3 bg-surface-50 border-b border-surface-100 flex items-center gap-3">
@@ -417,11 +445,14 @@ function ComputerContentBuilder({
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-surface-800 truncate">{comp.name}</div>
                   <div className="text-[10px] text-surface-400 uppercase tracking-wider">
-                    {categoryKey(comp.category)} · {markers.length ? `Marker ${fmtMarkers(markers)}` : 'No marker'} · {imgCount} image{imgCount === 1 ? '' : 's'}
+                    {categoryKey(comp.category)} · {markers.length ? `Marker ${fmtMarkers(markers)}` : 'No marker'} · {imgCount} image{imgCount === 1 ? '' : 's'}{signal === undefined ? '' : ` · Signal ${signal}`}
                   </div>
                 </div>
-                {collision && (
-                  <span title="Two computers share this marker" className="text-amber-500">
+                {(collision || signalCollision) && (
+                  <span
+                    title={collision ? 'Two computers share this marker' : 'Two computers share this Lutron signal'}
+                    className="text-amber-500"
+                  >
                     <AlertTriangle className="h-4 w-4" />
                   </span>
                 )}
@@ -452,6 +483,37 @@ function ComputerContentBuilder({
                     {collision && (
                       <p className="text-xs text-amber-600 mt-1">
                         Another computer is also on this marker — only one will show. Reassign one of them.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Lutron light */}
+                  <div>
+                    <label className={LABEL_CLS}>Lutron Signal (BACnet instance)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={signal === undefined ? '' : String(signal)}
+                      onChange={(e) => {
+                        const v = e.target.value.trim();
+                        if (v === '') {
+                          setSignal(comp.id, undefined);
+                          return;
+                        }
+                        const n = parseInt(v, 10);
+                        setSignal(comp.id, Number.isFinite(n) && n >= 0 ? n : undefined);
+                      }}
+                      placeholder="e.g. 101 — leave blank if this computer has no light"
+                      className={INPUT_CLS}
+                    />
+                    <p className="text-xs text-surface-400 mt-1">
+                      The object instance from the Lutron points list. Its light comes on while this
+                      computer&rsquo;s bubble is open, and is released back to Lutron when it closes.
+                    </p>
+                    {signalCollision && (
+                      <p className="text-xs text-amber-600 mt-1">
+                        Another computer uses this same signal — tapping one will light the other&rsquo;s artifact.
                       </p>
                     )}
                   </div>

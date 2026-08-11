@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
+import { useLightingSignals } from '@/hooks/useLightingSignal';
 import { config } from '@/lib/config';
 import computersSvg from './svg/computers.svg';
 // Same artwork with the dotted-texture layer removed (4805 paths). The legend
@@ -297,11 +298,16 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         items: images[label] || [],
       }));
       const color = catColors[categoryKey(comp.category)] || DEFAULT_CATEGORY_COLORS[UNCATEGORIZED];
+      // Lutron signal doubles as the BACnet object instance; only positive
+      // integers are meaningful, so anything else is treated as "no light".
+      const signal = typeof c.signal === 'number' && Number.isInteger(c.signal) && c.signal >= 0
+        ? c.signal
+        : undefined;
       for (const marker of markers) {
         if (typeof marker !== 'number' || marker < 0 || marker >= HOTSPOTS.length) continue;
         // Last computer claiming a marker wins (admin should avoid collisions).
         map.set(marker, {
-          hotspot: { index: marker, title: comp.name, category: comp.category, sections },
+          hotspot: { index: marker, title: comp.name, category: comp.category, sections, signal },
           color,
         });
       }
@@ -429,6 +435,24 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKeys]);
+
+  // ---- Lutron fixtures ----
+  //
+  // Driven from openMap rather than from the open/close callbacks, so every way
+  // a bubble can appear or vanish is covered by construction: taps, tap-away,
+  // the idle timeout, both zones open at once, and the a/b → solo promotion at
+  // the zone merge (where the same bubble survives under a new key, and the lit
+  // set is therefore unchanged — no pointless blink).
+  const litSignals = useMemo(() => {
+    const s = new Set<number>();
+    for (const bubble of Object.values(openMap)) {
+      const signal = bubble?.hotspot.signal;
+      if (typeof signal === 'number') s.add(signal);
+    }
+    return s;
+  }, [openMap]);
+
+  useLightingSignals(litSignals);
 
   // One copy fitted to the display height.
   const copyWidth = size.h * SVG_ASPECT;

@@ -11,7 +11,6 @@ import {
   X,
   AlertTriangle,
 } from 'lucide-react';
-import clsx from 'clsx';
 import { api } from '../lib/api';
 import { adminWs } from '../lib/ws';
 import { useSiteStore } from '../stores/site';
@@ -21,6 +20,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Chip, TableCard } from '../components/ui/Controls';
 import type { Alert, Device } from '../lib/types';
 
 // ---------------------------------------------------------------------------
@@ -95,39 +95,33 @@ interface AlertsResponse {
 // Expanded row detail
 // ---------------------------------------------------------------------------
 
+function KV({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <div>
+      <div className="lbl">{label}</div>
+      <div className={mono ? 'sm t3 mono' : 't3'} style={{ marginTop: 2, wordBreak: 'break-all' }}>{children}</div>
+    </div>
+  );
+}
+
 function AlertDetailRow({ alert }: { alert: Alert }) {
   return (
-    <tr>
-      <td colSpan={7} className="px-3 py-3 bg-surface-50">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-base">
-          <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Full Message</span>
-            <p className="text-surface-800 mt-0.5">{alert.message}</p>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Alert ID</span>
-            <p className="text-surface-600 mt-0.5 font-mono text-xs">{alert.id}</p>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Device ID</span>
-            <p className="text-surface-600 mt-0.5 font-mono text-xs">{alert.device_id || '--'}</p>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Type</span>
-            <p className="text-surface-600 mt-0.5">{typeLabel(alert.type)}</p>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Created</span>
-            <p className="text-surface-600 mt-0.5">{formatDateTime(alert.created_at)}</p>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-surface-500 uppercase">Acknowledged</span>
-            <p className="text-surface-600 mt-0.5">
-              {alert.is_acknowledged
-                ? `Yes${alert.acknowledged_by ? ` by ${alert.acknowledged_by}` : ''}`
-                : 'No'}
-            </p>
-          </div>
+    // This <tr> is a sibling of the row it belongs to, so .tbl's nth-child(even)
+    // stripes it on its own cadence and it can end up a different shade from its
+    // parent row. The explicit background pins the pair together.
+    <tr style={{ background: 'var(--surface-1)' }}>
+      <td colSpan={7}>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px 24px' }}>
+          <KV label="Full message">{alert.message}</KV>
+          <KV label="Alert ID" mono>{alert.id}</KV>
+          <KV label="Device ID" mono>{alert.device_id || '—'}</KV>
+          <KV label="Type">{typeLabel(alert.type)}</KV>
+          <KV label="Created">{formatDateTime(alert.created_at)}</KV>
+          <KV label="Acknowledged">
+            {alert.is_acknowledged
+              ? `Yes${alert.acknowledged_by ? ` by ${alert.acknowledged_by}` : ''}`
+              : 'No'}
+          </KV>
         </div>
       </td>
     </tr>
@@ -292,11 +286,11 @@ export function AlertsPage() {
   // No site
   if (!activeSiteId) {
     return (
-      <div>
-        <h1 className="text-3xl font-bold text-surface-900 leading-tight mb-4">Alerts</h1>
+      <div className="grid">
+        <h1>Alerts</h1>
         <EmptyState
           icon={Bell}
-          title="No Site Selected"
+          title="No site selected"
           description="Please select a site from the header to view alerts."
         />
       </div>
@@ -304,21 +298,20 @@ export function AlertsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="grid">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-surface-900 leading-tight">Alerts</h1>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <h1>Alerts</h1>
         {selected.size > 0 && (
-          <div className="flex items-center gap-2">
-            <span className="text-base text-surface-500">{selected.size} selected</span>
+          <div className="row" style={{ gap: 10 }}>
+            <span className="sm t2">{selected.size} selected</span>
             <Button
-              size="sm"
               variant="secondary"
               loading={acknowledgeMutation.isPending}
               onClick={() => acknowledgeMutation.mutate(Array.from(selected))}
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Acknowledge Selected
+              <CheckCircle2 />
+              Acknowledge selected
             </Button>
           </div>
         )}
@@ -328,116 +321,82 @@ export function AlertsPage() {
       {newAlertCount > 0 && (
         <button
           onClick={dismissBanner}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-primary-500/5 border border-primary-500/20 text-base font-medium text-primary-500 hover:bg-primary-500/10 transition-colors"
+          className="btn"
+          style={{ width: '100%', justifyContent: 'center', background: 'var(--info-bg)', borderColor: 'var(--info)', color: 'var(--info)' }}
         >
-          <Bell className="h-3.5 w-3.5" />
+          <Bell />
           {newAlertCount} new alert{newAlertCount > 1 ? 's' : ''} available — click to refresh
         </button>
       )}
 
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Severity */}
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         <select
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="Filter by severity"
           value={severity}
-          onChange={(e) => {
-            setSeverity(e.target.value as SeverityFilter);
-            resetPage();
-          }}
-          className="h-10 w-[120px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          onChange={(e) => { setSeverity(e.target.value as SeverityFilter); resetPage(); }}
         >
           {SEVERITY_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt === 'all' ? 'All Severity' : severityLabel(opt)}
-            </option>
+            <option key={opt} value={opt}>{opt === 'all' ? 'All severity' : severityLabel(opt)}</option>
           ))}
         </select>
 
-        {/* Type */}
         <select
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="Filter by type"
           value={alertType}
-          onChange={(e) => {
-            setAlertType(e.target.value as TypeFilter);
-            resetPage();
-          }}
-          className="h-10 w-[170px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          onChange={(e) => { setAlertType(e.target.value as TypeFilter); resetPage(); }}
         >
           {TYPE_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt === 'all' ? 'All Types' : typeLabel(opt)}
-            </option>
+            <option key={opt} value={opt}>{opt === 'all' ? 'All types' : typeLabel(opt)}</option>
           ))}
         </select>
 
-        {/* Status toggle */}
-        <div className="flex items-center border border-surface-300 rounded-xl overflow-hidden">
-          {STATUS_OPTIONS.map((opt) => (
-            <button
-              key={opt}
-              onClick={() => {
-                setStatus(opt);
-                resetPage();
-              }}
-              className={clsx(
-                'h-10 px-3 text-base font-medium transition-colors',
-                status === opt
-                  ? 'bg-surface-100 text-surface-900'
-                  : 'text-surface-500 hover:text-surface-700 hover:bg-surface-50'
-              )}
-            >
-              {opt === 'all' ? 'All' : opt === 'unacknowledged' ? 'Unack' : 'Ack'}
-            </button>
-          ))}
-        </div>
+        {/* Acknowledgement state — chips rather than a segmented box, so it
+            matches the filter vocabulary used on the other list pages. */}
+        {STATUS_OPTIONS.map((opt) => (
+          <Chip key={opt} on={status === opt} onClick={() => { setStatus(opt); resetPage(); }}>
+            {opt === 'all' ? 'All' : opt === 'unacknowledged' ? 'Unack' : 'Ack'}
+          </Chip>
+        ))}
 
-        {/* Date from */}
         <input
           type="date"
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="From date"
           value={dateFrom}
-          onChange={(e) => {
-            setDateFrom(e.target.value);
-            resetPage();
-          }}
-          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
-          placeholder="From"
+          onChange={(e) => { setDateFrom(e.target.value); resetPage(); }}
         />
 
-        {/* Date to */}
         <input
           type="date"
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="To date"
           value={dateTo}
-          onChange={(e) => {
-            setDateTo(e.target.value);
-            resetPage();
-          }}
-          className="h-10 w-[140px] px-2 rounded-xl border border-surface-300 card-bg text-base text-surface-600 focus:outline-none focus:ring-1 focus:ring-primary-500"
-          placeholder="To"
+          onChange={(e) => { setDateTo(e.target.value); resetPage(); }}
         />
 
-        {/* Clear */}
         {hasActiveFilters && (
-          <button
-            onClick={clearFilters}
-            className="h-10 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-500 hover:text-surface-700 hover:bg-surface-100"
-          >
-            <X className="h-3.5 w-3.5" />
+          <button className="btn sm" onClick={clearFilters}>
+            <X />
             Clear
           </button>
         )}
       </div>
 
       {/* Loading */}
-      {isLoading && (
-        <div className="flex items-center justify-center py-16">
-          <Spinner size="lg" className="text-surface-400" />
-        </div>
-      )}
+      {isLoading && <Spinner size="lg" label="Loading alerts" />}
 
       {/* Empty */}
       {!isLoading && alerts.length === 0 && (
         <EmptyState
           icon={Bell}
-          title={hasActiveFilters ? 'No Matching Alerts' : 'No Alerts'}
+          title={hasActiveFilters ? 'No matching alerts' : 'No alerts'}
           description={
             hasActiveFilters
               ? 'Try adjusting your filters.'
@@ -445,12 +404,7 @@ export function AlertsPage() {
           }
           action={
             hasActiveFilters ? (
-              <button
-                onClick={clearFilters}
-                className="h-10 px-3 rounded-xl border border-surface-300 text-base text-surface-600 hover:bg-surface-50"
-              >
-                Clear filters
-              </button>
+              <button className="btn" onClick={clearFilters}>Clear filters</button>
             ) : undefined
           }
         />
@@ -458,11 +412,11 @@ export function AlertsPage() {
 
       {/* Table */}
       {!isLoading && alerts.length > 0 && (
-        <div ref={tableRef} className="bryzos-card rounded-3xl overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-surface-50 border-b border-[var(--glass-border)]">
+        <div ref={tableRef}>
+          <TableCard>
+            <thead>
               <tr>
-                <th className="w-10 px-3 py-2">
+                <th style={{ width: 38 }}>
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -470,30 +424,19 @@ export function AlertsPage() {
                       if (el) el.indeterminate = someSelected;
                     }}
                     onChange={toggleAll}
-                    className="h-3.5 w-3.5 rounded border-surface-300 cursor-pointer"
+                    aria-label="Select all unacknowledged alerts"
+                    style={{ cursor: 'pointer' }}
                   />
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  Timestamp
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  Severity
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden md:table-cell">
-                  Device
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider hidden sm:table-cell">
-                  Type
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
-                  Message
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-surface-500 uppercase tracking-wider w-[80px]">
-                  Status
-                </th>
+                <th>Timestamp</th>
+                <th>Severity</th>
+                <th className="hidden md:table-cell">Device</th>
+                <th className="hidden sm:table-cell">Type</th>
+                <th>Message</th>
+                <th style={{ width: 96 }}>Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {alerts.map((alert) => {
                 const isExpanded = expanded.has(alert.id);
                 return (
@@ -510,35 +453,25 @@ export function AlertsPage() {
                 );
               })}
             </tbody>
-          </table>
+          </TableCard>
         </div>
       )}
 
       {/* Pagination */}
       {!isLoading && total > PER_PAGE && (
-        <div className="flex items-center justify-between">
-          <span className="text-base text-surface-500">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span className="sm t2">
             Showing {(page - 1) * PER_PAGE + 1}-{Math.min(page * PER_PAGE, total)} of {total}
           </span>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="h-9 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+              <ChevronLeft />
               Prev
             </button>
-            <span className="text-base text-surface-600 px-2">
-              {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="h-9 px-2 inline-flex items-center gap-1 rounded-xl text-base text-surface-600 hover:bg-surface-100 disabled:opacity-40 disabled:pointer-events-none"
-            >
+            <span className="sm t2">{page} / {totalPages}</span>
+            <button className="btn sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
               Next
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight />
             </button>
           </div>
         </div>
@@ -565,74 +498,69 @@ function AlertRow({ alert, isExpanded, isSelected, onToggleExpand, onToggleSelec
   return (
     <>
       <tr
+        className="click"
         onClick={onToggleExpand}
-        className={clsx(
-          'hover:bg-surface-50 transition-colors cursor-pointer',
-          isExpanded && 'bg-surface-50'
-        )}
+        // Matches the detail row below, so an expanded pair reads as one block
+        // instead of two independently-zebra-striped rows.
+        style={isExpanded ? { background: 'var(--surface-1)' } : undefined}
       >
-        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+        <td onClick={(e) => e.stopPropagation()}>
           {!alert.is_acknowledged && (
             <input
               type="checkbox"
               checked={isSelected}
               onChange={onToggleSelect}
-              className="h-3.5 w-3.5 rounded border-surface-300 cursor-pointer"
+              aria-label="Select alert"
+              style={{ cursor: 'pointer' }}
             />
           )}
         </td>
-        <td className="px-3 py-2">
-          <div className="text-base text-surface-700" title={formatDateTime(alert.created_at)}>
-            {formatRelativeTime(alert.created_at)}
-          </div>
+        <td className="t3" title={formatDateTime(alert.created_at)}>
+          {formatRelativeTime(alert.created_at)}
         </td>
-        <td className="px-3 py-2">
+        <td>
           <Badge variant={severityBadgeVariant(alert.severity)}>
             {severityLabel(alert.severity)}
           </Badge>
         </td>
-        <td className="px-3 py-2 text-base hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
+        <td className="hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
           {alert.device_id ? (
             onNavigateDevice ? (
-              <button
-                onClick={onNavigateDevice}
-                className="text-primary-600 hover:text-primary-700 hover:underline truncate max-w-[140px] block"
-                title={deviceName || alert.device_id}
-              >
-                {deviceName || alert.device_id.slice(0, 8)}
+              <button className="btn sm" onClick={onNavigateDevice} title={deviceName || alert.device_id}>
+                <span style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {deviceName || alert.device_id.slice(0, 8)}
+                </span>
               </button>
             ) : (
-              <span className="text-surface-600 font-mono text-xs">{alert.device_id.slice(0, 8)}</span>
+              <span className="sm t3 mono">{alert.device_id.slice(0, 8)}</span>
             )
           ) : (
-            <span className="text-surface-400">--</span>
+            <span className="t2">—</span>
           )}
         </td>
-        <td className="px-3 py-2 text-base text-surface-600 hidden sm:table-cell">
-          {typeLabel(alert.type)}
-        </td>
-        <td className="px-3 py-2">
-          <div className="text-base text-surface-800 truncate max-w-[280px]">
+        <td className="t3 hidden sm:table-cell">{typeLabel(alert.type)}</td>
+        <td>
+          <div style={{ maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {alert.message}
           </div>
         </td>
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-1">
+        <td>
+          <div className="row" style={{ gap: 4 }}>
             {alert.is_acknowledged ? (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-600">
-                <CheckCircle2 className="h-3 w-3" />
+              <span className="row xs" style={{ gap: 4, color: 'var(--ok)' }}>
+                <CheckCircle2 style={{ width: 13, height: 13 }} />
                 Ack
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs text-amber-600">
-                <AlertTriangle className="h-3 w-3" />
+              <span className="row xs" style={{ gap: 4, color: 'var(--warn)' }}>
+                <AlertTriangle style={{ width: 13, height: 13 }} />
                 Open
               </span>
             )}
             {isExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5 text-surface-400 ml-auto" />
+              <ChevronUp style={{ color: 'var(--text-2)', marginLeft: 'auto' }} />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-surface-400 ml-auto" />
+              <ChevronDown style={{ color: 'var(--text-2)', marginLeft: 'auto' }} />
             )}
           </div>
         </td>

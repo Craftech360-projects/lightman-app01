@@ -10,12 +10,15 @@ type EventCallback = (event: LocalDisplayEvent) => void;
 
 const LOCAL_WS_URL = 'ws://127.0.0.1:3402';
 
+const MAX_QUEUE_SIZE = 100;
+
 export class LocalEventManager {
   private ws: WebSocket | null = null;
   private listeners: Map<string, Set<EventCallback>> = new Map();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private closed = false;
+  private sendQueue: string[] = [];
 
   connect(): void {
     this.closed = false;
@@ -33,6 +36,7 @@ export class LocalEventManager {
 
     this.ws.onopen = () => {
       this.reconnectDelay = 1000;
+      this.flushQueue();
     };
 
     this.ws.onmessage = (event: MessageEvent) => {
@@ -60,6 +64,7 @@ export class LocalEventManager {
 
   disconnect(): void {
     this.closed = true;
+    this.sendQueue = [];
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -72,6 +77,52 @@ export class LocalEventManager {
       }
       this.ws = null;
     }
+  }
+
+  /**
+   * Send a message up to the local agent.
+   *
+   * `queue` defaults to true (buffer while disconnected, flush on reconnect).
+   * Pass `queue: false` for state that is only meaningful right now — a
+   * lighting command replayed after a 30s reconnect would drive a fixture for a
+   * bubble the visitor closed long ago.
+   */
+  send(type: string, payload: unknown, opts?: { queue?: boolean }): void {
+    const message = JSON.stringify({ type, payload, timestamp: Date.now() });
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(message);
+      } catch {
+        // Socket died mid-send; onclose will schedule a reconnect.
+      }
+      return;
+    }
+    if (opts?.queue === false) return;
+    this.sendQueue.push(message);
+    if (this.sendQueue.length > MAX_QUEUE_SIZE) {
+      this.sendQueue.shift();
+    }
+  }
+
+  private flushQueue(): void {
+    if (this.sendQueue.length === 0) return;
+    const pending = this.sendQueue;
+    this.sendQueue = [];
+    for (const message of pending) {
+      if (this.ws?.readyState !== WebSocket.OPEN) {
+        this.sendQueue.push(message);
+        continue;
+      }
+      try {
+        this.ws.send(message);
+      } catch {
+        this.sendQueue.push(message);
+      }
+    }
+  }
+
+  isConnected(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
   }
 
   on(eventType: string, callback: EventCallback): void {
