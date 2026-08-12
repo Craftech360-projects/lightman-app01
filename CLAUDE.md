@@ -153,6 +153,13 @@ docker stop lightman-app && docker rm lightman-app
 # Then run the docker run command above
 ```
 
+### Restarting Chrome on a Kiosk
+Kill Chrome via SSH — the agent auto-relaunches it with fresh content:
+```bash
+sshpass -p '12345Six' ssh wipro@100.124.40.69 \
+  'sshpass -p "Wipro123" ssh -o StrictHostKeyChecking=no kiosk@192.168.10.103 "taskkill /F /IM chrome.exe"'
+```
+
 ## API Endpoints
 
 ### Agent Updates
