@@ -9,6 +9,8 @@ export type SignalKind = 'value' | 'pickup' | 'hangup';
  *
  *   OSC  → { type: 'osc:message', value }      → (String(value),    'osc', 'value')
  *   COM  → { type: 'button:press', buttonId }  → (String(buttonId), 'com', 'value')
+ *          buttonId is a digit 0–9; 0 is the released/idle state most sensors
+ *          and relay controllers send, not an absent signal.
  *   COM  → { type: 'monophone:pickup' }        → ('*',              'com', 'pickup')
  *   COM  → { type: 'monophone:hangup' }        → ('#',              'com', 'hangup')
  *

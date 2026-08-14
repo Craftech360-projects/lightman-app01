@@ -5,10 +5,19 @@
  * mapped to a signal value:
  *   - OSC: a single address (e.g. "/play") whose integer argument selects the
  *     video — value 1 plays the video mapped to signal "1", value 2 → "2", etc.
- *   - COM (serial): a digit 1–9 from the controller selects the matching video.
+ *   - COM (serial): a digit 0–9 from the controller selects the matching video.
  *
  * A new signal interrupts the current video and switches immediately.
  * When a video ends, it returns to the idle image.
+ *
+ * Signal 0 — unless a video is explicitly mapped to it — always stops playback
+ * and returns to idle, gated or not. Sensors and relay controllers drop to 0
+ * on release, and that means "nothing selected".
+ *
+ * A held input (a sensor re-sending its value while a visitor stands there)
+ * plays its video once per activation: repeats neither restart the running
+ * video nor replay it after it ends. A repeat after a quiet gap counts as a
+ * fresh trigger.
  *
  * Optional master gate: a "start" signal arms the per-video triggers and a
  * "hang" (stop) signal interrupts playback and disarms again — letting an
@@ -19,7 +28,8 @@
 
 export interface MultiTriggerVideo {
   id: string;
-  signal: string;     // OSC integer value or serial digit, as a string ("1", "2", …)
+  signal: string;     // OSC integer value or serial digit, as a string ("1", "2", …).
+                      // "0" is reserved for stop unless a video claims it here.
   label?: string;     // optional human-readable label
   videoUrl: string;
 }
