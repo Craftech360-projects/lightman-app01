@@ -11,11 +11,47 @@ interface MultiTriggerTemplateProps {
   instanceId: string;
 }
 
+/**
+ * A sensor or latching relay holds its value and re-sends it continuously
+ * while a visitor is present. Identical values arriving inside this window are
+ * that same activation still being held — one activation plays its video once.
+ * The same value after a quiet gap is a genuine new trigger (button pressed
+ * again, next visitor) and plays again.
+ */
+const REPEAT_WINDOW_MS = 3000;
+
+/**
+ * Stall recovery. A museum wall must never sit on a dead frame, so playback is
+ * watched on a cheap timer (no per-frame work) and escalated through nudge →
+ * micro-seek → reload → idle. Two budgets, because "hasn't started yet" and
+ * "froze mid-video" need different patience: a cold 4K file can legitimately
+ * take a few seconds to buffer, while a frozen frame halfway through is always
+ * a fault.
+ */
+const STALL_TICK_MS = 500;
+const STARTUP = { nudge: 2000, reload: 6000, giveUp: 12000 };
+const MIDPLAY = { nudge: 1500, seek: 3000, reload: 5000, giveUp: 9000 };
+
+/** Frozen this close to the end = the video finished; some encodes never fire 'ended'. */
+const END_EPSILON_S = 0.35;
+const END_FREEZE_MS = 800;
+
 export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   const cfg = props.config;
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const mountedRef = useRef(true);
+
+  // Which signal's video is on screen, the URL actually loaded into the
+  // element, and a token that invalidates in-flight play() promises.
+  const activeSignalRef = useRef<string | null>(null);
+  const loadedUrlRef = useRef<string | null>(null);
+  const playTokenRef = useRef(0);
+
+  // Last value seen on each channel and when, used to tell a held input's
+  // repeats apart from a deliberate re-trigger. Per channel, so master traffic
+  // on one source can't break repeat detection on the other. See REPEAT_WINDOW_MS.
+  const lastSignalRef = useRef<Partial<Record<'osc' | 'com', { signal: string; at: number }>>>({});
 
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -71,36 +107,101 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   });
 
   // ---- Play a specific video (interrupt & switch) ----
-  const playUrl = useCallback((url: string) => {
+  const playUrl = useCallback((url: string, signal: string) => {
     const video = videoRef.current;
     if (!video) return;
 
+    // A held sensor / latching relay repeats its value continuously. Restarting
+    // on every repeat pins the video near 0:00 and it never reaches 'ended',
+    // so a repeat of the video that is already running is a no-op. A *different*
+    // signal still interrupts and switches immediately.
+    if (activeSignalRef.current === signal && !video.paused && !video.ended) return;
+
+    activeSignalRef.current = signal;
     setIsPlaying(true);
     setStatus('playing');
 
-    if (video.src !== url) {
+    // Each play() gets a token. load() aborts the previous play() promise with
+    // an AbortError; without the token that stale rejection would flip us back
+    // to idle and hide the video that just started — the "stuck mid-video"
+    // black screen.
+    const token = ++playTokenRef.current;
+
+    if (loadedUrlRef.current !== url) {
+      // Compare against the URL we set, not video.src: the DOM resolves src to
+      // an absolute URL, so a relative "/storage/..." never compares equal and
+      // every trigger used to force a full reload.
+      loadedUrlRef.current = url;
       video.src = url;
-      video.load();
+      video.load();       // load() rewinds to 0 — seeking here would race it
+    } else if (video.currentTime > 0) {
+      try { video.currentTime = 0; } catch { /* seek before metadata — ignore */ }
     }
-    video.currentTime = 0;
-    video.play().catch(() => {
-      if (!mountedRef.current) return;
+
+    video.play().catch((err: unknown) => {
+      if (!mountedRef.current || token !== playTokenRef.current) return;
+
+      // Autoplay refused (kiosk Chrome launched without --autoplay-policy).
+      // A muted video beats a black screen on the wall, so drop the audio and
+      // retry rather than sending the visitor back to idle.
+      if (err instanceof DOMException && err.name === 'NotAllowedError' && !video.muted) {
+        console.warn('[custom09] autoplay blocked — retrying muted');
+        video.muted = true;
+        video.play().catch(() => {
+          if (!mountedRef.current || token !== playTokenRef.current) return;
+          activeSignalRef.current = null;
+          setIsPlaying(false);
+          setStatus('idle');
+        });
+        return;
+      }
+
+      console.warn('[custom09] play() failed:', err);
+      activeSignalRef.current = null;
       setIsPlaying(false);
       setStatus('idle');
     });
   }, [setStatus]);
 
-  // ---- Stop playback and return to idle ----
-  const stopPlayback = useCallback(() => {
-    const video = videoRef.current;
-    if (video) video.pause();
+  // ---- Video finished (or was abandoned) → back to idle ----
+  // Leaves the element alone: the frame it holds is faded out, not torn down.
+  const finishToIdle = useCallback(() => {
+    if (!mountedRef.current) return;
+    playTokenRef.current++;          // a late play() rejection must not re-hide
+    activeSignalRef.current = null;
     setIsPlaying(false);
     setStatus('idle');
   }, [setStatus]);
 
+  // ---- Stop playback and return to idle ----
+  const stopPlayback = useCallback(() => {
+    const video = videoRef.current;
+    playTokenRef.current++;          // invalidate any in-flight play()
+    activeSignalRef.current = null;
+    if (video) {
+      video.pause();
+      try { video.currentTime = 0; } catch { /* not seekable yet — ignore */ }
+    }
+    setIsPlaying(false);
+    setStatus('idle');
+  }, [setStatus]);
+
+  // ---- Stop signals ----
+  // The configured hang value, plus "0" as a universal stop: controllers and
+  // sensors drop to 0 to mean "released / nothing selected". "0" only stops
+  // when no video claims it, so a video mapped to signal "0" still wins.
+  const isConfiguredStop = useCallback(
+    (s: string) => stopSignal !== '' && s === stopSignal,
+    [stopSignal],
+  );
+  const isZeroStop = useCallback(
+    (s: string) => s === '0' && !signalMap.has('0'),
+    [signalMap],
+  );
+
   // ---- Signal handler ----
-  // Master start arms the triggers; master hang stops & disarms; otherwise
-  // map signal → video (only while armed).
+  // Master start arms the triggers; a stop signal returns to idle (and disarms
+  // when gated); otherwise map signal → video.
   const handleSignal = useCallback((raw: string, source: 'osc' | 'com', kind: SignalKind) => {
     // Handset pickup/hangup are not signal values — this template maps values
     // to videos and would otherwise match '*' or '#' against a configured
@@ -110,47 +211,186 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
 
     const signal = String(raw).trim();
 
+    // Held-input detection — same value on this channel, no quiet gap since the last one.
+    const now = Date.now();
+    const prev = lastSignalRef.current[source];
+    const isHeldRepeat = !!prev && prev.signal === signal && now - prev.at <= REPEAT_WINDOW_MS;
+    lastSignalRef.current[source] = { signal, at: now };
+
+    // Only value *changes* are logged — a held sensor repeating itself would
+    // flood the console. This is what to read over remote debugging (port 9222)
+    // when a trigger misbehaves: it shows exactly what the hardware sent.
+    if (!isHeldRepeat) console.log(`[custom09] signal ${source}:${signal}`);
+
     if (mixed) {
       // Master and videos on different sources — route by source.
       if (source === masterSource) {
         if (signal === startSignal) setArmed(true);
-        else if (stopSignal && signal === stopSignal) { setArmed(false); stopPlayback(); }
+        else if (isConfiguredStop(signal) || isZeroStop(signal)) { setArmed(false); stopPlayback(); }
         return;                        // master channel never plays videos
       }
-      if (!armedRef.current) return;   // video channel — wait for start
-    } else if (gated) {
-      // Same source — disambiguate start/hang by value (don't reuse as videos).
-      if (signal === startSignal) { setArmed(true); return; }
-      if (stopSignal && signal === stopSignal) {
-        setArmed(false);
+      // Video channel. Only the "0" release stops here — the configured hang
+      // value belongs to the master channel and may double as a video signal.
+      if (isZeroStop(signal)) { stopPlayback(); return; }
+      if (!armedRef.current) return;   // wait for start
+    } else {
+      // Same source — disambiguate start/stop by value (don't reuse as videos).
+      if (gated && signal === startSignal) { setArmed(true); return; }
+      if (isConfiguredStop(signal) || isZeroStop(signal)) {
+        if (gated) setArmed(false);
         stopPlayback();
         return;
       }
-      if (!armedRef.current) return;   // not started yet — wait for start signal
+      if (gated && !armedRef.current) return;   // not started yet — wait for start signal
     }
 
     const url = signalMap.get(signal);
     if (!url) return;            // no video mapped to this signal — ignore
-    playUrl(url);
-  }, [mixed, gated, masterSource, startSignal, stopSignal, setArmed, signalMap, playUrl, stopPlayback]);
+
+    // Its video already finished and the input is still held — stay on idle
+    // instead of looping the video for as long as the visitor stands there.
+    if (isHeldRepeat && activeSignalRef.current !== signal) return;
+
+    playUrl(url, signal);
+  }, [mixed, gated, masterSource, startSignal, isConfiguredStop, isZeroStop, setArmed, signalMap, playUrl, stopPlayback]);
 
   useSignalTrigger({
     enabled: cfg.inputSource === 'osc' || cfg.inputSource === 'com',
     onSignal: handleSignal,
   });
 
-  // ---- Video ended → back to idle ----
+  // ---- Video ended (or failed) → back to idle ----
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    const onEnded = () => {
-      if (!mountedRef.current) return;
-      setIsPlaying(false);
-      setStatus('idle');
+    const onError = () => {
+      // A decode/network failure leaves a frozen frame; drop the cached URL so
+      // the next trigger reloads from scratch instead of reusing it.
+      loadedUrlRef.current = null;
+      finishToIdle();
     };
-    video.addEventListener('ended', onEnded);
-    return () => video.removeEventListener('ended', onEnded);
-  }, [setStatus]);
+    video.addEventListener('ended', finishToIdle);
+    video.addEventListener('error', onError);
+    return () => {
+      video.removeEventListener('ended', finishToIdle);
+      video.removeEventListener('error', onError);
+    };
+  }, [finishToIdle]);
+
+  // ---- Stall watchdog ----
+  // Every way this template can freeze shows up as one symptom: currentTime
+  // stops advancing while the video is on screen. That covers a buffer
+  // underrun, a decoder hiccup on the integrated GPU, an encode whose bad
+  // duration means 'ended' never fires, and anything that pauses the element
+  // behind our back. So watch that one number and escalate until it moves —
+  // the wall never keeps a dead frame for more than a beat.
+  useEffect(() => {
+    if (!isPlaying) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    let watchedUrl = loadedUrlRef.current;
+    let lastTime = -1;
+    let progressAt = performance.now();
+    let started = false;    // currentTime has advanced at least once
+    let stage = 0;          // highest recovery step tried since the last progress
+    let reloads = 0;        // hard reloads used on this video (budget: 1)
+    let pendingReload: (() => void) | null = null;
+
+    const tick = () => {
+      if (!mountedRef.current) return;
+
+      // playUrl switched to a different video — restart the watch from scratch
+      // so the new file gets the full startup budget, not the tail of the old one.
+      if (loadedUrlRef.current !== watchedUrl) {
+        watchedUrl = loadedUrlRef.current;
+        lastTime = -1;
+        progressAt = performance.now();
+        started = false;
+        stage = 0;
+        reloads = 0;
+        return;
+      }
+
+      if (video.ended) return;        // the 'ended' listener owns this
+
+      const t = video.currentTime;
+      if (t !== lastTime) {           // progress — including the jump after a seek
+        if (lastTime >= 0) started = true;
+        lastTime = t;
+        progressAt = performance.now();
+        stage = 0;
+        return;
+      }
+
+      const frozen = performance.now() - progressAt;
+      const budget = started ? MIDPLAY : STARTUP;
+      const dur = video.duration;
+
+      // Frozen on the last frame: the video is over even though 'ended' never
+      // fired. Return to idle instead of holding the final frame forever.
+      if (started && Number.isFinite(dur) && dur > 0 && t >= dur - END_EPSILON_S && frozen > END_FREEZE_MS) {
+        finishToIdle();
+        return;
+      }
+
+      if (frozen > budget.giveUp) {
+        console.warn(`[custom09] playback dead at ${t.toFixed(2)}s — returning to idle`);
+        stopPlayback();
+        return;
+      }
+
+      // 3 — reload and resume where it froze. Cures a broken buffer or a wedged
+      // decoder; capped at one attempt so a bad file can't reload on a loop.
+      if (frozen > budget.reload && reloads < 1) {
+        reloads = 1;
+        stage = 3;
+        const resumeAt = t;
+        const url = loadedUrlRef.current;
+        const token = ++playTokenRef.current;   // load() aborts the pending play()
+        console.warn(`[custom09] stalled ${Math.round(frozen)}ms at ${t.toFixed(2)}s — reloading`);
+        const onReady = () => {
+          video.removeEventListener('loadeddata', onReady);
+          pendingReload = null;
+          if (!mountedRef.current || token !== playTokenRef.current) return;
+          if (resumeAt > 0.1) {
+            try { video.currentTime = resumeAt; } catch { /* not seekable — start over */ }
+          }
+          video.play().catch(() => { /* the ladder keeps running */ });
+        };
+        pendingReload = onReady;
+        video.addEventListener('loadeddata', onReady);
+        if (url) video.src = url;
+        video.load();
+        // If 'loadeddata' never arrives, currentTime sits at 0 and the give-up
+        // branch above still fires — the reload can't wedge the watchdog.
+        return;
+      }
+
+      // 2 — nudge the decoder past a bad frame. Only once there is a decoded
+      // frame to seek from; seeking a still-loading video achieves nothing.
+      if (started && frozen > MIDPLAY.seek && stage < 2 && video.readyState >= 2) {
+        stage = 2;
+        console.warn(`[custom09] stalled ${Math.round(frozen)}ms at ${t.toFixed(2)}s — seeking past frame`);
+        try { video.currentTime = t + 0.05; } catch { /* ignore */ }
+        video.play().catch(() => { /* the ladder keeps running */ });
+        return;
+      }
+
+      // 1 — cheapest fix: ask it to play again. Covers anything that paused the
+      // element behind our back, and costs nothing if it was already playing.
+      if (frozen > budget.nudge && stage < 1) {
+        stage = 1;
+        video.play().catch(() => { /* the ladder keeps running */ });
+      }
+    };
+
+    const id = setInterval(tick, STALL_TICK_MS);
+    return () => {
+      clearInterval(id);
+      if (pendingReload) video.removeEventListener('loadeddata', pendingReload);
+    };
+  }, [isPlaying, stopPlayback, finishToIdle]);
 
   // ---- Cleanup ----
   useEffect(() => {
@@ -187,6 +427,23 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
       cursor: 'none',
       position: 'relative',
     }}>
+      {/* Idle image — the base layer. Stays mounted under the video so the
+          200ms fade in/out never exposes a black frame. */}
+      {idleImage && (
+        <img
+          src={idleImage}
+          alt=""
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+          }}
+        />
+      )}
+
       {/* Ready default media — shown after start ("pick"), until a trigger */}
       {showReady && (
         readyIsVideo ? (
@@ -222,31 +479,18 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
         )
       )}
 
-      {/* Idle image — shown when idle (disarmed / not gated) */}
-      {idleImage && showIdle && (
-        <img
-          src={idleImage}
-          alt=""
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            position: 'absolute',
-            top: 0,
-            left: 0,
-          }}
-        />
-      )}
-
       {/* Idle screen fallback */}
       {!idleImage && showIdle && idleFallback && (
         <IdleScreen isIdle={true} idle={idleFallback} />
       )}
 
-      {/* Video — shown when triggered */}
+      {/* Video — shown when triggered. Kept in the layout and faded rather
+          than display:none'd, so switching videos can't flash the compositor
+          or leave a hidden element mid-load. */}
       <video
         ref={videoRef}
         playsInline
+        preload="auto"
         style={{
           width: '100%',
           height: '100%',
@@ -254,7 +498,9 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
           position: 'absolute',
           top: 0,
           left: 0,
-          display: isPlaying ? 'block' : 'none',
+          opacity: isPlaying ? 1 : 0,
+          transition: 'opacity 200ms ease',
+          pointerEvents: 'none',
         }}
       />
     </div>

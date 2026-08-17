@@ -51,100 +51,6 @@ export interface SlideshowConfig extends AppConfig {
 }
 
 // ==========================================
-// APP 01 — Monophone Audio (unified single + multi)
-// ==========================================
-export interface MonophoneAudioConfig extends AppConfig {
-  templateType: 'app01-monophone-audio' | 'app01-monophone-audio-multi';
-  mode: 'single' | 'multi';
-  controllerId: string; // ESP32 controller ID
-  delay: number; // startup delay in seconds (default 1)
-  loop: boolean; // whether story auto-replays after ending
-  fadeOutDuration: number; // ms (single mode)
-  audioOutput?: 'monophone' | 'screen' | 'directional-speaker'; // where audio plays (default 'monophone')
-  resetDelay?: number; // seconds cooldown after hangup before next pickup triggers (default 0)
-  // Single-mode fields
-  audioUrl?: string;
-  idleImageUrl?: string;
-  idleVideoUrl?: string;
-  // Multi-mode fields
-  buttons?: ButtonItem[];
-  welcomeMessage?: string; // optional intro audio URL before button selection (multi mode)
-  silenceGap?: number; // seconds of silence after story ends before welcome replays (default 3)
-  idle: IdleConfig;
-}
-
-// Legacy alias
-export type ButtonAudioConfig = MonophoneAudioConfig;
-
-export interface ButtonItem {
-  buttonId: number;
-  label: string;
-  audioUrl: string;
-  imageUrl?: string;
-  videoUrl?: string;
-}
-
-// ==========================================
-// APP 02 — Monophone Video (was Video Sync / TPL-05)
-// ==========================================
-export interface VideoSyncConfig extends AppConfig {
-  templateType: 'app02-monophone-video';
-  videoUrl: string;           // Main video — plays AFTER trigger
-  controllerId: string;
-  fit: 'cover' | 'contain';
-  backgroundColor: string;
-  idle?: IdleConfig;
-  triggerMode?: 'hardware' | 'touch' | 'both'; // default 'hardware'
-  idleType?: 'image' | 'video';  // what to show BEFORE trigger (default 'image')
-  idleImageUrl?: string;          // poster/still frame shown before trigger (when idleType='image')
-  idleVideoUrl?: string;          // looping video shown before trigger (when idleType='video')
-  transition?: 'fade-color' | 'fade-black' | 'dissolve';
-  transitionDuration?: number;    // ms, duration of transition effect (default 600)
-  fadeOutDuration?: number;       // ms, dissolve-to-black duration after playback ends (default 1000)
-  delay?: number;                 // startup delay in seconds
-  titleText?: string;             // text/title overlay on idle frame (optional)
-  audioOutput?: 'monophone' | 'screen' | 'directional-speaker' | 'muted'; // where audio plays (default 'monophone')
-  resetDelay?: number;            // seconds cooldown after video ends before next trigger (default 0)
-}
-
-// ==========================================
-// APP 05 — Interactive Map (was Navigation Map / TPL-06)
-// ==========================================
-export interface NavMapConfig extends AppConfig {
-  templateType: 'app05-interactive-map';
-  mapImageUrl: string;
-  hotspots: MapHotspot[];
-  sections?: MapSection[];         // Navigation sections (e.g. Origin, Business, Culture, Philanthropy)
-  showYouAreHere?: boolean;        // Show "You Are Here" marker (default true)
-  youAreHereLabel?: string;        // Label for the marker (default "You Are Here")
-  youAreHereX?: number;            // X position percentage 0-100
-  youAreHereY?: number;            // Y position percentage 0-100
-  showTimeEstimates?: boolean;     // Show time estimates per section (default true)
-  showAnimatedPathways?: boolean;  // Show animated pathways to POIs (default false)
-  idle: IdleConfig;
-  inactivityTimeout: number; // ms
-}
-
-export interface MapSection {
-  id: string;
-  label: string;
-  color: string;
-  timeEstimate?: string; // e.g. "15 min"
-}
-
-export interface MapHotspot {
-  id: string;
-  label: string;
-  description?: string;
-  sectionId?: string; // which section this POI belongs to
-  imageUrl?: string;  // optional image in popup
-  x: number; // percentage 0-100
-  y: number; // percentage 0-100
-  width: number;
-  height: number;
-}
-
-// ==========================================
 // Touch Scroll (TPL-07)
 // ==========================================
 export interface TouchScrollConfig extends AppConfig {
@@ -197,62 +103,6 @@ export interface UnityWebglConfig extends AppConfig {
   contentUrl?: string;             // CMS content endpoint the build should fetch (forwarded as ?cms=); defaults to this app's /api/apps/:id/webgl-content
   content?: Record<string, unknown>; // server-bound editable content (also fetched by the build via contentUrl)
   backgroundColor?: string;        // page background behind the canvas (default '#000000')
-}
-
-// ==========================================
-// APP 06 — Media Browser (was Media Explorer / TPL-02)
-// ==========================================
-export interface MediaExplorerConfig extends AppConfig {
-  templateType: 'app06-media-browser';
-  playlistId: string;
-  categories?: string[];
-  searchEnabled?: boolean;          // Enable search/filter functionality
-  audioEnabled?: boolean;           // Enable audio playback
-  pdfEnabled?: boolean;             // Enable PDF viewing
-  videoEnabled?: boolean;           // Enable video playback
-  audioOutput?: 'none' | 'monophone' | 'screen' | 'directional-speaker'; // where audio plays
-  controllerId?: string;            // ESP32 controller ID (for monophone)
-  backgroundColor?: string;         // Background color for the browser layout (default #000)
-  transition?: TransitionType;      // How the stage swaps between items (default 'fade')
-  transitionDuration?: number;      // ms for that swap (default 500)
-  documentScrollSpeed?: number;     // Auto-scroll speed (px/sec) for PDF/TIFF previews; 0 disables
-  documentHomeTimeoutSec?: number;  // Seconds of inactivity before the document reader returns to browse
-  idle: IdleConfig;
-  inactivityTimeout: number; // ms
-}
-
-// ==========================================
-// Proximity Trigger (TPL-09)
-// ==========================================
-export interface ProximityConfig extends AppConfig {
-  templateType: 'proximity';
-  controllerId: string;
-  activationDistance: number; // cm
-  deactivationDelay: number; // ms
-  contentType: 'video' | 'slideshow' | 'image';
-  videoUrl?: string;
-  imageUrl?: string;
-  playlistId?: string;
-  fit: 'cover' | 'contain';
-  backgroundColor: string;
-  idle: IdleConfig;
-  triggerMode?: 'hardware' | 'touch' | 'both'; // default 'hardware'
-}
-
-// ==========================================
-// Multi-Screen Exhibit (TPL-10)
-// ==========================================
-export interface MultiScreenConfig extends AppConfig {
-  templateType: 'multi-screen';
-  exhibitId: string;
-  screenIndex: number;
-  totalScreens: number;
-  contentType: 'video' | 'slideshow' | 'image';
-  videoUrl?: string;
-  imageUrl?: string;
-  playlistId?: string;
-  fit: 'cover' | 'contain';
-  backgroundColor: string;
 }
 
 // ==========================================
@@ -404,14 +254,7 @@ export interface ReceptionTimelineItem {
 export type AnyAppConfig =
   | VideoLoopConfig
   | SlideshowConfig
-  | MonophoneAudioConfig
-  | ButtonAudioConfig
-  | VideoSyncConfig
-  | NavMapConfig
   | TouchScrollConfig
-  | MediaExplorerConfig
-  | ProximityConfig
-  | MultiScreenConfig
   | QuoteScrollConfig
   | UnityWebglConfig
   | ReceptionProgramConfig;

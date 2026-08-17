@@ -116,7 +116,7 @@ export async function seed(knex: Knex): Promise<void> {
   console.log('Created playlist: Heritage Gallery Slideshow with', playlistItems.length, 'items');
 
   // ====================================================================
-  // APPS  (5)
+  // APPS  (3)
   // ====================================================================
 
   // 1. Lobby Video Loop
@@ -163,40 +163,13 @@ export async function seed(knex: Knex): Promise<void> {
     .returning('*');
   console.log('Created app:', heritageSlideshowApp.name);
 
-  // 3. Floor Navigation Map
-  const [navMapApp] = await knex('apps')
-    .insert({
-      site_id: siteId,
-      name: 'Floor Navigation Map',
-      template_type: 'app05-interactive-map',
-      config: JSON.stringify({
-        mapImageUrl: '/demo-media/floor-map.jpg',
-        hotspots: [
-          { id: 'hs-1', label: 'Heritage Wing', description: 'Historical artifacts and documents', x: 20, y: 30, width: 15, height: 10 },
-          { id: 'hs-2', label: 'Modern Art', description: 'Contemporary art installations', x: 60, y: 25, width: 15, height: 10 },
-          { id: 'hs-3', label: 'Sculpture Gallery', description: 'Sculpture collection', x: 40, y: 60, width: 15, height: 10 },
-          { id: 'hs-4', label: 'Lobby', description: 'Main entrance and information', x: 50, y: 85, width: 20, height: 10 },
-        ],
-        idle: {
-          type: 'image',
-          url: '/demo-media/floor-map.jpg',
-          transitionDuration: 1000,
-        },
-        inactivityTimeout: 60000,
-      }),
-      is_active: true,
-    })
-    .returning('*');
-  console.log('Created app:', navMapApp.name);
-
-  // 4. Modern Art Explorer
+  // 3. Modern Art Explorer
   const [modernArtExplorerApp] = await knex('apps')
     .insert({
       site_id: siteId,
       name: 'Modern Art Explorer',
-      // Editorial grid-gallery revamp of app06-media-browser: type-aware cards
-      // plus dedicated photo / video / document viewers. app06 remains available
-      // for any device still assigned to it.
+      // Editorial grid-gallery browser: type-aware cards plus dedicated photo /
+      // video / document viewers. Supersedes the retired app06-media-browser.
       template_type: 'custom13-art-explorer',
       config: JSON.stringify({
         items: [
@@ -214,30 +187,6 @@ export async function seed(knex: Knex): Promise<void> {
     })
     .returning('*');
   console.log('Created app:', modernArtExplorerApp.name);
-
-  // 5. Welcome Audio
-  const [welcomeAudioApp] = await knex('apps')
-    .insert({
-      site_id: siteId,
-      name: 'Welcome Audio',
-      template_type: 'app01-monophone-audio-multi',
-      config: JSON.stringify({
-        controllerId: 'audio-guide-esp32',
-        buttons: [
-          { buttonId: 1, label: 'Welcome Message',    audioUrl: '/demo-media/intro-video.mp4' },
-          { buttonId: 2, label: 'Heritage Wing Tour', audioUrl: '/demo-media/intro-video.mp4' },
-          { buttonId: 3, label: 'Gallery Guide',      audioUrl: '/demo-media/intro-video.mp4' },
-        ],
-        idle: {
-          type: 'image',
-          url: '/demo-media/lobby-entrance.jpg',
-          transitionDuration: 1000,
-        },
-      }),
-      is_active: true,
-    })
-    .returning('*');
-  console.log('Created app:', welcomeAudioApp.name);
 
   // ====================================================================
   // DEVICES  (6)
@@ -287,7 +236,7 @@ export async function seed(knex: Knex): Promise<void> {
       hostname: 'audio-guide',
       type: 'kiosk',
       floor_id: groundFloor.id,
-      app_id: welcomeAudioApp.id,
+      app_id: null,
       mac_address: '02:00:00:00:01:05',
     },
     {

@@ -1,4 +1,4 @@
-import BACnetClient, {
+import BACnetClientModule, {
   ApplicationTag,
   ObjectType,
   PropertyIdentifier,
@@ -7,6 +7,22 @@ import BACnetClient, {
 } from '@bacnet-js/client';
 import type { WsClient } from './websocket.js';
 import type { Logger } from '../lib/logger.js';
+
+/**
+ * `@bacnet-js/client` is CommonJS with an `__esModule` default export. Node's
+ * ESM interop does not honour that marker — a default import of a CJS module
+ * always yields `module.exports` — so the class arrives as `.default` instead
+ * of as the default binding, and neither tsc (module: ESNext) nor tsx inserts
+ * an interop helper on an ESM->ESM emit.
+ *
+ * Without this unwrap `new BACnetClient(...)` throws "is not a constructor",
+ * start() catches it, and the bridge logs one line and silently never runs —
+ * every fixture stays dark with no other symptom. The named enum imports above
+ * are unaffected: cjs-module-lexer resolves those correctly.
+ */
+const BACnetClient = (BACnetClientModule as unknown as { default?: typeof BACnetClientModule }).default
+  ?? BACnetClientModule;
+type BACnetClient = InstanceType<typeof BACnetClientModule>;
 
 /**
  * BacnetBridge — drives Lutron fixtures over BACnet/IP on behalf of the local
@@ -135,9 +151,16 @@ export class BacnetBridge {
       closeClient();
       return;
     }
-    Promise.all(pending.map((s) => this.writeRelease(s)))
-      .catch((err) => this.logger.warn('[BACnet] Release on stop failed:', err))
-      .finally(closeClient);
+
+    // Released THROUGH the queue, not around it. A sync() task already in
+    // flight would otherwise race these writes, and an assert landing after
+    // its release strands that fixture lit with nothing left running to
+    // relinquish the slot — the exact outcome this path exists to prevent.
+    // Closing the socket is chained after the queue for the same reason.
+    this.queue = this.queue
+      .then(async () => { await Promise.all(pending.map((s) => this.writeRelease(s))); })
+      .catch((err) => this.logger.warn('[BACnet] Release on stop failed:', err));
+    void this.queue.finally(closeClient);
   }
 
   isRunning(): boolean {

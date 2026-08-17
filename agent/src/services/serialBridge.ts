@@ -11,7 +11,10 @@ import type { Logger } from '../lib/logger.js';
  * Character mapping:
  *   * (asterisk)  → monophone:pickup   (handset lifted)
  *   # (hash)      → monophone:hangup   (handset replaced)
- *   1-9           → button:press with buttonId 1-9
+ *   0-9           → button:press with buttonId 0-9
+ *
+ * 0 is a real signal, not "no signal": sensors and relay controllers use it as
+ * the released/idle state, and apps map it to "stop and go back to idle".
  *
  * Also recognises line-delimited presence sensor words from combined boards:
  *   Present       → sensor:present
@@ -204,7 +207,7 @@ try {
    *
    *   *  → monophone:pickup
    *   #  → monophone:hangup
-   *   1-9 → button:press (buttonId = digit)
+   *   0-9 → button:press (buttonId = digit)
    *
    * Also buffers incoming text to detect line-delimited sensor words
    * ("Present", "Clear", "Ready.") from combined sensor boards.
@@ -234,7 +237,7 @@ try {
         this.emitEvent('monophone:pickup');
       } else if (char === '#') {
         this.emitEvent('monophone:hangup');
-      } else if (char >= '1' && char <= '9') {
+      } else if (char >= '0' && char <= '9') {
         this.emitEvent('button:press', parseInt(char, 10));
       }
 

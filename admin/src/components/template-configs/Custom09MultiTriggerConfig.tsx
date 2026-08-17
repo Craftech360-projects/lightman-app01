@@ -73,8 +73,10 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
   };
 
   const signalHint = inputSource === 'com'
-    ? 'Serial digit the controller sends (1–9)'
+    ? 'Serial digit the controller sends (0–9)'
     : 'OSC value sent with the address (1, 2, 3…)';
+
+  const zeroMapped = videos.some((v) => String(v.signal ?? '').trim() === '0');
 
   return (
     <ConfigPageLayout sections={SECTIONS}>
@@ -87,7 +89,16 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
           <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
             {inputSource === 'osc'
               ? 'OSC mode: send to a single address (set above). The integer value selects the video — value 1 plays the video whose signal is "1", value 2 plays "2", and so on.'
-              : 'COM mode: the controller sends a digit (1–9) over serial; that digit selects the matching video.'}
+              : 'COM mode: the controller sends a digit (0–9) over serial; that digit selects the matching video.'}
+          </p>
+          <p className="text-xs text-surface-500 bg-surface-50 border border-surface-100 rounded-lg px-3 py-2 leading-relaxed">
+            {zeroMapped
+              ? 'Signal 0 is mapped to a video below, so it plays instead of stopping. Use the Hang signal to return to idle.'
+              : 'Signal 0 stops the current video and returns to idle — sensors and relays send 0 on release. Map a video to signal 0 below if you need it to play something instead.'}
+            <span className="block mt-1">
+              A sensor that keeps re-sending its value while a visitor is present plays its video once per activation —
+              repeats never restart it, and it stays on idle after the video ends until the signal changes or goes quiet.
+            </span>
           </p>
         </div>
       </ConfigSection>

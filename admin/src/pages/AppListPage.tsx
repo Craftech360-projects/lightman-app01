@@ -11,50 +11,56 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import type { App } from '../lib/types';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Search, AppWindow, Plus, X, Volume2, Video, Image, PlayCircle,
-  Map, FolderOpen, Radio, Layers, LayoutGrid, Wrench, Sparkles,
+  Search, AppWindow, Plus, X, Image, PlayCircle,
+  Radio, Layers, Sparkles,
   ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote, Film, Globe, Gamepad2, BarChart3, Frame,
 } from 'lucide-react';
 import clsx from 'clsx';
 
-/* ── template metadata ── */
+/* ── template metadata ──
+ * Icon only, no per-template hue. The design system is monochrome chrome with
+ * colour reserved for status/data (lightman.css header), and the hardcoded hex
+ * palette this used to carry broke outright in dark mode: the tints were laid
+ * down at 7-8% alpha, so a dark brand colour (art-explorer was #111114) came
+ * out as an invisible smudge on a black page. Differentiation is the glyph. */
 
-const TPL: Record<string, { name: string; icon: typeof AppWindow; color: string }> = {
-  'app01-monophone-audio':       { name: 'Monophone Audio',    icon: Volume2,    color: '#c2185b' },
-  'app01-monophone-audio-multi': { name: 'Audio Multi-Button', icon: Volume2,    color: '#c2185b' },
-  'app02-monophone-video':       { name: 'Monophone Video',    icon: Video,      color: '#1976d2' },
-  'app03-touch-carousel':        { name: 'Touch Carousel',     icon: Image,      color: '#2e7d32' },
-  'app04-media-loop':            { name: 'Media Loop',         icon: PlayCircle, color: '#e65100' },
-  'app05-interactive-map':       { name: 'Interactive Map',    icon: Map,        color: '#00838f' },
-  'app06-media-browser':         { name: 'Media Browser',      icon: FolderOpen, color: '#ad1457' },
-  'app08-quote-scroll':          { name: 'Quote Scroll',       icon: Quote,      color: '#0d9488' },
-  proximity:                     { name: 'Proximity',          icon: Radio,      color: '#d84315' },
-  'touch-scroll':                { name: 'Touch Scroll',       icon: Layers,     color: '#00695c' },
-  'multi-screen':                { name: 'Multi-Screen',       icon: LayoutGrid, color: '#4527a0' },
-  diagnostics:                   { name: 'Diagnostics',        icon: Wrench,     color: '#546e7a' },
-  'custom07-osc':                { name: 'OSC Trigger',         icon: Radio,      color: '#d97706' },
-  'custom09-multi-trigger':      { name: 'Multi-Video Trigger', icon: Film,       color: '#db2777' },
-  'custom01-wipro-timeline':     { name: 'Wipro Timeline',      icon: Clock,      color: '#5072b6' },
-  'custom08-museum-kiosk':       { name: 'Museum Kiosk',        icon: Navigation, color: '#059669' },
-  'custom10-wipro-global-map':   { name: 'Wipro Global Map',    icon: Globe,      color: '#0369a1' },
-  'custom11-computers':          { name: 'Computers Banner',    icon: Monitor,    color: '#606AA5' },
-  'custom12-ip-portfolio':       { name: 'IP Portfolio',        icon: BarChart3,  color: '#7c3aed' },
-  'custom13-art-explorer':       { name: 'Art Explorer',        icon: Frame,      color: '#111114' },
-  'unity-webgl':                 { name: 'WebGL App',           icon: Gamepad2,   color: '#7c3aed' },
+const TPL: Record<string, { name: string; icon: typeof AppWindow }> = {
+  'app03-touch-carousel':        { name: 'Touch Carousel',      icon: Image      },
+  'app04-media-loop':            { name: 'Media Loop',          icon: PlayCircle },
+  'app08-quote-scroll':          { name: 'Quote Scroll',        icon: Quote      },
+  'touch-scroll':                { name: 'Touch Scroll',        icon: Layers     },
+  'custom06-reception-program':  { name: 'Reception Program',   icon: Sparkles   },
+  'custom07-osc':                { name: 'OSC Trigger',         icon: Radio      },
+  'custom09-multi-trigger':      { name: 'Multi-Video Trigger', icon: Film       },
+  'custom01-wipro-timeline':     { name: 'Wipro Timeline',      icon: Clock      },
+  'custom08-museum-kiosk':       { name: 'Museum Kiosk',        icon: Navigation },
+  'custom10-wipro-global-map':   { name: 'Wipro Global Map',    icon: Globe      },
+  'custom11-computers':          { name: 'Computers Banner',    icon: Monitor    },
+  'custom12-ip-portfolio':       { name: 'IP Portfolio',        icon: BarChart3  },
+  'custom13-art-explorer':       { name: 'Art Explorer',        icon: Frame      },
+  'unity-webgl':                 { name: 'WebGL App',           icon: Gamepad2   },
 };
 
 function tpl(type: string) {
-  return TPL[type] || { name: type, icon: AppWindow, color: '#546e7a' };
+  return TPL[type] || { name: type, icon: AppWindow };
 }
 
 function groupKey(t: string) {
-  return t === 'app01-monophone-audio-multi' ? 'app01-monophone-audio' : t;
+  return t;
 }
 
+// Standard apps first, then the site-specific custom builds, then WebGL.
+// Order here drives the section order on the Apps list page.
 const GROUP_ORDER = [
-  'app01-monophone-audio', 'app02-monophone-video', 'app03-touch-carousel', 'app04-media-loop',
-  'app05-interactive-map', 'app06-media-browser', 'app08-quote-scroll', 'proximity', 'touch-scroll', 'multi-screen',
-  'custom01-wipro-timeline', 'custom08-museum-kiosk', 'custom09-multi-trigger', 'custom10-wipro-global-map', 'custom11-computers', 'custom12-ip-portfolio', 'custom13-art-explorer', 'unity-webgl', 'diagnostics',
+  // Standard
+  'app03-touch-carousel', 'app04-media-loop', 'app08-quote-scroll', 'touch-scroll',
+  'custom07-osc', 'custom09-multi-trigger',
+  // Custom
+  'custom01-wipro-timeline', 'custom06-reception-program', 'custom08-museum-kiosk',
+  'custom10-wipro-global-map', 'custom11-computers', 'custom12-ip-portfolio',
+  'custom13-art-explorer',
+  // WebGL
+  'unity-webgl',
 ];
 
 function fmtDate(ts: string) {
@@ -119,6 +125,11 @@ export function AppListPage() {
     return out;
   }, [filtered]);
 
+  const templateCount = useMemo(
+    () => new Set(apps.map((a) => a.template_type)).size,
+    [apps]
+  );
+
   const isOpen = (k: string) => (q ? true : !collapsed.has(k));
 
   if (!siteId) return <EmptyState icon={AppWindow} title="No Site Selected" description="Select a site to view apps." />;
@@ -129,20 +140,23 @@ export function AppListPage() {
       {/* ── Page header ── */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold text-surface-900 tracking-tight leading-tight">Apps</h1>
-          <p className="text-sm text-surface-400 mt-0.5">
-            Manage your applications and their configurations
+          <h1>Apps</h1>
+          {/* Counts the whole site, not `groups` — that one is post-filter and
+              would tick down as you type into the search box. */}
+          <p className="text-[12px] text-surface-400 mt-0.5">
+            {apps.length} app{apps.length !== 1 ? 's' : ''} · {templateCount} template
+            {templateCount !== 1 ? 's' : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => nav('/recycle-bin')}
-            className="h-10 w-10 rounded-xl border border-surface-200 flex items-center justify-center text-surface-400 hover:text-surface-600 hover:bg-surface-50 transition-colors"
+            className="btn"
             title="Recycle Bin"
           >
             <Trash2 className="h-4 w-4" />
           </button>
-          <Button onClick={() => nav('/apps/new')} className="h-10 px-5 rounded-xl text-sm font-semibold">
+          <Button onClick={() => nav('/apps/new')}>
             <Plus className="h-4 w-4" />
             Add App
           </Button>
@@ -151,7 +165,7 @@ export function AppListPage() {
 
       {/* ── Search + filter ── */}
       {!isLoading && apps.length > 0 && (
-        <div className="flex items-center gap-3 bg-white rounded-2xl border border-surface-200 px-4 py-2.5 shadow-xs">
+        <div className="flex items-center gap-3 bg-white rounded border border-surface-200 px-3 py-2">
           <Search className="h-4 w-4 text-surface-400 shrink-0" />
           <input
             value={q}
@@ -169,7 +183,7 @@ export function AppListPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="appearance-none bg-transparent text-sm text-surface-600 font-medium pr-6 pl-2 py-1 rounded-lg hover:bg-surface-50 cursor-pointer focus:outline-none"
+              className="appearance-none bg-transparent text-sm text-surface-600 font-medium pr-6 pl-2 py-1 rounded hover:bg-surface-50 cursor-pointer focus:outline-none"
             >
               <option value="all">All Status</option>
               <option value="active">Active</option>
@@ -189,15 +203,15 @@ export function AppListPage() {
 
       {/* ── Empty: no apps ── */}
       {!isLoading && apps.length === 0 && (
-        <div className="rounded-3xl bg-white border border-surface-200 p-14 text-center">
-          <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-primary-500/20">
-            <Sparkles className="h-7 w-7 text-white" />
+        <div className="rounded bg-white border border-surface-200 p-14 text-center">
+          <div className="h-12 w-12 rounded bg-surface-100 flex items-center justify-center mx-auto mb-4 text-surface-400">
+            <Sparkles className="h-5 w-5" />
           </div>
-          <h3 className="text-lg font-bold text-surface-900 mb-2">No Apps Yet</h3>
-          <p className="text-sm text-surface-500 max-w-sm mx-auto mb-6">
+          <h3 className="text-[15px] font-semibold text-surface-900 mb-1.5">No Apps Yet</h3>
+          <p className="text-[13px] text-surface-400 max-w-sm mx-auto mb-5">
             Pick a template, configure it, then assign devices.
           </p>
-          <Button onClick={() => nav('/apps/new')} className="h-10 px-5 rounded-xl text-sm font-semibold">
+          <Button onClick={() => nav('/apps/new')}>
             <Plus className="h-4 w-4" /> Create First App
           </Button>
         </div>
@@ -212,7 +226,7 @@ export function AppListPage() {
           action={
             <button
               onClick={() => { setQ(''); setStatusFilter('all'); }}
-              className="h-9 px-4 rounded-lg border border-surface-200 text-sm text-surface-600 hover:bg-surface-50 transition-colors"
+              className="btn sm"
             >
               Clear filters
             </button>
@@ -222,7 +236,7 @@ export function AppListPage() {
 
       {/* ── Grouped card grid ── */}
       {!isLoading && filtered.length > 0 && (
-        <div className="space-y-7">
+        <div className="space-y-6">
           {groups.map(([gk, gApps]) => {
             const t = tpl(gk);
             const Icon = t.icon;
@@ -230,32 +244,26 @@ export function AppListPage() {
 
             return (
               <div key={gk}>
-                {/* Group header */}
+                {/* Group header — a labelled rule, not a coloured chip. */}
                 <button
                   onClick={() => toggle(gk)}
-                  className="flex items-center gap-2.5 mb-4 group w-full text-left"
+                  className="flex items-center gap-2 mb-3 group w-full text-left"
                 >
-                  <div
-                    className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-                    style={{ background: `${t.color}14`, color: t.color }}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <span
-                    className="font-semibold text-surface-800 group-hover:text-surface-900 transition-colors"
-                    style={{ fontSize: '18px' }}
-                  >
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-surface-400 group-hover:text-surface-800 transition-colors" />
+                  <span className="text-[13px] font-semibold text-surface-800 tracking-tight">
                     {t.name}
                   </span>
-                  <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full text-[10px] font-bold text-surface-500 bg-surface-100">
+                  <span className="text-[11px] font-medium text-surface-400 tabular-nums">
                     {gApps.length}
                   </span>
+                  {/* Rule eats the leftover width so every section reads as one band. */}
+                  <span className="flex-1 h-px bg-surface-200 ml-1" />
                   <motion.span
-                    className="ml-auto"
                     animate={{ rotate: open ? 0 : -90 }}
                     transition={{ duration: 0.2 }}
+                    className="shrink-0"
                   >
-                    <ChevronDown className="h-4 w-4 text-surface-300 group-hover:text-surface-400 transition-colors" />
+                    <ChevronDown className="h-3.5 w-3.5 text-surface-300 group-hover:text-surface-500 transition-colors" />
                   </motion.span>
                 </button>
 
@@ -269,7 +277,7 @@ export function AppListPage() {
                       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden"
                     >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 pb-1">
                         {gApps.map((app) => (
                           <AppCard
                             key={app.id}
@@ -319,43 +327,31 @@ function AppCard({
   return (
     <div
       onClick={onConfigure}
-      className="bg-white rounded-2xl overflow-hidden border border-surface-200 hover:border-primary-200 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col group"
+      className="bg-white rounded overflow-hidden border border-surface-200 hover:border-surface-300 transition-colors duration-150 cursor-pointer flex flex-col group"
     >
-      {/* Colored top accent bar */}
-      <div className="h-[3px] w-full shrink-0" style={{ background: t.color }} />
-
-      {/* Card header: icon + name + status */}
-      <div className="px-4 pt-4 pb-3 flex items-start gap-3">
-        <div
-          className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-          style={{ background: `${t.color}12`, color: t.color }}
-        >
-          <Icon className="h-5 w-5" />
+      {/* Header: icon + name + status */}
+      <div className="px-3.5 pt-3.5 pb-2.5 flex items-start gap-2.5">
+        <div className="h-8 w-8 rounded bg-surface-100 flex items-center justify-center shrink-0 text-surface-500 group-hover:text-surface-800 transition-colors">
+          <Icon className="h-4 w-4" />
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-surface-900 truncate text-[15px] leading-snug group-hover:text-primary-700 transition-colors">
+          <h3 className="font-semibold text-surface-900 truncate text-[14px] leading-snug">
             {app.name}
           </h3>
-          <p className="text-[12px] text-surface-400 mt-0.5 leading-tight">{t.name}</p>
+          <p className="text-[12px] text-surface-400 mt-px leading-tight truncate">{t.name}</p>
         </div>
-        <span
-          className={clsx(
-            'text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 mt-0.5',
-            app.is_active
-              ? 'bg-emerald-50 text-emerald-600'
-              : 'bg-surface-100 text-surface-500'
-          )}
-        >
+        {/* .badge is token-driven, so Active/Inactive stay legible in both themes. */}
+        <span className={clsx('badge shrink-0', app.is_active ? 'ok' : 'muted')}>
           {app.is_active ? 'Active' : 'Inactive'}
         </span>
       </div>
 
       {/* Compact info row */}
-      <div className="px-4 pb-4 flex items-center gap-1.5 text-[12px] text-surface-400">
+      <div className="px-3.5 pb-3.5 flex items-center gap-1.5 text-[12px] text-surface-400">
         <Monitor className="h-3 w-3 shrink-0 text-surface-300" />
-        <span className="font-medium text-surface-600">{app.device_count || 0}</span>
+        <span className="font-medium text-surface-600 tabular-nums">{app.device_count || 0}</span>
         <span>device{(app.device_count || 0) !== 1 ? 's' : ''}</span>
-        <span className="mx-1 text-surface-200">·</span>
+        <span className="mx-0.5 text-surface-200">·</span>
         <span>{fmtDate(app.updated_at)}</span>
       </div>
 
@@ -363,18 +359,18 @@ function AppCard({
       <div className="flex-1" />
 
       {/* Action bar */}
-      <div className="flex border-t border-surface-100 mt-auto">
+      <div className="flex border-t border-surface-200 mt-auto">
         <button
           onClick={(e) => { e.stopPropagation(); onConfigure(); }}
-          className="flex-1 py-2.5 flex items-center justify-center gap-1.5 text-xs font-medium text-surface-500 hover:text-surface-900 hover:bg-surface-50 transition-colors"
+          className="flex-1 py-2 flex items-center justify-center gap-1.5 text-[12px] font-medium text-surface-500 hover:text-surface-900 hover:bg-surface-50 transition-colors"
         >
           Configure
           <ArrowRight className="h-3 w-3 opacity-60" />
         </button>
-        <div className="w-px bg-surface-100" />
+        <div className="w-px bg-surface-200" />
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(); }}
-          className="w-11 flex items-center justify-center text-surface-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+          className="w-10 flex items-center justify-center text-surface-300 hover:text-red-500 hover:bg-red-50 transition-colors"
           title="Delete"
         >
           <Trash2 className="h-3.5 w-3.5" />

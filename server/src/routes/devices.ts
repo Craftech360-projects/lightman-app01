@@ -755,6 +755,12 @@ router.get('/:id/config', authDevice, async (req, res, next) => {
         screenMap: config.screenMap || [],
         detectedScreens: config.detectedScreens || [],
         orientation: config.orientation || 'landscape',
+        // Lutron BACnet target for the agent's bridge. Lives on the device
+        // rather than the app because the processor address is a property of
+        // where the kiosk sits; the per-computer signal numbers travel with
+        // the app config. Omitting it here leaves the bridge unconfigured and
+        // every fixture dark, with no symptom beyond one agent log line.
+        bacnet: config.bacnet || null,
       },
       assignedApp,
     };
