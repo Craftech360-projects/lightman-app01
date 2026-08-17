@@ -79,6 +79,9 @@ export function App01MonophoneAudioConfig({ config, onChange, siteId }: ConfigPa
 
   const volume = typeof config.volume === 'number' ? (config.volume as number) : 100;
 
+  const rawEarDelay = Number(config.defaultAudioDelaySec);
+  const earDelay = Number.isFinite(rawEarDelay) && rawEarDelay > 0 ? Math.min(rawEarDelay, 30) : 0;
+
   return (
     <ConfigPageLayout sections={SECTIONS}>
 
@@ -237,6 +240,36 @@ export function App01MonophoneAudioConfig({ config, onChange, siteId }: ConfigPa
                     <span className="block mt-1 text-surface-500">No trigger clips added below — the app runs in <span className="font-medium">pick &amp; hang</span> mode: start loops this audio, hang returns to silence.</span>
                   )}
                 </p>
+
+                <div className="mt-3">
+                  <label className={LABEL_CLS}>Handset-to-ear delay (seconds)</label>
+                  <input
+                    type="number"
+                    value={config.defaultAudioDelaySec === undefined || config.defaultAudioDelaySec === null ? '' : (config.defaultAudioDelaySec as number)}
+                    onChange={(e) => set('defaultAudioDelaySec', e.target.value === '' ? undefined : Number(e.target.value))}
+                    placeholder="0"
+                    min={0}
+                    max={30}
+                    step={0.5}
+                    className={`${INPUT_CLS} max-w-[220px]`}
+                    title="Seconds to wait after the start signal before the default audio begins"
+                  />
+                  <p className="mt-1.5 text-xs text-surface-400 leading-relaxed">
+                    {earDelay > 0 ? (
+                      <>
+                        After a start signal the line stays silent for <span className="font-medium text-surface-600">{earDelay}s</span>, giving the
+                        visitor time to raise the handset, then the default audio begins. The wait resets on each hang, and applies once per pickup —
+                        if a clip plays and ends mid-call the default resumes straight away.
+                      </>
+                    ) : (
+                      <>The default audio starts the instant the start signal arrives. Set a delay if visitors miss the opening words while lifting the handset — 2–3 seconds is typical.</>
+                    )}
+                    <span className="block mt-1">Trigger clips below are never delayed — only this default audio waits.</span>
+                    {earDelay > 0 && !String((config.defaultAudioUrl as string) || '').trim() && (
+                      <span className="block mt-1 text-amber-600 font-medium">No default audio selected above, so this delay has nothing to hold back.</span>
+                    )}
+                  </p>
+                </div>
               </div>
             </>
           )}

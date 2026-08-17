@@ -31,7 +31,7 @@ const updateContentSchema = z.object({
 const generateGifSchema = z.object({
   site_id: z.string().uuid(),
   image_ids: z.array(z.string()).min(2).max(30),
-  delay_ms: z.number().int().min(100).max(10000).optional(),
+  delay_ms: z.number().int().min(1).max(10000).optional(),
   loop: z.boolean().optional(),
   name: z.string().min(1).optional(),
 });

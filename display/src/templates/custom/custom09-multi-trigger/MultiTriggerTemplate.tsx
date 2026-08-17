@@ -37,6 +37,13 @@ const MIDPLAY = { nudge: 1500, seek: 3000, reload: 5000, giveUp: 9000 };
 const END_EPSILON_S = 0.35;
 const END_FREEZE_MS = 800;
 
+/**
+ * Ceiling on the handset-to-ear delay before the default media starts. Raising a
+ * handset takes a couple of seconds; anything beyond this is a typo, and a long
+ * hold after pickup reads as a broken exhibit.
+ */
+const MAX_READY_DELAY_S = 30;
+
 export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   const cfg = props.config;
 
@@ -102,6 +109,34 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   useEffect(() => {
     setArmed(!gated);
   }, [gated, setArmed]);
+
+  // ---- Handset-to-ear delay ----
+  // The default ("ready") media is content the visitor is meant to watch and
+  // hear, so it should not begin while the handset is still travelling from the
+  // cradle to an ear. Hold it back for this long after the start signal; the
+  // idle content stays on screen for the gap.
+  //
+  // The wait is per pickup, not per clip: armed by the start signal and reset by
+  // the hang, so a trigger video that ends mid-call lets the default media
+  // resume immediately rather than making the visitor wait again. Trigger videos
+  // are never delayed — by the time one is selected the handset is already up.
+  const readyDelayMs = useMemo(() => {
+    const raw = Number(cfg.readyMediaDelaySec);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    return Math.min(raw, MAX_READY_DELAY_S) * 1000;
+  }, [cfg.readyMediaDelaySec]);
+
+  const [readyDelayDone, setReadyDelayDone] = useState(false);
+  useEffect(() => {
+    // Disarmed (back on the hook) — reset so the next pickup waits afresh.
+    if (!gated || !isArmed) { setReadyDelayDone(false); return; }
+    if (readyDelayMs === 0) { setReadyDelayDone(true); return; }
+    setReadyDelayDone(false);
+    const id = setTimeout(() => {
+      if (mountedRef.current) setReadyDelayDone(true);
+    }, readyDelayMs);
+    return () => clearTimeout(id);
+  }, [gated, isArmed, readyDelayMs]);
 
   const { setStatus } = useHeartbeat({
     deviceId: config().deviceId,
@@ -447,9 +482,10 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
 
   // "Ready" default media — shown after a start signal ("pick"), before any
   // video triggers. Falls back to the idle screen if not configured.
+  // readyDelayDone holds it back until the handset has had time to reach an ear.
   const readyMediaUrl = String(cfg.readyMediaUrl ?? '').trim();
   const readyIsVideo = /\.(mp4|webm|mov|m4v)$/i.test(readyMediaUrl);
-  const showReady = gated && isArmed && !isPlaying && readyMediaUrl !== '';
+  const showReady = gated && isArmed && readyDelayDone && !isPlaying && readyMediaUrl !== '';
   const showIdle = !isPlaying && !showReady;
 
   // The idle loop stays mounted under the trigger video so the 200ms fade never

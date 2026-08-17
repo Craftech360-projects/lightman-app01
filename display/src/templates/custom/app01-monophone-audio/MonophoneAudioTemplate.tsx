@@ -34,6 +34,13 @@ const MIDPLAY = { nudge: 1500, seek: 3000, reload: 5000, giveUp: 9000 };
 const END_EPSILON_S = 0.35;
 const END_FREEZE_MS = 800;
 
+/**
+ * Ceiling on the handset-to-ear delay. Raising a handset takes a couple of
+ * seconds; anything beyond this is a typo, and a long silence after pickup
+ * reads as a broken exhibit.
+ */
+const MAX_DEFAULT_DELAY_S = 30;
+
 export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   const cfg = props.config;
 
@@ -102,6 +109,34 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
   useEffect(() => {
     setArmed(!gated);
   }, [gated, setArmed]);
+
+  // ---- Handset-to-ear delay ----
+  // A visitor lifts the handset and needs a moment to raise it to their ear;
+  // without a pause the default audio is already talking into the cradle. Hold
+  // it back for this long after the start signal.
+  //
+  // The wait is per pickup, not per clip: it is armed by the start signal and
+  // reset by the hang, so a trigger clip that ends mid-call lets the default
+  // resume immediately instead of making the visitor wait again. Triggered
+  // clips themselves are never delayed — a visitor pressing a button expects
+  // sound now, and by then the handset is already at their ear.
+  const defaultDelayMs = useMemo(() => {
+    const raw = Number(cfg.defaultAudioDelaySec);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    return Math.min(raw, MAX_DEFAULT_DELAY_S) * 1000;
+  }, [cfg.defaultAudioDelaySec]);
+
+  const [earDelayDone, setEarDelayDone] = useState(false);
+  useEffect(() => {
+    // Disarmed (on the hook) — reset so the next pickup waits afresh.
+    if (!gated || !isArmed) { setEarDelayDone(false); return; }
+    if (defaultDelayMs === 0) { setEarDelayDone(true); return; }
+    setEarDelayDone(false);
+    const id = setTimeout(() => {
+      if (mountedRef.current) setEarDelayDone(true);
+    }, defaultDelayMs);
+    return () => clearTimeout(id);
+  }, [gated, isArmed, defaultDelayMs]);
 
   const { setStatus } = useHeartbeat({
     deviceId: config().deviceId,
@@ -435,8 +470,9 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
   // ---- Render ----
   // Default audio — loops after a start signal ("pick"), until a clip triggers.
+  // earDelayDone holds it back until the handset has had time to reach an ear.
   const defaultAudioUrl = String(cfg.defaultAudioUrl ?? '').trim();
-  const showDefault = gated && isArmed && !isPlaying && defaultAudioUrl !== '';
+  const showDefault = gated && isArmed && earDelayDone && !isPlaying && defaultAudioUrl !== '';
 
   return (
     <div style={{

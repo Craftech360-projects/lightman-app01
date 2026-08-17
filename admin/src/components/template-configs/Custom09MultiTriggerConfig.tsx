@@ -79,6 +79,9 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
 
   const zeroMapped = videos.some((v) => String(v.signal ?? '').trim() === '0');
 
+  const rawReadyDelay = Number(config.readyMediaDelaySec);
+  const readyDelay = Number.isFinite(rawReadyDelay) && rawReadyDelay > 0 ? Math.min(rawReadyDelay, 30) : 0;
+
   return (
     <ConfigPageLayout sections={SECTIONS}>
 
@@ -220,6 +223,36 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
                     <span className="block mt-1 text-surface-500">No trigger videos added below — the app runs in <span className="font-medium">pick &amp; hang</span> mode: start plays this media, hang returns to idle.</span>
                   )}
                 </p>
+
+                <div className="mt-3">
+                  <label className={LABEL_CLS}>Handset-to-ear delay (seconds)</label>
+                  <input
+                    type="number"
+                    value={config.readyMediaDelaySec === undefined || config.readyMediaDelaySec === null ? '' : (config.readyMediaDelaySec as number)}
+                    onChange={(e) => set('readyMediaDelaySec', e.target.value === '' ? undefined : Number(e.target.value))}
+                    placeholder="0"
+                    min={0}
+                    max={30}
+                    step={0.5}
+                    className={`${INPUT_CLS} max-w-[220px]`}
+                    title="Seconds to wait after the start signal before the default media begins"
+                  />
+                  <p className="mt-1.5 text-xs text-surface-400 leading-relaxed">
+                    {readyDelay > 0 ? (
+                      <>
+                        After a start signal the idle screen holds for <span className="font-medium text-surface-600">{readyDelay}s</span>, giving the
+                        visitor time to raise the handset, then the default media begins. The wait resets on each hang, and applies once per pickup —
+                        if a trigger video plays and ends mid-call the default media resumes straight away.
+                      </>
+                    ) : (
+                      <>The default media starts the instant the start signal arrives. Set a delay if visitors miss the opening while lifting the handset — 2–3 seconds is typical.</>
+                    )}
+                    <span className="block mt-1">Trigger videos below are never delayed — only this default media waits.</span>
+                    {readyDelay > 0 && !String((config.readyMediaUrl as string) || '').trim() && (
+                      <span className="block mt-1 text-amber-600 font-medium">No default media selected above, so this delay has nothing to hold back.</span>
+                    )}
+                  </p>
+                </div>
               </div>
             </>
           )}

@@ -77,6 +77,13 @@ export interface MonophoneAudioConfig {
   // Default audio — loops after a start signal, until a clip triggers (gated mode)
   defaultAudioUrl?: string;
 
+  // Seconds to wait after the start (pickup) signal before the default audio
+  // begins — the time a visitor needs to raise the handset to their ear.
+  // 0 / unset starts it immediately. Per pickup: once the wait has elapsed it
+  // stays elapsed until the next hang, so a clip ending mid-call does not
+  // re-impose it. Only the default audio waits; triggered clips still play at once.
+  defaultAudioDelaySec?: number;
+
   // Playback volume, 0–100 (default 100)
   volume?: number;
 }

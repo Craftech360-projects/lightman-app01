@@ -75,6 +75,14 @@ export interface MultiTriggerConfig {
   // Videos — each mapped to a signal
   videos?: MultiTriggerVideo[];
 
+  // Seconds to wait after the start (pickup) signal before the default ("ready")
+  // media begins — the time a visitor needs to raise the handset to their ear.
+  // 0 / unset starts it immediately, and the idle content holds the screen for
+  // the gap. Per pickup: once elapsed it stays elapsed until the next hang, so a
+  // trigger video ending mid-call does not re-impose it. Only the default media
+  // waits; triggered videos still play at once.
+  readyMediaDelaySec?: number;
+
   // Display
   idleImageUrl?: string;         // image shown when idle (idleMode absent/'image')
   idleVideoLoopUrl?: string;     // looping muted video shown when idle (idleMode === 'video-loop')

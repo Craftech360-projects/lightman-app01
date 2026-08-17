@@ -217,9 +217,9 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
     schedule: null,
   },
   'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, idle: null },
-  'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, fit: 'cover', idle: null },
+  'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], readyMediaDelaySec: 0, idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, fit: 'cover', idle: null },
   // Audio-only, so no idleImageUrl / fit / idle — there is nothing to draw.
-  'app01-monophone-audio': { inputSource: 'com', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', audios: [], defaultAudioUrl: '', volume: 100 },
+  'app01-monophone-audio': { inputSource: 'com', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', audios: [], defaultAudioUrl: '', defaultAudioDelaySec: 0, volume: 100 },
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
   'custom10-wipro-global-map': {},

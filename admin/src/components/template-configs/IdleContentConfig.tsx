@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   contentPicker, SegmentedControl, LABEL_CLS, INPUT_CLS, ContentMultiUpload,
 } from './SharedConfigFields';
@@ -144,6 +144,16 @@ export function IdleContentConfig({
   const [gifGenerating, setGifGenerating] = useState(false);
   const [gifError, setGifError] = useState('');
 
+  // Frame delay is edited as free text (no spinner, no minimum) so any value can be
+  // typed digit-by-digit; a clamping number input would rewrite "5" to the floor
+  // mid-keystroke and make the field impossible to edit. Committed to config on every
+  // valid keystroke, and only falls back to the default if left blank on blur.
+  const [delayInput, setDelayInput] = useState(String(gifDelayMs));
+  useEffect(() => {
+    // Re-sync when the config changes from outside this field (template switch, reload).
+    setDelayInput((cur) => (Number(cur) === gifDelayMs ? cur : String(gifDelayMs)));
+  }, [gifDelayMs]);
+
   // Compares the current builder state against the snapshot the last
   // generation was produced from, to prompt "regenerate" after edits (images or timing).
   const gifStaleSinceGeneration = !!idleGif.generatedUrl && (
@@ -264,11 +274,20 @@ export function IdleContentConfig({
             <div>
               <label className={LABEL_CLS}>Ms per Frame</label>
               <input
-                type="number"
-                value={gifDelayMs}
-                onChange={(e) => setIdleGif({ delayMs: Math.max(100, Math.min(10000, Number(e.target.value) || DEFAULT_GIF_DELAY_MS)) })}
-                min={100}
-                max={10000}
+                type="text"
+                inputMode="numeric"
+                value={delayInput}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/[^0-9]/g, '');
+                  setDelayInput(raw);
+                  if (raw !== '') setIdleGif({ delayMs: Number(raw) });
+                }}
+                onBlur={() => {
+                  if (delayInput === '' || Number(delayInput) === 0) {
+                    setDelayInput(String(DEFAULT_GIF_DELAY_MS));
+                    setIdleGif({ delayMs: DEFAULT_GIF_DELAY_MS });
+                  }
+                }}
                 className={INPUT_CLS}
                 title="How long each frame is held before advancing, in milliseconds"
               />

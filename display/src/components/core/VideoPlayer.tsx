@@ -27,6 +27,9 @@ const RECOVERY_COOLDOWN_MS = 10_000;
 const MAX_TRANSITION_MS = 20_000;       // force-end a crossfade that never completes
 const DEADLINE_MIN_MS = 1_000;          // floor for the self-rescheduling freeze timer
 const HAVE_CURRENT_DATA = 2;
+// Earliest-playable signals, in the order they normally fire. Playback starts on
+// the first one that arrives instead of waiting for full-file buffering.
+const READY_EVENTS = ['loadeddata', 'canplay', 'canplaythrough'] as const;
 
 // requestVideoFrameCallback (Chrome 83+, Baseline 2024) fires only when a new
 // frame is presented to the compositor, so it stops the instant a video freezes
@@ -250,7 +253,7 @@ export function VideoPlayer({
 
       const cleanup = () => {
         if (handleCanPlay) {
-          video.removeEventListener('canplaythrough', handleCanPlay);
+          for (const evt of READY_EVENTS) video.removeEventListener(evt, handleCanPlay);
         }
         if (handleError) {
           video.removeEventListener('error', handleError);
@@ -285,12 +288,24 @@ export function VideoPlayer({
         }
       };
 
-      video.addEventListener('canplaythrough', handleCanPlay, { once: true });
+      // Whichever readiness event lands first wins (cleanup removes the rest).
+      // Waiting on canplaythrough alone stalls the first frame: Chrome only
+      // fires it once it predicts the WHOLE file can play through without
+      // rebuffering, which on a large loop video is seconds of black screen
+      // even though the opening frames are already decodable.
+      for (const evt of READY_EVENTS) video.addEventListener(evt, handleCanPlay!, { once: true });
       video.addEventListener('error', handleError, { once: true });
 
+      // Let the browser start on its own the moment it has data, without
+      // waiting for our event handler to be scheduled.
+      video.autoplay = autoPlay;
       video.preload = 'auto';
       video.src = videoSrc;
       video.load();
+
+      // A cached/already-buffered source can reach a playable readyState before
+      // the listeners above are attached — no event would ever fire for it.
+      if (autoPlay && video.readyState >= HAVE_CURRENT_DATA) handleCanPlay();
     },
     [autoPlay, clearRetryTimer, onError, safePlay],
   );
@@ -400,6 +415,9 @@ export function VideoPlayer({
         standby!.addEventListener('canplaythrough', handleStandbyReady, { once: true });
         standby!.addEventListener('error', handleStandbyError, { once: true });
 
+        // The standby must stay dark until the crossfade begins, so it never
+        // inherits the autoplay flag set on the initial-load path above.
+        standby!.autoplay = false;
         standby!.preload = 'auto';
         standby!.src = newSrc;
         standby!.load();
