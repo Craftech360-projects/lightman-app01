@@ -106,7 +106,13 @@ function TemplateRouter(props: TemplateRouterProps) {
       window.addEventListener(eventName, startInactivityTimer);
     });
 
-    startInactivityTimer();
+    // Armed only by a real touch/interaction — not on mount. This timer forces
+    // a full remount back to the template's home/attract state after 30s of no
+    // touch, for when a visitor wanders off mid-browse. Starting it immediately
+    // on mount fired it every 30s forever even when nobody ever touched the
+    // screen, repeatedly wiping and restarting the untouched attract loop's
+    // position (e.g. custom13's playlist would replay from item 1 every 30s,
+    // never reaching items past the 30s mark).
 
     return () => {
       if (inactivityTimer) {

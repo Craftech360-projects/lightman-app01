@@ -335,6 +335,21 @@ export function useCountUp(value: number, elapsed: number, delay: number, durati
   return Math.round(value * p);
 }
 
+/**
+ * A count-up duration scaled to how many digits `value` has, so a hero number
+ * in the hundreds doesn't finish counting in the same instant as one in the
+ * single digits — while still keeping every number clustered near the SAME
+ * board-wide settle point (`[minDur, maxDur]` is a narrow band, not the full
+ * cycle), so the whole board still reads as settling together. All counters
+ * share the same start (`delay`); only the smaller ones finish a bit sooner.
+ */
+export function countDurationFor(value: number, minDur: number, maxDur: number): number {
+  const digits = Math.max(1, Math.floor(Math.log10(Math.max(1, Math.abs(value)))) + 1);
+  // 1 digit → minDur, 4+ digits → maxDur, linear in between.
+  const t = Math.min(1, (digits - 1) / 3);
+  return Math.round(minDur + (maxDur - minDur) * t);
+}
+
 // --- Business Lines trend arrow ---------------------------------------------
 
 /** How long the arrow takes to draw itself, plus the beat before it repeats. */

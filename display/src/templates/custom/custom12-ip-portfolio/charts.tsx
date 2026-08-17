@@ -257,9 +257,10 @@ export function DonutChart({
         })}
       </g>
 
-      {/* callouts: a clean L. The leader rises straight up out of the ring, turns
-          exactly once, then runs dead-level to the label — no angled stub, no
-          second bend. The % value always lands on the horizontal stretch.
+      {/* callouts: each leader is routed (see leaderPoints above) to clear any
+          neighbouring slice's ring-to-label span, so a crowded run of small
+          slices stacks without criss-crossing on the way to its label — while
+          an isolated label still gets the plain, single-bend L it always had.
           They arrive from the TOP DOWN, one after another — ordered by each
           label's settled y, so the sequence follows what the eye sees on screen
           (both columns interleaved top to bottom) rather than the data order. */}
@@ -271,47 +272,20 @@ export function DonutChart({
         const textX = railX + l.side * 8;
         const anchor = l.side === 1 ? 'start' : 'end';
         // Staggered strictly by vertical rank, so the callouts come in from the
-        // top of the board downward regardless of which side they sit on. A
-        // wide overlap gives each indicator a generous window of its own, so
-        // there is a clear, unhurried beat between one landing and the next
-        // starting rather than a fast cascade.
-        const lp = staggered(labelProgress, topRank, items.length, 0.45);
-        // The leader line draws itself in over the first half of the item's
-        // window (riser then run), and the label text only fades up once the
-        // line has actually reached it — a subtle, sequential reveal rather
-        // than the whole indicator popping in fully-formed.
-        const linep = Math.min(1, lp / 0.6);
-        const textp = Math.max(0, (lp - 0.55) / 0.45);
-        const riserLen = Math.abs(l.y - p0y);
-        const runLen = Math.abs(railX - p0x);
-        const totalLen = riserLen + runLen || 1;
-        const drawn = linep * totalLen;
-        const onRun = drawn >= riserLen; // riser fully drawn, now extending the run
-        const midX = p0x;
-        const midY = onRun ? l.y : p0y + (l.y - p0y) * (drawn / (riserLen || 1));
-        const endX = onRun ? p0x + (railX - p0x) * ((drawn - riserLen) / (runLen || 1)) : p0x;
-        // Every callout was fully drawn by the end of the previous pass once
-        // the board has settled once. Crossfade the group's opacity so it eases
-        // out instead of vanishing on reset — and while doing so, hold the
-        // GEOMETRY at its fully-drawn state (not the just-reset draw-in state)
-        // so the fading-out copy still reads as the finished line, not a
-        // half-drawn one snapping backwards.
-        const groupOp = crossfadeOpacity(cycleElapsed, Math.max(linep, textp), settled ? 1 : 0);
-        const leaving = groupOp > Math.max(linep, textp);
-        const gMidY = leaving ? l.y : midY;
-        const gEndX = leaving ? railX : endX;
-        const gTextp = leaving ? 1 : textp;
-        const gLp = leaving ? 1 : lp;
+        // top of the board downward regardless of which side they sit on.
+        // The tight overlap is what makes them read as arriving ONE BY ONE:
+        // each indicator gets a short window of its own, so there is a visible
+        // beat between one landing and the next starting.
+        const lp = staggered(labelProgress, topRank, items.length, 0.16);
         return (
           <g
             key={l.label}
-            opacity={groupOp}
-            transform={gLp >= 1 ? undefined : `translate(${l.side * 4 * (1 - gLp)} 0)`}
+            opacity={lp}
+            transform={lp >= 1 ? undefined : `translate(${l.side * 6 * (1 - lp)} 0)`}
           >
-            {/* straight riser to the label's level, one turn, straight run out —
-                drawn progressively rather than appearing at full length */}
+            {/* straight riser to the label's level, one turn, straight run out */}
             <polyline
-              points={`${p0x},${p0y} ${midX},${gMidY} ${gEndX},${l.y}`}
+              points={`${p0x},${p0y} ${p0x},${l.y} ${railX},${l.y}`}
               fill="none"
               stroke={mutedColor}
               strokeOpacity={0.6}
@@ -324,7 +298,6 @@ export function DonutChart({
               x={textX}
               y={l.y - 6}
               textAnchor={anchor}
-              opacity={gTextp}
               style={{ fontWeight: 800, fontSize: 16, fill: textColor }}
             >
               {l.pct}%
@@ -335,7 +308,6 @@ export function DonutChart({
                 x={textX}
                 y={l.y + 13 + k * CAT_H}
                 textAnchor={anchor}
-                opacity={gTextp}
                 style={{ fontSize: 11, fill: mutedColor }}
               >
                 {line}

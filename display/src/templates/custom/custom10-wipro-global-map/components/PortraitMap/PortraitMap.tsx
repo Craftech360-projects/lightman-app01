@@ -20,10 +20,12 @@ const LEGEND_SVG = legendRaw
   .replace(/href="#/g, 'href="#pmleg-');
 
 // portrait.svg is pre-annotated (see scripts/partition.py): every path that
-// belongs to a location's callout card carries data-callout="<id>". Map
-// geometry, pin markers and the legend are untagged and therefore always
-// visible — hiding is done purely by attribute selector, so no part of the
-// artwork can ever be clipped or erased.
+// belongs to a location's callout card carries data-callout="<id>", and each
+// of the 15 pin teardrop glyphs carries data-pin="<id>" (added by matching
+// each path's tip coordinate against portraitPins.ts). Map geometry and the
+// legend stay untagged and therefore always visible — hiding/animating is
+// done purely by attribute selector, so no part of the artwork can ever be
+// clipped or erased.
 // The export carries width="387" height="689". Those intrinsic dimensions make
 // some engines rasterise the vector at that size before the layer is scaled,
 // which is exactly what softens the small type. Stripping them (the viewBox is

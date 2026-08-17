@@ -12,6 +12,11 @@ import {
   type ConfigPanelProps,
   type SectionDef,
 } from './SharedConfigFields';
+
+const USER_MODE_OPTIONS = [
+  { value: 'single', label: 'Single User' },
+  { value: 'multi', label: 'Multi User' },
+];
 import { SearchableContentMultiPicker } from '../SearchableContentPicker';
 import { TiffImage, isTiffUrl } from '../TiffImage';
 import { useAuthStore } from '../../stores/auth';
@@ -648,14 +653,15 @@ function ComputerContentBuilder({
 }
 
 export function Custom11ComputersConfig({ config, onChange, siteId }: ConfigPanelProps) {
-  const { numberField, checkboxField, note } = useFieldHelpers(config, onChange);
+  const { numberField, note } = useFieldHelpers(config, onChange);
 
   const set = (key: string, value: unknown) => onChange({ ...config, [key]: value });
   const direction = (config.direction as string) === 'right' ? 'right' : 'left';
   const backgroundColor = (config.backgroundColor as string) || '#606AA5';
-  // The rejoin delay only has meaning while two-person mode is on, so it is
-  // revealed by the toggle rather than sitting there inert.
+  // The rejoin delay only has meaning while multi user is selected, so it is
+  // revealed by the mode rather than sitting there inert.
   const multiUser = Boolean(config.multiUser);
+  const userMode = multiUser ? 'multi' : 'single';
 
   return (
     <ConfigPageLayout sections={SECTIONS}>
@@ -679,14 +685,19 @@ export function Custom11ComputersConfig({ config, onChange, siteId }: ConfigPane
 
       {/* Two-Person Mode */}
       <ConfigSection id="multiuser" title="Two-Person Mode" accentColor="#0891b2"
-        description="Lets two visitors use the banner at the same time without blocking each other.">
+        description="Choose whether one or two visitors can use the banner at the same time.">
         <div className="space-y-4">
-          {checkboxField('multiUser', 'Enable two-person mode')}
+          <SegmentedControl
+            label="Mode"
+            value={userMode}
+            options={USER_MODE_OPTIONS}
+            onChange={(v) => set('multiUser', v === 'multi')}
+          />
           {note(
-            'Off by default. When on, two fingers landing on opposite halves of the screen at the '
-            + 'same moment split the banner into two halves that scroll and open info bubbles '
-            + 'independently. Once both sides go idle they drift back together and rejoin as one '
-            + 'banner — no jump or cut. Leave this off for single-visitor kiosks.',
+            'Single User: one shared scrolling banner for the whole screen. Multi User: two fingers '
+            + 'landing on opposite halves of the screen at the same moment split the banner into two '
+            + 'halves that scroll and open info bubbles independently. Once both sides go idle they '
+            + 'drift back together and rejoin as one banner — no jump or cut.',
           )}
           {multiUser && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

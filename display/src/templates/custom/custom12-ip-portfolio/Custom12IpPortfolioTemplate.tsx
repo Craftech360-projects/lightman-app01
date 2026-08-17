@@ -4,6 +4,7 @@ import { config } from '@/lib/config';
 import { DonutChart, GrowthLine, HorizontalBars } from './charts';
 import {
   Reveal,
+  countDurationFor,
   progressAt,
   useArrowLoop,
   useCountUp,
@@ -42,27 +43,41 @@ const T = {
 // continuously on the CYCLE_MS loop with NO hold — the moment one pass
 // finishes, the next starts on the same tick. Every window below must finish
 // within DRAW_MS or that mark would be cut off when the next pass begins.
+//
+// Every mark now starts at the SAME instant (0) and settles by the SAME
+// common end (BOARD_SETTLE_MS), so the whole board reads as one animation
+// rather than several independently-timed pieces. The donut's own pace
+// (ring, then labels arriving one by one) sets that shared end: it was
+// already the slowest element on the board, so everything else was stretched
+// to match it rather than the donut being rushed to catch up to them.
+const BOARD_SETTLE_MS = 4400;
 const D = {
   donutRing: 0,
   donutRingDur: 1000,    // each slice fills in with its own gradient, in turn
   // The callout indicators start only AFTER the ring has finished colouring in
   // (donutRing + donutRingDur = 1000), then arrive one by one down the board,
-  // slowly and with a clear beat between each — subtle leader lines drawing
-  // in one at a time, not a fast cascade.
+  // slowly and with a clear beat between each, finishing at BOARD_SETTLE_MS —
+  // this pace is the reference every other mark below now matches.
   donutLabels: 1000,
-  donutLabelsDur: 3400,
-  growth: 100,
-  growthDur: 1300,
-  barsAxis: 80,
-  barsAxisDur: 500,
-  bars: 180,
-  // Bars grow slowly, bottom-to-top, with a visible pause between one
-  // finishing and the next starting rather than cascading closely together.
-  barsDur: 3400,
-  count: 150,
-  countDur: 1400,
-  // No `trend` entry: the Business Lines arrow runs on its own continuous loop
-  // (useArrowLoop), independent of this draw phase.
+  donutLabelsDur: BOARD_SETTLE_MS - 1000,
+  // The growth line used to be the FASTEST mark on the board (done by
+  // 1400ms) while everything else kept animating around it; it now draws
+  // across the full shared window so it settles in step with the rest.
+  growth: 0,
+  growthDur: BOARD_SETTLE_MS,
+  barsAxis: 0,
+  barsAxisDur: 500,       // the axis/ticks are a quick prerequisite, not a hero mark
+  bars: 0,
+  // Bars used to finish well before the donut labels; stretched to the same
+  // shared end so the whole board settles on one beat.
+  barsDur: BOARD_SETTLE_MS,
+  // Hero counts all START together at 0. Each one's OWN duration is scaled to
+  // its digit count (see countDurationFor) so a number in the thousands still
+  // reads as counting up, not snapping in, while a number like "12" doesn't
+  // crawl for 4+ seconds — but every count is clustered near the shared end
+  // rather than spread across the whole timeline.
+  countMinDur: 3200,
+  countMaxDur: BOARD_SETTLE_MS,
 } as const;
 
 function useScaleToFit(): number {
@@ -155,15 +170,22 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
   // pass — not a global "cycle is idle" state, since the loop never idles.
   const lineDrawn = progressAt(cycle, D.growth, D.growthDur) >= 1;
 
-  // IP Assets total now rides the SAME chart cycle as Business Lines, so both
-  // hero counts roll up from zero together, concurrently, instead of IP Assets
-  // running on its own separate slow clock out of step with the rest.
-  const ipAssetsCount = useCountUp(snapshot?.ipAssets.total ?? 0, cycle, D.count, D.countDur);
-  // The latest-year figure still rides the chart cycle, next to its bars.
-  const latestYearCount = useCountUp(snapshot?.patents.latestYearCount ?? 0, cycle, D.count, D.countDur);
-  // Business Lines count rides the same chart cycle as the other data marks, so
-  // it rolls up from zero alongside the bars/donut on every pass.
-  const businessLinesCount = useCountUp(snapshot?.ipAssets.byGbl.length ?? 0, cycle, D.count, D.countDur);
+  // Every hero count starts at the SAME instant (0, same as the rest of the
+  // board) but its OWN duration scales with its digit count — a number in
+  // the thousands (IP Assets, Patent Families) gets more time to visibly
+  // count than a number like Growth Multiple (~12), while all of them stay
+  // clustered near the shared board-wide settle point rather than one
+  // finishing ages before another.
+  const ipAssetsValue = snapshot?.ipAssets.total ?? 0;
+  const ipAssetsCount = useCountUp(ipAssetsValue, cycle, 0, countDurationFor(ipAssetsValue, D.countMinDur, D.countMaxDur));
+  const latestYearValue = snapshot?.patents.latestYearCount ?? 0;
+  const latestYearCount = useCountUp(latestYearValue, cycle, 0, countDurationFor(latestYearValue, D.countMinDur, D.countMaxDur));
+  const businessLinesValue = snapshot?.ipAssets.byGbl.length ?? 0;
+  const businessLinesCount = useCountUp(businessLinesValue, cycle, 0, countDurationFor(businessLinesValue, D.countMinDur, D.countMaxDur));
+  const patentFamiliesValue = snapshot?.patents.families ?? 0;
+  const patentFamiliesCount = useCountUp(patentFamiliesValue, cycle, 0, countDurationFor(patentFamiliesValue, D.countMinDur, D.countMaxDur));
+  const growthMultipleValue = snapshot?.patents.growthMultiple ?? 0;
+  const growthMultipleCount = useCountUp(growthMultipleValue, cycle, 0, countDurationFor(growthMultipleValue, D.countMinDur, D.countMaxDur));
   // The Business Lines arrow draws itself on its OWN continuous loop, not tied
   // to the chart pass at all — it keeps cycling independently on its own beat.
   const trendProgress = useArrowLoop(hasData);
@@ -294,8 +316,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
                 <SectionLabel color={COLORS.patentHeading}>Portfolio Growth</SectionLabel>
                 {snapshot.patents.growthMultiple ? (
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                    <span className="ipp-head" style={{ fontSize: 52, fontWeight: 800, color: COLORS.patentHeading }}>
-                      {snapshot.patents.growthMultiple}×
+                    <span className="ipp-head" style={{ fontSize: 52, fontWeight: 800, color: COLORS.patentHeading, fontVariantNumeric: 'tabular-nums' }}>
+                      {growthMultipleCount}×
                     </span>
                     <span style={{ fontSize: 14, color: COLORS.patentText }}>
                       {snapshot.patents.growthFrom?.value} in {snapshot.patents.growthFrom?.year} →{' '}
@@ -327,8 +349,8 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
               <span className="ipp-head" style={{ fontSize: 20, fontWeight: 800, color: COLORS.patentHeading }}>
                 Number of Patent Families:
               </span>
-              <span className="ipp-head" style={{ fontSize: 20, fontWeight: 800, color: COLORS.patentText }}>
-                {fmt(snapshot.patents.families)}
+              <span className="ipp-head" style={{ fontSize: 20, fontWeight: 800, color: COLORS.patentText, fontVariantNumeric: 'tabular-nums' }}>
+                {fmt(patentFamiliesCount)}
               </span>
             </Reveal>
 
