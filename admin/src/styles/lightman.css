@@ -62,7 +62,13 @@ h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 svg.lucide { stroke-width: 1.5px; }
 
 /* ---- layout shell ---- */
-.shell { display: flex; height: 100%; }
+/* overflow: hidden pins the shell to the viewport so ONLY .sidebar and .content
+   scroll internally. Without it, anything taller than the viewport (a long
+   config page, for example) leaks past this box and the document itself picks
+   up a second, outer scrollbar that drags the topbar/sidebar along with it —
+   the fix is scoped here rather than on html/body so standalone routes outside
+   MainLayout (login, reception editor) keep their own natural page scroll. */
+.shell { display: flex; height: 100%; overflow: hidden; }
 .sidebar {
   width: 232px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--surface);
   display: flex; flex-direction: column; overflow-y: auto; padding: 16px 0;

@@ -197,9 +197,19 @@ export function Custom12IpPortfolioConfig({ config, onChange, siteId }: ConfigPa
 
       {/* Display */}
       <ConfigSection id="display" title="Display" accentColor="#0369a1"
-        description="Fine-tune how much of the portfolio the dashboard shows.">
+        description="Fine-tune how much of the portfolio the dashboard shows, and how often it re-animates.">
         {numberField('maxTechnologyBars', 'Technology-area bars to show', { min: 1, max: 18 })}
         <p className="mt-1.5 text-xs text-surface-500">Top areas by patent count (your data has 60 in total). Capped at 18 so the dashboard fits a 16:9 screen without clipping.</p>
+
+        <div className="mt-5">
+          {numberField('animationGapSeconds', 'Pause between animation passes (seconds)', { min: 0, max: 60 })}
+          <p className="mt-1.5 text-xs text-surface-500">
+            The charts take about 5s to draw, then hold the finished board for this long before
+            redrawing. <strong>0 means no pause</strong> — one pass runs straight into the next
+            (the original behaviour). The trend arrow and the dot riding the growth line keep
+            moving during the pause, so the screen never looks frozen.
+          </p>
+        </div>
       </ConfigSection>
 
     </ConfigPageLayout>

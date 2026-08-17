@@ -33,6 +33,7 @@ import {
   Monitor,
   BarChart3,
   Gamepad2,
+  Phone,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -97,6 +98,12 @@ const TEMPLATE_META: Record<string, {
     shortLabel: 'Multi-Video Trigger',
     icon: Film,
     description: 'OSC/serial-triggered playback — one signal per video, N videos.',
+  },
+  'app01-monophone-audio': {
+    label: 'AUDIO',
+    shortLabel: 'Monophone Audio',
+    icon: Phone,
+    description: 'Audio-only multi-trigger — black screen, one signal per clip.',
   },
   'custom01-wipro-timeline': {
     label: 'A-AV03',
@@ -164,6 +171,7 @@ const TEMPLATE_GROUPS = [
       'touch-scroll',
       'custom07-osc',
       'custom09-multi-trigger',
+      'app01-monophone-audio',
     ],
   },
   {
@@ -210,11 +218,13 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
   },
   'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, idle: null },
   'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], idleImageUrl: '', fit: 'cover', idle: null },
+  // Audio-only, so no idleImageUrl / fit / idle — there is nothing to draw.
+  'app01-monophone-audio': { inputSource: 'com', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', audios: [], defaultAudioUrl: '', volume: 100 },
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
   'custom10-wipro-global-map': {},
   'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, multiUser: false, idleMergeSec: 30, hotspots: [] },
-  'custom12-ip-portfolio': { maxTechnologyBars: 18 },
+  'custom12-ip-portfolio': { maxTechnologyBars: 18, animationGapSeconds: 0 },
   'custom13-art-explorer': { _selectedContentIds: [], _captions: {}, _categories: {}, inactivityTimeout: 30, gridColumns: 0, audioEnabled: false, transition: 'fade', transitionDuration: 600, documentScrollSpeed: 40, documentHomeTimeoutSec: 60, idle: null },
   'unity-webgl': { buildId: '', backgroundColor: '#000000', content: {} },
 };

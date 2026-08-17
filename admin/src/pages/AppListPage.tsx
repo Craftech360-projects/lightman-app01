@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search, AppWindow, Plus, X, Image, PlayCircle,
   Radio, Layers, Sparkles,
-  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote, Film, Globe, Gamepad2, BarChart3, Frame,
+  ChevronDown, Trash2, Monitor, ArrowRight, Clock, Navigation, Quote, Film, Globe, Gamepad2, BarChart3, Frame, Phone,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -32,6 +32,7 @@ const TPL: Record<string, { name: string; icon: typeof AppWindow }> = {
   'custom06-reception-program':  { name: 'Reception Program',   icon: Sparkles   },
   'custom07-osc':                { name: 'OSC Trigger',         icon: Radio      },
   'custom09-multi-trigger':      { name: 'Multi-Video Trigger', icon: Film       },
+  'app01-monophone-audio':       { name: 'Monophone Audio',     icon: Phone      },
   'custom01-wipro-timeline':     { name: 'Wipro Timeline',      icon: Clock      },
   'custom08-museum-kiosk':       { name: 'Museum Kiosk',        icon: Navigation },
   'custom10-wipro-global-map':   { name: 'Wipro Global Map',    icon: Globe      },
@@ -54,7 +55,7 @@ function groupKey(t: string) {
 const GROUP_ORDER = [
   // Standard
   'app03-touch-carousel', 'app04-media-loop', 'app08-quote-scroll', 'touch-scroll',
-  'custom07-osc', 'custom09-multi-trigger',
+  'custom07-osc', 'custom09-multi-trigger', 'app01-monophone-audio',
   // Custom
   'custom01-wipro-timeline', 'custom06-reception-program', 'custom08-museum-kiosk',
   'custom10-wipro-global-map', 'custom11-computers', 'custom12-ip-portfolio',

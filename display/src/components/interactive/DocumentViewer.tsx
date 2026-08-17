@@ -1066,7 +1066,7 @@ function DocumentViewer(props: DocumentViewerProps) {
                 <div style={{
                   marginTop: 10,
                   color: '#444',
-                  fontSize: 14,
+                  fontSize: 21,
                   lineHeight: 1.35,
                   textAlign: 'center',
                   maxWidth: 370,

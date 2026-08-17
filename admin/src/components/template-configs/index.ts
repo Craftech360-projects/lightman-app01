@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { ConfigPanelProps } from './SharedConfigFields';
 
+import { App01MonophoneAudioConfig } from './App01MonophoneAudioConfig';
 import { App03CarouselConfig } from './App03CarouselConfig';
 import { App04MediaLoopConfig } from './App04MediaLoopConfig';
 import { App08QuoteScrollConfig } from './App08QuoteScrollConfig';
@@ -22,6 +23,9 @@ import { WebglConfig } from './WebglConfig';
 // ==========================================
 
 export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
+  // APP 01 — Monophone Audio
+  'app01-monophone-audio': App01MonophoneAudioConfig,
+
   // APP 03 — Touch Carousel
   'app03-touch-carousel': App03CarouselConfig,
 

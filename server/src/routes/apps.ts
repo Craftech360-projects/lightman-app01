@@ -17,6 +17,7 @@ const router = Router();
 
 const TEMPLATE_TYPES = [
   // Catalog apps
+  'app01-monophone-audio',
   'app03-touch-carousel',
   'app04-media-loop',
   'app08-quote-scroll',

@@ -18,6 +18,7 @@ import { TouchScrollTemplate } from './shared';
 // Template Imports — Custom
 // ==========================================
 
+import { MonophoneAudioTemplate } from './custom/app01-monophone-audio';
 import { WiproTimelineTemplate } from './custom/custom01-wipro-timeline';
 import { ReceptionProgramTemplate } from './custom/custom06-reception-program';
 import { OscTriggerTemplate } from './custom/custom07-osc';
@@ -47,6 +48,7 @@ export const TEMPLATE_REGISTRY: Record<string, ComponentType<any>> = {
   // Shared / utility
   'touch-scroll': TouchScrollTemplate,
   // Custom
+  'app01-monophone-audio': MonophoneAudioTemplate,
   'custom01-wipro-timeline': WiproTimelineTemplate,
   'custom06-reception-program': ReceptionProgramTemplate,
   'custom07-osc': OscTriggerTemplate,

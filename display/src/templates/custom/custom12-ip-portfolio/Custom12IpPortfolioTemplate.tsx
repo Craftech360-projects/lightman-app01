@@ -3,6 +3,7 @@ import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { config } from '@/lib/config';
 import { DonutChart, GrowthLine, HorizontalBars } from './charts';
 import {
+  DRAW_MS,
   Reveal,
   countDurationFor,
   progressAt,
@@ -40,9 +41,10 @@ const T = {
 } as const;
 
 // Data-mark choreography (ms from the start of each DRAW_MS phase). REPEATS
-// continuously on the CYCLE_MS loop with NO hold — the moment one pass
-// finishes, the next starts on the same tick. Every window below must finish
-// within DRAW_MS or that mark would be cut off when the next pass begins.
+// on a loop of DRAW_MS + the admin-configured gap: the marks always draw over
+// DRAW_MS, then the finished board holds for the gap (0 by default, i.e. the
+// next pass starts on the same tick). Every window below must finish within
+// DRAW_MS or that mark would be cut off when the next pass begins.
 //
 // Every mark now starts at the SAME instant (0) and settles by the SAME
 // common end (BOARD_SETTLE_MS), so the whole board reads as one animation
@@ -79,6 +81,18 @@ const D = {
   countMinDur: 3200,
   countMaxDur: BOARD_SETTLE_MS,
 } as const;
+
+// Longest gap an admin can dial in between animation passes.
+const MAX_GAP_SEC = 60;
+
+// The config field is admin-entered and may arrive as '' (cleared input), a
+// string, or absent entirely — anything that isn't a usable number falls back
+// to 0, i.e. the original no-hold behaviour.
+function clampGapSeconds(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(n, MAX_GAP_SEC);
+}
 
 function useScaleToFit(): number {
   const [scale, setScale] = useState(1);
@@ -160,9 +174,14 @@ export function Custom12IpPortfolioTemplate({ config: cfg, instanceId }: Props) 
   const hasData = Boolean(snapshot?.meta.hasData);
   // Chrome: one shot, then frozen forever.
   const elapsed = useEntrance(hasData);
-  // Chart marks: continuous back-to-back cycle, no hold — donut, bars and
-  // growth line redraw immediately, one pass into the next.
-  const cycle = useDataLoop(hasData);
+  // Chart marks: each pass draws for DRAW_MS, then the finished board HOLDS for
+  // the admin-configured gap before redrawing. A gap of 0 (the default) keeps
+  // the original continuous cycle, one pass straight into the next. During a
+  // hold useDataLoop stops requesting frames entirely and wakes on a single
+  // timer, so the gap also gives the kiosk GPU a rest from re-rasterizing the
+  // bar/donut drop-shadow filters.
+  const gapMs = clampGapSeconds(cfg.animationGapSeconds) * 1000;
+  const cycle = useDataLoop(hasData, DRAW_MS + gapMs, DRAW_MS);
   // Once true, every pass after the first crossfades its finished visuals into
   // the next draw instead of snapping to blank on reset — see crossfadeOpacity.
   const settled = useHasCompletedPass(cycle);

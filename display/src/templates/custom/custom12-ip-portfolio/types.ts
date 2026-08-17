@@ -45,6 +45,9 @@ export interface IpPortfolioConfig {
   siteId?: string;
   // Optional: how many technology-area bars to show (default 20).
   maxTechnologyBars?: number;
+  // Optional: seconds the finished board rests before the charts redraw.
+  // 0 (the default) keeps the original continuous, back-to-back animation.
+  animationGapSeconds?: number;
   // Optional: embed a snapshot directly (used by the local preview / static setups).
   snapshot?: PortfolioSnapshot;
   [key: string]: unknown;
