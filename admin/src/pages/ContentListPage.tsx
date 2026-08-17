@@ -62,22 +62,33 @@ interface UploadDialogProps {
   onSuccess: () => void;
 }
 
+// Identity for de-duping: the same file dropped twice should not upload twice.
+function fileKey(f: File) {
+  return `${f.name}|${f.size}|${f.lastModified}`;
+}
+
 function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [progress, setProgress] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const addToast = useToastStore((s) => s.addToast);
   const token = useAuthStore((s) => s.token);
 
+  const single = files.length === 1;
+
   const reset = useCallback(() => {
-    setFile(null);
+    setFiles([]);
     setName('');
     setDescription('');
     setProgress(0);
+    setCurrentIndex(0);
+    setErrors({});
     setUploading(false);
     setDragOver(false);
   }, []);
@@ -88,41 +99,70 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
     onClose();
   }, [uploading, reset, onClose]);
 
-  const handleFileSelect = useCallback(
-    (f: File) => {
-      setFile(f);
-      if (!name) {
-        const baseName = f.name.replace(/\.[^.]+$/, '');
-        setName(baseName);
+  // Selecting again appends rather than replaces, so files can be gathered from
+  // several folders in one go.
+  const handleFilesSelect = useCallback((incoming: FileList | File[]) => {
+    const list = Array.from(incoming);
+    if (list.length === 0) return;
+
+    setFiles((prev) => {
+      const seen = new Set(prev.map(fileKey));
+      const merged = [...prev];
+      for (const f of list) {
+        if (!seen.has(fileKey(f))) {
+          seen.add(fileKey(f));
+          merged.push(f);
+        }
       }
-    },
-    [name]
-  );
+      // Only the single-file case gets an editable name, prefilled from the file.
+      if (merged.length === 1) {
+        setName((n) => n || merged[0].name.replace(/\.[^.]+$/, ''));
+      }
+      return merged;
+    });
+  }, []);
+
+  const removeFile = useCallback((key: string) => {
+    setFiles((prev) => prev.filter((f) => fileKey(f) !== key));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
       setDragOver(false);
-      const dropped = e.dataTransfer.files[0];
-      if (dropped) handleFileSelect(dropped);
+      if (e.dataTransfer.files.length) handleFilesSelect(e.dataTransfer.files);
     },
-    [handleFileSelect]
+    [handleFilesSelect]
   );
 
   const handleUpload = useCallback(async () => {
-    if (!file) return;
+    if (files.length === 0) return;
 
     setUploading(true);
     setProgress(0);
+    setErrors({});
 
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('name', name || file.name);
-      formData.append('description', description);
-      formData.append('site_id', siteId);
+    // Weight the bar by bytes so one large video among small files does not
+    // look stalled at "1/5".
+    const totalBytes = files.reduce((sum, f) => sum + f.size, 0) || 1;
+    let doneBytes = 0;
 
-      await new Promise<void>((resolve, reject) => {
+    const uploadOne = (f: File) =>
+      new Promise<void>((resolve, reject) => {
+        const formData = new FormData();
+        formData.append('file', f);
+        formData.append(
+          'name',
+          files.length === 1 ? name || f.name : f.name.replace(/\.[^.]+$/, '')
+        );
+        formData.append('description', description);
+        formData.append('site_id', siteId);
+
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/content');
 
@@ -132,7 +172,7 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
 
         xhr.upload.addEventListener('progress', (e) => {
           if (e.lengthComputable) {
-            setProgress(Math.round((e.loaded / e.total) * 100));
+            setProgress(Math.round(((doneBytes + e.loaded) / totalBytes) * 100));
           }
         });
 
@@ -154,15 +194,59 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
         xhr.send(formData);
       });
 
-      addToast('success', `"${name || file.name}" uploaded successfully`);
+    // A failure never aborts the batch — every file gets its turn, and what
+    // failed is reported at the end.
+    const failed: File[] = [];
+    const nextErrors: Record<string, string> = {};
+    let succeeded = 0;
+
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      setCurrentIndex(i);
+      try {
+        await uploadOne(f);
+        succeeded++;
+      } catch (err) {
+        failed.push(f);
+        nextErrors[fileKey(f)] = err instanceof Error ? err.message : 'Upload failed';
+      }
+      // Advance past this file either way, keeping the bar monotonic.
+      doneBytes += f.size;
+      setProgress(Math.round((doneBytes / totalBytes) * 100));
+    }
+
+    if (failed.length === 0) {
+      addToast(
+        'success',
+        succeeded === 1
+          ? `"${name || files[0].name}" uploaded successfully`
+          : `${succeeded} files uploaded successfully`
+      );
       reset();
       onClose();
       onSuccess();
-    } catch (err) {
-      addToast('error', err instanceof Error ? err.message : 'Upload failed');
-      setUploading(false);
+      return;
     }
-  }, [file, name, description, siteId, token, addToast, reset, onClose, onSuccess]);
+
+    if (succeeded === 0) {
+      addToast(
+        'error',
+        failed.length === 1
+          ? nextErrors[fileKey(failed[0])] || 'Upload failed'
+          : `All ${failed.length} uploads failed`
+      );
+    } else {
+      addToast('warning', `${succeeded} uploaded, ${failed.length} failed`);
+      onSuccess();
+    }
+
+    // Keep the dialog open holding only what still needs to go up.
+    setFiles(failed);
+    setErrors(nextErrors);
+    setProgress(0);
+    setCurrentIndex(0);
+    setUploading(false);
+  }, [files, name, description, siteId, token, addToast, reset, onClose, onSuccess]);
 
   if (!open) return null;
 
@@ -196,38 +280,81 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
-            className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 transition-colors ${
+            className={`rounded-2xl border-2 border-dashed transition-colors ${
+              files.length > 0 ? 'p-3' : 'flex flex-col items-center justify-center p-6'
+            } ${
               dragOver
                 ? 'border-primary-400 bg-primary-50'
-                : file
+                : files.length > 0
                 ? 'border-surface-300 bg-surface-50'
                 : 'border-surface-300 hover:border-surface-400'
             }`}
           >
-            {file ? (
-              <div className="text-center">
-                <ContentIcon type={mimeToContentType(file.type)} />
-                <p className="text-base font-medium text-surface-900 mt-1.5">
-                  {file.name}
-                </p>
-                <p className="text-xs text-surface-500">
-                  {formatFileSize(file.size)} &middot; {file.type || 'unknown'}
-                </p>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setFile(null);
-                  }}
-                  className="mt-2 text-xs text-red-600 hover:text-red-700"
-                >
-                  Remove
-                </button>
-              </div>
+            {files.length > 0 ? (
+              <>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-semibold text-surface-600">
+                    {files.length} file{files.length === 1 ? '' : 's'} selected
+                  </p>
+                  {!uploading && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="text-xs text-primary-600 hover:text-primary-700 font-medium"
+                    >
+                      + Add more
+                    </button>
+                  )}
+                </div>
+                <ul className="max-h-44 overflow-y-auto space-y-1">
+                  {files.map((f, i) => {
+                    const key = fileKey(f);
+                    const err = errors[key];
+                    return (
+                      <li
+                        key={key}
+                        className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${
+                          err
+                            ? 'bg-red-50'
+                            : uploading && i === currentIndex
+                            ? 'bg-primary-50'
+                            : 'bg-white/60'
+                        }`}
+                      >
+                        <div className="text-surface-400 shrink-0">
+                          <ContentIcon type={mimeToContentType(f.type)} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-surface-900 truncate">
+                            {f.name}
+                          </p>
+                          <p className={`text-xs ${err ? 'text-red-600' : 'text-surface-500'}`}>
+                            {err || `${formatFileSize(f.size)} · ${f.type || 'unknown'}`}
+                          </p>
+                        </div>
+                        {!uploading && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeFile(key);
+                            }}
+                            aria-label={`Remove ${f.name}`}
+                            className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md text-surface-400 hover:text-red-600 hover:bg-red-500/5"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             ) : (
               <>
                 <Upload className="h-6 w-6 text-surface-400 mb-2" />
                 <p className="text-base text-surface-600">
-                  Drag &amp; drop a file or{' '}
+                  Drag &amp; drop files or{' '}
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -244,28 +371,37 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               className="hidden"
               accept={CONTENT_UPLOAD_ACCEPT}
               onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleFileSelect(f);
+                if (e.target.files?.length) handleFilesSelect(e.target.files);
+                // Allow re-picking the same file after it was removed.
+                e.target.value = '';
               }}
             />
           </div>
 
-          {/* Name field */}
-          <div>
-            <label className="block text-sm font-semibold text-surface-600 mb-1.5">
-              Name
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Content name"
-              className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-            />
-          </div>
+          {/* Name field — only meaningful for a single file; a batch is named
+              from each file's own name. */}
+          {single ? (
+            <div>
+              <label className="block text-sm font-semibold text-surface-600 mb-1.5">
+                Name
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Content name"
+                className="h-10 w-full px-3 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              />
+            </div>
+          ) : files.length > 1 ? (
+            <p className="text-xs text-surface-400">
+              Each item is named after its file.
+            </p>
+          ) : null}
 
           {/* Description field */}
           <div>
@@ -275,7 +411,11 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional description"
+              placeholder={
+                files.length > 1
+                  ? 'Optional description, applied to all items'
+                  : 'Optional description'
+              }
               rows={2}
               className="w-full px-3 py-2 rounded-xl border border-surface-300 text-base text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"
             />
@@ -285,8 +425,12 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
           {uploading && (
             <div>
               <div className="flex items-center justify-between text-xs text-surface-600 mb-1">
-                <span>Uploading...</span>
-                <span>{progress}%</span>
+                <span className="truncate pr-2">
+                  {files.length > 1
+                    ? `Uploading ${currentIndex + 1} of ${files.length} — ${files[currentIndex]?.name ?? ''}`
+                    : 'Uploading...'}
+                </span>
+                <span className="shrink-0">{progress}%</span>
               </div>
               <div className="h-1.5 bg-surface-200 rounded-full overflow-hidden">
                 <div
@@ -306,10 +450,10 @@ function UploadDialog({ open, onClose, siteId, onSuccess }: UploadDialogProps) {
           <Button
             size="sm"
             onClick={handleUpload}
-            disabled={!file || uploading}
+            disabled={files.length === 0 || uploading}
             loading={uploading}
           >
-            Upload
+            {files.length > 1 ? `Upload ${files.length} files` : 'Upload'}
           </Button>
         </div>
       </div>
@@ -684,7 +828,7 @@ export function ContentListPage() {
           description={
             hasActiveFilters
               ? 'Try adjusting your search or filters.'
-              : 'Upload videos, MOVs, images, audio, PDFs, or ZIPs to use in apps and playlists.'
+              : 'Upload one or more videos, MOVs, images, audio, PDFs, or ZIPs to use in apps and playlists.'
           }
           action={
             hasActiveFilters ? (

@@ -83,8 +83,6 @@ export function Custom07OscConfig({ config, onChange, siteId }: ConfigPanelProps
     setSlides(next);
   };
 
-  const idleVideoLoopUrl = (config.idleVideoLoopUrl as string) || '';
-
   const idleGif: IdleGifBuilder = (config.idleGif as IdleGifBuilder) || {};
   const gifSourceImages: SlideshowImage[] = Array.isArray(idleGif.sourceImages) ? idleGif.sourceImages : [];
   const gifDelayMs = idleGif.delayMs ?? DEFAULT_GIF_DELAY_MS;
