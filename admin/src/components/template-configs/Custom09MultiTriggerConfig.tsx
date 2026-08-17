@@ -1,9 +1,8 @@
 import {
-  useConfigData, contentPicker, IdleScreenToggle, InputSourceConfig, SegmentedControl,
+  useConfigData, contentPicker, MediaField, IdleScreenToggle, InputSourceConfig, SegmentedControl,
   LABEL_CLS, INPUT_CLS,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
-import { SearchableContentPicker } from '../SearchableContentPicker';
 import { IdleContentConfig } from './IdleContentConfig';
 
 interface MultiTriggerVideo {
@@ -271,16 +270,16 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
                     />
                   </div>
                 </div>
-                <div>
-                  <label className={LABEL_CLS}>Video</label>
-                  <SearchableContentPicker
-                    label=""
-                    value={v.videoUrl || ''}
-                    onChange={(url) => updateVideo(idx, 'videoUrl', url)}
-                    items={videoContent}
-                    placeholder="Select video..."
-                  />
-                </div>
+                <MediaField
+                  label="Video"
+                  value={v.videoUrl || ''}
+                  onChange={(url) => updateVideo(idx, 'videoUrl', url)}
+                  items={videoContent}
+                  placeholder="Select video..."
+                  siteId={siteId}
+                  appName={config._appName as string | undefined}
+                  accept="video/*,.mov,.m4v,.webm,.mkv,.avi"
+                />
               </div>
 
               <button type="button" onClick={() => removeVideo(idx)}

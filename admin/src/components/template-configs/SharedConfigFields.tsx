@@ -153,14 +153,49 @@ export function useFieldHelpers(config: Record<string, unknown>, onChange: (conf
 // Content picker — select from uploaded media
 // ==========================================
 
-export function ContentPicker({ configKey, label, items, emptyLabel, config, onChange, siteId, accept }: {
-  configKey: string;
-  label: string;
+// Upload a single file into the content library and return the created record.
+// Shared by ContentPicker (config-key bound) and MediaField (value bound) so
+// both write the same auto-name (`{appName}-{basename}`) and hit the same endpoint.
+async function uploadContentFile(
+  file: File, siteId: string, appName: string | undefined, token: string | null,
+): Promise<{ id: string; url: string }> {
+  const baseName = file.name.replace(/\.[^.]+$/, '');
+  const prefix = appName ? `${appName}-` : '';
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('name', `${prefix}${baseName}`);
+  formData.append('site_id', siteId);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/content?skip_app_refresh=true');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try { resolve(JSON.parse(xhr.responseText).data); }
+        catch { reject(new Error('Upload failed')); }
+      } else {
+        try { reject(new Error(JSON.parse(xhr.responseText).error || 'Upload failed')); }
+        catch { reject(new Error('Upload failed')); }
+      }
+    });
+    xhr.addEventListener('error', () => reject(new Error('Network error')));
+    xhr.send(formData);
+  });
+}
+
+// Value-bound content picker with an inline Upload button. Unlike ContentPicker
+// this takes value/onChange directly, so it works for rows inside an array
+// (per-signal video/audio maps) where there is no top-level config key to bind to.
+export function MediaField({ label, value, onChange, items, placeholder, siteId, appName, accept }: {
+  label?: string;
+  value: string;
+  onChange: (url: string) => void;
   items: Content[];
-  emptyLabel: string;
-  config: Record<string, unknown>;
-  onChange: (config: Record<string, unknown>) => void;
+  placeholder?: string;
   siteId?: string;
+  appName?: string;
   accept?: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -173,38 +208,8 @@ export function ContentPicker({ configKey, label, items, emptyLabel, config, onC
     if (!siteId) return;
     setUploading(true);
     try {
-      const baseName = file.name.replace(/\.[^.]+$/, '');
-      const appName = (config._appName as string) || '';
-      const prefix = appName ? `${appName}-` : '';
-      const autoName = `${prefix}${baseName}`;
-
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('name', autoName);
-      formData.append('site_id', siteId);
-
-      const result = await new Promise<{ url: string }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/content?skip_app_refresh=true');
-        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-        xhr.addEventListener('load', () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            const json = JSON.parse(xhr.responseText);
-            resolve(json.data);
-          } else {
-            try {
-              const json = JSON.parse(xhr.responseText);
-              reject(new Error(json.error || 'Upload failed'));
-            } catch {
-              reject(new Error('Upload failed'));
-            }
-          }
-        });
-        xhr.addEventListener('error', () => reject(new Error('Network error')));
-        xhr.send(formData);
-      });
-
-      onChange({ ...config, [configKey]: result.url });
+      const result = await uploadContentFile(file, siteId, appName, token);
+      onChange(result.url);
       queryClient.invalidateQueries({ queryKey: ['content', siteId] });
       setDone(true);
       setTimeout(() => setDone(false), 2000);
@@ -251,12 +256,36 @@ export function ContentPicker({ configKey, label, items, emptyLabel, config, onC
       </div>
       <SearchableContentPicker
         label=""
-        value={(config[configKey] as string) || ''}
-        onChange={(url) => onChange({ ...config, [configKey]: url })}
+        value={value}
+        onChange={onChange}
         items={items}
-        placeholder={emptyLabel}
+        placeholder={placeholder}
       />
     </div>
+  );
+}
+
+export function ContentPicker({ configKey, label, items, emptyLabel, config, onChange, siteId, accept }: {
+  configKey: string;
+  label: string;
+  items: Content[];
+  emptyLabel: string;
+  config: Record<string, unknown>;
+  onChange: (config: Record<string, unknown>) => void;
+  siteId?: string;
+  accept?: string;
+}) {
+  return (
+    <MediaField
+      label={label}
+      value={(config[configKey] as string) || ''}
+      onChange={(url) => onChange({ ...config, [configKey]: url })}
+      items={items}
+      placeholder={emptyLabel}
+      siteId={siteId}
+      appName={(config._appName as string) || undefined}
+      accept={accept}
+    />
   );
 }
 
@@ -312,30 +341,7 @@ export function ContentMultiUpload({ siteId, appName, accept, onUploaded }: {
   const token = useAuthStore((s) => s.token);
   const queryClient = useQueryClient();
 
-  const uploadOne = (file: File) =>
-    new Promise<{ id: string }>((resolve, reject) => {
-      const baseName = file.name.replace(/\.[^.]+$/, '');
-      const prefix = appName ? `${appName}-` : '';
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('name', `${prefix}${baseName}`);
-      formData.append('site_id', siteId as string);
-
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/content?skip_app_refresh=true');
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      xhr.addEventListener('load', () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try { resolve(JSON.parse(xhr.responseText).data); }
-          catch { reject(new Error('Upload failed')); }
-        } else {
-          try { reject(new Error(JSON.parse(xhr.responseText).error || 'Upload failed')); }
-          catch { reject(new Error('Upload failed')); }
-        }
-      });
-      xhr.addEventListener('error', () => reject(new Error('Network error')));
-      xhr.send(formData);
-    });
+  const uploadOne = (file: File) => uploadContentFile(file, siteId as string, appName, token);
 
   const handleFiles = async (files: FileList) => {
     if (!siteId || files.length === 0) return;

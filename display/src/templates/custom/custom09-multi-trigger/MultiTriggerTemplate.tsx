@@ -42,6 +42,7 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const idleLoopRef = useRef<HTMLVideoElement>(null);
+  const readyVideoRef = useRef<HTMLVideoElement>(null);
   const mountedRef = useRef(true);
 
   // Which signal's video is on screen, the URL actually loaded into the
@@ -129,6 +130,12 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
     // black screen.
     const token = ++playTokenRef.current;
 
+    // Every activation starts with sound. The muted fallback below is a
+    // last-resort rescue for one refused play(), not a permanent state: the
+    // element is reused for every trigger, so leaving muted set here is what
+    // silenced the whole session after a single early refusal.
+    video.muted = false;
+
     if (loadedUrlRef.current !== url) {
       // Compare against the URL we set, not video.src: the DOM resolves src to
       // an absolute URL, so a relative "/storage/..." never compares equal and
@@ -145,9 +152,10 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
 
       // Autoplay refused (kiosk Chrome launched without --autoplay-policy).
       // A muted video beats a black screen on the wall, so drop the audio and
-      // retry rather than sending the visitor back to idle.
+      // retry rather than sending the visitor back to idle. playUrl clears
+      // `muted` on the next trigger, so this never outlives one activation.
       if (err instanceof DOMException && err.name === 'NotAllowedError' && !video.muted) {
-        console.warn('[custom09] autoplay blocked — retrying muted');
+        console.warn('[custom09] autoplay blocked — retrying muted (audio will be retried on the next trigger)');
         video.muted = true;
         video.play().catch(() => {
           if (!mountedRef.current || token !== playTokenRef.current) return;
@@ -454,6 +462,28 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
     else v.pause();
   }, [showIdle, idleLoopingVideo]);
 
+  // The default ("ready") media plays with its audio — it is a piece of content
+  // the visitor is meant to hear, not an attract loop. It can't use the plain
+  // `autoPlay` attribute for that: an unmuted autoplay Chrome refuses leaves a
+  // frozen first frame, so play() is driven here with a muted fallback so the
+  // picture survives even where the audio can't.
+  useEffect(() => {
+    const v = readyVideoRef.current;
+    if (!showReady || !readyIsVideo || !v) return;
+
+    v.muted = false;
+    void v.play().catch((err: unknown) => {
+      if (!mountedRef.current || v !== readyVideoRef.current) return;
+      if (err instanceof DOMException && err.name === 'NotAllowedError' && !v.muted) {
+        console.warn('[custom09] default media autoplay blocked — retrying muted');
+        v.muted = true;
+        void v.play().catch(() => { /* nothing left to try */ });
+        return;
+      }
+      console.warn('[custom09] default media play() failed:', err);
+    });
+  }, [showReady, readyIsVideo, readyMediaUrl]);
+
   return (
     <div style={{
       width: '100vw',
@@ -529,15 +559,16 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
         />
       )}
 
-      {/* Ready default media — shown after start ("pick"), until a trigger */}
+      {/* Ready default media — shown after start ("pick"), until a trigger.
+          Playback is driven from the effect above rather than `autoPlay`: it
+          plays with sound, and only falls back to muted if Chrome refuses. */}
       {showReady && (
         readyIsVideo ? (
           <video
             key={readyMediaUrl}
+            ref={readyVideoRef}
             src={readyMediaUrl}
-            autoPlay
             loop
-            muted
             playsInline
             style={{
               width: '100%',

@@ -1,9 +1,8 @@
 import {
-  useConfigData, contentPicker, InputSourceConfig, SegmentedControl,
+  useConfigData, contentPicker, MediaField, InputSourceConfig, SegmentedControl,
   LABEL_CLS, INPUT_CLS,
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
-import { SearchableContentPicker } from '../SearchableContentPicker';
 
 interface MonophoneAudioClip {
   id: string;
@@ -250,7 +249,7 @@ export function App01MonophoneAudioConfig({ config, onChange, siteId }: ConfigPa
         <div className="space-y-3">
           {audioContent.length === 0 && (
             <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 leading-relaxed">
-              No audio in this site&apos;s content library yet. Upload mp3, wav, m4a, aac or ogg files under Content first — only audio can be selected here.
+              No audio in this site&apos;s content library yet. Add a clip below and use its <span className="font-medium">Upload</span> button, or add mp3, wav, m4a, aac and ogg files under Content — only audio can be selected here.
             </p>
           )}
 
@@ -294,16 +293,16 @@ export function App01MonophoneAudioConfig({ config, onChange, siteId }: ConfigPa
                     />
                   </div>
                 </div>
-                <div>
-                  <label className={LABEL_CLS}>Audio</label>
-                  <SearchableContentPicker
-                    label=""
-                    value={a.audioUrl || ''}
-                    onChange={(url) => updateAudio(idx, 'audioUrl', url)}
-                    items={audioContent}
-                    placeholder="Select audio..."
-                  />
-                </div>
+                <MediaField
+                  label="Audio"
+                  value={a.audioUrl || ''}
+                  onChange={(url) => updateAudio(idx, 'audioUrl', url)}
+                  items={audioContent}
+                  placeholder="Select audio..."
+                  siteId={siteId}
+                  appName={config._appName as string | undefined}
+                  accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg"
+                />
               </div>
 
               <button type="button" onClick={() => removeAudio(idx)}
