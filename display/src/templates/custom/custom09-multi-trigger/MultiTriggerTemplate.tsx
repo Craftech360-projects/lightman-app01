@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { IdleScreen } from '@/components/core/IdleScreen';
+import { IdleSlideshow } from '@/components/core/IdleSlideshow';
 import { useHeartbeat } from '@/hooks/useHeartbeat';
 import { useSignalTrigger, type SignalKind } from '@/hooks/useSignalTrigger';
 import { config } from '@/lib/config';
@@ -40,6 +41,7 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   const cfg = props.config;
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const idleLoopRef = useRef<HTMLVideoElement>(null);
   const mountedRef = useRef(true);
 
   // Which signal's video is on screen, the URL actually loaded into the
@@ -402,7 +404,31 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   }, [setStatus]);
 
   // ---- Render ----
-  const idleImage = cfg.idleImageUrl || cfg.idle?.imageUrl;
+  // Idle content precedence, matching custom07-osc. `idleMode` absent means the
+  // legacy single-image behaviour, so existing devices render exactly as before.
+  // A slideshow set to fewer than 2 images falls through rather than showing black.
+  const idleMode = cfg.idleMode || 'image';
+  const slideshowImages = (cfg.idleSlideshow?.images || []).filter((img) => img?.url);
+  const useSlideshow = idleMode === 'slideshow' && slideshowImages.length >= 2;
+  const singleSlide = idleMode === 'slideshow' && slideshowImages.length === 1
+    ? slideshowImages[0].url
+    : undefined;
+
+  // 'video-loop' is the dedicated looping-video mode; 'gif' whose URL ends in a
+  // video extension covers pre-split configs that never got migrated (see the
+  // idleMode comment in types.ts).
+  const idleGifIsVideo = idleMode === 'gif' && /\.(mp4|webm|mov|m4v)$/i.test(cfg.idleGifUrl || '');
+  const idleLoopingVideo = idleMode === 'video-loop'
+    ? cfg.idleVideoLoopUrl
+    : (idleGifIsVideo ? cfg.idleGifUrl : undefined);
+  const idleGifImage = idleMode === 'gif' && !idleGifIsVideo ? cfg.idleGifUrl : undefined;
+
+  // The single image is the base for 'image' mode, and the fallback whenever the
+  // selected mode has nothing usable configured yet — otherwise a half-filled
+  // slideshow or an unset video loop would leave the wall black.
+  const hasModeContent = useSlideshow || !!idleLoopingVideo || !!idleGifImage;
+  const idleImage = singleSlide || (hasModeContent ? undefined : (cfg.idleImageUrl || cfg.idle?.imageUrl));
+
   const idleFallback: IdleConfig | undefined = cfg.idle?.enabled
     ? (cfg.idle.videoUrl
       ? { type: 'video', url: cfg.idle.videoUrl, transitionDuration: 800 }
@@ -418,6 +444,16 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
   const showReady = gated && isArmed && !isPlaying && readyMediaUrl !== '';
   const showIdle = !isPlaying && !showReady;
 
+  // The idle loop stays mounted under the trigger video so the 200ms fade never
+  // exposes a black frame — but decoding it behind a playing 4K video costs real
+  // frames on the Intel UHD 770 kiosks, so it is paused whenever it isn't visible.
+  useEffect(() => {
+    const v = idleLoopRef.current;
+    if (!v) return;
+    if (showIdle) void v.play().catch(() => { /* not ready yet — autoplay retries */ });
+    else v.pause();
+  }, [showIdle, idleLoopingVideo]);
+
   return (
     <div style={{
       width: '100vw',
@@ -427,8 +463,57 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
       cursor: 'none',
       position: 'relative',
     }}>
-      {/* Idle image — the base layer. Stays mounted under the video so the
-          200ms fade in/out never exposes a black frame. */}
+      {/* Idle content — the base layer. Stays mounted under the video so the
+          200ms fade in/out never exposes a black frame. Exactly one of these
+          renders; the slideshow's timer is parked whenever it isn't visible, so
+          nothing advances behind the video or the ready media. */}
+      {useSlideshow && (
+        <IdleSlideshow
+          images={slideshowImages}
+          durationSec={cfg.idleSlideshow?.durationSec}
+          transition={cfg.idleSlideshow?.transition}
+          transitionMs={cfg.idleSlideshow?.transitionMs}
+          active={showIdle}
+        />
+      )}
+
+      {/* Idle video loop — plays muted on repeat while idle */}
+      {idleLoopingVideo && (
+        <video
+          ref={idleLoopRef}
+          src={idleLoopingVideo}
+          autoPlay
+          loop
+          muted
+          playsInline
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+          }}
+        />
+      )}
+
+      {/* Idle GIF — animates natively in <img>, no autoplay/loop wiring needed */}
+      {idleGifImage && (
+        <img
+          src={idleGifImage}
+          alt=""
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+          }}
+        />
+      )}
+
+      {/* Idle image */}
       {idleImage && (
         <img
           src={idleImage}
@@ -480,7 +565,7 @@ export function MultiTriggerTemplate(props: MultiTriggerTemplateProps) {
       )}
 
       {/* Idle screen fallback */}
-      {!idleImage && showIdle && idleFallback && (
+      {!idleImage && !hasModeContent && showIdle && idleFallback && (
         <IdleScreen isIdle={true} idle={idleFallback} />
       )}
 

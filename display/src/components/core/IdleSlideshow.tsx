@@ -1,6 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { IDLE_SLIDESHOW_DEFAULTS } from './types';
-import type { IdleSlideshowImage, IdleSlideshowTransition } from './types';
+
+export type IdleSlideshowTransition =
+  | 'fade'          // outgoing and incoming cross-fade, overlapping
+  | 'dissolve'      // outgoing fades out to black, then incoming fades in
+  | 'cut'           // instant swap
+  | 'slide-left'
+  | 'slide-right';
+
+export interface IdleSlideshowImage {
+  id: string;
+  url: string;
+}
+
+export const IDLE_SLIDESHOW_DEFAULTS = {
+  durationSec: 8,
+  transition: 'fade' as IdleSlideshowTransition,
+  transitionMs: 800,
+};
 
 interface IdleSlideshowProps {
   images: IdleSlideshowImage[];
@@ -16,7 +32,8 @@ interface IdleSlideshowProps {
 }
 
 /**
- * Idle attract slideshow for the OSC trigger app.
+ * Idle attract slideshow, shared by the signal-triggered apps (custom07-osc,
+ * custom09-multi-trigger).
  *
  * Two stacked layers cross-swap so only one image is ever animating. Transitions
  * use opacity/transform only — never `filter` — because drop-shadow/filter effects

@@ -6,23 +6,13 @@
  * Similar to monophone audio but triggered by OSC instead of COM/hardware.
  */
 
-export type IdleSlideshowTransition =
-  | 'fade'          // outgoing and incoming cross-fade, overlapping
-  | 'dissolve'      // outgoing fades out to black, then incoming fades in
-  | 'cut'           // instant swap
-  | 'slide-left'
-  | 'slide-right';
+// The slideshow itself lives in components/core so custom09-multi-trigger can
+// render the same idle content. Re-exported here because this app's config
+// shape is written in terms of it.
+export { IDLE_SLIDESHOW_DEFAULTS } from '@/components/core/IdleSlideshow';
+export type { IdleSlideshowImage, IdleSlideshowTransition } from '@/components/core/IdleSlideshow';
 
-export interface IdleSlideshowImage {
-  id: string;
-  url: string;
-}
-
-export const IDLE_SLIDESHOW_DEFAULTS = {
-  durationSec: 8,
-  transition: 'fade' as IdleSlideshowTransition,
-  transitionMs: 800,
-};
+import type { IdleSlideshowImage, IdleSlideshowTransition } from '@/components/core/IdleSlideshow';
 
 export interface OscTriggerConfig {
   instanceId: string;

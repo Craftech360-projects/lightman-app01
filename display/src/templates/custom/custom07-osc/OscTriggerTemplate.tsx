@@ -5,8 +5,7 @@ import { useSignalTrigger, type SignalKind, type SignalSource } from '@/hooks/us
 import { decideAction } from './comRouting';
 import { config } from '@/lib/config';
 import type { IdleConfig } from '@/lib/types';
-import { IdleSlideshow } from './IdleSlideshow';
-import { IDLE_SLIDESHOW_DEFAULTS } from './types';
+import { IdleSlideshow, IDLE_SLIDESHOW_DEFAULTS } from '@/components/core/IdleSlideshow';
 import type { OscTriggerConfig } from './types';
 
 interface OscTriggerTemplateProps {

@@ -23,8 +23,13 @@
  * "hang" (stop) signal interrupts playback and disarms again — letting an
  * external controller switch the whole app on/off via the same input source.
  *
- * Sibling of custom07-osc (single-video trigger).
+ * Sibling of custom07-osc (single-video trigger), and shares its idle content
+ * options — single image, slideshow, looping video, or generated GIF.
  */
+
+import type { IdleSlideshowImage, IdleSlideshowTransition } from '@/components/core/IdleSlideshow';
+
+export type { IdleSlideshowImage, IdleSlideshowTransition };
 
 export interface MultiTriggerVideo {
   id: string;
@@ -71,9 +76,37 @@ export interface MultiTriggerConfig {
   videos?: MultiTriggerVideo[];
 
   // Display
-  idleImageUrl?: string;         // image shown when idle (disarmed / not gated)
+  idleImageUrl?: string;         // image shown when idle (idleMode absent/'image')
+  idleVideoLoopUrl?: string;     // looping muted video shown when idle (idleMode === 'video-loop')
+  idleGifUrl?: string;           // final rendered GIF shown when idle (idleMode === 'gif')
   readyMediaUrl?: string;        // image or video shown after a start signal, until a video triggers (gated mode)
   fit?: 'cover' | 'contain';     // video fit (default 'cover')
+
+  // Which idle content to render. Absent/'image' = the legacy single-image
+  // behaviour, so existing devices are unaffected. Same shape and semantics as
+  // custom07-osc — 'gif' may point at an MP4 on configs written before the
+  // video-loop/gif split, and is rendered as a <video> in that case.
+  idleMode?: 'image' | 'slideshow' | 'video-loop' | 'gif';
+
+  // Idle slideshow (idleMode === 'slideshow') — images cycle while idle, stop
+  // when a video plays, and restart from the first image on return to idle.
+  idleSlideshow?: {
+    images: IdleSlideshowImage[];        // ordered
+    durationSec?: number;                // seconds per image, shared by all (default 8)
+    transition?: IdleSlideshowTransition; // default 'fade'
+    transitionMs?: number;               // default 800
+  };
+
+  // GIF builder state (idleMode === 'gif', admin-only; not read by this
+  // template — the admin panel copies the result into idleGifUrl on generate).
+  idleGif?: {
+    sourceImages: IdleSlideshowImage[];
+    delayMs?: number;
+    generatedUrl?: string;
+    generatedAt?: string;
+    generatedFromUrls?: string[];  // admin-only; snapshot of the source URLs the last generation used
+    generatedFromDelayMs?: number; // admin-only; snapshot of delayMs the last generation used
+  };
 
   // Idle screen fallback (when no idle image is set)
   idle?: {

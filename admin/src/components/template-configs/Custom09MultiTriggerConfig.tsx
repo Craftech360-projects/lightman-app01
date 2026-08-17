@@ -4,6 +4,7 @@ import {
   ConfigSection, ConfigPageLayout, type ConfigPanelProps, type SectionDef,
 } from './SharedConfigFields';
 import { SearchableContentPicker } from '../SearchableContentPicker';
+import { IdleContentConfig } from './IdleContentConfig';
 
 interface MultiTriggerVideo {
   id: string;
@@ -26,6 +27,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'input', title: 'Input Source', color: '#d97706' },
   { id: 'master', title: 'Start / Hang Control', color: '#7c3aed' },
   { id: 'videos', title: 'Videos & Signals', color: '#c2185b' },
+  { id: 'idle-content', title: 'Idle Content', color: '#0d9488' },
   { id: 'idle', title: 'Idle Screen', color: '#0891b2' },
 ];
 
@@ -298,15 +300,25 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
             <p className="text-sm text-surface-400">{videos.length} video{videos.length === 1 ? '' : 's'} — {signalHint.toLowerCase()}</p>
           )}
 
-          <div className="pt-2 border-t border-surface-100">
-            {contentPicker('idleImageUrl', 'Idle Image', images, 'Select idle image...', config, onChange, siteId, 'image/*')}
-          </div>
         </div>
+      </ConfigSection>
+
+      {/* Idle Content */}
+      <ConfigSection id="idle-content" title="Idle Content" accentColor="#0d9488"
+        description="What shows on screen while no video is playing — a single image, a slideshow, a looping video, or a generated GIF">
+        <IdleContentConfig
+          config={config}
+          onChange={onChange}
+          siteId={siteId}
+          images={images}
+          videos={videoContent}
+          triggerNote="A trigger stops the slideshow and plays its video; when it ends, the slideshow restarts from the first image."
+        />
       </ConfigSection>
 
       {/* Idle Screen */}
       <ConfigSection id="idle" title="Idle Screen" accentColor="#0891b2"
-        description="Fallback attract screen when no idle image is set">
+        description="Fallback attract screen when no idle content is set">
         <IdleScreenToggle config={config} onChange={onChange} images={images} videos={videoContent} siteId={siteId} />
       </ConfigSection>
 
