@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { adminWs } from '../../lib/ws';
 import { HealthGauges } from './HealthGauges';
 import { ScreenshotViewer } from './ScreenshotViewer';
+import { HilightSessionHistory } from './HilightSessionHistory';
 import { Spinner } from '../ui/Spinner';
 import {
   RotateCcw,
@@ -376,6 +377,9 @@ export function AgentTab({ deviceId, onOpenCommandDialog }: AgentTabProps) {
       <div className="bryzos-card rounded-3xl p-4">
         <ScreenshotViewer deviceId={deviceId} />
       </div>
+
+      {/* Who has driven this kiosk remotely. Renders nothing below site_admin. */}
+      <HilightSessionHistory deviceId={deviceId} />
     </div>
   );
 }

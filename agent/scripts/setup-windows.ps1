@@ -34,6 +34,9 @@ $NssmDir      = "$DataDir\nssm"
 $NssmExe      = "$NssmDir\nssm.exe"
 $ServiceName  = 'LightmanAgent'
 $GuardianTask = 'LIGHTMAN Guardian'
+# HiLight's capture helper must run in the interactive session, which a
+# LocalSystem service cannot do — hence a scheduled task rather than NSSM.
+$HiLightTask  = 'HiLight Remote Helper'
 $TempFile     = "$env:TEMP\lightman-update.tar.gz"
 $KioskUsername = 'kiosk'
 $KioskPassword = 'Wipro123'
@@ -1798,7 +1801,39 @@ if ($isUpdate -and -not $needsFullSetup) {
         Register-ScheduledTask -TaskName $GuardianTask -Action $gA -Trigger $gT -Settings $gS -Principal $gP -Description 'LIGHTMAN health check every 5 min' -Force | Out-Null
     }
 
-    # --- 6l. Firewall ---
+    # --- 6l. HiLight desktop helper task ---
+    Invoke-Phase6Step -Label 'HiLight helper' -Action {
+        $hSrc = Join-Path $InstallDir 'scripts\hilight-helper.ps1'
+        if (-not (Test-Path $hSrc)) {
+            return 'skip:skipped (hilight-helper.ps1 not found)'
+        }
+
+        # The agent re-registers this on every start, so an existing kiosk gets
+        # HiLight from the ordinary OTA with no reboot. Registering here as well
+        # only means a freshly imaged machine is ready before its first update.
+        $ht = Get-ScheduledTask -TaskName $HiLightTask -ErrorAction SilentlyContinue
+        if ($ht) { Unregister-ScheduledTask -TaskName $HiLightTask -Confirm:$false }
+
+        $hArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$hSrc`" " +
+                 "-PipeName `"hilight-remote`" -TokenPath `"C:\ProgramData\Lightman\hilight.token`" " +
+                 "-LogPath `"C:\ProgramData\Lightman\logs\hilight-helper.log`""
+        $hA = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $hArgs -WorkingDirectory $InstallDir
+        $hT = New-ScheduledTaskTrigger -AtLogOn -User $KioskUsername
+        # Interactive + Highest is the pair that matters: it runs inside the
+        # logged-on session (so it can see the screen) and elevated (so UIPI
+        # does not block input into elevated windows). ExecutionTimeLimit Zero
+        # overrides the 3-day default, which would otherwise kill it silently.
+        $hP = New-ScheduledTaskPrincipal -UserId $KioskUsername -LogonType Interactive -RunLevel Highest
+        $hS = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
+            -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+        Register-ScheduledTask -TaskName $HiLightTask -Action $hA -Trigger $hT -Settings $hS -Principal $hP `
+            -Description 'LIGHTMAN HiLight desktop capture helper' -Force | Out-Null
+
+        try { Start-ScheduledTask -TaskName $HiLightTask -ErrorAction SilentlyContinue } catch { }
+    }
+
+    # --- 6m. Firewall ---
     Invoke-Phase6Step -Label 'Firewall' -Action {
         if (-not (Get-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -ErrorAction SilentlyContinue)) {
             New-NetFirewallRule -DisplayName 'LIGHTMAN Agent WebSocket' -Direction Outbound -Action Allow -Protocol TCP -RemotePort 3001 -Description 'LIGHTMAN Agent' | Out-Null

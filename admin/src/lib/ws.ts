@@ -11,12 +11,48 @@ class AdminWebSocket {
   private token: string | null = null;
 
   connect(token: string): void {
+    const tokenChanged = this.token !== token;
     this.token = token;
+
+    // The auth store calls connect() on every token refresh (~14 min). If the
+    // token is unchanged there is nothing to reconnect for — tearing down a
+    // healthy socket would only lose queued messages.
+    if (
+      !tokenChanged &&
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+
     this.doConnect();
+  }
+
+  /**
+   * Detach handlers before closing, so the outgoing socket's onclose cannot
+   * schedule a reconnect that would immediately replace its successor.
+   */
+  private closeSocket(): void {
+    const old = this.ws;
+    this.ws = null;
+    if (!old) return;
+
+    old.onopen = null;
+    old.onmessage = null;
+    old.onclose = null;
+    old.onerror = null;
+    if (old.readyState === WebSocket.OPEN || old.readyState === WebSocket.CONNECTING) {
+      old.close();
+    }
   }
 
   private doConnect(): void {
     if (!this.token) return;
+
+    // Always drop the previous socket first. doConnect() runs on token refresh
+    // as well as on reconnect; without this, each refresh leaks a live socket
+    // that keeps receiving every pushed event for the rest of the session.
+    this.closeSocket();
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
@@ -76,10 +112,7 @@ class AdminWebSocket {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
+    this.closeSocket();
   }
 
   on(event: string, handler: MessageHandler): () => void {

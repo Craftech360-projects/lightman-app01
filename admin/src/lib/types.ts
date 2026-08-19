@@ -390,3 +390,92 @@ export interface AnalyticsOverview {
   heatmap: Array<{ zone: string; visitors: number }>;
   top: Array<{ code: string; name: string; visitors: number }>;
 }
+
+// ─── HiLight remote desktop ──────────────────────────────────────────────────
+// Hand-mirrored from server/src/services/hilightSession.ts. There is no shared
+// package between admin/ and server/, so these must be kept in step by hand.
+
+export type HilightMode = 'cdp' | 'desktop';
+
+/** Who currently holds the one server-wide session. */
+export interface HilightHolder {
+  session_id: string;
+  device_id: string;
+  device_name: string;
+  device_slug: string;
+  site_id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  mode: HilightMode;
+  screen_index: number;
+  status: 'pending' | 'active' | 'ending';
+  started_at: string;
+  seconds_idle: number;
+  seconds_elapsed: number;
+  is_self: boolean;
+  can_force_release: boolean;
+  /** Seconds until the idle timeout ends it on its own. */
+  stale_after_seconds: number;
+}
+
+export interface HilightLockState {
+  active: boolean;
+  session: HilightHolder | null;
+  force_release_min_idle_seconds: number;
+}
+
+/** 201 body from POST /devices/:id/hilight/session. */
+export interface HilightGrant {
+  session_id: string;
+  device_id: string;
+  device_name: string;
+  device_slug: string;
+  mode: HilightMode;
+  screen_index: number;
+  status: string;
+  started_at: string;
+  /** Single-purpose relay credential — not the admin JWT, and it dies with the session. */
+  relay_token: string;
+  relay_path: string;
+  heartbeat_ms: number;
+  idle_timeout_ms: number;
+}
+
+export interface HilightCapabilities {
+  agent_connected: boolean;
+  agent_version: string | null;
+  /** null means the agent predates remote control — show "update the agent", not a broken button. */
+  hilight: {
+    version: number;
+    modes: HilightMode[];
+    cdp: { available: boolean; ports: number[] };
+    desktop: { available: boolean; reason?: string };
+    multiScreen: boolean;
+    clipboard: boolean;
+    fileTransfer: boolean;
+    maxFps: number;
+  } | null;
+  detected_screens: Array<{ hardwareId: string; name: string; width: number; height: number }> | null;
+  busy: boolean;
+  busy_here: boolean;
+}
+
+export interface HilightSessionRow {
+  id: string;
+  user_name: string | null;
+  user_email: string | null;
+  mode: HilightMode;
+  screen_index: number;
+  status: string;
+  end_reason: string | null;
+  started_at: string;
+  connected_at: string | null;
+  ended_at: string | null;
+  duration_ms: number | null;
+  frame_count: number;
+  dropped_frame_count: number;
+  bytes_sent: string | number;
+  input_event_count: number;
+  ip_address: string | null;
+}

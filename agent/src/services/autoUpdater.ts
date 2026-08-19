@@ -13,6 +13,8 @@ import type { Identity } from '../lib/types.js';
  */
 
 const DEFAULT_CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+/** Longest an active remote session may hold an update off. */
+const MAX_UPDATE_DEFERRAL_MS = 15 * 60 * 1000;
 
 export class AutoUpdater {
   private readonly logger: Logger;
@@ -24,6 +26,8 @@ export class AutoUpdater {
   private readonly checkIntervalMs: number;
   private timer: ReturnType<typeof setInterval> | null = null;
   private checking = false;
+  private readonly isDeferred?: () => boolean;
+  private deferredSince: number | null = null;
 
   constructor(opts: {
     logger: Logger;
@@ -33,6 +37,8 @@ export class AutoUpdater {
     identity: Identity;
     currentVersion: string;
     checkIntervalMs?: number;
+    /** True while a HiLight remote session is live. */
+    isDeferred?: () => boolean;
   }) {
     this.logger = opts.logger;
     this.updater = opts.updater;
@@ -41,6 +47,7 @@ export class AutoUpdater {
     this.identity = opts.identity;
     this.currentVersion = opts.currentVersion;
     this.checkIntervalMs = opts.checkIntervalMs || DEFAULT_CHECK_INTERVAL_MS;
+    this.isDeferred = opts.isDeferred;
   }
 
   start(): void {
@@ -61,6 +68,21 @@ export class AutoUpdater {
 
   private async check(): Promise<void> {
     if (this.checking || this.updater.isBusy()) return;
+
+    // Don't restart the agent out from under a live remote session. Capped so a
+    // wedged session can't hold a security update off indefinitely — the server
+    // ends idle sessions at 15 min anyway, so this only ever bites a stuck one.
+    if (this.isDeferred?.()) {
+      const now = Date.now();
+      if (this.deferredSince === null) this.deferredSince = now;
+      if (now - this.deferredSince < MAX_UPDATE_DEFERRAL_MS) {
+        this.logger.debug('[AutoUpdate] Deferred — a HiLight session is active');
+        return;
+      }
+      this.logger.warn('[AutoUpdate] Deferral cap reached, updating despite the active session');
+    }
+    this.deferredSince = null;
+
     this.checking = true;
 
     try {

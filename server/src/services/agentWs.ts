@@ -39,6 +39,25 @@ const pendingCommands = new Map<string, PendingCommand>();
 let wss: WebSocketServer | null = null;
 let pingInterval: NodeJS.Timeout | null = null;
 
+// Listeners notified when an agent's socket goes away. HiLight uses this to end
+// a live session the moment its kiosk drops, rather than waiting for the reaper.
+const disconnectListeners = new Set<(deviceId: string) => void>();
+
+export function onAgentDisconnected(fn: (deviceId: string) => void): () => void {
+  disconnectListeners.add(fn);
+  return () => disconnectListeners.delete(fn);
+}
+
+function notifyAgentDisconnected(deviceId: string): void {
+  for (const fn of disconnectListeners) {
+    try {
+      fn(deviceId);
+    } catch (err) {
+      console.error('[AgentWS] Disconnect listener error:', err);
+    }
+  }
+}
+
 // --- Public API ---
 
 export function initAgentWs(server: Server): void {
@@ -72,6 +91,7 @@ export function initAgentWs(server: Server): void {
         clients.delete(deviceId);
         cleanupPendingCommands(deviceId);
         markDisconnected(deviceId);
+        notifyAgentDisconnected(deviceId);
         continue;
       }
       if (client.ws.readyState === WebSocket.OPEN) {
@@ -196,13 +216,10 @@ async function handleConnection(
     const deviceId = device.id;
     const siteId = device.site_id;
 
-    // Close existing connection for same device (replace)
     const existing = clients.get(deviceId);
-    if (existing) {
-      existing.ws.close(4000, 'Replaced by new connection');
-      cleanupPendingCommands(deviceId);
-    }
 
+    // Install the new client BEFORE closing the old socket, so the old socket's
+    // close handler can tell it is stale (see the identity guard below).
     const client: AgentClient = {
       deviceId,
       siteId,
@@ -210,6 +227,12 @@ async function handleConnection(
       lastPing: Date.now(),
     };
     clients.set(deviceId, client);
+
+    // Close existing connection for same device (replace)
+    if (existing && existing.ws !== ws) {
+      existing.ws.close(4000, 'Replaced by new connection');
+      cleanupPendingCommands(deviceId);
+    }
 
     // Mark agent connected in DB
     await db('devices')
@@ -250,11 +273,18 @@ async function handleConnection(
       }
     });
 
-    // Handle disconnect
+    // Handle disconnect.
+    //
+    // Guard on identity: when an agent reconnects, the *old* socket is closed
+    // above and its close handler fires a tick later — after the new client is
+    // already in the map. Without this check it would delete the freshly
+    // connected client and mark a live agent as disconnected.
     ws.on('close', () => {
+      if (clients.get(deviceId)?.ws !== ws) return;
       clients.delete(deviceId);
       cleanupPendingCommands(deviceId);
       markDisconnected(deviceId);
+      notifyAgentDisconnected(deviceId);
       console.log(`[AgentWS] Agent disconnected: ${deviceId}`);
 
       pushToDeviceSubscribers(deviceId, {
@@ -266,9 +296,11 @@ async function handleConnection(
 
     ws.on('error', (err) => {
       console.error(`[AgentWS] Error from ${deviceId}:`, err);
+      if (clients.get(deviceId)?.ws !== ws) return;
       clients.delete(deviceId);
       cleanupPendingCommands(deviceId);
       markDisconnected(deviceId);
+      notifyAgentDisconnected(deviceId);
     });
 
     // Send welcome
@@ -352,6 +384,38 @@ function handleAgentMessage(deviceId: string, msg: WsMessage): void {
             console.error(`[AgentWS] Register DB error: ${deviceId}`, err)
           );
       }
+      break;
+    }
+    case 'agent:capabilities': {
+      // A capabilities-only delta. Deliberately separate from agent:register,
+      // which also pushes the screenMap back and would restart Chrome — far too
+      // disruptive for "the HiLight helper just came up".
+      const client = clients.get(deviceId);
+      if (!client || !msg.payload) break;
+
+      const capabilities = msg.payload.capabilities as Record<string, unknown> | undefined;
+      if (!capabilities) break;
+
+      client.capabilities = { ...(client.capabilities || {}), ...capabilities };
+
+      const db = getDb();
+      db('devices')
+        .where({ id: deviceId })
+        .update({
+          config: db.raw("coalesce(config, '{}'::jsonb) || ?::jsonb", [
+            JSON.stringify({ agentCapabilities: client.capabilities }),
+          ]),
+          updated_at: db.fn.now(),
+        })
+        .catch((err: unknown) =>
+          console.error(`[AgentWS] Capabilities DB error: ${deviceId}`, err)
+        );
+
+      pushToDeviceSubscribers(deviceId, {
+        type: 'agent:capabilities',
+        payload: { deviceId, capabilities: client.capabilities },
+        timestamp: Date.now(),
+      });
       break;
     }
     case 'agent:health': {

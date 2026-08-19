@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useSiteStore } from '../stores/site';
 import { useToastStore } from '../stores/toast';
@@ -502,6 +502,25 @@ export function DeviceDetailPage() {
         </div>
         {/* Power actions at top */}
         <div className="flex items-center gap-2 shrink-0 pt-1">
+          {/* Remote — full remote control. Disabled rather than hidden when the
+              agent is offline, so the reason is visible instead of the button
+              simply not being there. */}
+          <Link
+            to={`/devices/${device.id}/hilight`}
+            className={`h-10 px-4 inline-flex items-center gap-2 rounded-xl border text-sm font-medium transition-all ${
+              device.agent_connected
+                ? 'border-surface-200 bg-white text-surface-700 hover:bg-violet-50 hover:border-violet-200 hover:text-violet-700'
+                : 'border-surface-200 bg-white text-surface-400 pointer-events-none opacity-50'
+            }`}
+            title={
+              device.agent_connected
+                ? 'Watch and control this screen'
+                : 'The agent is offline — nothing to control'
+            }
+          >
+            <ScreenShare className="h-4 w-4 text-violet-500" />
+            Remote
+          </Link>
           <button
             onClick={() => reloadBrowserMutation.mutate()}
             disabled={reloadBrowserMutation.isPending}

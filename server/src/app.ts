@@ -38,6 +38,7 @@ import receptionRoutes from './routes/reception.js';
 import audioRoutes, { firmwareRouter } from './routes/audio.js';
 import analyticsRoutes from './routes/analytics.js';
 import engagementRoutes from './routes/engagement.js';
+import hilightRoutes, { hilightGlobalRouter } from './routes/hilight.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -341,6 +342,12 @@ export function createApp(): express.Application {
   app.use('/api/db-transfer', requestTimeout(10 * 60 * 1000));
   app.use('/api/audio', requestTimeout(10 * 60 * 1000));
   app.use('/api/ip-portfolio', requestTimeout(10 * 60 * 1000));
+  // HiLight file transfers move up to 100 MB each way — the admin's upload and
+  // then the kiosk's collection. Matched precisely rather than by exempting all
+  // of /api/devices, which would hand every device route a 10-minute budget.
+  const isHilightTransfer = (url: string): boolean =>
+    url.startsWith('/api/hilight/transfer/') ||
+    /^\/api\/devices\/[^/]+\/hilight\/files/.test(url);
   app.use('/api/', (req, res, next) => {
     if (
       req.originalUrl.startsWith('/api/db-transfer') ||
@@ -348,6 +355,9 @@ export function createApp(): express.Application {
       req.originalUrl.startsWith('/api/ip-portfolio')
     )
       return next();
+    if (isHilightTransfer(req.originalUrl)) {
+      return requestTimeout(10 * 60 * 1000)(req, res, next);
+    }
     return requestTimeout(30 * 1000)(req, res, next);
   });
   app.use('/storage/', requestTimeout(10 * 60 * 1000)); // 10min for uploads
@@ -374,6 +384,8 @@ export function createApp(): express.Application {
   app.use('/api/apps', appsRoutes);
   app.use('/api/devices', screenshotsRoutes);
   app.use('/api/devices', agentCommandsRoutes);
+  app.use('/api/devices', hilightRoutes);
+  app.use('/api/hilight', hilightGlobalRouter);
   app.use('/api/devices', deviceLogsRoutes);
   app.use('/api/audio', audioRoutes);
   app.use('/api/analytics', analyticsRoutes);

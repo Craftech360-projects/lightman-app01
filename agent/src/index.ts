@@ -35,6 +35,8 @@ import { LocalEventServer } from './services/localEvents.js';
 import { BacnetBridge, type BacnetBridgeConfig } from './services/bacnetBridge.js';
 import { PresenceSensor } from './services/presenceSensor.js';
 import { DisplayRevisionCache } from './services/displayRevisionCache.js';
+import { HilightService, type HilightStartArgs } from './services/hilight/hilightService.js';
+import { baseCapabilities, probeCapabilities } from './lib/capabilities.js';
 import type { WsMessage, KioskConfig, PowerScheduleConfig, Identity, ScreenMapping } from './lib/types.js';
 
 function getAgentVersion(): string {
@@ -429,15 +431,65 @@ async function main(): Promise<void> {
     }))
   );
 
+  // Last capability set actually sent, so a re-probe that finds nothing new
+  // costs a probe and no traffic.
+  let lastPublishedCapabilities: string | null = null;
+
   const sendAgentRegister = () => {
       liveWsClient.send({
       type: 'agent:register',
       payload: {
         agentVersion: getAgentVersion(),
         screens: toScreenPayload(detectedScreens),
+        // Synchronous, pessimistic baseline. What is actually reachable takes a
+        // few seconds to probe, so it arrives separately as a delta below.
+        capabilities: baseCapabilities(),
       },
       timestamp: Date.now(),
     });
+
+    // Register just overwrote the server's record with that pessimistic
+    // baseline, so the next probe must be sent even if nothing changed on this
+    // side — otherwise the change-detector suppresses the correction and the
+    // server is left believing nothing is available until something moves.
+    lastPublishedCapabilities = null;
+    void publishCapabilities();
+  };
+
+  /**
+   * Probe what remote control can actually do here and correct the record.
+   *
+   * Must be repeatable, not a one-shot at register. Everything it measures
+   * comes up *after* the agent does: the helper's named pipe takes seconds to
+   * listen, and Chrome's debug port only exists once the kiosk browser has
+   * launched. A snapshot taken at register therefore says "nothing available"
+   * on every restart and then stays wrong until the next one — which the admin
+   * UI reads as "nothing to capture on this device" while both are in fact
+   * running. Sent only when the answer changes, so this does not rewrite a
+   * jsonb column every minute for the whole fleet.
+   */
+  const publishCapabilities = async (): Promise<void> => {
+    try {
+      const desktop = await hilight.helperLauncher
+        .probe()
+        .catch(() => ({ available: false, reason: 'probe-failed' }));
+      const capabilities = await probeCapabilities(
+        lastKnownTotalScreens || detectedScreens.length || 1,
+        desktop
+      );
+      const serialised = JSON.stringify(capabilities);
+      if (serialised === lastPublishedCapabilities) return;
+      if (!liveWsClient.isConnected()) return;
+      liveWsClient.send({
+        type: 'agent:capabilities',
+        payload: { capabilities },
+        timestamp: Date.now(),
+      });
+      lastPublishedCapabilities = serialised;
+      logger.info(`[HiLight] Capabilities updated: ${capabilities.hilight.modes.join(', ') || 'none'}`);
+    } catch (err) {
+      logger.debug('[HiLight] Capability probe failed:', err);
+    }
   };
 
   const refreshDetectedScreens = async (reason: string) => {
@@ -479,6 +531,12 @@ async function main(): Promise<void> {
     });
   }, 20_000);
 
+  // Catches the helper pipe and Chrome's debug port coming up after the agent,
+  // and equally them going away. Cheap: a localhost fetch and a pipe listing.
+  const capabilityRefreshInterval = setInterval(() => {
+    void publishCapabilities();
+  }, 60_000);
+
   // Cold-boot settle burst: monitors can signal several seconds after power-on,
   // so re-check the topology a few times early (in addition to the 20s periodic
   // refresh) to correct any screen that came up after the first launch sooner.
@@ -503,6 +561,64 @@ async function main(): Promise<void> {
   );
   registerMaintenanceCommands(commandExecutor.register.bind(commandExecutor), watchdog, logger);
 
+  // --- HiLight remote desktop ---
+  // Sessions are granted by the server (which holds the only lock fleet-wide);
+  // the agent just starts and stops capture when told to.
+  const hilight = new HilightService({
+    serverUrl: config.serverUrl,
+    logger,
+    apiKey: identity.apiKey,
+    getScreenCount: () => lastKnownTotalScreens || detectedScreens.length || 1,
+    onSessionChange: (active) => {
+      // Streaming inflates RSS well past the watchdog's 500 MB ceiling, and a
+      // mid-session process.exit(0) would drop the admin without explanation.
+      watchdog.setRemoteSessionActive(active);
+    },
+    broadcastLocal: (event) => {
+      // Lets a touch template suppress its 30s inactivity reset while an admin
+      // is driving, instead of resetting under their hands mid-diagnosis.
+      localEventServer.broadcast(event as { type: string; payload?: Record<string, unknown> });
+    },
+  });
+
+  commandExecutor.register('hilight:start', async (args) => {
+    return hilight.start(args as unknown as HilightStartArgs);
+  });
+  commandExecutor.register('hilight:stop', async (args) => {
+    return hilight.stop((args?.reason as string) || 'stopped');
+  });
+  commandExecutor.register('hilight:pause', async () => hilight.pause());
+  commandExecutor.register('hilight:resume', async () => hilight.resume());
+  commandExecutor.register('hilight:status', async () => hilight.status());
+  commandExecutor.register('hilight:screens', async () => hilight.screens());
+  commandExecutor.register('hilight:abort', async () => hilight.abort());
+  commandExecutor.register('hilight:helper-install', async () => {
+    const result = await hilight.ensureHelper(true);
+    // The admin is watching the capability card; re-report before they re-check
+    // or the button looks like it did nothing.
+    await publishCapabilities();
+    return result;
+  });
+  commandExecutor.register('hilight:helper-status', async () => ({
+    ...(await hilight.helperLauncher.status()),
+    selfTest: await hilight.helperLauncher.selfTest(),
+  }));
+  commandExecutor.register('hilight:helper-restart', async () =>
+    hilight.helperLauncher.restart() as unknown as Promise<Record<string, unknown>>
+  );
+
+  // Bring the Session-1 helper up in the background. A machine with nobody
+  // logged in must still boot normally — desktop mode is simply reported
+  // unavailable, and the ordinary OTA installs it on every kiosk with no
+  // reboot and no installer re-run.
+  void hilight
+    .ensureHelper()
+    .then((status) => {
+      if (status.pipeReady) return;
+      logger.info(`[HiLight] Desktop helper unavailable (${status.reason ?? 'unknown'}) — Chrome capture only`);
+    })
+    .catch(() => undefined);
+
   // Register Phase 20 network commands
   registerNetworkCommands(commandExecutor.register.bind(commandExecutor), logger, config.serverUrl);
 
@@ -518,6 +634,7 @@ async function main(): Promise<void> {
     serverUrl: config.serverUrl,
     identity,
     currentVersion: getAgentVersion(),
+    isDeferred: () => hilight.isActive,
   });
   autoUpdater.start();
 
@@ -957,6 +1074,7 @@ async function main(): Promise<void> {
     logger.info(`${signal} received. Shutting down...`);
     clearInterval(registerInterval);
     clearInterval(screenRefreshInterval);
+    clearInterval(capabilityRefreshInterval);
 
     // Wait for updater to finish if it's busy (max 60s)
     if (updater.isBusy()) {
@@ -978,6 +1096,8 @@ async function main(): Promise<void> {
     autoUpdater.stop();
     logForwarder.stop();
     powerScheduler.stop();
+    // Before the sockets go, so the admin sees a clean end rather than a stall.
+    await hilight.stop('agent-shutdown').catch(() => undefined);
     if (presenceSensor) presenceSensor.stop();
     if (serialBridge) serialBridge.stop();
     if (oscBridge) oscBridge.stop();

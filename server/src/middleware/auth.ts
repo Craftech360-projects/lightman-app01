@@ -6,7 +6,7 @@ import { getDb } from '../lib/db.js';
 import { UnauthorizedError, ForbiddenError } from '../lib/errors.js';
 import { isTokenRevoked } from '../services/tokenRevocation.js';
 
-interface JWTPayload {
+export interface JWTPayload {
   id: string;
   email: string;
   name: string;
@@ -14,6 +14,55 @@ interface JWTPayload {
   site_ids: string[] | null;
   jti?: string;
   iat?: number;
+}
+
+/**
+ * Verify an admin JWT completely: signature, revoked jti, and password-change
+ * cutoff.
+ *
+ * Extracted so the WebSocket handlers use the same rules as HTTP. They used to
+ * call `jwt.verify` alone, which meant logging a user out did not disconnect
+ * their live socket and a revoked token kept streaming telemetry for the rest
+ * of its 24 hours. That mattered more once HiLight put a keyboard on the other
+ * end of an admin session.
+ *
+ * Throws UnauthorizedError with a specific message; callers map it to a status
+ * code or a close code.
+ */
+export async function verifyAdminToken(token: string): Promise<JWTPayload> {
+  let decoded: JWTPayload;
+  try {
+    decoded = jwt.verify(token, env.JWT_SECRET) as JWTPayload;
+  } catch (err) {
+    if (err instanceof jwt.TokenExpiredError) {
+      throw new UnauthorizedError('Token expired');
+    }
+    if (err instanceof jwt.JsonWebTokenError) {
+      throw new UnauthorizedError('Invalid token');
+    }
+    throw err;
+  }
+
+  // Invalidated by rotation.
+  if (decoded.jti && (await isTokenRevoked(decoded.jti))) {
+    throw new UnauthorizedError('Token has been revoked');
+  }
+
+  // Issued before a password change.
+  const db = getDb();
+  const user = await db('users')
+    .select('token_valid_after')
+    .where({ id: decoded.id })
+    .first();
+
+  if (user && user.token_valid_after && decoded.iat) {
+    const validAfterTs = Math.floor(new Date(user.token_valid_after).getTime() / 1000);
+    if (decoded.iat < validAfterTs) {
+      throw new UnauthorizedError('Token invalidated by password change');
+    }
+  }
+
+  return decoded;
 }
 
 /**
@@ -38,43 +87,8 @@ export async function authUser(
       throw new UnauthorizedError('Invalid Authorization header format');
     }
 
-    const token = parts[1];
-
-    try {
-      const decoded = jwt.verify(token, env.JWT_SECRET) as JWTPayload;
-
-      // Check if this token's jti has been invalidated (rotation)
-      if (decoded.jti && await isTokenRevoked(decoded.jti)) {
-        throw new UnauthorizedError('Token has been revoked');
-      }
-
-      // Check if token was issued before a password change
-      const db = getDb();
-      const user = await db('users')
-        .select('token_valid_after')
-        .where({ id: decoded.id })
-        .first();
-
-      if (user && user.token_valid_after && decoded.iat) {
-        const validAfterTs = Math.floor(new Date(user.token_valid_after).getTime() / 1000);
-        if (decoded.iat < validAfterTs) {
-          throw new UnauthorizedError('Token invalidated by password change');
-        }
-      }
-
-      req.user = decoded;
-      next();
-    } catch (err) {
-      if (err instanceof UnauthorizedError) {
-        throw err;
-      }
-      if (err instanceof jwt.TokenExpiredError) {
-        throw new UnauthorizedError('Token expired');
-      } else if (err instanceof jwt.JsonWebTokenError) {
-        throw new UnauthorizedError('Invalid token');
-      }
-      throw err;
-    }
+    req.user = await verifyAdminToken(parts[1]);
+    next();
   } catch (err) {
     next(err);
   }
@@ -151,22 +165,7 @@ export async function authUserOrDevice(
 
   // Try JWT first
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as JWTPayload;
-    if (decoded.jti && await isTokenRevoked(decoded.jti)) {
-      throw new jwt.JsonWebTokenError('revoked');
-    }
-    const db = getDb();
-    const user = await db('users')
-      .select('token_valid_after')
-      .where({ id: decoded.id })
-      .first();
-    if (user && user.token_valid_after && decoded.iat) {
-      const validAfterTs = Math.floor(new Date(user.token_valid_after).getTime() / 1000);
-      if (decoded.iat < validAfterTs) {
-        throw new jwt.JsonWebTokenError('expired by password change');
-      }
-    }
-    req.user = decoded;
+    req.user = await verifyAdminToken(token);
     return next();
   } catch (_jwtErr) {
     // JWT failed — try device API key

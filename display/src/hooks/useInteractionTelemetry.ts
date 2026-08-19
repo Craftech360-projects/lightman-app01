@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { wsManager } from '../lib/ws';
+import { useHilightSessionActive } from './useHilightSessionActive';
 
 /**
  * Lightweight visitor-interaction telemetry. Templates call the returned
@@ -38,6 +39,12 @@ function emit(eventType: string, target: string | undefined, count?: number): vo
 
 export function useInteractionTelemetry(): TrackFn {
   const statesRef = useRef<Map<string, CoalesceState>>(new Map());
+  // An admin clicking around over HiLight is not a visitor. Counting their
+  // taps would inflate engagement_rollup for exactly the exhibits that get
+  // diagnosed most, which is precisely backwards.
+  const remoteSessionActive = useHilightSessionActive();
+  const suppressedRef = useRef(false);
+  suppressedRef.current = remoteSessionActive;
 
   const flush = useCallback((eventType: string) => {
     const state = statesRef.current.get(eventType);
@@ -54,6 +61,7 @@ export function useInteractionTelemetry(): TrackFn {
 
   const track = useCallback<TrackFn>(
     (eventType, opts) => {
+      if (suppressedRef.current) return;
       if (COALESCE_TYPES.has(eventType)) {
         let state = statesRef.current.get(eventType);
         if (!state) {

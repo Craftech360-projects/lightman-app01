@@ -29,7 +29,7 @@ $AgentBackupDir = "${AgentInstallDir}-backup"
 $DataDir = 'C:\ProgramData\Lightman'
 $NssmExe = Join-Path $DataDir 'nssm\nssm.exe'
 $LightmanServices = @('LightmanAgent', 'LightmanPowerAgent')
-$LightmanTasks = @('LIGHTMAN Agent', 'LIGHTMAN Kiosk Browser', 'LIGHTMAN Guardian')
+$LightmanTasks = @('LIGHTMAN Agent', 'LIGHTMAN Kiosk Browser', 'LIGHTMAN Guardian', 'HiLight Remote Helper')
 
 function Write-Step([string]$Text) {
     Write-Host ''
@@ -218,6 +218,16 @@ foreach ($taskName in $LightmanTasks) {
     } catch {
     }
 }
+# Wildcard sweep, mirroring the 'LIGHTMAN*' service sweep above: a task left
+# behind here would keep re-launching a helper against a deleted install dir.
+try {
+    $extraTasks = Get-ScheduledTask -TaskName 'HiLight*' -ErrorAction SilentlyContinue
+    foreach ($task in $extraTasks) {
+        Stop-ScheduledTask -TaskName $task.TaskName -ErrorAction SilentlyContinue | Out-Null
+        Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+    }
+} catch {
+}
 
 Write-Step '[3/9] Stopping LIGHTMAN-related processes...'
 foreach ($procName in @('chrome', 'node', 'wscript')) {
@@ -225,6 +235,14 @@ foreach ($procName in @('chrome', 'node', 'wscript')) {
         Get-Process -Name $procName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     } catch {
     }
+}
+# The helper is a powershell.exe host, so it cannot be killed by image name
+# without taking down every other PowerShell on the box — match its command line.
+try {
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*hilight-helper*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+} catch {
 }
 
 Write-Step '[4/9] Restoring shell, login, and Windows policies...'

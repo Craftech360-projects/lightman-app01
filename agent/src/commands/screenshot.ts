@@ -1,10 +1,13 @@
 import { z } from 'zod';
-import WebSocket from 'ws';
 import type { CommandHandler } from '../lib/types.js';
 import type { Logger } from '../lib/logger.js';
-
-const DEFAULT_CDP_PORT = 9222;
-const CDP_TIMEOUT_MS = 10_000;
+import {
+  CdpSession,
+  fetchCdpTargets,
+  pickPageTarget,
+  validateCdpWsUrl,
+  DEFAULT_CDP_PORT,
+} from '../lib/cdp.js';
 
 const ScreenshotArgsSchema = z.object({
   serverUrl: z.string().url().optional(),
@@ -39,7 +42,7 @@ export function registerScreenshotCommands(
 
     // Step 1: Get the page's debugger WebSocket URL
     const targets = await fetchCdpTargets(cdpPort);
-    const page = targets.find((t: { type: string }) => t.type === 'page');
+    const page = pickPageTarget(targets);
     if (!page) {
       throw new Error(
         'No Chrome page found via CDP. Is Chrome running with --remote-debugging-port?'
@@ -48,7 +51,7 @@ export function registerScreenshotCommands(
 
     // Step 2: Validate and capture via CDP WebSocket
     validateCdpWsUrl(page.webSocketDebuggerUrl, cdpPort);
-    const buffer = await captureViaCdp(page.webSocketDebuggerUrl, quality);
+    const buffer = await captureViaCdp(page.webSocketDebuggerUrl, cdpPort, quality);
     logger.info(`Screenshot captured: ${buffer.length} bytes`);
 
     // Step 3: Upload if server info provided
@@ -80,107 +83,25 @@ export function registerScreenshotCommands(
 }
 
 /**
- * Validate that the CDP WebSocket URL points to localhost on the expected port.
- */
-function validateCdpWsUrl(url: string, expectedPort: number): void {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error('Invalid CDP WebSocket URL');
-  }
-  if (parsed.protocol !== 'ws:') {
-    throw new Error(`Unexpected CDP WebSocket protocol: ${parsed.protocol}`);
-  }
-  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
-    throw new Error(
-      `CDP WebSocket URL points to non-local host: ${parsed.hostname}`
-    );
-  }
-  const port = parsed.port ? parseInt(parsed.port, 10) : 80;
-  if (port !== expectedPort) {
-    throw new Error(`CDP WebSocket URL port mismatch: ${port} vs ${expectedPort}`);
-  }
-}
-
-/**
- * Fetch the list of CDP targets (pages, workers, etc.) from Chrome.
- */
-async function fetchCdpTargets(
-  port: number
-): Promise<Array<{ type: string; webSocketDebuggerUrl: string }>> {
-  const url = `http://127.0.0.1:${port}/json`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-  if (!response.ok) {
-    throw new Error(`CDP targets request failed: HTTP ${response.status}`);
-  }
-  return response.json() as Promise<
-    Array<{ type: string; webSocketDebuggerUrl: string }>
-  >;
-}
-
-/**
  * Connect to a CDP page via WebSocket and capture a screenshot.
  * Returns the raw JPEG buffer.
  */
-function captureViaCdp(wsUrl: string, quality: number): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-
-    const settle = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      fn();
-    };
-
-    const ws = new WebSocket(wsUrl);
-
-    const timer = setTimeout(() => {
-      settle(() => {
-        ws.close();
-        reject(new Error('CDP screenshot timed out'));
-      });
-    }, CDP_TIMEOUT_MS);
-
-    ws.on('error', (err) => {
-      settle(() => reject(new Error(`CDP WebSocket error: ${err.message}`)));
-    });
-
-    ws.on('open', () => {
-      ws.send(
-        JSON.stringify({
-          id: 1,
-          method: 'Page.captureScreenshot',
-          params: { format: 'jpeg', quality },
-        })
-      );
-    });
-
-    ws.on('message', (data: Buffer | string) => {
-      try {
-        const raw = typeof data === 'string' ? data : data.toString('utf-8');
-        const msg = JSON.parse(raw);
-        if (msg.id === 1 && msg.result?.data) {
-          settle(() => {
-            ws.close();
-            resolve(Buffer.from(msg.result.data, 'base64'));
-          });
-        } else if (msg.id === 1 && msg.error) {
-          settle(() => {
-            ws.close();
-            reject(new Error(`CDP error: ${msg.error.message}`));
-          });
-        }
-        // Ignore unrelated CDP events — keep timer running
-      } catch (err) {
-        settle(() => {
-          ws.close();
-          reject(err instanceof Error ? err : new Error(String(err)));
-        });
-      }
-    });
-  });
+async function captureViaCdp(
+  wsUrl: string,
+  port: number,
+  quality: number
+): Promise<Buffer> {
+  const session = await CdpSession.connect(wsUrl, port);
+  try {
+    const result = await session.send('Page.captureScreenshot', { format: 'jpeg', quality });
+    const data = result.data as string | undefined;
+    if (!data) {
+      throw new Error('CDP returned no screenshot data');
+    }
+    return Buffer.from(data, 'base64');
+  } finally {
+    session.close();
+  }
 }
 
 /**

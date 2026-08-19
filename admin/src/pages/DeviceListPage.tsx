@@ -28,7 +28,11 @@ import {
   Cpu,
   Terminal,
   Trash2,
+  ScreenShare,
 } from 'lucide-react';
+import { useHilightLock } from '../hooks/useHilightLock';
+import { SessionBusyCard } from '../components/hilight/SessionBusyCard';
+import { forceReleaseHilight } from '../lib/hilightApi';
 
 /** The three connectivity states, as filter chips. Each carries its StatusDot,
  *  so the filter reads by shape and not by hue alone. */
@@ -67,6 +71,11 @@ export function DeviceListPage() {
     action: 'power_on' | 'power_off' | 'restart';
     label: string;
   } | null>(null);
+  const [releasingHilight, setReleasingHilight] = useState(false);
+
+  // Shared query entry — the detail page and the HiLight page read the same
+  // one, so the whole admin makes a single lock poll rather than three.
+  const hilightLock = useHilightLock();
 
   // Fetch devices
   const { data: devices = [], isLoading } = useQuery({
@@ -361,6 +370,28 @@ export function DeviceListPage() {
         </div>
       )}
 
+      {/* Remote holds exactly one session across the whole fleet. Saying so
+          here — with a name — is what stops two admins racing each other. */}
+      {hilightLock.data?.session && (
+        <SessionBusyCard
+          variant="banner"
+          holder={hilightLock.data.session}
+          releasing={releasingHilight}
+          onForceRelease={async () => {
+            setReleasingHilight(true);
+            try {
+              await forceReleaseHilight();
+              addToast('success', 'Remote session released');
+              await hilightLock.refetch();
+            } catch (err) {
+              addToast('error', err instanceof Error ? err.message : 'Could not release the session');
+            } finally {
+              setReleasingHilight(false);
+            }
+          }}
+        />
+      )}
+
       {/* Loading */}
       {isLoading && <Spinner size="lg" label="Loading devices" />}
 
@@ -453,16 +484,28 @@ export function DeviceListPage() {
                     The old opacity-0/group-hover pair left it invisible to
                     keyboard and touch; the checkbox is the discoverable step. */}
                 <td onClick={(e) => e.stopPropagation()}>
-                  {selected.has(device.id) && (
-                    <button
-                      className="btn sm danger"
-                      onClick={() => setDeleteTarget(device)}
-                      aria-label={`Delete ${device.display_name}`}
-                      title="Delete device"
-                    >
-                      <Trash2 />
-                    </button>
-                  )}
+                  <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                    {device.agent_connected && (
+                      <button
+                        className="btn sm"
+                        onClick={() => navigate(`/devices/${device.id}/hilight`)}
+                        aria-label={`Remote control ${device.display_name}`}
+                        title="Remote — watch and control this screen"
+                      >
+                        <ScreenShare />
+                      </button>
+                    )}
+                    {selected.has(device.id) && (
+                      <button
+                        className="btn sm danger"
+                        onClick={() => setDeleteTarget(device)}
+                        aria-label={`Delete ${device.display_name}`}
+                        title="Delete device"
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

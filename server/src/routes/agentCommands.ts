@@ -44,6 +44,11 @@ const ALLOWED_COMMANDS = [
   'system:powershell',
   'osc:bridge-status', 'osc:bridge-start', 'osc:bridge-stop',
   'bacnet:status', 'bacnet:test',
+  // HiLight diagnostics and helper lifecycle only. start/stop/pause/resume are
+  // deliberately absent: they must be issued atomically with the session lock by
+  // routes/hilight.ts, never fired ad-hoc, or the agent would stream with no lock held.
+  'hilight:status', 'hilight:screens', 'hilight:abort',
+  'hilight:helper-install', 'hilight:helper-status', 'hilight:helper-restart',
 ] as const;
 
 const healthQuerySchema = z.object({

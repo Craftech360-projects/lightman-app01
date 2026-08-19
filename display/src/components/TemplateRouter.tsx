@@ -3,6 +3,7 @@ import type { AnyAppConfig } from '@/lib/types';
 import { TEMPLATE_REGISTRY, resolveTemplateType } from '@/templates/registry';
 import { ErrorScreen } from '@/components/core/ErrorScreen';
 import { useInteractionTelemetry } from '@/hooks/useInteractionTelemetry';
+import { useHilightSessionActive } from '@/hooks/useHilightSessionActive';
 
 // ==========================================
 // Types
@@ -44,6 +45,7 @@ function TemplateRouter(props: TemplateRouterProps) {
   const Component = TEMPLATE_REGISTRY[resolved];
   const track = useInteractionTelemetry();
   const [homeResetKey, setHomeResetKey] = useState(0);
+  const remoteSessionActive = useHilightSessionActive();
   const isTouchHomeTemplate = TOUCH_HOME_TEMPLATE_TYPES.has(resolved);
   const screenIndex = typeof (props.config as { screenIndex?: unknown }).screenIndex === 'number'
     ? String((props.config as { screenIndex?: number }).screenIndex)
@@ -80,6 +82,11 @@ function TemplateRouter(props: TemplateRouterProps) {
 
   useEffect(() => {
     if (!isTouchHomeTemplate) return;
+    // An admin driving this screen over HiLight is a real user, but their input
+    // arrives as synthetic events with gaps while they read. Letting the timer
+    // run would remount the template back to home mid-diagnosis, under their
+    // hands. The timer re-arms as soon as the session ends.
+    if (remoteSessionActive) return;
 
     let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -122,7 +129,7 @@ function TemplateRouter(props: TemplateRouterProps) {
         window.removeEventListener(eventName, startInactivityTimer);
       });
     };
-  }, [isTouchHomeTemplate, props.instanceId, resolved]);
+  }, [isTouchHomeTemplate, props.instanceId, resolved, remoteSessionActive]);
 
   if (!Component) {
     return React.createElement(ErrorScreen, {

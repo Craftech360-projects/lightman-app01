@@ -15,10 +15,17 @@ export function sendNoContent(res: Response): void {
   res.status(204).end();
 }
 
-export function sendError(res: Response, statusCode: number, message: string, code?: string): void {
+export function sendError(
+  res: Response,
+  statusCode: number,
+  message: string,
+  code?: string,
+  data?: unknown
+): void {
   res.status(statusCode).json({
     success: false,
     error: message,
     code: code || 'ERROR',
+    ...(data === undefined ? {} : { data }),
   });
 }

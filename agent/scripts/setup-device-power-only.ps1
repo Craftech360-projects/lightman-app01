@@ -67,6 +67,10 @@ if (-not $Server -or $Server -eq '__LIGHTMAN_SERVER_URL__') {
     $Server = $DefaultServer
 }
 
+# HiLight's capture helper must run in the interactive session, which a
+# LocalSystem service cannot do — hence a scheduled task rather than NSSM.
+$HiLightTask = 'HiLight Remote Helper'
+
 function Require-Admin {
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator
@@ -1071,6 +1075,56 @@ function Ensure-SshServer {
     return $false
 }
 
+function Register-HiLightHelperTask {
+    <#
+        HiLight's capture helper has to live in the interactive session, which a
+        LocalSystem service structurally cannot reach.
+
+        These machines have no Chrome, so desktop capture is the *only* mode
+        available here — which makes HiLight more valuable on a power-only box
+        than on a kiosk: it is the only way to see the screen at all.
+
+        The agent re-registers this on every start, so this is belt-and-braces
+        for a machine that has just been imaged.
+    #>
+    $helperScript = Join-Path $InstallDir 'scripts\hilight-helper.ps1'
+    if (-not (Test-Path $helperScript)) {
+        Write-Host '  HiLight helper: skipped (hilight-helper.ps1 not in this agent build)' -ForegroundColor DarkGray
+        return
+    }
+
+    $helperUser = $script:ConfiguredAutoLoginUser
+    if (-not $helperUser -and $EnableAutoLoginFlag) { $helperUser = 'kiosk' }
+    if (-not $helperUser) {
+        # Honour -EnableAutoLogin false rather than inventing an account: with
+        # no predictable interactive session there is nothing to attach to, and
+        # a task that can never fire is worse than an honest skip.
+        Write-Host '  HiLight helper: skipped (no-interactive-session)' -ForegroundColor DarkGray
+        return
+    }
+
+    try {
+        $existing = Get-ScheduledTask -TaskName $HiLightTask -ErrorAction SilentlyContinue
+        if ($existing) { Unregister-ScheduledTask -TaskName $HiLightTask -Confirm:$false }
+
+        $taskArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$helperScript`" " +
+                    "-PipeName `"hilight-remote`" -TokenPath `"C:\ProgramData\Lightman\hilight.token`" " +
+                    "-LogPath `"C:\ProgramData\Lightman\logs\hilight-helper.log`""
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArgs -WorkingDirectory $InstallDir
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $helperUser
+        $principal = New-ScheduledTaskPrincipal -UserId $helperUser -LogonType Interactive -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
+            -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+        Register-ScheduledTask -TaskName $HiLightTask -Action $action -Trigger $trigger -Settings $settings `
+            -Principal $principal -Description 'LIGHTMAN HiLight desktop capture helper' -Force | Out-Null
+        try { Start-ScheduledTask -TaskName $HiLightTask -ErrorAction SilentlyContinue } catch { }
+        Write-Host "  HiLight helper: registered for $helperUser" -ForegroundColor Green
+    } catch {
+        Write-Host "  HiLight helper: failed ($($_.Exception.Message))" -ForegroundColor Yellow
+    }
+}
+
 if (-not $DeviceSlug) {
     $DeviceSlug = Read-Host 'Enter device slug (e.g. kiosk-01)'
 }
@@ -1148,6 +1202,9 @@ Write-PowerOnlyConfig
 
 Write-Host '[10/11] Installing and starting Windows service...' -ForegroundColor Yellow
 $svc = Install-PowerService -NssmExePath $nssmExe
+# Folded into this phase rather than added as [11/12]: the phase markers are
+# part of the script's contract with the server's /setup-version check.
+Register-HiLightHelperTask
 
 Write-Host '[11/11] Enabling SSH access...' -ForegroundColor Yellow
 $sshReady = $true

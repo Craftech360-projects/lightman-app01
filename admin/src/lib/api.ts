@@ -6,7 +6,26 @@ const BASE_URL = '/api';
 interface ApiErrorResponse {
   success: false;
   error?: string;
+  code?: string;
   details?: string[];
+  /** Structured payload some endpoints attach to a failure (e.g. the holder of
+   *  a HiLight session on 409). Plain `throw new Error(message)` would discard
+   *  it, leaving the UI unable to say who is holding the lock. */
+  data?: unknown;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly data: unknown;
+
+  constructor(message: string, status: number, code?: string, data?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code || 'ERROR';
+    this.data = data;
+  }
 }
 
 class ApiClient {
@@ -50,11 +69,15 @@ class ApiClient {
     const json = await response.json() as ApiResponse<T> | ApiErrorResponse;
 
     if (!response.ok || !json.success) {
-      const detailMessage = Array.isArray((json as ApiErrorResponse).details)
-        ? (json as ApiErrorResponse).details!.join(', ')
-        : '';
+      const err = json as ApiErrorResponse;
+      const detailMessage = Array.isArray(err.details) ? err.details.join(', ') : '';
       const message = json.error || `Request failed: ${response.status}`;
-      throw new Error(detailMessage ? `${message}: ${detailMessage}` : message);
+      throw new ApiError(
+        detailMessage ? `${message}: ${detailMessage}` : message,
+        response.status,
+        err.code,
+        err.data
+      );
     }
 
     return (json as ApiResponse<T>).data;

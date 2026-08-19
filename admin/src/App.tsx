@@ -23,6 +23,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { InstallationGuidePage } from './pages/InstallationGuidePage';
 import { ReceptionEditorPage } from './pages/ReceptionEditorPage';
+import { HilightPage } from './pages/HilightPage';
 import { ToastContainer } from './components/ui/Toast';
 
 const queryClient = new QueryClient({
@@ -58,6 +59,17 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <ReceptionEditorPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Full-bleed, outside MainLayout: the remote screen needs the whole
+              viewport, and the layout's polling queries would compete with the
+              frame loop. */}
+          <Route
+            path="/devices/:id/hilight"
+            element={
+              <ProtectedRoute>
+                <HilightPage />
               </ProtectedRoute>
             }
           />

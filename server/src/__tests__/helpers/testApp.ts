@@ -70,6 +70,7 @@ vi.mock('../../services/agentWs.js', () => ({
   sendCommandToAgentWithResponse: vi.fn().mockResolvedValue({ status: 'ok' }),
   getAgentConnectedDevices: vi.fn().mockReturnValue([]),
   getAgentClient: vi.fn().mockReturnValue(null),
+  onAgentDisconnected: vi.fn().mockReturnValue(() => {}),
 }));
 
 vi.mock('../../services/storage.js', () => ({

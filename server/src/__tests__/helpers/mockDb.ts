@@ -33,6 +33,8 @@ interface MockQueryBuilder {
   returning: Mock;
   raw: Mock;
   then: Mock;
+  catch: Mock;
+  finally: Mock;
   andOn: Mock;
   on: Mock;
   transaction: Mock;
@@ -88,6 +90,16 @@ export function createMockBuilder(resolveValue: any = []): MockQueryBuilder {
   // then() to make it thenable (await support for SELECT queries)
   builder.then = vi.fn().mockImplementation((resolve: any) => {
     return Promise.resolve(resolveValue).then(resolve);
+  });
+
+  // A real Knex builder is a full Promise, and plenty of fire-and-forget call
+  // sites end in .catch(...) rather than await. Without these the mock throws
+  // "catch is not a function" on code that is perfectly correct.
+  builder.catch = vi.fn().mockImplementation((reject: any) => {
+    return Promise.resolve(resolveValue).catch(reject);
+  });
+  builder.finally = vi.fn().mockImplementation((cb: any) => {
+    return Promise.resolve(resolveValue).finally(cb);
   });
 
   // Transaction mock

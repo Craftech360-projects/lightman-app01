@@ -11,6 +11,8 @@ import { startProjectorMonitor, stopProjectorMonitor } from './services/projecto
 import { startSSSPMonitor, stopSSSPMonitor } from './services/ssspMonitor.js';
 import { disconnectAllDALI } from './services/dali.js';
 import { initAgentWs, closeAgentWs } from './services/agentWs.js';
+import { initHilightSessions, stopHilightSessions } from './services/hilightSession.js';
+import { initHilightWs, closeHilightWs } from './services/hilightWs.js';
 import { startHealthAggregator, stopHealthAggregator } from './services/healthAggregator.js';
 import { startEngagementAggregator, stopEngagementAggregator } from './services/engagementAggregator.js';
 import { startTokenCleanup, stopTokenCleanup } from './services/tokenRevocation.js';
@@ -42,6 +44,7 @@ const server = app.listen(port, async () => {
   initDisplayWs(server);
   initAdminWs(server);
   initAgentWs(server);
+  initHilightWs(server);
   console.log('');
 
   // Check DB connection (non-blocking)
@@ -59,6 +62,7 @@ const server = app.listen(port, async () => {
       startEngagementAggregator();
       startTokenCleanup();
       startBackupService();
+      await initHilightSessions();
     } else {
       console.warn('  Database:    NOT connected (check DATABASE_URL)');
     }
@@ -81,10 +85,12 @@ function shutdown(signal: string) {
     stopEngagementAggregator();
     stopTokenCleanup();
     stopBackupService();
+    stopHilightSessions();
     disconnectAllDALI();
     closeDisplayWs();
     closeAdminWs();
     closeAgentWs();
+    closeHilightWs();
 
     try {
       await closeDb();

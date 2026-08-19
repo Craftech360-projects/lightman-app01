@@ -50,6 +50,7 @@ export class Watchdog {
   private identity: { deviceId: string; apiKey: string };
   private lastChromeCacheCleanup = 0;
   private _multiScreenActive = false;
+  private _remoteSessionActive = false;
 
   constructor(
     kioskManager: KioskManager,
@@ -74,6 +75,16 @@ export class Watchdog {
   /** When multi-screen kiosk is active, watchdog should NOT restart the single kiosk */
   setMultiScreenActive(active: boolean): void {
     this._multiScreenActive = active;
+  }
+
+  /**
+   * A HiLight remote session is streaming. Encoding and buffering frames pushes
+   * heap well past the ordinary ceiling, and killing the agent mid-session drops
+   * the admin with no explanation, so the memory rule is relaxed while one runs.
+   * The relaxed ceiling still applies — this raises the bar, it does not remove it.
+   */
+  setRemoteSessionActive(active: boolean): void {
+    this._remoteSessionActive = active;
   }
 
   start(): void {
@@ -223,7 +234,10 @@ export class Watchdog {
 
     // Rule: High memory — restart agent (systemd will restart)
     const heapMb = process.memoryUsage().heapUsed / (1024 * 1024);
-    if (!this.shuttingDown && health.memPercent > 80 && heapMb > this.config.highMemoryThresholdMb) {
+    const memoryCeilingMb = this._remoteSessionActive
+      ? this.config.highMemoryThresholdMb * 2
+      : this.config.highMemoryThresholdMb;
+    if (!this.shuttingDown && health.memPercent > 80 && heapMb > memoryCeilingMb) {
       if (this.canAct('high_memory', this.config.highMemoryCooldownMs)) {
         this.logger.warn(`Watchdog: high memory (heap: ${Math.round(heapMb)}MB, system: ${health.memPercent}%), restarting agent`);
         this.stats = { ...this.stats, memoryRestarts: this.stats.memoryRestarts + 1 };

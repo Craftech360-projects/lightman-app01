@@ -159,6 +159,12 @@ export class MultiScreenKioskManager {
     const sep = process.platform === 'win32' ? '\\' : '/';
     const basePath = process.platform === 'win32' ? 'C:\\ProgramData\\Lightman' : '/tmp/lightman';
     const userDataDir = `${basePath}${sep}chrome-kiosk-screen-${screen.index}`;
+    // One debugging port per screen. agent.config.json carries a fixed
+    // --remote-debugging-port=9222, so without stripping it every instance
+    // would ask for 9222, only the first would bind it, and the rest would be
+    // unreachable — which is also how HiLight sees each screen.
+    // (launch-multi-kiosk.ps1 already does 9222+i for the shell-mode path.)
+    const debugPort = 9222 + screen.index;
 
     const args = [
       '--kiosk',
@@ -170,7 +176,14 @@ export class MultiScreenKioskManager {
       `--window-position=${screen.x},${screen.y}`,
       `--window-size=${screen.width},${screen.height}`,
       `--user-data-dir=${userDataDir}`,
-      ...this.config.extraArgs.filter((a) => !a.startsWith('--user-data-dir')),
+      '--remote-debugging-address=127.0.0.1',
+      `--remote-debugging-port=${debugPort}`,
+      ...this.config.extraArgs.filter(
+        (a) =>
+          !a.startsWith('--user-data-dir') &&
+          !a.startsWith('--remote-debugging-port') &&
+          !a.startsWith('--remote-debugging-address')
+      ),
       url,
     ];
 

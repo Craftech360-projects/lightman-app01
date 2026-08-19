@@ -16,12 +16,27 @@ const listAuditLogsSchema = z.object({
   entity_type: z.string().optional(),
   entity_id: z.string().uuid().optional(),
   user_id: z.string().uuid().optional(),
+  /** Exact action, e.g. 'hilight.session_started'. */
   action: z.string().optional(),
+  /**
+   * Action family, e.g. 'hilight' matches every 'hilight.*'. Actions follow an
+   * `entity.verb_snake_case` convention, so a family is what a human actually
+   * wants to filter by — an exact-match-only filter forces them to know the
+   * full string, which is why the Logs page dropdown never matched anything.
+   */
+  action_prefix: z.string().max(40).optional(),
+  /** Free-text across action / entity type / entity id. */
+  search: z.string().max(120).optional(),
   from: z.string().optional(),
   to: z.string().optional(),
   page: z.coerce.number().int().positive().optional(),
   per_page: z.coerce.number().int().positive().max(200).optional(),
 });
+
+/** Escape LIKE wildcards so a literal % or _ in user input can't widen the match. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
 
 // --- Routes ---
 
@@ -44,6 +59,8 @@ router.get(
         entity_id,
         user_id,
         action,
+        action_prefix,
+        search,
         from,
         to,
         page: rawPage,
@@ -87,6 +104,20 @@ router.get(
         }
         if (action) {
           query = query.where('audit_logs.action', action);
+        }
+        if (action_prefix) {
+          query = query.whereRaw("audit_logs.action LIKE ? ESCAPE '\\'", [
+            `${escapeLike(action_prefix)}.%`,
+          ]);
+        }
+        if (search) {
+          const term = `%${escapeLike(search)}%`;
+          query = query.where((builder) => {
+            builder
+              .whereRaw("audit_logs.action ILIKE ? ESCAPE '\\'", [term])
+              .orWhereRaw("audit_logs.entity_type ILIKE ? ESCAPE '\\'", [term])
+              .orWhereRaw("audit_logs.entity_id::text ILIKE ? ESCAPE '\\'", [term]);
+          });
         }
         if (from) {
           query = query.where('audit_logs.created_at', '>=', from);

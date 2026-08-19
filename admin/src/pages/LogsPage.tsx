@@ -26,17 +26,27 @@ const PER_PAGE = 25;
 
 type LogTab = 'audit' | 'device';
 
+/**
+ * Action families, not bare verbs.
+ *
+ * Audit actions follow an `entity.verb_snake_case` convention — 'auth.login',
+ * 'device.agent_command', 'hilight.session_started' — and the server matches
+ * `action` exactly. The old list ('create', 'login', …) therefore matched
+ * nothing at all; every selection silently returned zero rows. These are sent
+ * as `action_prefix`, which the server expands to `<family>.%`.
+ */
 const AUDIT_ACTION_OPTIONS = [
   'all',
-  'create',
-  'update',
-  'delete',
-  'login',
-  'logout',
-  'assign',
-  'unassign',
-  'acknowledge',
-  'deploy',
+  'auth',
+  'device',
+  'app',
+  'content',
+  'schedule',
+  'lighting',
+  'audio',
+  'hilight',
+  'system',
+  'ip_portfolio',
 ] as const;
 
 const AUDIT_ENTITY_OPTIONS = [
@@ -149,7 +159,7 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
       params.set('page', String(page));
       params.set('per_page', String(PER_PAGE));
 
-      if (action !== 'all') params.set('action', action);
+      if (action !== 'all') params.set('action_prefix', action);
       if (entityType !== 'all') params.set('entity_type', entityType);
       if (search) params.set('search', search);
       if (dateFrom) params.set('from', dateFrom);
@@ -206,7 +216,9 @@ function AuditLogsTab({ siteId }: { siteId: string }) {
           onChange={(e) => { setAction(e.target.value as AuditActionFilter); resetPage(); }}
         >
           {AUDIT_ACTION_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>{opt === 'all' ? 'All actions' : capitalize(opt)}</option>
+            <option key={opt} value={opt}>
+              {opt === 'all' ? 'All actions' : `${capitalize(opt.replace('_', ' '))} actions`}
+            </option>
           ))}
         </select>
 

@@ -1,8 +1,9 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Server } from 'http';
 import { URL } from 'url';
-import jwt from 'jsonwebtoken';
-import { env } from '../lib/env.js';
+import { getDb } from '../lib/db.js';
+import { UnauthorizedError } from '../lib/errors.js';
+import { verifyAdminToken } from '../middleware/auth.js';
 
 // --- Types ---
 interface AdminClient {
@@ -50,7 +51,7 @@ export function initAdminWs(server: Server): void {
   });
 
   wss.on('connection', (ws, request) => {
-    handleConnection(ws, request);
+    void handleConnection(ws, request);
   });
 
   // Ping/pong keepalive every 30s
@@ -130,7 +131,10 @@ export function getAdminCount(): number {
 
 // --- Internal ---
 
-function handleConnection(ws: WebSocket, request: { url?: string; headers: { host?: string } }): void {
+async function handleConnection(
+  ws: WebSocket,
+  request: { url?: string; headers: { host?: string } }
+): Promise<void> {
   // Authenticate via JWT in query string: ?token=xxx
   const url = new URL(request.url || '', `http://${request.headers.host}`);
   const token = url.searchParams.get('token');
@@ -141,12 +145,10 @@ function handleConnection(ws: WebSocket, request: { url?: string; headers: { hos
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as {
-      id: string;
-      email: string;
-      role: string;
-      site_ids: string[] | null;
-    };
+    // The same verification HTTP uses — signature, revoked jti, and the
+    // password-change cutoff. A bare jwt.verify here meant logging a user out
+    // left their live socket streaming for the rest of the token's 24 hours.
+    const decoded = await verifyAdminToken(token);
 
     const connId = `admin_${++connectionCounter}`;
 
@@ -175,7 +177,7 @@ function handleConnection(ws: WebSocket, request: { url?: string; headers: { hos
     ws.on('message', (data) => {
       try {
         const msg = JSON.parse(data.toString()) as { type: string; payload?: Record<string, unknown> };
-        handleAdminMessage(connId, msg);
+        void handleAdminMessage(connId, msg);
       } catch (err) {
         console.error(`[AdminWS] Invalid message from ${connId}:`, err);
       }
@@ -200,26 +202,37 @@ function handleConnection(ws: WebSocket, request: { url?: string; headers: { hos
     }));
 
   } catch (err) {
-    if (err instanceof jwt.TokenExpiredError) {
-      ws.close(4001, 'Token expired');
-    } else if (err instanceof jwt.JsonWebTokenError) {
-      ws.close(4001, 'Invalid token');
+    // UnauthorizedError carries the specific reason (expired / revoked /
+    // invalidated by password change); anything else is genuinely our fault.
+    const message = err instanceof Error ? err.message : 'Server error';
+    if (err instanceof UnauthorizedError) {
+      ws.close(4001, message.slice(0, 120));
     } else {
+      console.error('[AdminWS] Connection failed:', err);
       ws.close(4500, 'Server error');
     }
   }
 }
 
-function handleAdminMessage(connId: string, msg: { type: string; payload?: Record<string, unknown> }): void {
+async function handleAdminMessage(
+  connId: string,
+  msg: { type: string; payload?: Record<string, unknown> }
+): Promise<void> {
   const client = adminClients.get(connId);
   if (!client) return;
 
   switch (msg.type) {
     case 'subscribe:device': {
       const deviceId = msg.payload?.deviceId as string;
-      if (deviceId) {
-        client.subscriptions.add(deviceId);
+      if (!deviceId) break;
+      // Previously any authenticated user could subscribe to any device ID and
+      // receive another site's telemetry. Check the device belongs to a site
+      // they can see before adding it.
+      if (!(await canSeeDevice(client, deviceId))) {
+        console.warn(`[AdminWS] ${client.email} was refused a subscription to device ${deviceId}`);
+        break;
       }
+      client.subscriptions.add(deviceId);
       break;
     }
     case 'unsubscribe:device': {
@@ -231,5 +244,18 @@ function handleAdminMessage(connId: string, msg: { type: string; payload?: Recor
     }
     default:
       console.log(`[AdminWS] Unknown message type from ${connId}: ${msg.type}`);
+  }
+}
+
+/** Site scoping for subscriptions, mirroring the HTTP `checkSiteAccess` rule. */
+async function canSeeDevice(client: AdminClient, deviceId: string): Promise<boolean> {
+  if (client.role === 'super_admin') return true;
+  if (!client.siteIds || client.siteIds.length === 0) return false;
+  try {
+    const device = await getDb()('devices').select('site_id').where({ id: deviceId }).first();
+    return !!device && client.siteIds.includes(device.site_id);
+  } catch (err) {
+    console.error('[AdminWS] Subscription check failed:', err);
+    return false;
   }
 }

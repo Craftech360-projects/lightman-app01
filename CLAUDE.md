@@ -91,7 +91,7 @@ http://localhost:3403/display/a-av03?deviceId=11111111-2222-3333-4444-5555555555
 ## Agent System
 
 ### Overview
-The agent (`agent/`) is a Node.js daemon that runs on each display machine. It manages kiosk browsers, reports health, handles remote commands, and auto-updates. Current version: **v1.0.64**.
+The agent (`agent/`) is a Node.js daemon that runs on each display machine. It manages kiosk browsers, reports health, handles remote commands, and auto-updates. Current version: **v1.0.82**.
 
 ### Key Features
 - **Kiosk Management**: Launches Chrome in fullscreen, crash recovery (max 10 crashes/5min), shell replacement mode
@@ -117,7 +117,7 @@ File: `agent/agent.config.json` (device-specific, preserved across updates)
 - Power schedule (IST), crash recovery limits
 
 ### Agent Version Management
-- Agent version is in `agent/package.json` (currently v1.0.64)
+- Agent version is in `agent/package.json` (currently v1.0.82)
 - All devices on v1.0.28+ have auto-update with proper auth headers
 
 ### Agent Install/Update (One-Liner)
@@ -191,6 +191,137 @@ Admin UI: **Analytics** page (`/analytics`). Role-gated to super_admin / site_ad
 - **Interactions** — `display/src/hooks/useInteractionTelemetry.ts` sends `display:interaction` over the display WS into `interaction_events`. `TemplateRouter` adds a universal coalesced `tap` capture for every template *except* the self-instrumented ones (app03, app05, app06), which emit richer semantic events instead. Taps/swipes coalesce to ~1 message/sec, so this never touches the animation hot path.
 - **Rollup** — `engagementAggregator` upserts `engagement_rollup` every 5 min, bucketed on the **site's local hour** (UTC bucketing skews hour-of-day charts in half-hour zones like IST). Raw events kept 90 days, rollups 13 months.
 - A device with a presence sensor uses real occupancy; one without has visits inferred from its touch stream (60s sessionization gap). The two never double-count.
+
+### HiLight — Remote Desktop
+Live screen + full mouse/keyboard control of any kiosk from the admin panel. Admin UI: a
+full-page route at `/devices/:id/hilight`, reached from the **HiLight** button on the device
+header or the per-row icon in the device list.
+
+**Exactly one session runs server-wide.** That is the whole point of the design — concurrent
+streams would degrade the server for everyone. `server/src/services/hilightSession.ts` holds an
+**in-memory singleton as the lock**; the `hilight_sessions` row is only the record. A DB-primary
+lock would be dangerous here: what's guarded is a pair of live sockets that exist only in process
+memory, so a container restart would leave an un-endable row deadlocking the whole fleet. The
+partial unique index on `is_active_lock` is a bug-catcher — a `23505` means the memory lock has
+a hole.
+
+Auto-release: on admin disconnect (5s grace, then reaped) and after **15 min with no input**.
+Frames deliberately do NOT count as activity, or a passive viewer would hold the lock forever.
+No hard cap. Below `super_admin`, force-release needs the holder idle ≥ 60s.
+
+**Three planes.** Control rides the existing `/ws/agent` + `/ws/admin`; media gets its own
+socket pair (`/ws/hilight` and `/ws/hilight/agent`) because neither existing socket can carry
+binary — the agent's is JSON-text behind a lossy 100-message queue, and the admin client
+`JSON.parse`s every message. The server reads only a 16-byte header per frame and forwards the
+same Buffer: it never decodes a JPEG.
+
+**Backpressure — drop, never queue.** At 2 MiB of `bufferedAmount` the relay drops the frame and
+steps the agent down the ladder (15→10→6→3 fps, q60→45→35); at 12 MiB it ends the session with
+`slow_admin`. Keyframes and file chunks are exempt from dropping. Queueing frames server-side is
+how a 100 MiB socket buffer and an OOM happen.
+
+**Two capture modes**, behind one `CaptureSource` interface (`agent/src/services/hilight/types.ts`)
+so the service can switch mid-session.
+
+`cdp` uses Chrome DevTools screencast on 9222+screenIndex — always available, needs no helper,
+sees the page. Rate control is a **delayed screencast ack**, not `everyNthFrame` — the latter
+counts compositor frames, which idle at 0 on a static exhibit and then burst.
+
+`desktop` streams the real Windows screen through `agent/scripts/hilight-helper.ps1`, run by the
+**`HiLight Remote Helper`** scheduled task (`-LogonType Interactive -RunLevel Highest`,
+`ExecutionTimeLimit` **zero** — the 3-day default would silently kill a kiosk's helper). The agent
+re-registers it on every start, so existing kiosks get desktop mode from the ordinary OTA with no
+reboot; `setup-windows.ps1` (phase 6l) and `setup-device-power-only.ps1` (folded into phase 10 —
+**do not renumber**, `app.ts` asserts the `[6/9]`/`[7/9]` strings) register it for a fresh machine,
+and `uninstall.ps1` removes the task, a `HiLight*` wildcard sweep, and the helper process by
+command line. A box with no interactive session reports `no-interactive-session` and falls back
+to `cdp` with that reason shown, rather than a black canvas.
+
+Why a separate process at all: the agent is LocalSystem in **Session 0**, where `BitBlt` returns
+a blank desktop and `SendInput` reaches nothing. And no native npm module can ever ship — the
+Linux server builds `node_modules/` and the same tarball goes to Windows — so PowerShell 5.1 with
+`Add-Type` P/Invoke is the only route, the same reason `serialBridge.ts` reads COM ports that way.
+
+Helper details worth knowing:
+- **`SetThreadDpiAwarenessContext(-4)` is what actually matters**, not the process-level call:
+  powershell.exe's manifest usually already declares DPI awareness, so the process call fails with
+  ACCESS_DENIED. Without per-monitor-v2 a 4K panel at 150% reports 2560×1440 and every click lands
+  ~33% off — the highest-probability silent failure in the feature.
+- Capture is `StretchBlt` into a **pre-allocated top-down DIB** wrapped by a `Bitmap` in place.
+  `Graphics.CopyFromScreen` would allocate 33 MB per frame at 4K, which is what trips the
+  watchdog's memory ceiling. `GdiFlush()` before reading the bits, or frames tear.
+- **Measured** at 1920×1080→1280×720 on an Intel iGPU: 38 ms blit COLORONCOLOR / 55 ms HALFTONE,
+  and only **5.6 ms** to JPEG-encode. The cost is the GPU→CPU readback and is nearly independent
+  of destination size — so resolution is cheap and the stretch mode is chosen from the scale
+  factor (HALFTONE below 0.9, where text legibility is worth the 45%).
+- Unchanged frames are skipped via FNV-1a over every 4th pixel, so a static exhibit costs the hash
+  and nothing else. Keyframe every 5 s regardless.
+- `SRCCOPY` **without** `CAPTUREBLT`: CAPTUREBLT forces layered windows to repaint, which visitors
+  standing at the exhibit would see as a flicker.
+- Absolute mouse uses `MOUSEEVENTF_VIRTUALDESK` normalised by `(VW-1)`, not `VW` — with `VW` the
+  rightmost column is unreachable, exactly where scroll bars and close buttons live.
+- Stuck-modifier failsafe: unconditional key-up for every modifier on stop, disconnect and idle.
+- `OpenInputDesktop` detects the **secure desktop** (UAC / lock screen) and says so instead of
+  streaming black.
+- `powershell.exe -STA -File … -SelfTest` prints DPI mode, monitor list and capture timings as
+  JSON — also reachable as the `hilight:helper-status` agent command.
+
+Transport is a named pipe (`\\.\pipe\hilight-remote`, `[u32 len][u8 type][payload]`) with an
+ACL limited to SYSTEM + Administrators **and** a 32-byte token the agent rotates per session —
+libuv gives Node-created pipes a NULL DACL, so the ACL is not trusted alone.
+
+Coordinates travel as **fractions of the source frame (0..1)** — the only scheme that survives a
+resolution change, devicePixelRatio, letterboxing and a mid-session monitor switch without either
+end knowing the other's geometry. The helper owns monitor geometry and maps the fractions itself.
+
+**File transfer** is an agent capability, not a capture one, so it works in both modes and without
+the helper. Everything is confined to the **root of the system drive** (`%SystemDrive%\`, i.e.
+`C:\`) **in both directions** — read from `SystemDrive` rather than hard-coded, so a box imaged
+onto another letter doesn't write to a drive nobody is looking at. Deliberately *not* a user
+profile: the agent is LocalSystem, so its own `homedir()` is `systemprofile`, and a machine whose
+profile failed to load signs the user into `C:\Users\TEMP.MACHINE`, which Windows discards at
+logoff — **LM-TESTING is in exactly that state**, running on `TEMP.LM-LENOVO1` from an earlier
+clone of the image, so anything pushed into that profile was lost at logoff. The drive root is
+always present, always writable by SYSTEM, survives a logoff, and is the first thing an operator
+sees on the remote desktop. `hilight:status` reports the resolved root and whether it is writable.
+Only files sitting directly in the root are listed, never a subdirectory; `pagefile.sys`,
+`bootmgr` and the rest of the boot/paging set are hidden from the listing and refused by name, so
+the panel's delete button cannot reach them. The admin names a file in the root, never a path —
+which is what keeps a write out of `…\Lightman\Agent\dist` (RCE against the agent on its next
+restart). To pull something else, copy it to `C:\` using the remote desktop you are already
+driving. Push goes over HTTP (`POST /api/devices/:id/hilight/files`, ≤100 MB) and the agent collects it with its own
+device token; only a pointer crosses the relay, because 100 MB interleaved with video would
+either stall the stream or overflow the socket buffer. Pull streams back as `FILE_CHUNK` frames
+(1 MiB), and the stream drops to 5 fps for the duration — chunks are exempt from dropping, so the
+picture yields to the file rather than the other way round. A transfer requires the caller to hold
+the session on that device.
+
+Endpoints: `POST|DELETE /api/devices/:id/hilight/session` · `GET /api/hilight/session` ·
+`POST /api/hilight/force-release` · `GET /api/devices/:id/hilight/capabilities` ·
+`GET /api/devices/:id/hilight/sessions` · `POST /api/hilight/diagnose` ·
+`POST /api/devices/:id/hilight/files` · `GET /api/hilight/transfer/:id` (device auth, single-use).
+A 409 carries `data.session` naming the holder, so the UI can say who has it rather than "conflict".
+
+Relay auth is a **single-purpose 32-byte token minted per session**, not the admin JWT — a JWT in
+a query string lands in access logs and stays valid 24h. Compared with `timingSafeEqual`.
+
+During a session the agent broadcasts `hilight:session-start`/`-end` on the local event server
+(127.0.0.1:3402). The display uses that (`useHilightSessionActive`) to **suppress the 30-second
+touch-template inactivity reset** — otherwise the template remounts under the admin's hands
+mid-diagnosis — and to **stop counting admin taps as visitor interactions**.
+
+There is **no special-keys bar**. It offered Esc, the Windows shell combos (Alt+Tab, Win, Win+D,
+Win+R, Alt+F4, Task Mgr) and F1–F12 as buttons, and it was removed: on a kiosk the shell combos
+are either meaningless or actively unwanted, and **Ctrl+Alt+Del could never work at all** —
+Windows reserves the secure attention sequence, and these boxes set `DisableCAD=1` with auto-logon
+anyway. The `combo` input kind still exists in the agent and the protocol; nothing in the admin UI
+sends it now. Ordinary keystrokes still go through the canvas as before.
+
+Other known limits, stated plainly in the UI: visitors see the cursor move; ~8–15 fps is
+administration-grade, not a way to judge playback smoothness. GDI may
+return black where Chrome uses a hardware video overlay; if that shows up on a video-heavy
+exhibit the guidance is *desktop mode for machine control, CDP mode for what the visitor sees*,
+which is exactly why both modes exist. `-SelfTest` reports `suspectBlank` to detect it.
 
 ### Schedule Stagger
 `schedules.stagger_seconds` inserts a gap between devices on `power_on` / `power_off` instead of firing the whole building on one tick. Null/0 keeps the all-at-once behaviour. Devices run in display-name order so the sequence is the same every morning. Capped at 3600s.
