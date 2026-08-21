@@ -11,6 +11,7 @@ import { Custom06ReceptionConfig } from './Custom06ReceptionConfig';
 import { Custom07OscConfig } from './Custom07OscConfig';
 import { Custom08MuseumKioskConfig } from './Custom08MuseumKioskConfig';
 import { Custom09MultiTriggerConfig } from './Custom09MultiTriggerConfig';
+import { Custom10GlobalMapConfig } from './Custom10GlobalMapConfig';
 import { Custom11ComputersConfig } from './Custom11ComputersConfig';
 import { Custom12IpPortfolioConfig } from './Custom12IpPortfolioConfig';
 import { Custom13ArtExplorerConfig } from './Custom13ArtExplorerConfig';
@@ -44,6 +45,7 @@ export const CONFIG_PANELS: Record<string, ComponentType<ConfigPanelProps>> = {
   'custom07-osc': Custom07OscConfig,
   'custom08-museum-kiosk': Custom08MuseumKioskConfig,
   'custom09-multi-trigger': Custom09MultiTriggerConfig,
+  'custom10-wipro-global-map': Custom10GlobalMapConfig,
   'custom11-computers': Custom11ComputersConfig,
   'custom12-ip-portfolio': Custom12IpPortfolioConfig,
   'custom13-art-explorer': Custom13ArtExplorerConfig,

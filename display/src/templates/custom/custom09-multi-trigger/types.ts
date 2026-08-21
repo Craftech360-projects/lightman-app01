@@ -16,8 +16,10 @@
  *
  * A held input (a sensor re-sending its value while a visitor stands there)
  * plays its video once per activation: repeats neither restart the running
- * video nor replay it after it ends. A repeat after a quiet gap counts as a
- * fresh trigger.
+ * video nor replay it after it ends. The same signal after a quiet gap is a
+ * fresh trigger and restarts its video from the beginning — including the
+ * video already on screen, so pressing a button again replays it from the top.
+ * `repeatWindowMs` is what separates the two cases.
  *
  * Optional master gate: a "start" signal arms the per-video triggers and a
  * "hang" (stop) signal interrupts playback and disarms again — letting an
@@ -82,6 +84,19 @@ export interface MultiTriggerConfig {
   // trigger video ending mid-call does not re-impose it. Only the default media
   // waits; triggered videos still play at once.
   readyMediaDelaySec?: number;
+
+  // How long (ms) an identical signal on the same channel is treated as the
+  // same activation still being held, rather than a new press. Inside the
+  // window the repeat is ignored; after it, the signal restarts its video from
+  // the beginning even if that video is still playing.
+  //
+  // Default 400 — short enough that a deliberate second press always gets
+  // through, long enough to swallow the character burst some serial
+  // controllers emit for one press. Raise it for a sensor or latching relay
+  // that streams its value continuously (the symptom is a video stuck at
+  // 0:00 while the visitor is present); 3000 restores the old behaviour.
+  // Capped at 10000.
+  repeatWindowMs?: number;
 
   // Display
   idleImageUrl?: string;         // image shown when idle (idleMode absent/'image')
