@@ -155,6 +155,16 @@ export interface ZoneEngine {
    *  paging through an open info box. Keeps the merge weighting honest for
    *  someone who is reading rather than scrolling. */
   touchZone: (id: 'a' | 'b') => void;
+  /**
+   * Put a zone at an exact offset, as the minimap scrubber does when its window
+   * is dragged. Absolute where pointerDrag is relative, and carries no pointer:
+   * what is being dragged is the overview strip, not the banner itself, so
+   * there is no finger on the artwork to track.
+   *
+   * 'solo' addresses the merged banner. Counts as engagement and cancels
+   * convergence for the same reason a drag does — someone is using that half.
+   */
+  scrubTo: (id: 'solo' | 'a' | 'b', offset: number) => void;
   /** Force an immediate merge (e.g. presence sensor says someone left). */
   mergeNow: () => void;
 }
@@ -325,6 +335,26 @@ export function useZones(opts: ZoneEngineOptions): ZoneEngine {
     if (!s.zones) return;
     const z = s.zones.find((x) => x.id === id);
     if (z) z.lastTouch = now();
+  }, []);
+
+  const scrubTo = useCallback((id: 'solo' | 'a' | 'b', offset: number) => {
+    const s = stateRef.current;
+    const o = optsRef.current;
+    // Same space the renderer draws in — everything downstream works modulo one
+    // copy width, so a scrub that lands a lap away would disagree with what is
+    // on screen.
+    const wrapped =
+      o.copyWidth > 0 ? ((offset % o.copyWidth) + o.copyWidth) % o.copyWidth : offset;
+    if (!s.zones) {
+      s.mergedOffset = wrapped;
+      return;
+    }
+    if (id === 'solo') return;
+    const z = s.zones.find((x) => x.id === id);
+    if (!z) return;
+    z.offset = wrapped;
+    z.lastTouch = now();
+    s.converging = false;
   }, []);
 
   const zoneOf = useCallback((pointerId: number): 'a' | 'b' | null => {
@@ -577,6 +607,7 @@ export function useZones(opts: ZoneEngineOptions): ZoneEngine {
     zoneOf,
     setHeld,
     touchZone,
+    scrubTo,
     mergeNow,
   };
 }
