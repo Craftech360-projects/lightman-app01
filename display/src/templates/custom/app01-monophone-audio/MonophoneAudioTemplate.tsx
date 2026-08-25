@@ -10,13 +10,22 @@ interface MonophoneAudioTemplateProps {
 }
 
 /**
- * A sensor or latching relay holds its value and re-sends it continuously
- * while a visitor is present. Identical values arriving inside this window are
- * that same activation still being held — one activation plays its clip once.
- * The same value after a quiet gap is a genuine new trigger (handset lifted
- * again, next visitor) and plays again.
+ * A sensor or latching relay holds its value and re-sends it continuously while
+ * a visitor is present, and a serial controller can emit a short burst of
+ * characters for one physical press. Identical values arriving inside this
+ * window are that same activation still being held — one activation plays its
+ * clip once. The same value after a quiet gap is a genuine new trigger and
+ * restarts the clip from the beginning, even if that same clip is still
+ * playing: pressing a button again means "play it again from the top".
+ *
+ * The default is short enough that a deliberate second press always gets
+ * through — a visitor cannot reach for a button twice inside 400ms — and long
+ * enough to swallow a press burst. Hardware that streams its value more slowly
+ * than that needs a larger window, so it is configurable per app: raise it
+ * until the clip stops restarting at 0:00. See `repeatWindowMs` in types.ts.
  */
-const REPEAT_WINDOW_MS = 3000;
+const DEFAULT_REPEAT_WINDOW_MS = 400;
+const MAX_REPEAT_WINDOW_MS = 10000;
 
 /**
  * Stall recovery. Silence is this app's equivalent of a frozen frame, so
@@ -56,7 +65,7 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
   // Last value seen on each channel and when, used to tell a held input's
   // repeats apart from a deliberate re-trigger. Per channel, so master traffic
-  // on one source can't break repeat detection on the other. See REPEAT_WINDOW_MS.
+  // on one source can't break repeat detection on the other. See repeatWindowMs.
   const lastSignalRef = useRef<Partial<Record<'osc' | 'com', { signal: string; at: number }>>>({});
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -80,6 +89,14 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     }
     return m;
   }, [clips]);
+
+  // How long an identical value on the same channel counts as the same
+  // activation still being held rather than a fresh press. See the constant.
+  const repeatWindowMs = useMemo(() => {
+    const raw = Number(cfg.repeatWindowMs);
+    if (!Number.isFinite(raw) || raw < 0) return DEFAULT_REPEAT_WINDOW_MS;
+    return Math.min(raw, MAX_REPEAT_WINDOW_MS);
+  }, [cfg.repeatWindowMs]);
 
   // ---- Master start/hang gate ----
   // When gated, the per-clip triggers stay disarmed until a "start" signal
@@ -169,12 +186,11 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     const audio = audioRef.current;
     if (!audio) return;
 
-    // A held sensor / latching relay repeats its value continuously. Restarting
-    // on every repeat pins the clip near 0:00 and it never reaches 'ended', so
-    // a repeat of the clip that is already running is a no-op. A *different*
-    // signal still interrupts and switches immediately.
-    if (activeSignalRef.current === signal && !audio.paused && !audio.ended) return;
-
+    // Whether a repeated signal should restart or be ignored is decided in
+    // handleSignal, which is the only place that knows how long ago the same
+    // value last arrived. By the time we get here the answer is always "play
+    // it" — including re-playing the clip that is already sounding, which the
+    // same-URL branch below turns into a seek to 0.
     activeSignalRef.current = signal;
     setIsPlaying(true);
     setStatus('playing');
@@ -202,10 +218,7 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
 
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         console.warn('[app01-audio] autoplay blocked — will start on first interaction');
-        armUnlock(() => {
-          activeSignalRef.current = null;   // force playUrl past its no-op guard
-          playUrl(url, signal);
-        });
+        armUnlock(() => { playUrl(url, signal); });
         return;
       }
 
@@ -267,7 +280,7 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     // Held-input detection — same value on this channel, no quiet gap since the last one.
     const now = Date.now();
     const prev = lastSignalRef.current[source];
-    const isHeldRepeat = !!prev && prev.signal === signal && now - prev.at <= REPEAT_WINDOW_MS;
+    const isHeldRepeat = !!prev && prev.signal === signal && now - prev.at <= repeatWindowMs;
     lastSignalRef.current[source] = { signal, at: now };
 
     // Only value *changes* are logged — a held sensor repeating itself would
@@ -301,12 +314,14 @@ export function MonophoneAudioTemplate(props: MonophoneAudioTemplateProps) {
     const url = signalMap.get(signal);
     if (!url) return;            // no clip mapped to this signal — ignore
 
-    // Its clip already finished and the input is still held — stay silent
-    // instead of looping the clip for as long as the visitor stands there.
-    if (isHeldRepeat && activeSignalRef.current !== signal) return;
+    // Still the same activation being held — neither restart a running clip nor
+    // replay one that already finished, or the exhibit would loop for as long
+    // as the visitor stands there. Anything else is a fresh press and plays,
+    // which includes pressing the currently-playing button again.
+    if (isHeldRepeat) return;
 
     playUrl(url, signal);
-  }, [mixed, gated, masterSource, startSignal, isConfiguredStop, isZeroStop, setArmed, signalMap, playUrl, stopPlayback]);
+  }, [mixed, gated, masterSource, startSignal, isConfiguredStop, isZeroStop, setArmed, signalMap, playUrl, stopPlayback, repeatWindowMs]);
 
   useSignalTrigger({
     enabled: cfg.inputSource === 'osc' || cfg.inputSource === 'com',

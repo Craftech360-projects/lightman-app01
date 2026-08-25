@@ -29,12 +29,20 @@
   inset: 0;
 }
 
-/* Photo — sits above the artwork, inert so it never swallows a map press. */
+/* Photo — sits above the artwork, inert so it never swallows a map press.
+   A box rather than an image: its contents may be a still, a slideshow or the
+   trigger video, all of which are clipped to the same frame. */
 .gm-portrait__photo {
   position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gm-portrait__photo-img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   display: block;
   user-select: none;
   -webkit-user-drag: none;
-  pointer-events: none;
 }

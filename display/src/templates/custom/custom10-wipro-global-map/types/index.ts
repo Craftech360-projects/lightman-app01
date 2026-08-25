@@ -1,3 +1,5 @@
+import type { OscTriggerConfig } from '../../custom07-osc/types';
+
 // ==========================================
 // custom10-wipro-global-map — types
 // ==========================================
@@ -38,8 +40,28 @@ export interface GlobalLocation {
   };
 }
 
-/** Runtime config passed from the admin editor (all optional). */
-export interface GlobalMapConfig {
+/**
+ * Runtime config passed from the admin editor (all optional).
+ *
+ * The trigger fields are inherited wholesale from custom07-osc rather than
+ * re-declared, so the photo slot's config shape stays identical to the
+ * single-video trigger app it copies. Everything they mean there they mean
+ * here — the only difference is that the media lands in the photo frame instead
+ * of filling the screen. `custom07-osc`'s own `instanceId` / `templateType` /
+ * `deviceId` / `inputSource` are dropped, since those either belong to that
+ * template or, in `inputSource`'s case, are optional here (absent means COM).
+ */
+export interface GlobalMapConfig
+  extends Partial<Omit<OscTriggerConfig, 'instanceId' | 'templateType' | 'deviceId'>> {
   readonly idleTimeoutMs?: number;
+
+  /**
+   * How long the same trigger keeps counting as one activation still being held.
+   * Needed here and not in custom07 because a signal arriving mid-playback
+   * toggles back to idle: without the window, one bouncing press would start the
+   * video and immediately stop it. Defaults to 400ms.
+   */
+  readonly repeatWindowMs?: number;
+
   readonly [key: string]: unknown;
 }

@@ -46,30 +46,164 @@
   text-rendering: geometricPrecision;
 }
 
-/* Hide every callout by default. `display` rather than `visibility`, because a
-   hidden ancestor's visibility can be overridden by descendants in SVG. */
+/* ==========================================
+   Callout reveal
+   ==========================================
+   Hide every callout by default. `display` rather than `visibility`, because a
+   hidden ancestor's visibility can be overridden by descendants in SVG — and
+   because taking them out of the box tree keeps 216 paths off the paint list
+   while the map is idle, and makes the animations below replay from their first
+   frame every single press.
+
+   `is-live` / `is-exiting` are applied by useCalloutReveal, which also supplies
+   the custom properties each rule reads:
+     --i          card index within the location (0 = nearest the pin)
+     --ox, --oy   the point the card grows from, in viewBox units
+     --dx, --dy   how far, and which way, the card travels in — a short offset
+                  back along its own leader line, so it slides out of the pin
+     --dash       leader-line length; --dash-from its signed start offset
+     --o          the path's own opacity, where the artwork sets one */
+
 .portrait-map__art [data-callout] {
   display: none;
 }
 
-/* Reveal only the held location's callout. One rule per id so the selector
-   stays a simple attribute match — generated to mirror data/portraitPins.ts. */
-.portrait-map[data-active='sweden'] [data-callout='sweden'],
-.portrait-map[data-active='finland'] [data-callout='finland'],
-.portrait-map[data-active='romania'] [data-callout='romania'],
-.portrait-map[data-active='canada'] [data-callout='canada'],
-.portrait-map[data-active='germany'] [data-callout='germany'],
-.portrait-map[data-active='italy'] [data-callout='italy'],
-.portrait-map[data-active='usa'] [data-callout='usa'],
-.portrait-map[data-active='israel'] [data-callout='israel'],
-.portrait-map[data-active='jaipur'] [data-callout='jaipur'],
-.portrait-map[data-active='mexico'] [data-callout='mexico'],
-.portrait-map[data-active='maharashtra'] [data-callout='maharashtra'],
-.portrait-map[data-active='hindupur'] [data-callout='hindupur'],
-.portrait-map[data-active='bengaluru'] [data-callout='bengaluru'],
-.portrait-map[data-active='chennai'] [data-callout='chennai'],
-.portrait-map[data-active='brazil'] [data-callout='brazil'] {
+.portrait-map__art [data-callout].is-live,
+.portrait-map__art [data-callout].is-exiting {
   display: inline;
+}
+
+/* Mount-time measuring pass: geometry cannot be read from a `display: none`
+   element, so useCalloutReveal lays the callouts out for one layout effect.
+   `visibility` keeps them off screen, and no frame is painted in this state. */
+.portrait-map[data-measuring] .portrait-map__art [data-callout] {
+  display: inline;
+  visibility: hidden;
+}
+
+/* Every path of a card shares one origin resolved against the root viewBox, so
+   a common scale factor moves them as one rigid card. This is what replaces a
+   <g> wrapper — the callout paths are interleaved with map geometry and some sit
+   inside masked groups, so they cannot be regrouped without changing the art. */
+.portrait-map__art [data-part] {
+  transform-box: view-box;
+  transform-origin: var(--ox, 50%) var(--oy, 50%);
+}
+
+/* Cards arrive one after another, nearest the pin first.
+   The gap is set to the moment a card's outline finishes landing (220 + 220
+   below), so each card's leader line sets off exactly as the one before it
+   comes to rest. Because the line takes 360ms and the gap is 440ms, no two
+   leader lines are ever drawing at once — which is what makes several cards
+   read as opening in turn rather than together. A shorter gap overlaps the
+   lines, and overlapping lines are the whole difference. */
+.portrait-map__art [data-part].is-live {
+  --pm-stagger: calc(var(--i, 0) * 440ms);
+}
+
+/* Within a single card the three stages do overlap, on purpose. Run end to end
+   they read as three separate events; started inside one another they read as
+   one movement. The sequencing that matters is between cards, not inside one. */
+
+/* Stage 1 — the leader line traces outward from the pin. */
+.portrait-map__art [data-part='line'].is-live {
+  stroke-dasharray: var(--dash);
+  animation: pm-line-draw 360ms cubic-bezier(0.33, 0, 0.15, 1) both;
+  animation-delay: var(--pm-stagger);
+}
+
+/* Stage 2 — the card slides out along its own line and scales up as it lands. */
+.portrait-map__art [data-part='frame'].is-live {
+  animation: pm-card-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--pm-stagger) + 220ms);
+}
+
+/* Stage 3 — badge and copy settle in last.
+   Opacity only, deliberately. Animating a transform on a vector path forces it
+   to re-raster every frame, and with `geometricPrecision` set above that is not
+   cheap on the kiosks' integrated GPUs — there are 174 ink paths against 21
+   outlines. The outline carries all the movement; the ink just arrives. */
+.portrait-map__art [data-part='ink'].is-live {
+  animation: pm-ink-in 260ms cubic-bezier(0.33, 1, 0.68, 1) both;
+  animation-delay: calc(var(--pm-stagger) + 360ms);
+}
+
+/* Release retracts the card the way it arrived: the copy goes first, the
+   outline follows it down, and the leader line draws back into the pin. Cards
+   are NOT re-staggered on the way out — sliding from one pin to the next has to
+   stay tight, and by then the visitor is already reading the next card. */
+.portrait-map__art [data-part='ink'].is-exiting {
+  animation: pm-ink-out 150ms ease both;
+}
+
+.portrait-map__art [data-part='frame'].is-exiting {
+  animation: pm-card-out 170ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation-delay: 40ms;
+}
+
+.portrait-map__art [data-part='line'].is-exiting {
+  stroke-dasharray: var(--dash);
+  animation: pm-line-out 160ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation-delay: 80ms;
+}
+
+@keyframes pm-line-draw {
+  from {
+    stroke-dashoffset: var(--dash-from);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pm-line-out {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: var(--dash-from);
+  }
+}
+
+@keyframes pm-card-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(0.94);
+  }
+  to {
+    opacity: var(--o, 1);
+    transform: translate(0px, 0px) scale(1);
+  }
+}
+
+@keyframes pm-card-out {
+  from {
+    opacity: var(--o, 1);
+    transform: translate(0px, 0px) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--dx, 0px) * 0.5), calc(var(--dy, 0px) * 0.5))
+      scale(0.985);
+  }
+}
+
+@keyframes pm-ink-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: var(--o, 1);
+  }
+}
+
+@keyframes pm-ink-out {
+  from {
+    opacity: var(--o, 1);
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 .portrait-map__hotspots {
@@ -86,36 +220,89 @@
   cursor: pointer;
 }
 
-/* Idle attract loop — the 15 pin glyphs (data-pin="<id>") gently pop while
-   nothing is held ([data-active='']), inviting touch. Pure transform, no
-   filters, so it stays cheap on the kiosks' integrated GPUs. */
-.portrait-map[data-active=''] .portrait-map__art [data-pin] {
+/* ==========================================
+   Pins
+   ==========================================
+   The 15 pin glyphs (data-pin="<id>") gently pop while nothing is held,
+   inviting touch, and damp to rest while a card is up.
+
+   Both of those come out of one never-restarted animation whose amplitude and
+   resting size are read from registered custom properties, so a press only
+   transitions two numbers. Switching the animation off instead — which is what
+   gating the rule on [data-active=''] does — drops every pin from wherever it
+   happens to be in its cycle straight to scale(1) in a single frame: fifteen
+   glyphs twitching in unison at the exact moment the reveal starts.
+
+   @property is what makes this work. An unregistered custom property is an
+   uninterpolable string, so the transition would step rather than ease. Chrome
+   is the only engine these kiosks run. */
+
+@property --pm-attract {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --pm-base {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+.portrait-map__art [data-pin] {
   animation: pm-pin-pop 2.6s cubic-bezier(0.34, 0, 0.2, 1) infinite;
   transform-box: fill-box;
   /* grow from the pin's tip so the point stays anchored on its location */
   transform-origin: 50% 100%;
+  transition:
+    --pm-attract 420ms ease,
+    --pm-base 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Holding anything stills the whole map, so the card is the only thing moving. */
+.portrait-map:not([data-active='']) .portrait-map__art [data-pin] {
+  --pm-attract: 0;
+}
+
+/* …and the held pin swells under the finger and stays there. */
+.portrait-map__art [data-pin].is-held {
+  --pm-base: 1.25;
 }
 
 /* Offset phases so neighbouring pins pop at different moments, not in
    unison — order follows portraitPins.ts (svg source order matches). */
-.portrait-map[data-active=''] .portrait-map__art [data-pin]:nth-of-type(2n) {
+.portrait-map__art [data-pin]:nth-of-type(2n) {
   animation-delay: -0.9s;
 }
 
-.portrait-map[data-active=''] .portrait-map__art [data-pin]:nth-of-type(3n) {
+.portrait-map__art [data-pin]:nth-of-type(3n) {
   animation-delay: -1.75s;
 }
 
-.portrait-map[data-active=''] .portrait-map__art [data-pin]:nth-of-type(5n) {
+.portrait-map__art [data-pin]:nth-of-type(5n) {
   animation-delay: -2.2s;
 }
 
 @keyframes pm-pin-pop {
   0%,
   100% {
-    transform: scale(1);
+    transform: scale(var(--pm-base, 1));
   }
   50% {
-    transform: scale(1.6);
+    transform: scale(calc(var(--pm-base, 1) + 0.6 * var(--pm-attract, 1)));
+  }
+}
+
+/* Visitors who ask for reduced motion get the previous instant reveal: the
+   cards still appear and disappear, they simply do not travel to get there. */
+@media (prefers-reduced-motion: reduce) {
+  .portrait-map__art [data-part].is-live,
+  .portrait-map__art [data-part].is-exiting {
+    animation: none;
+  }
+
+  .portrait-map__art [data-pin] {
+    animation: none;
+    transition: none;
   }
 }
