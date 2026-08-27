@@ -12,6 +12,7 @@ import { HOTSPOTS, SVG_VIEWBOX } from './data/hotspots';
 import type { HotspotDef } from './data/hotspots';
 import { COMPUTERS, DEFAULT_CATEGORY_COLORS, UNCATEGORIZED, categoryKey } from './data/computers';
 import { InfoBubble } from './InfoBubble';
+import { BannerMinimap } from './BannerMinimap';
 import { useZones, ZONE_SPLIT } from './useZones';
 import type { ComputerHotspot, ComputersConfig } from './types';
 
@@ -30,6 +31,20 @@ import type { ComputerHotspot, ComputersConfig } from './types';
 // data/hotspots.ts). Tapping one pauses the scroll and opens an InfoBubble
 // with admin-configured sections/images/captions for that computer. Tapping
 // outside — or `bubbleTimeoutSec` of inactivity — closes it and resumes.
+//
+// ---- attract mode (cfg.autoBubble) ----
+//
+// A banner that only ever reacts to taps reads as a video wall, and visitors
+// walk past without discovering the computers are tappable. So on an idle
+// banner one computer opens its own bubble — the same bubble a tap opens, on a
+// marker that is actually on screen, picked at random from the ones with
+// something to show — holds it long enough to read, then closes and lets the
+// banner run on, and a few seconds later another does the same.
+//
+// It steps aside the moment anyone is actually using the wall: the next card is
+// held off until a much longer quiet period has passed since the last touch,
+// and it never opens at all while two people have the screen split. See AUTO_*
+// below and pickAutoHotspot.
 //
 // Two pieces of chrome are baked into the artwork but must NOT scroll away: the
 // vertical "Chronicle of Innovation" title on the left edge, and the category
@@ -149,6 +164,95 @@ const TITLE_BAND_BOTTOM = 249.8 / SVG_VIEWBOX.height;
 // down and keep it centred on the band.
 const TITLE_OVERLAY_SCALE = 0.86;
 
+// ---- the scrolling artwork, as a bitmap ----
+//
+// The banner loops by holding two identical copies and jumping the track back
+// by one copy width at the end of each lap. The pixels either side of that jump
+// are identical, but the browser cannot know that: the visible region of the
+// track's layer changes completely, every tile in it is invalidated, and the
+// artwork under them has to be drawn again.
+//
+// Drawing it again means replaying computers.svg — 17,434 paths, 6.3MB. That is
+// hundreds of milliseconds of RasterTask in one frame, once per lap, and it
+// lands exactly on the lap boundary. It was always there; the travelling
+// wordmark only made it findable, because the wordmark reaching the pinned
+// title IS the lap boundary.
+//
+// So the artwork is rasterised ONCE into a bitmap and the copies are given that
+// instead. Re-drawing a bitmap is a blit. This is the same defence the minimap
+// documents for the same reason — an SVG <img> sitting on a continuously
+// scrolling banner is re-rasterised for as long as it is on screen.
+//
+// Capped so the canvas stays a sane size on very tall displays; past this the
+// bitmap is upscaled a little, which is far cheaper than the alternative.
+const MAX_RASTER_W = 8192;
+
+let rasterKey = '';
+let rasterPromise: Promise<string | null> | null = null;
+
+function rasteriseBanner(cssW: number): Promise<string | null> {
+  const w = Math.max(1, Math.round(Math.min(cssW, MAX_RASTER_W)));
+  const h = Math.max(1, Math.round(w / (SVG_VIEWBOX.width / SVG_VIEWBOX.height)));
+  const key = `${w}x${h}`;
+  if (rasterPromise && rasterKey === key) return rasterPromise;
+  rasterKey = key;
+  rasterPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+        // A blob URL, not a data URL: at this size the base64 string would be
+        // tens of megabytes of JavaScript before the browser ever decoded it.
+        c.toBlob((b) => resolve(b ? URL.createObjectURL(b) : null), 'image/png');
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = computersSvg;
+  });
+  return rasterPromise;
+}
+
+// ---- when the travelling title is on ----
+//
+// The banner starts each lap with the artwork's left edge against the panel, so
+// at progress 0 a copy's own wordmark is sitting immediately beside the pinned
+// one — which is what a page refresh showed, and it reads as though the mark
+// never travelled at all. It has to be off there.
+//
+// Progress is measured the same way in both drive modes: 0 = this copy's left
+// edge at the panel, 1 = one lap later. Over a lap a copy's wordmark starts at
+// the panel (already arrived, so: off), leaves to the left, and the NEXT copy's
+// comes round from the far edge to take its place — genuinely crossing the
+// screen over roughly 0.72..1.0.
+//
+// A HARD switch, not a fade, and the threshold is chosen so nothing pops: at
+// p = 0.04 this copy's mark is ~13 units past the viewport's left clip and the
+// next copy's is ~1687 units off the right-hand edge, so both are invisible at
+// the moment it flips. `visibility` also costs nothing — two discrete style
+// changes a lap.
+//
+// Fading here instead was measurably worse. An opacity animation promotes the
+// mark to its own compositor layer inside the track, and the place it fades is
+// exactly where it slides under the fixed panel — a masked element that already
+// repaints every frame for its scrolling dot grid. Blending an animating layer
+// through that mask, per frame, is what made the approach stutter. The mark
+// does not need it: the viewport is clipped at the panel's opaque edge and the
+// panel's own feather dissolves the mark on the way in, which is what was on
+// screen before any of this was added.
+const travellingTitleShown = (p: number) => p > 0.04;
+
 // ---- two-person mode ----
 //
 // The screen splits the instant two fingers are down on opposite halves at the
@@ -166,6 +270,57 @@ const SPLIT_ANIM_MS = 620;
 // tap — below it, the gesture opens the computer under the finger.
 const DRAG_THRESHOLD_PX = 8;
 
+// How long the banner stays parked after a touch. Deliberately its own number
+// rather than bubbleTimeoutSec: an open info box is someone reading and can
+// afford half a minute, while a bare touch is someone glancing, and a wall that
+// sits dead that long reads as broken to everyone else walking past.
+const DEFAULT_TOUCH_PAUSE_SEC = 10;
+
+// ---- attract mode ----
+//
+// Two different waits, and the distinction matters.
+//
+// MIN/MAX is the gap between self-opening bubbles on a banner nobody is using:
+// one card closes, a few seconds pass, the next opens. Short, because with the
+// hall empty the point is to keep showing what a tap would do. The wait is
+// drawn from the range each time, so setting them apart breaks up the rhythm;
+// equal, as here, is a steady beat.
+const DEFAULT_AUTO_MIN_SEC = 15;
+const DEFAULT_AUTO_MAX_SEC = 15;
+// QUIET is the separate, much longer hold after a VISITOR touches the banner.
+// It exists because these two waits want opposite things: the idle gap should
+// be short so the wall keeps offering, while a card that opens by itself just
+// after someone has been tapping reads as the wall talking over them. The two
+// used to be a single number, so shortening the gap would also have made
+// attract mode barge in on people.
+const DEFAULT_AUTO_QUIET_SEC = 60;
+// A self-opened bubble holds for less time than a tapped one: nobody asked for
+// it, and it freezes the banner while it is up. Touching it hands over to the
+// full bubbleTimeoutSec, so a visitor who starts reading is never cut off.
+const DEFAULT_AUTO_DWELL_SEC = 12;
+// Fraction of the screen width a candidate's "+" must clear at each edge. A
+// marker part-way off the edge would anchor the tail at the screen border and
+// open the card half in empty space. It also buys time: at these margins the
+// chosen computer stays comfortably on screen for the seconds between the pick
+// and the banner actually coming to a stop.
+const AUTO_EDGE_MARGIN = 0.14;
+// Computers shown recently are not eligible again, so the sequence reads as a
+// tour of the timeline rather than the same machine twice in a row.
+const AUTO_RECENT_MEMORY = 6;
+// Nothing eligible on screen yet (still measuring, or mid-transition) — look
+// again shortly rather than forfeiting this turn entirely.
+const AUTO_RETRY_MS = 4000;
+
+// An Animation's elapsed time in ms, or null if it has none (cancelled, or
+// never started). Typed CSSNumberish; a document timeline always hands back a
+// plain number, but the object form is tolerated rather than assumed.
+function animMs(anim: Animation): number | null {
+  const raw = anim.currentTime as number | { value?: number } | null;
+  if (typeof raw === 'number') return raw;
+  if (raw && typeof raw.value === 'number') return raw.value;
+  return null;
+}
+
 interface Obstruction {
   x0: number;
   x1: number;
@@ -178,6 +333,9 @@ interface OpenBubble {
   anchorX: number;
   anchorY: number;
   obstruction: Obstruction | null;
+  /** opened by attract mode rather than by a visitor. Only the fixtures care:
+   *  see `cfg.autoBubbleLight`. */
+  auto?: boolean;
 }
 
 // Viewport position of a marker's "+" — the point the bubble tail aims at.
@@ -219,6 +377,19 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   const speed = typeof cfg.speed === 'number' && cfg.speed > 0 ? cfg.speed : DEFAULT_SPEED;
   const direction = cfg.direction === 'right' ? 'right' : 'left';
   const backgroundColor = cfg.backgroundColor || DEFAULT_BG;
+  // `?touchPauseSec=N` for testing; `config.touchPauseSec` to tune a device.
+  // Read off the free-form config rather than declared in ComputersConfig,
+  // which is being edited elsewhere right now.
+  const touchPauseOverride =
+    typeof window !== 'undefined'
+      ? Number(new URLSearchParams(window.location.search).get('touchPauseSec'))
+      : NaN;
+  const touchPauseMs =
+    (Number.isFinite(touchPauseOverride) && touchPauseOverride > 0
+      ? touchPauseOverride
+      : typeof cfg.touchPauseSec === 'number' && cfg.touchPauseSec > 0
+        ? cfg.touchPauseSec
+        : DEFAULT_TOUCH_PAUSE_SEC) * 1000;
   const bubbleTimeoutMs =
     (typeof cfg.bubbleTimeoutSec === 'number' && cfg.bubbleTimeoutSec > 0
       ? cfg.bubbleTimeoutSec
@@ -240,6 +411,46 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
       : typeof cfg.idleMergeSec === 'number' && cfg.idleMergeSec > 0
         ? cfg.idleMergeSec
         : DEFAULT_IDLE_MERGE_SEC;
+
+  // ---- attract mode settings ----
+  //
+  // On unless an admin turns it off. `?autoBubble=0` disables it for a preview
+  // or a screenshot; `?autoBubble=1` forces it back on. The min/max/dwell
+  // overrides exist because the natural waits are far too long to sit through
+  // when checking the behaviour by hand.
+  const autoParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('autoBubble')
+      : null;
+  const autoBubbleOn =
+    autoParam === '0' || autoParam === 'off'
+      ? false
+      : autoParam !== null
+        ? true
+        : cfg.autoBubble !== false;
+  const autoSec = (key: string, cfgVal: unknown, fallback: number) => {
+    const q =
+      typeof window !== 'undefined'
+        ? Number(new URLSearchParams(window.location.search).get(key))
+        : NaN;
+    if (Number.isFinite(q) && q > 0) return q;
+    return typeof cfgVal === 'number' && cfgVal > 0 ? cfgVal : fallback;
+  };
+  const autoMinMs = autoSec('autoBubbleMinSec', cfg.autoBubbleMinSec, DEFAULT_AUTO_MIN_SEC) * 1000;
+  // Never below the minimum: a max under it would make the random range empty
+  // and the wait collapse to whatever Math.random happened to return.
+  const autoMaxMs = Math.max(
+    autoMinMs,
+    autoSec('autoBubbleMaxSec', cfg.autoBubbleMaxSec, DEFAULT_AUTO_MAX_SEC) * 1000,
+  );
+  const autoDwellMs =
+    autoSec('autoBubbleDwellSec', cfg.autoBubbleDwellSec, DEFAULT_AUTO_DWELL_SEC) * 1000;
+  const autoQuietMs =
+    autoSec('autoBubbleQuietSec', cfg.autoBubbleQuietSec, DEFAULT_AUTO_QUIET_SEC) * 1000;
+  // Self-opened bubbles drive the artifact's light the same way a tapped one
+  // does, since the point is that they are indistinguishable from a tap. Set
+  // false where the fixture should only ever answer to a person.
+  const autoBubbleLight = cfg.autoBubbleLight !== false;
 
   const deviceId = config().deviceId;
   const { setStatus } = useHeartbeat({
@@ -320,9 +531,17 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   const debugHotspots = typeof window !== 'undefined'
     && window.location.search.indexOf('debugHotspots=1') !== -1;
 
+  // `?minimap=0` drops the overview strip — a clean A/B when measuring the
+  // banner's frame rate, and a way to see the artwork unobstructed.
+  const minimapOn = typeof window === 'undefined'
+    || window.location.search.indexOf('minimap=0') === -1;
+
   // Clickable markers: any marker with a mapped computer (or all in debug).
+  // `missing` rows have no "+" in the artwork — drawing a marker, a tap target
+  // or a ping ring for one puts it on blank background. Excluded even in debug,
+  // where the overlay exists to check alignment against real markers.
   const activeDefs = useMemo(
-    () => HOTSPOTS.filter((d) => resolvedByMarker.has(d.index) || debugHotspots),
+    () => HOTSPOTS.filter((d) => !d.missing && (resolvedByMarker.has(d.index) || debugHotspots)),
     [resolvedByMarker, debugHotspots],
   );
 
@@ -353,6 +572,10 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // serves both modes.
   type BubbleKey = 'solo' | 'a' | 'b';
   const [openMap, setOpenMap] = useState<Partial<Record<BubbleKey, OpenBubble>>>({});
+  // Which viewports have their minimap window held by a finger. A scrubbed
+  // banner is frozen exactly the way an open info box freezes it, so the
+  // artwork stays where it is put instead of drifting out from under the drag.
+  const [scrubbing, setScrubbing] = useState<Partial<Record<BubbleKey, boolean>>>({});
   const idleTimersRef = useRef<Partial<Record<BubbleKey, ReturnType<typeof setTimeout>>>>({});
   // The tapped button + its hotspot def, kept so we can re-anchor the tail
   // after the banner freezes. Per-zone for the same reason as openMap.
@@ -377,10 +600,14 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     });
   }, []);
 
-  const armIdleTimer = useCallback((key: BubbleKey) => {
+  // `holdMs` overrides the idle timeout for this one arming — attract mode uses
+  // it to give a bubble nobody asked for a shorter stay. Every later call comes
+  // from a real interaction and omits it, so touching a self-opened bubble
+  // promotes it to the normal timeout.
+  const armIdleTimer = useCallback((key: BubbleKey, holdMs?: number) => {
     const timer = idleTimersRef.current[key];
     if (timer) clearTimeout(timer);
-    idleTimersRef.current[key] = setTimeout(() => closeBubble(key), bubbleTimeoutMs);
+    idleTimersRef.current[key] = setTimeout(() => closeBubble(key), holdMs ?? bubbleTimeoutMs);
     // Interacting inside a box — paging through images, or opening it — is
     // engagement with that half, so tell the engine too. Without this the
     // zone's recency would date from the press that opened the box, and a
@@ -396,16 +623,30 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   }, []);
 
   const openBubble = useCallback(
-    (key: BubbleKey, hotspot: ComputerHotspot, color: string, def: HotspotDef, target: HTMLElement) => {
+    (
+      key: BubbleKey,
+      hotspot: ComputerHotspot,
+      color: string,
+      def: HotspotDef,
+      target: HTMLElement,
+      opts?: { holdMs?: number; auto?: boolean },
+    ) => {
       openTargetRef.current[key] = target;
       openDefRef.current[key] = def;
       anchorCorrectedRef.current[key] = false;
       const g = markerGeom(def, target.getBoundingClientRect());
       setOpenMap((prev) => ({
         ...prev,
-        [key]: { hotspot, color, anchorX: g.x, anchorY: g.y, obstruction: g.obstruction },
+        [key]: {
+          hotspot,
+          color,
+          anchorX: g.x,
+          anchorY: g.y,
+          obstruction: g.obstruction,
+          auto: opts?.auto,
+        },
       }));
-      armIdleTimer(key);
+      armIdleTimer(key, opts?.holdMs);
     },
     [armIdleTimer],
   );
@@ -446,11 +687,16 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   const litSignals = useMemo(() => {
     const s = new Set<number>();
     for (const bubble of Object.values(openMap)) {
+      // A bubble attract mode opened by itself lights its computer only if the
+      // site wants it to. Left on, an unattended banner switches a fixture
+      // every half-minute from open to close, all day — worth being able to
+      // turn off without giving up the self-opening bubbles themselves.
+      if (bubble?.auto && !autoBubbleLight) continue;
       const signal = bubble?.hotspot.signal;
       if (typeof signal === 'number') s.add(signal);
     }
     return s;
-  }, [openMap]);
+  }, [openMap, autoBubbleLight]);
 
   useLightingSignals(litSignals);
 
@@ -502,14 +748,16 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     disabled: !multiUser || !shouldScroll,
     // While merged, the engine drives the banner, so the freeze that used to
     // come from pausing the CSS animation has to be told to it directly.
-    mergedHeld: Boolean(openMap.solo),
+    mergedHeld: Boolean(openMap.solo) || Boolean(scrubbing.solo),
   });
   zoneEngineRef.current = zoneEngine;
   const splitActive = multiUser && shouldScroll && zoneEngine.zones !== null;
 
   // A zone freezes only for its OWN bubble. This is what stops one person's tap
   // from halting the other person's banner.
-  const zoneFrozen = (key: BubbleKey) => Boolean(openMap[key]);
+  // A held minimap window freezes it the same way, so the artwork stays put
+  // under the drag.
+  const zoneFrozen = (key: BubbleKey) => Boolean(openMap[key]) || Boolean(scrubbing[key]);
 
   // The mirror of the split-time migration: when the zones merge, only 'solo'
   // is rendered, so a bubble still open under 'a' or 'b' would vanish. Move the
@@ -551,6 +799,14 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         moved: boolean;
         /** bubble this press opened, so a drag can dismiss it again */
         openedKey?: BubbleKey;
+        /** Single-user only. Two-person mode hands each move's dx straight to
+         *  the engine, but with no engine running there is nothing holding a
+         *  running total, so the drag is measured from where it started:
+         *  where the finger was when it crossed the threshold, and the banner
+         *  offset at that moment. Absolute rather than accumulated, so a long
+         *  drag cannot creep away from the finger. */
+        anchorX?: number;
+        anchorOffset?: number;
       }
     >
   >(new Map());
@@ -611,10 +867,136 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     });
   }, [zonesActive, closeBubble, bubbleTimeoutMs]);
 
+  // ---- attract mode ----
+  //
+  // Timestamp of the last touch anywhere on the banner. Recorded in the capture
+  // handler below, before any of its own early returns, so it is kept in
+  // single-user mode too.
+  const lastActivityRef = useRef(0);
+  // Markers shown recently, newest first.
+  const autoRecentRef = useRef<number[]>([]);
+
+  // Choose a computer to open by itself: on screen, clear of both edges, not
+  // one of the last few, and — preferably — with media to show.
+  //
+  // The pick is made from the live DOM rather than from scroll offsets: the
+  // marker buttons are already laid out inside the (possibly duplicated,
+  // possibly split) track, so their rectangles are the truth about what a
+  // visitor can actually see, at whatever position the banner has reached.
+  const pickAutoHotspot = useCallback(() => {
+    const root = containerRef.current;
+    if (!root) return null;
+    const rootRect = root.getBoundingClientRect();
+    if (rootRect.width <= 0) return null;
+    const margin = rootRect.width * AUTO_EDGE_MARGIN;
+    // The fixed title panel hides the first stretch of the track. Its width is
+    // set by the banner's HEIGHT while the margin is set by its WIDTH, so on a
+    // tall, narrow banner the margin alone does not clear it — a computer still
+    // behind the panel would be "chosen" and the card would point at nothing.
+    const panelW = shouldScroll ? (TITLE_PANEL_W / SVG_VIEWBOX.width) * copyWidth : 0;
+    const minX = rootRect.left + Math.max(margin, panelW + margin * 0.5);
+    const maxX = rootRect.right - margin;
+    if (minX >= maxX) return null;
+    const centreX = rootRect.left + rootRect.width / 2;
+
+    // The banner renders two copies of the artwork, so the same marker can be
+    // on screen twice. Keep whichever copy sits closer to the middle — it has
+    // the longest run before it scrolls out.
+    const best = new Map<number, { def: HotspotDef; el: HTMLElement; dist: number }>();
+    for (const el of root.querySelectorAll<HTMLElement>('button[data-marker]')) {
+      const idx = Number(el.getAttribute('data-marker'));
+      if (!resolvedByMarker.has(idx)) continue;
+      const def = HOTSPOTS.find((h) => h.index === idx);
+      if (!def) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0) continue;
+      const a = markerAnchor(def, r);
+      if (a.x < minX || a.x > maxX) continue;
+      const dist = Math.abs(a.x - centreX);
+      const prev = best.get(idx);
+      if (!prev || dist < prev.dist) best.set(idx, { def, el, dist });
+    }
+    if (best.size === 0) return null;
+
+    const recent = autoRecentRef.current;
+    let pool = [...best.values()];
+    // A self-opened card that says "No media yet" is worse than no card at all,
+    // so those are only used when the banner has nothing else to offer.
+    const withMedia = pool.filter((c) =>
+      resolvedByMarker.get(c.def.index)?.hotspot.sections.some((s) => s.items.length > 0),
+    );
+    if (withMedia.length > 0) pool = withMedia;
+    const fresh = pool.filter((c) => !recent.includes(c.def.index));
+    if (fresh.length > 0) pool = fresh;
+
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const content = resolvedByMarker.get(chosen.def.index);
+    if (!content) return null;
+    return { def: chosen.def, el: chosen.el, content };
+  }, [resolvedByMarker, shouldScroll, copyWidth]);
+
+  const soloOpen = Boolean(openMap.solo);
+
+  // The scheduler. It only runs while the banner is merged, idle and showing
+  // nothing — so it re-arms by construction: the effect tears down the moment a
+  // bubble opens (whoever opened it) and re-schedules a fresh random wait once
+  // that bubble goes away.
+  useEffect(() => {
+    if (!autoBubbleOn) return;
+    if (!(size.h > 0 && size.w > 0)) return;
+    // Two people have split the screen: they are both using the banner, and a
+    // card opening on its own would take one of their halves away from them.
+    if (zonesActive) return;
+    if (soloOpen) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (ms: number) => {
+      timer = setTimeout(fire, ms);
+    };
+    const fire = () => {
+      // Someone has been using the banner recently — mid-gesture, or only just
+      // let go. Stand down until the full quiet period has passed since their
+      // LAST touch, rather than opening a card under their finger. Rescheduling
+      // for exactly the remainder keeps this a single timer: each touch pushes
+      // the wake-up out instead of leaving it to poll.
+      const quietFor = Date.now() - lastActivityRef.current;
+      if (quietFor < autoQuietMs) {
+        schedule(autoQuietMs - quietFor);
+        return;
+      }
+      const pick = pickAutoHotspot();
+      if (!pick) {
+        schedule(AUTO_RETRY_MS);
+        return;
+      }
+      autoRecentRef.current = [pick.def.index, ...autoRecentRef.current].slice(0, AUTO_RECENT_MEMORY);
+      openBubble('solo', pick.content.hotspot, pick.content.color, pick.def, pick.el, {
+        holdMs: autoDwellMs,
+        auto: true,
+      });
+    };
+    schedule(autoMinMs + Math.random() * (autoMaxMs - autoMinMs));
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [
+    autoBubbleOn,
+    autoMinMs,
+    autoMaxMs,
+    autoDwellMs,
+    autoQuietMs,
+    size.h,
+    size.w,
+    zonesActive,
+    soloOpen,
+    pickAutoHotspot,
+    openBubble,
+  ]);
+
   // In split mode the offsets are driven by the engine, not CSS, so the freeze
   // has to be told to it — a paused animation would do nothing there.
-  const heldA = Boolean(openMap.a);
-  const heldB = Boolean(openMap.b);
+  const heldA = Boolean(openMap.a) || Boolean(scrubbing.a);
+  const heldB = Boolean(openMap.b) || Boolean(scrubbing.b);
   const setHeld = zoneEngine.setHeld;
   useEffect(() => {
     setHeld('a', heldA);
@@ -633,6 +1015,13 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     inset: 0,
     overflow: 'hidden',
     backgroundColor,
+    // The banner implements its own drag from pointer events, so the browser
+    // must hand over the whole gesture rather than keeping the option to treat
+    // a horizontal swipe as a pan. The global `touch-action: manipulation` on
+    // body only rules out double-tap zoom; panning stays on the table, and a
+    // drag the compositor decides to claim arrives as a pointercancel with the
+    // move stream cut off — the banner simply does not follow the finger.
+    touchAction: 'none',
   };
 
   // The scrolling viewport. It starts one fade-width BEFORE the panel's right
@@ -680,6 +1069,264 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
           }
       : {}),
   });
+
+  // ---- where-am-I minimap ----
+  //
+  // The overview strip at the top needs the banner's CURRENT scroll position.
+  // Each track element is kept here and asked for it directly, so there is one
+  // source of truth and the strip can never drift from the artwork.
+  //
+  // NEVER read this with getComputedStyle. It was written that way first, and
+  // it made single-user mode stutter while two-person mode stayed smooth —
+  // which is the tell. Single-user is the only mode driven by a CSS keyframe
+  // animation, and asking for the computed transform of a compositor-animated
+  // element forces Blink to resolve that animation on the main thread on every
+  // sample. Measured over 6s: 452 UpdateLayoutTree against 359 without the
+  // strip, i.e. one forced style recalc per sample, on top of whatever the
+  // de-composited banner then costs to repaint.
+  //
+  // So each mode is read the cheap way instead, and neither touches style
+  // resolution:
+  //   two-person — the transform is an inline string WE set, so parse it;
+  //   single-user — take the position from the animation's own clock.
+  const trackRefs = useRef<Partial<Record<BubbleKey, HTMLDivElement | null>>>({});
+  // Element.getAnimations() does resolve style, so the Animation object is
+  // fetched once and kept. Reading currentTime off it afterwards does not.
+  const trackAnimRef = useRef<Partial<Record<BubbleKey, Animation | null>>>({});
+
+  // Anything that re-writes the keyframes (a resize changes the duration, a
+  // direction flip swaps the animation) makes a cached Animation stale.
+  useEffect(() => {
+    trackAnimRef.current = {};
+  }, [durationSec, copyWidth, direction, shouldScroll]);
+
+  const readTrackOffset = useCallback(
+    (key: string) => {
+      const k = key as BubbleKey;
+      const el = trackRefs.current[k];
+      if (!el) return null;
+
+      // Two-person mode (and the merged banner while multi-user is on): the
+      // engine's offset is written straight onto the element, so reading it
+      // back is a plain string read.
+      const inline = el.style.transform;
+      if (inline) {
+        const m = /translateX\((-?[\d.]+)px\)/.exec(inline);
+        // Translated LEFT as the banner advances, so negate to get distance
+        // travelled.
+        if (m) return -parseFloat(m[1]);
+      }
+
+      // Single-user: the CSS keyframes drive it. The timing function is linear
+      // and one iteration covers exactly one copy width, so elapsed time maps
+      // straight onto position. A paused animation holds its currentTime, which
+      // is what freezes the window with the banner when an info box opens.
+      if (!(durationSec > 0) || !(copyWidth > 0)) return null;
+      // currentTime is the only read here that costs nothing. Both
+      // getAnimations() and playState resolve style, so neither may sit in the
+      // per-sample path — measured over 2000 reads with style dirtied between
+      // each: currentTime 0.6ms (= baseline), playState 4.0ms,
+      // getAnimations() 5.3ms, getComputedStyle().transform 34.1ms.
+      //
+      // A cancelled animation reports currentTime null, so staleness is
+      // detected for free and getAnimations() runs only when there is actually
+      // nothing to read.
+      let anim = trackAnimRef.current[k] || null;
+      let ms = anim ? animMs(anim) : null;
+      if (ms === null) {
+        anim = el.getAnimations()[0] || null;
+        trackAnimRef.current[k] = anim;
+        ms = anim ? animMs(anim) : null;
+      }
+      if (ms === null) return null;
+      const progress = (((ms / 1000) % durationSec) + durationSec) % durationSec / durationSec;
+      // Scrolling right runs the same keyframes backwards.
+      return (direction === 'right' ? 1 - progress : progress) * copyWidth;
+    },
+    [durationSec, copyWidth, direction],
+  );
+
+  // ---- scrubbing from the minimap ----
+  //
+  // Dragging the strip's window travels the timeline. The position has to be
+  // pushed into whichever mechanism owns the banner, which is the same split as
+  // reading it back:
+  //
+  //   two-person — the engine owns the offset, so hand it the new one;
+  //   single-user — the CSS keyframes own it, so SEEK the animation rather than
+  //     taking the transform over. Handing the track an inline transform here
+  //     would mean handing it back on release, and the keyframes restart at
+  //     translateX(0) when they resume — the jump back to 1980 this file warns
+  //     about elsewhere. Seeking leaves the animation in charge throughout, so
+  //     it simply carries on from wherever it was dropped.
+  const applyScrub = useCallback(
+    (key: string, offset: number) => {
+      const k = key as BubbleKey;
+      if (!(copyWidth > 0)) return;
+      if (multiUser && shouldScroll) {
+        zoneEngine.scrubTo(k, offset);
+        return;
+      }
+      const el = trackRefs.current[k];
+      if (!el || !(durationSec > 0)) return;
+      let anim = trackAnimRef.current[k] || null;
+      if (!anim || animMs(anim) === null) {
+        anim = el.getAnimations()[0] || null;
+        trackAnimRef.current[k] = anim;
+      }
+      if (!anim) return;
+      // The inverse of the mapping the minimap reads back with.
+      const progress = offset / copyWidth;
+      const fraction = direction === 'right' ? 1 - progress : progress;
+      anim.currentTime = (((fraction % 1) + 1) % 1) * durationSec * 1000;
+    },
+    [copyWidth, durationSec, direction, multiUser, shouldScroll, zoneEngine],
+  );
+
+  // Freeze one viewport while something other than the clock is driving its
+  // position — a minimap scrub, or a finger dragging the artwork itself. The
+  // same freeze an open info box uses, so the banner cannot drift out from
+  // under the gesture while a hand is holding it still.
+  const beginHold = useCallback((key: string) => {
+    setScrubbing((prev) => (prev[key as BubbleKey] ? prev : { ...prev, [key]: true }));
+  }, []);
+
+  const beginScrub = useCallback(
+    (key: string) => {
+      // Travelling the timeline from the strip abandons whatever was open: a
+      // scrub crosses decades, and the tail would point at a computer no
+      // longer anywhere near the screen. Dragging the artwork is gentler and
+      // keeps to the existing rule instead — it dismisses only the bubble that
+      // same press opened.
+      closeBubble(key as BubbleKey);
+      beginHold(key);
+    },
+    [closeBubble, beginHold],
+  );
+
+  // ---- touch to pause ----
+  //
+  // Touching the banner ANYWHERE stops it, not only touching a computer. It
+  // stays stopped while a finger is down and for a quiet period after the last
+  // one lifts, then carries on from where it was left. Without this the only
+  // way to stop a moving wall is to hit one of the computers exactly, which on
+  // a banner this size is a moving target.
+  //
+  // The pause is DEFAULT_TOUCH_PAUSE_SEC, and it ends on its own — a tap does
+  // not toggle it back. Tapping again during it just buys another full pause.
+  //
+  // A DRAG is exempt: it holds the banner while the finger is down, then hands
+  // it straight back on release. Someone who has just placed the banner by hand
+  // has already said where they want it, and parking it afterwards only makes
+  // them wait to carry on.
+  //
+  // Split zones are deliberately left out: a finger down already stops its own
+  // half (the engine treats it as dragging), and holding a zone for the quiet
+  // period on top of that would keep it from ever converging, which is what
+  // the two halves use to find their way back together.
+  // One timer per viewport. Split halves park independently: one person letting
+  // go must not start the other's banner moving, and must not restart their own
+  // early either.
+  const touchPauseRef = useRef<Partial<Record<BubbleKey, ReturnType<typeof setTimeout>>>>({});
+
+  const clearTouchPause = useCallback((key: BubbleKey) => {
+    const timer = touchPauseRef.current[key];
+    if (timer) {
+      clearTimeout(timer);
+      delete touchPauseRef.current[key];
+    }
+  }, []);
+
+  const endHold = useCallback((key: string) => {
+    setScrubbing((prev) => {
+      if (!prev[key as BubbleKey]) return prev;
+      const next = { ...prev };
+      delete next[key as BubbleKey];
+      return next;
+    });
+  }, []);
+
+  /** A finger went down on this viewport: stop, and cancel any pending resume
+   *  so a second touch during the pause extends it rather than being cut
+   *  short by the timer the first one left running. */
+  const holdForTouch = useCallback(
+    (key: BubbleKey) => {
+      clearTouchPause(key);
+      beginHold(key);
+    },
+    [clearTouchPause, beginHold],
+  );
+
+  /** Hand a viewport back to the clock now, with no pause. Only the
+   *  split/merge safety net needs this; every ordinary release parks first. */
+  const resumeNow = useCallback(
+    (key: BubbleKey) => {
+      clearTouchPause(key);
+      endHold(key);
+    },
+    [clearTouchPause, endHold],
+  );
+
+  /** Leave the banner where it is for the pause, then let the clock take it
+   *  back. Every release ends here — a tap, a drag of the artwork, or a
+   *  minimap scrub — so whatever a visitor just put in front of themselves
+   *  stays there long enough to actually look at. */
+  const parkThenResume = useCallback(
+    (key: BubbleKey) => {
+      clearTouchPause(key);
+      touchPauseRef.current[key] = setTimeout(() => {
+        delete touchPauseRef.current[key];
+        endHold(key);
+      }, touchPauseMs);
+    },
+    [clearTouchPause, endHold, touchPauseMs],
+  );
+
+  /** Letting go of the minimap window parks the banner on what was just
+   *  scrubbed to, same as any other release. Split zones resume as before —
+   *  the engine owns their motion. */
+  const endScrubHold = useCallback(
+    (key: string) => parkThenResume(key as BubbleKey),
+    [parkThenResume],
+  );
+
+  // Safety net for a press that splits the screen: the hold is taken under
+  // 'solo' before the zones exist, and 'solo' stops being rendered the moment
+  // they do, so it would sit there frozen and reappear at the merge.
+  useEffect(() => {
+    // Splitting: a hold taken under 'solo' would sit frozen unrendered and
+    // reappear at the merge. Merging: a half's hold would outlive the half,
+    // and re-splitting later would start that side already stopped.
+    if (zonesActive) {
+      resumeNow('solo');
+    } else {
+      resumeNow('a');
+      resumeNow('b');
+    }
+  }, [zonesActive, resumeNow]);
+
+  useEffect(
+    () => () => {
+      for (const timer of Object.values(touchPauseRef.current)) {
+        if (timer) clearTimeout(timer);
+      }
+    },
+    [],
+  );
+
+  // Swapped in once ready; until then the copies keep the SVG, so the banner
+  // still paints on the first frame rather than waiting on the raster.
+  const [artworkSrc, setArtworkSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!(copyWidth > 0) || !(size.h > 0)) return;
+    let cancelled = false;
+    rasteriseBanner(copyWidth).then((url) => {
+      if (!cancelled) setArtworkSrc(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [copyWidth, size.h]);
 
   const imgStyle: React.CSSProperties = {
     height: size.h > 0 ? `${size.h}px` : '100%',
@@ -780,9 +1427,14 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   };
 
   // `bubbleKey` routes taps inside this copy to the right zone's bubble slot.
-  const renderCopy = (copyKey: string, interactive: boolean, bubbleKey: BubbleKey = 'solo') => (
+  const renderCopy = (
+    copyKey: string,
+    interactive: boolean,
+    bubbleKey: BubbleKey = 'solo',
+    offsetPx: number | null = null,
+  ) => (
     <div key={copyKey} style={{ position: 'relative', flex: 'none' }}>
-      <img src={computersSvg} alt="computers" style={imgStyle} draggable={false} />
+      <img src={artworkSrc || computersSvg} alt="computers" style={imgStyle} draggable={false} />
       {/* Hide the artwork's own legend on every copy — the pinned copy below
           re-draws it in a fixed position. A flat fill here would also erase the
           dot texture in that band (the artwork has ~82 dots per row there), so
@@ -810,23 +1462,143 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
           </div>
         );
       })}
-      {/* Each copy carries its own baked-in title; blank it so only the fixed
-          panel's wordmark is ever visible. */}
-      {size.h > 0 && shouldScroll && (
-        <div
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            width: (TITLE_PANEL_W / SVG_VIEWBOX.width) * copyWidth,
-            height: size.h,
-            backgroundColor,
-            pointerEvents: 'none',
-          }}
-        />
-      )}
+      {/* ---- the travelling title ----
+          Each copy carries its own baked-in wordmark at the head of the
+          artwork, drawn as outlined paths. It is blanked here — violet, with
+          the dot grid painted back so the band keeps its texture instead of
+          going flat — and re-drawn from the same PNG the fixed panel uses, at
+          the same size and offset. Same asset, same geometry, so the two read
+          as one piece of type rather than two similar ones.
+
+          Why re-draw it rather than just hide it: THIS copy scrolls, so it
+          marks where the timeline begins. It enters at the far edge of the
+          screen once a lap, leading the first computer in, and crosses the
+          whole width to the pinned wordmark — which stays put as the heading.
+
+          Geometry ends the journey, with no per-frame work: the viewport is
+          clipped at the panel's opaque edge (44.5 units in) and the pinned
+          wordmark ends at 40.2, so the mark dissolves into the panel's feather
+          and is wiped in the ~4 units before the two would touch. The only
+          thing driven by the clock is whether it is shown at all — see
+          travellingTitleShown, which keeps it off at progress 0, where this
+          copy's own wordmark is parked beside the pinned one and would
+          otherwise greet every page load as a second, stationary title. */}
+      {size.h > 0 && shouldScroll && (() => {
+        const panelW = (TITLE_PANEL_W / SVG_VIEWBOX.width) * copyWidth;
+        // Identical to the fixed panel's own sizing, so the travelling mark and
+        // the pinned one are the same size and sit on the same band.
+        const bandH = size.h * (TITLE_BAND_BOTTOM - TITLE_BAND_TOP);
+        const oh = bandH * TITLE_OVERLAY_SCALE;
+        const ow = oh * TITLE_OVERLAY_ASPECT;
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: panelW,
+              height: size.h,
+              pointerEvents: 'none',
+            }}
+          >
+            <div style={{ position: 'absolute', inset: 0, backgroundColor }} />
+            {/* Static grid: this layer travels with the copy, so animating it
+                too would run the dots at double the artwork's speed. */}
+            <div style={{ position: 'absolute', inset: 0, ...dotLayerStyle(0, 0, false) }} />
+            <img
+              src={TITLE_OVERLAY_SRC}
+              alt=""
+              aria-hidden
+              draggable={false}
+              style={{
+                position: 'absolute',
+                left: (panelW - ow) / 2,
+                top: size.h * TITLE_BAND_TOP + (bandH - oh) / 2,
+                width: `${ow}px`,
+                height: `${oh}px`,
+                maxWidth: 'none',
+                display: 'block',
+                userSelect: 'none',
+                pointerEvents: 'none',
+                // Merged/single-user runs on the CSS clock, so the fade does
+                // too — no JS in the scroll path. Split mode has no track
+                // animation to ride (the rAF engine writes the transform), and
+                // it re-renders every frame anyway, so the same curve is just
+                // evaluated here.
+                ...(offsetPx === null
+                  ? {
+                      animationName: 'computers-title-in',
+                      animationDuration: `${durationSec}s`,
+                      animationTimingFunction: 'linear',
+                      animationIterationCount: 'infinite',
+                      animationDirection: direction === 'right' ? 'reverse' : 'normal',
+                      animationPlayState: zoneFrozen(bubbleKey) ? 'paused' : 'running',
+                    }
+                  : {
+                      visibility:
+                        copyWidth > 0 &&
+                        travellingTitleShown(
+                          (((offsetPx % copyWidth) + copyWidth) % copyWidth) / copyWidth,
+                        )
+                          ? 'visible'
+                          : 'hidden',
+                    }),
+              }}
+            />
+          </div>
+        );
+      })()}
+      {/* Ping rings, one per LIVE marker — rendered before the buttons so the
+          transparent hit areas stay on top and the rings can never swallow a
+          tap. `activeDefs` is already the set with content (plus every marker
+          in debug), so scenery computers stay quiet and only what can actually
+          be opened advertises itself.
+
+          Paused with the zone, exactly like the track and the dot texture: when
+          a bubble is open its zone stands still, and rings pinging on a frozen
+          banner would look like the scroll had broken. */}
+      {size.h > 0 && activeDefs.map((def) => {
+        const d = PLUS_PING_D * svgScale;
+        return (
+          <span
+            key={`ping-${def.index}`}
+            className="computers-plus-ping"
+            aria-hidden
+            style={{
+              position: 'absolute',
+              left: (def.cx / SVG_VIEWBOX.width) * copyWidth - d / 2,
+              top: (def.cy / SVG_VIEWBOX.height) * size.h - d / 2,
+              width: d,
+              height: d,
+              borderRadius: '50%',
+              // The marker's own colour from the artwork, so a ring always
+              // belongs to the dot it comes from. Crisp edge plus a soft fill:
+              // the ring alone is legible but flat, and the faint glow gives it
+              // body at kiosk viewing distance. Kept weak on purpose — pushed
+              // any stronger it hazes the illustration it sits on.
+              // Thin: the border scales with the ring, so a heavy line here
+              // ends up heavier still by the time the ring is at full extent.
+              border: `${Math.max(1, 0.45 * svgScale)}px solid ${def.color}`,
+              background: `radial-gradient(circle, ${def.color}40 0%, transparent 68%)`,
+              boxSizing: 'border-box',
+              pointerEvents: 'none',
+              opacity: 0,
+              animationName: 'computers-plus-ping',
+              animationDuration: `${PLUS_PING_SEC}s`,
+              animationTimingFunction: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+              animationIterationCount: 'infinite',
+              // Negative, and stepped by a figure that does not divide the
+              // cycle, so markers start mid-ping rather than all waiting for a
+              // first beat together — and no two neighbours ever land in step.
+              animationDelay: `${-((def.index * 0.41) % PLUS_PING_SEC).toFixed(2)}s`,
+              animationPlayState: zoneFrozen(bubbleKey) ? 'paused' : 'running',
+            }}
+          />
+        );
+      })}
       {size.h > 0 && HOTSPOTS.map((def) => {
         const content = resolvedByMarker.get(def.index);
+        if (def.missing) return null;
         if (!content && !debugHotspots) return null;
         // Prefer the tight per-computer box (wraps the actual illustration);
         // fall back to an auto-square centred on the "+" when no box is defined.
@@ -903,9 +1675,14 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
       <>
         {/* Scrolling artwork, clipped to start after the title panel. */}
         <div style={scrollViewportStyle}>
-          <div style={trackStyle(offsetPx, frozen)}>
-            {renderCopy(`${bubbleKey}-a`, true, bubbleKey)}
-            {shouldScroll && renderCopy(`${bubbleKey}-b`, true, bubbleKey)}
+          <div
+            ref={(el) => {
+              trackRefs.current[bubbleKey] = el;
+            }}
+            style={trackStyle(offsetPx, frozen)}
+          >
+            {renderCopy(`${bubbleKey}-a`, true, bubbleKey, offsetPx)}
+            {shouldScroll && renderCopy(`${bubbleKey}-b`, true, bubbleKey, offsetPx)}
           </div>
         </div>
         {/* Fixed title panel. Painted with the same dotted texture as the banner
@@ -1028,7 +1805,35 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // exactly the touches that signal a second person. Capture runs first, before
   // the button can stop anything.
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!multiUser || !shouldScroll) return;
+    // Attract mode watches this: any touch, including one that opens nothing
+    // and one on a banner that isn't in multi-user mode, restarts its quiet
+    // period. Recorded before the early return below for exactly that reason.
+    lastActivityRef.current = Date.now();
+    // A press that starts on the minimap belongs to the strip, not the banner.
+    // This runs in the CAPTURE phase, so the strip's own stopPropagation could
+    // never head it off — it has to be recognised here. Without it a scrub
+    // would also drag the artwork, and on a two-person banner a second person
+    // reaching for the strip would read as them arriving and split the screen.
+    if ((e.target as HTMLElement | null)?.closest?.('[data-minimap]')) return;
+    if (!shouldScroll) return;
+    // Any touch stops the merged banner, wherever it lands — on a computer, on
+    // the background, anywhere. Split halves are excluded: the engine already
+    // stops the half a finger is on.
+    // Merged: hold the one banner. Split: the press belongs to a half, but
+    // which one is only known after the engine has seen it, so that case is
+    // handled below once `zone` is resolved.
+    if (!splitActive) holdForTouch('solo');
+    // Single-user: nothing to split and no engine to tell, but the banner is
+    // still draggable — record the press so onPointerMove can turn it into a
+    // scroll. Everything below this point is two-person bookkeeping.
+    if (!multiUser) {
+      dragStateRef.current.set(e.pointerId, {
+        startX: e.clientX,
+        lastX: e.clientX,
+        moved: false,
+      });
+      return;
+    }
     const rect = containerRef.current?.getBoundingClientRect();
     const frac = size.w > 0 ? (e.clientX - (rect?.left ?? 0)) / size.w : 0;
     // The engine decides the split from every finger currently down, so a
@@ -1037,6 +1842,9 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     // can still split by clicking one half then the other.
     const wasSplit = zoneEngine.zones !== null;
     const zone = zoneEngine.pointerDown(e.pointerId, frac, e.pointerType);
+    // This half now has a finger on it: cancel any park still counting down on
+    // it, so a fresh touch always gets a fresh pause.
+    if (zone) holdForTouch(zone);
 
     // If THIS press caused the split, any bubble the first person had open was
     // opened under 'solo' — a key that stops being rendered the moment the
@@ -1122,8 +1930,28 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
       // computer, close the bubble that press opened so a drag across the
       // banner does not leave a trail of them.
       if (st.openedKey) closeBubble(st.openedKey);
+      if (!multiUser) {
+        // Measure from here rather than from the press, or the banner would
+        // jump the threshold distance the moment the drag is recognised.
+        st.anchorX = e.clientX;
+        st.anchorOffset = readTrackOffset('solo') ?? 0;
+        // Stop the clock for the duration, so the artwork stays where the hand
+        // puts it instead of sliding on underneath a stationary finger.
+        beginHold('solo');
+      }
     }
-    if (st.moved) zoneEngine.pointerDrag(e.pointerId, dx);
+    if (!st.moved) return;
+    if (multiUser) {
+      zoneEngine.pointerDrag(e.pointerId, dx);
+      return;
+    }
+    // Single-user. Dragging right pulls earlier content into view, i.e. moves
+    // the banner back down the timeline — the same sign convention the engine
+    // uses. Routed through applyScrub so the CSS keyframes are seeked rather
+    // than overridden; see the note there.
+    if (st.anchorX !== undefined && st.anchorOffset !== undefined) {
+      applyScrub('solo', st.anchorOffset - (e.clientX - st.anchorX));
+    }
   };
 
   const endPointer = (e: React.PointerEvent) => {
@@ -1131,8 +1959,37 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     // recorded for it. Bailing out when the map has no entry leaves the zone
     // stuck with dragging=true forever, and a zone that never goes idle can
     // never converge or merge.
+    // Which half this pointer belonged to, read BEFORE pointerUp — that call
+    // forgets the pointer, and afterwards there is no way back to its zone.
+    const zone = zoneEngine.zoneOf(e.pointerId) as BubbleKey | null;
     dragStateRef.current.delete(e.pointerId);
     zoneEngine.pointerUp(e.pointerId);
+
+    if (splitActive) {
+      // Park just this half, and only once ITS own last finger is up. The other
+      // half is untouched — one person letting go must not stop or start the
+      // other's banner.
+      if (!zone) return;
+      const stillHeld = [...dragStateRef.current.keys()].some(
+        (pid) => zoneEngine.zoneOf(pid) === zone,
+      );
+      if (!stillHeld) parkThenResume(zone);
+      return;
+    }
+
+    // Wait for the LAST finger — otherwise one of two fingers lifting would
+    // restart the banner while the other is still holding it.
+    if (dragStateRef.current.size > 0) return;
+    // Every release parks the banner for the pause, then it starts again on
+    // its own — a tap, and equally a drag: someone who has just dragged to a
+    // machine wants to look at it, not watch it slide away. Touching again
+    // during the pause simply buys another full one, since the press cancels
+    // the pending timer on the way down and this schedules a fresh one.
+    //
+    // An info box still open keeps its own freeze regardless — zoneFrozen ORs
+    // the two — so this timer can never hand the banner back while someone is
+    // still reading.
+    parkThenResume('solo');
   };
 
   // A pointer released outside the window — or cancelled by the browser, which
@@ -1141,8 +1998,20 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // dragging=true and can never go idle, so the halves never merge.
   useEffect(() => {
     const release = (ev: PointerEvent) => {
+      // Park the same way an in-container release does, or a hold taken on the
+      // way down would never be lifted and that half would stay frozen for
+      // good. Read the zone before pointerUp forgets the pointer.
+      const zone = zoneEngine.zoneOf(ev.pointerId) as BubbleKey | null;
       dragStateRef.current.delete(ev.pointerId);
       zoneEngine.pointerUp(ev.pointerId);
+      if (zone) {
+        const stillHeld = [...dragStateRef.current.keys()].some(
+          (pid) => zoneEngine.zoneOf(pid) === zone,
+        );
+        if (!stillHeld) parkThenResume(zone);
+      } else if (dragStateRef.current.size === 0) {
+        parkThenResume('solo');
+      }
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
@@ -1150,7 +2019,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
     };
-  }, [zoneEngine]);
+  }, [zoneEngine, parkThenResume]);
 
   const soloBubble = openMap.solo;
 
@@ -1165,14 +2034,33 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     overflow: 'hidden',
   });
 
+  // The slice of artwork a viewport actually shows, for the minimap's outline.
+  // The scrolling viewport is inset behind the fixed title panel, so that strip
+  // is title rather than timeline and is not part of the window.
+  const minimapViewportInset = Math.max(0, titlePanelW - fadePx);
+  const zoneW = size.w * ZONE_SPLIT;
+
   return (
     <div
       ref={containerRef}
+      className="computers-root"
       style={wrapperStyle}
       onPointerDownCapture={onPointerDown}
       onPointerMoveCapture={onPointerMove}
       onPointerUpCapture={endPointer}
       onPointerCancelCapture={endPointer}
+      // Kill native drag-and-drop for the whole banner. `touch-action: none`
+      // above only settles who owns a TOUCH gesture; it says nothing about the
+      // browser's drag-and-drop, which a mouse or pen press-and-move still
+      // starts. When it fires, Chrome lifts a translucent snapshot of whatever
+      // it decided the drag source was and floats it under the cursor — the
+      // "ghost copy of the artwork" — while the banner's own pointer-driven
+      // scroll gets nothing, because the drag swallows the move stream.
+      //
+      // Every <img> here already sets draggable={false}, so this is not about
+      // one stray image: a selection is a drag source too, and preventing the
+      // dragstart at the root closes off every source at once, whatever it was.
+      onDragStart={(e) => e.preventDefault()}
     >
       <style>{KEYFRAMES}</style>
 
@@ -1283,6 +2171,48 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
         </>
       )}
 
+      {/* The whole timeline in miniature, pinned at the top, with the slice
+          currently on screen outlined. Only meaningful while the banner is
+          wider than the screen — a static banner is already all visible.
+          Rendered before the bubbles so an open info box covers it rather than
+          being covered by it. */}
+      {minimapOn && shouldScroll && size.h > 0 && size.w > 0 &&
+        (splitActive && zoneEngine.zones
+          ? // One strip per half, centred over its own zone. A single shared
+            // strip would make each person read the other's position off the
+            // same picture; this way each half answers only for itself.
+            zoneEngine.zones.map((z, i) => (
+              <BannerMinimap
+                key={`minimap-${z.id}`}
+                bannerHeight={size.h}
+                slotWidth={zoneW}
+                centerX={zoneW * (i === 0 ? 0.5 : 1.5)}
+                copyWidth={copyWidth}
+                backgroundColor={backgroundColor}
+                windowKey={z.id}
+                viewportWidthPx={Math.max(0, zoneW - minimapViewportInset)}
+                readOffset={readTrackOffset}
+                onScrub={applyScrub}
+                onScrubStart={beginScrub}
+                onScrubEnd={endScrubHold}
+              />
+            ))
+          : (
+            <BannerMinimap
+              bannerHeight={size.h}
+              slotWidth={size.w}
+              centerX={size.w / 2}
+              copyWidth={copyWidth}
+              backgroundColor={backgroundColor}
+              windowKey="solo"
+              viewportWidthPx={Math.max(0, size.w - minimapViewportInset)}
+              readOffset={readTrackOffset}
+              onScrub={applyScrub}
+              onScrubStart={beginScrub}
+              onScrubEnd={endScrubHold}
+            />
+          ))}
+
       {/* One bubble per zone. Keyed by zone so each person's stays put. */}
       {splitActive && zoneEngine.zones
         ? zoneEngine.zones.map((z) => {
@@ -1330,6 +2260,20 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
 // so the texture keeps moving while the panel itself stays put. One cycle is
 // exactly one dot pitch, which makes the loop invisible; the duration is set
 // per-render so the dots travel at the same px/sec as the artwork.
+// ---- "+" marker ping -------------------------------------------------------
+// Most of this artwork is scenery; only the computers with content are
+// tappable, and their "+" is tiny — measured off the raster it is a disc of
+// exactly 2.0 SVG units in radius, about 13px on a 1080p kiosk. Left alone on a
+// scrolling banner it reads as part of the illustration rather than an
+// invitation, so each live marker sends out a slow ring.
+//
+// The ring starts just outside the disc (4.6 units) and expands to 2.4x, i.e. a
+// final radius of 5.5 units — it stays close to the marker it belongs to rather
+// than sweeping across the artwork. The tightest pair of markers in the artwork
+// sits 30.3 units apart, so neighbouring rings never come near each other.
+const PLUS_PING_D = 4.6; // base ring diameter, SVG units
+const PLUS_PING_SEC = 3.4; // one ping plus its rest beat
+
 const KEYFRAMES = `
 @keyframes computers-scroll-left {
   from { transform: translateX(0); }
@@ -1338,6 +2282,18 @@ const KEYFRAMES = `
 @keyframes computers-scroll-right {
   from { transform: translateX(-50%); }
   to   { transform: translateX(0); }
+}
+/* The travelling wordmark. Same duration and play state as the track, so it
+   stays in phase with the scroll; reversed when the banner runs right, exactly
+   as computers-scroll-right reverses computers-scroll-left. Must match
+   travellingTitleShown above. Visibility only — nothing here may animate a
+   composited property, or the mark gets its own layer and has to blend through
+   the fixed panel's mask on every frame it overlaps it. */
+@keyframes computers-title-in {
+  0%    { visibility: hidden; }
+  3.9%  { visibility: hidden; }
+  4%    { visibility: visible; }
+  100%  { visibility: visible; }
 }
 @keyframes computers-dots-left {
   from { background-position: var(--dot-from) var(--dot-y); }
@@ -1378,6 +2334,32 @@ const KEYFRAMES = `
 @keyframes computers-merge-in {
   from { transform: scaleX(1.03); opacity: 0.35; }
   to   { transform: scaleX(1);    opacity: 1; }
+}
+/* The "+" ping. Transform and opacity only, under the same constraint as the
+   split animations above — this hardware loses most of its frame rate to
+   anything that repaints, so no filter, no box-shadow, no animated radius.
+   The ring reaches full extent at 70% and then holds invisible, which builds
+   the rest beat into the cycle: a continuous throb reads as decoration, a ping
+   with a pause between reads as "touch me". */
+@keyframes computers-plus-ping {
+  0%   { transform: scale(1);   opacity: 0; }
+  10%  { opacity: 0.8; }
+  70%  { transform: scale(2.4); opacity: 0; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .computers-plus-ping { animation: none !important; }
+}
+/* Nothing in the banner is text to select or an image to drag away: a press is
+   always either a tap on a computer or a drag of the artwork, both handled from
+   pointer events. Without this a press-and-move can start a browser text
+   selection, which is itself a drag source and puts a ghost of the page under
+   the cursor. Paired with the onDragStart guard on the root — the guard stops
+   the drag, this stops the selection that leads to one. */
+.computers-root, .computers-root * {
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 /* The divider's glow flares as the halves part, then settles to a thin line. */
 @keyframes computers-divider-flare {

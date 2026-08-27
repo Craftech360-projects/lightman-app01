@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useRef } from 'react';
 import {
   portraitPins,
   PORTRAIT_W,
@@ -6,6 +6,7 @@ import {
   PORTRAIT_HOTSPOT_R,
 } from '../../data/portraitPins';
 import { usePressHold } from '../../hooks/usePressHold';
+import { useCalloutReveal } from '../../hooks/useCalloutReveal';
 import portraitRaw from '../../svg/portrait.svg?raw';
 import legendRaw from '../../svg/legend.svg?raw';
 import './PortraitMap.css';
@@ -60,25 +61,19 @@ function nearestPinId(e: React.PointerEvent<SVGElement>): string | null {
   return bestId;
 }
 
-interface PortraitMapProps {
-  activeId: string | null;
-  onActivate: (id: string) => void;
-  onRelease: () => void;
-}
-
 /**
- * Portrait world map.
+ * The two static SVG layers, isolated behind `memo` so React never re-diffs
+ * them.
  *
- * A single copy of the artwork. All callouts are hidden by default via CSS;
- * the held location's group is revealed by an attribute selector scoped to
- * `data-active`. Pressing a pin therefore shows exactly one callout and
- * releasing hides it, leaving the map itself untouched at all times.
+ * `dangerouslySetInnerHTML` takes a fresh object literal on every render, and
+ * React answers that by rebuilding the subtree — which meant every single press
+ * re-parsed 2.3 MB of markup and threw away the nodes underneath it, taking the
+ * measurements and reveal classes on them with it. With no props there is
+ * nothing to compare, so the artwork is parsed once for the life of the page.
  */
-export function PortraitMap({ activeId, onActivate, onRelease }: PortraitMapProps) {
-  const { handlePointerDown, handleRelease } = usePressHold(onActivate, onRelease);
-
+const StaticArtwork = memo(function StaticArtwork() {
   return (
-    <div className="portrait-map" data-active={activeId ?? ''}>
+    <>
       <div
         className="portrait-map__art"
         aria-label="Wipro global presence map"
@@ -97,6 +92,35 @@ export function PortraitMap({ activeId, onActivate, onRelease }: PortraitMapProp
         aria-hidden="true"
         dangerouslySetInnerHTML={{ __html: LEGEND_SVG }}
       />
+    </>
+  );
+});
+
+interface PortraitMapProps {
+  activeId: string | null;
+  onActivate: (id: string) => void;
+  onRelease: () => void;
+}
+
+/**
+ * Portrait world map.
+ *
+ * A single copy of the artwork. All callouts are hidden by default via CSS;
+ * pressing a pin reveals exactly that location's cards and releasing hides
+ * them again, leaving the map itself untouched at all times.
+ *
+ * The reveal is staged rather than instantaneous — see `useCalloutReveal`,
+ * which marks the held location's paths and lets PortraitMap.css draw each of
+ * its cards in turn. `data-active` still drives the idle attract loop.
+ */
+export function PortraitMap({ activeId, onActivate, onRelease }: PortraitMapProps) {
+  const { handlePointerDown, handleRelease } = usePressHold(onActivate, onRelease);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useCalloutReveal(rootRef, activeId);
+
+  return (
+    <div className="portrait-map" ref={rootRef} data-active={activeId ?? ''}>
+      <StaticArtwork />
 
       {/* Transparent press targets over the 15 pins. */}
       <svg

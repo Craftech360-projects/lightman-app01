@@ -67,6 +67,28 @@ export interface ComputersConfig {
   categoryColors?: Record<string, string>;
   /** seconds of inactivity before an open bubble closes and scrolling resumes (default 30) */
   bubbleTimeoutSec?: number;
+  /** open a computer's info bubble by itself when nobody has touched the banner
+   *  for a while, so a passer-by sees what a tap would do (default true) */
+  autoBubble?: boolean;
+  /** shortest / longest wait between self-opening bubbles on an untouched
+   *  banner, in seconds (both default 5). Set them apart to draw the wait at
+   *  random from the range instead of running to a fixed beat. This gap applies
+   *  only while nobody is using the banner — see autoBubbleQuietSec. */
+  autoBubbleMinSec?: number;
+  autoBubbleMaxSec?: number;
+  /** how long after a visitor's last touch attract mode stays out of the way,
+   *  in seconds (default 60). Deliberately much longer than the idle gap: a
+   *  card opening on its own soon after someone has been tapping reads as the
+   *  wall interrupting them. */
+  autoBubbleQuietSec?: number;
+  /** how long a self-opened bubble stays up if nobody touches it, in seconds
+   *  (default 12). Touching it hands over to bubbleTimeoutSec. */
+  autoBubbleDwellSec?: number;
+  /** whether a self-opened bubble also lights its computer's fixture, exactly
+   *  as a tapped one does (default true). Set false to keep the lights
+   *  answering only to people — an unattended banner otherwise switches a
+   *  fixture on and off every half-minute, all day. */
+  autoBubbleLight?: boolean;
   /** allow two people to use the banner at once: a second touch far from the
    *  first splits the screen into two independently scrolling zones, which
    *  rejoin once both go idle (default false) */

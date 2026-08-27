@@ -217,12 +217,13 @@ const TEMPLATE_DEFAULTS: Record<string, Record<string, unknown>> = {
     schedule: null,
   },
   'custom07-osc': { inputSource: 'osc', oscAddress: '/b-av02', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, idle: null },
-  'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], readyMediaDelaySec: 0, idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, fit: 'cover', idle: null },
+  'custom09-multi-trigger': { inputSource: 'osc', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videos: [], readyMediaDelaySec: 0, repeatWindowMs: 400, idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 }, fit: 'cover', idle: null },
   // Audio-only, so no idleImageUrl / fit / idle — there is nothing to draw.
-  'app01-monophone-audio': { inputSource: 'com', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', audios: [], defaultAudioUrl: '', defaultAudioDelaySec: 0, volume: 100 },
+  'app01-monophone-audio': { inputSource: 'com', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', audios: [], defaultAudioUrl: '', defaultAudioDelaySec: 0, repeatWindowMs: 400, volume: 100 },
   'custom01-wipro-timeline': { inactivityTimeoutSec: 15, idle: null, dandelionAnimationMode: 'breathing', dandelionAnimationParams: { scale: 1.05, duration: 3, delaySpread: 3 }, dandelionScaleMin: 0.8, dandelionScaleMax: 1.5, timelineData: null },
   'custom08-museum-kiosk': { idleTimeoutMs: 60000, idle: null, poiImageOverrides: {} },
-  'custom10-wipro-global-map': {},
+  // The map artwork itself has nothing to configure — these drive the photo frame at the top of the portrait.
+  'custom10-wipro-global-map': { inputSource: 'com', comSignal: '', oscAddress: '/play', oscPort: 9000, oscHost: '0.0.0.0', videoUrl: '', repeatWindowMs: 400, idleImageUrl: '', idleVideoLoopUrl: '', idleGifUrl: '', idleMode: 'image', idleSlideshow: { images: [], durationSec: 8, transition: 'fade', transitionMs: 800 }, idleGif: { sourceImages: [], delayMs: 800 } },
   'custom11-computers': { speed: 60, direction: 'left', backgroundColor: '#606AA5', bubbleTimeoutSec: 30, multiUser: false, idleMergeSec: 30, hotspots: [] },
   'custom12-ip-portfolio': { maxTechnologyBars: 18, animationGapSeconds: 0 },
   'custom13-art-explorer': { _selectedContentIds: [], _captions: {}, _categories: {}, inactivityTimeout: 30, gridColumns: 0, audioEnabled: false, transition: 'fade', transitionDuration: 600, documentScrollSpeed: 40, documentHomeTimeoutSec: 60, idle: null },

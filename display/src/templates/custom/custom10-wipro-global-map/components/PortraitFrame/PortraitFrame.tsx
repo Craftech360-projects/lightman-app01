@@ -5,6 +5,11 @@ import './PortraitFrame.css';
 interface PortraitFrameProps {
   /** The interactive portrait map, rendered full-bleed behind the photo. */
   children: ReactNode;
+  /**
+   * What fills the photo frame. Left unset, the shipped still is rendered, so a
+   * device with no media configured looks exactly as it always has.
+   */
+  photo?: ReactNode;
 }
 
 /**
@@ -18,7 +23,7 @@ interface PortraitFrameProps {
  * The stage is a fixed 387 x 689 design box scaled with a transform, so every
  * Figma coordinate can be used verbatim.
  */
-export function PortraitFrame({ children }: PortraitFrameProps) {
+export function PortraitFrame({ children, photo }: PortraitFrameProps) {
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
@@ -60,18 +65,27 @@ export function PortraitFrame({ children }: PortraitFrameProps) {
         {/* Full-bleed artwork + interaction layer. */}
         <div className="gm-portrait__map">{children}</div>
 
-        {/* Photo — position and size supplied from Figma (194x128 at 155,58). */}
-        <img
+        {/* Photo — position and size supplied from Figma (194x128 at 155,58).
+            The frame only places and sizes the box; what plays inside it is the
+            caller's business, so the trigger media and the static still share
+            one set of coordinates. */}
+        <div
           className="gm-portrait__photo"
-          src="/display/map_photo.svg"
-          alt="Wipro Infrastructure Engineering factory floor"
           style={{
             left: PHOTO.x * scale,
             top: PHOTO.y * scale,
             width: PHOTO.w * scale,
             height: PHOTO.h * scale,
           }}
-        />
+        >
+          {photo ?? (
+            <img
+              className="gm-portrait__photo-img"
+              src="/display/map_photo.svg"
+              alt="Wipro Infrastructure Engineering factory floor"
+            />
+          )}
+        </div>
       </div>
     </div>
   );

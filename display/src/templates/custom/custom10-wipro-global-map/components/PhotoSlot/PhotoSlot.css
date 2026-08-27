@@ -1,0 +1,35 @@
+/* ==========================================
+   Photo slot — idle content + trigger video
+   ==========================================
+   Fills the photo box PortraitFrame positions and sizes from the Figma
+   coordinates. Everything here is inert to pointer events so the map's
+   press-and-hold pins stay reachable underneath while a clip plays. */
+
+.gm-slot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gm-slot__layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* `cover` matches how the static photo was framed, so swapping media in and out
+   never changes the shape of the box. */
+.gm-slot__media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.gm-slot__video {
+  z-index: 1;
+}

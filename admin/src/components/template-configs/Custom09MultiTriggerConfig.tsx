@@ -79,6 +79,9 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
 
   const zeroMapped = videos.some((v) => String(v.signal ?? '').trim() === '0');
 
+  const rawRepeatWindow = Number(config.repeatWindowMs);
+  const repeatWindow = Number.isFinite(rawRepeatWindow) && rawRepeatWindow >= 0 ? Math.min(rawRepeatWindow, 10000) : 400;
+
   const rawReadyDelay = Number(config.readyMediaDelaySec);
   const readyDelay = Number.isFinite(rawReadyDelay) && rawReadyDelay > 0 ? Math.min(rawReadyDelay, 30) : 0;
 
@@ -100,10 +103,36 @@ export function Custom09MultiTriggerConfig({ config, onChange, siteId }: ConfigP
               ? 'Signal 0 is mapped to a video below, so it plays instead of stopping. Use the Hang signal to return to idle.'
               : 'Signal 0 stops the current video and returns to idle — sensors and relays send 0 on release. Map a video to signal 0 below if you need it to play something instead.'}
             <span className="block mt-1">
-              A sensor that keeps re-sending its value while a visitor is present plays its video once per activation —
-              repeats never restart it, and it stays on idle after the video ends until the signal changes or goes quiet.
+              Sending a signal again replays its video from the beginning, even while that video is still playing — see
+              the repeat window below.
             </span>
           </p>
+
+          <div>
+            <label className={LABEL_CLS}>Repeat window (ms)</label>
+            <input
+              type="number"
+              value={config.repeatWindowMs === undefined || config.repeatWindowMs === null ? '' : (config.repeatWindowMs as number)}
+              onChange={(e) => set('repeatWindowMs', e.target.value === '' ? undefined : Number(e.target.value))}
+              placeholder="400"
+              min={0}
+              max={10000}
+              step={50}
+              className={`${INPUT_CLS} max-w-[220px]`}
+              title="How long the same signal counts as one activation still being held instead of a new press"
+            />
+            <p className="mt-1.5 text-xs text-surface-400 leading-relaxed">
+              The same signal arriving again within{' '}
+              <span className="font-medium text-surface-600">{repeatWindow}ms</span> is treated as one activation still
+              being held, and is ignored. After that gap it counts as a new press and restarts the video from the
+              beginning — including the video already on screen.
+              <span className="block mt-1">
+                Leave it at 400 for push buttons. Raise it if the hardware streams its value continuously while a
+                visitor is present (a sensor or latching relay) and you see the video stuck at the start — 3000 is a
+                safe value for those.
+              </span>
+            </p>
+          </div>
         </div>
       </ConfigSection>
 

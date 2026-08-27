@@ -19,8 +19,10 @@
  *
  * A held input (a sensor re-sending its value while a visitor stands there)
  * plays its clip once per activation: repeats neither restart the running clip
- * nor replay it after it ends. A repeat after a quiet gap counts as a fresh
- * trigger.
+ * nor replay it after it ends. The same signal after a quiet gap is a fresh
+ * trigger and restarts its clip from the beginning — including the clip already
+ * sounding, so pressing a button again replays it from the top.
+ * `repeatWindowMs` is what separates the two cases.
  *
  * Optional master gate: a "start" (pickup) signal arms the per-clip triggers and
  * starts the looping default audio; a "hang" (stop) signal cuts playback and
@@ -83,6 +85,19 @@ export interface MonophoneAudioConfig {
   // stays elapsed until the next hang, so a clip ending mid-call does not
   // re-impose it. Only the default audio waits; triggered clips still play at once.
   defaultAudioDelaySec?: number;
+
+  // How long (ms) an identical signal on the same channel is treated as the
+  // same activation still being held, rather than a new press. Inside the
+  // window the repeat is ignored; after it, the signal restarts its clip from
+  // the beginning even if that clip is still playing.
+  //
+  // Default 400 — short enough that a deliberate second press always gets
+  // through, long enough to swallow the character burst some serial
+  // controllers emit for one press. Raise it for a sensor or latching relay
+  // that streams its value continuously (the symptom is a clip that keeps
+  // restarting while the visitor is present); 3000 restores the old
+  // behaviour. Capped at 10000.
+  repeatWindowMs?: number;
 
   // Playback volume, 0–100 (default 100)
   volume?: number;
