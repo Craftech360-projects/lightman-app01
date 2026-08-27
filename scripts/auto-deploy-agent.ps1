@@ -99,7 +99,13 @@ $DeployStateFile = Join-Path $LightmanDir ".agent-deploy-hash"
 $git = Resolve-OptionalTool @("git.exe", "git")
 $node = Resolve-Tool @("node.exe", "node")
 $npm = Resolve-Tool @("npm.cmd", "npm")
-$tar = Resolve-Tool @("tar.exe", "tar")
+# Prefer Windows' own tar.exe (bsdtar, in System32) over whatever PATH offers.
+# Git for Windows ships a GNU tar at /usr/bin/tar, and if that wins the lookup -
+# which it does whenever this runs from a Git Bash shell - GNU tar reads the
+# "C:" in an absolute output path as a REMOTE HOST and fails with
+# "Cannot connect to C: resolve failed" instead of writing the tarball.
+$tar = Join-Path $env:SystemRoot "System32\tar.exe"
+if (-not (Test-Path $tar)) { $tar = Resolve-Tool @("tar.exe", "tar") }
 $curl = Resolve-Tool @("curl.exe")
 
 Set-Location $LightmanDir
