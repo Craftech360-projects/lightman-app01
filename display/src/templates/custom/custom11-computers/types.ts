@@ -68,7 +68,9 @@ export interface ComputersConfig {
   /** seconds of inactivity before an open bubble closes and scrolling resumes (default 30) */
   bubbleTimeoutSec?: number;
   /** open a computer's info bubble by itself when nobody has touched the banner
-   *  for a while, so a passer-by sees what a tap would do (default true) */
+   *  for a while, so a passer-by sees what a tap would do (default true).
+   *  While two people have the screen split each half does this on its own
+   *  clock, from the computers visible in that half. */
   autoBubble?: boolean;
   /** shortest / longest wait between self-opening bubbles on an untouched
    *  banner, in seconds (both default 5). Set them apart to draw the wait at
@@ -79,7 +81,14 @@ export interface ComputersConfig {
   /** how long after a visitor's last touch attract mode stays out of the way,
    *  in seconds (default 60). Deliberately much longer than the idle gap: a
    *  card opening on its own soon after someone has been tapping reads as the
-   *  wall interrupting them. */
+   *  wall interrupting them. Counted per half while the screen is split, so
+   *  one person's touches only hold cards off their own side.
+   *
+   *  Worth knowing against idleMergeSec: with the defaults (60s quiet vs a 30s
+   *  rejoin) two idle halves have normally merged back into one banner before
+   *  a card could open in either of them, and the merged banner's own attract
+   *  timer takes over. Raise idleMergeSec (or lower this) to see cards open in
+   *  a split. */
   autoBubbleQuietSec?: number;
   /** how long a self-opened bubble stays up if nobody touches it, in seconds
    *  (default 12). Touching it hands over to bubbleTimeoutSec. */

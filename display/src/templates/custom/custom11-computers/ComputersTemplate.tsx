@@ -42,9 +42,16 @@ import type { ComputerHotspot, ComputersConfig } from './types';
 // banner run on, and a few seconds later another does the same.
 //
 // It steps aside the moment anyone is actually using the wall: the next card is
-// held off until a much longer quiet period has passed since the last touch,
-// and it never opens at all while two people have the screen split. See AUTO_*
-// below and pickAutoHotspot.
+// held off until a much longer quiet period has passed since the last touch.
+// See AUTO_* below and pickAutoHotspot.
+//
+// A split screen gets this per half rather than not at all. Each half runs its
+// own timer against its own quiet period and picks from the computers visible
+// in that half, so one person tapping their side does not stop the empty side
+// from offering a card to the next visitor — the case attract mode exists for.
+// A self-opened card deliberately does NOT count as engagement (see
+// armIdleTimer), or a banner nobody was touching would keep re-arming itself
+// and the two halves would never rejoin.
 //
 // Two pieces of chrome are baked into the artwork but must NOT scroll away: the
 // vertical "Chronicle of Innovation" title on the left edge, and the category
@@ -327,6 +334,11 @@ interface Obstruction {
   yBottom: number;
 }
 
+// Which viewport a bubble, a freeze or an attract timer belongs to. 'solo' is
+// the merged (single-user) banner; 'a' and 'b' are the two halves of a split.
+// Module scope so the attract scheduler below can be typed against it.
+type BubbleKey = 'solo' | 'a' | 'b';
+
 interface OpenBubble {
   hotspot: ComputerHotspot;
   color: string;
@@ -349,6 +361,75 @@ function markerAnchor(def: HotspotDef | null, rect: DOMRect) {
     };
   }
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+/** A computer attract mode has chosen to open by itself. */
+interface AutoPick {
+  def: HotspotDef;
+  el: HTMLElement;
+  content: { hotspot: ComputerHotspot; color: string };
+}
+
+/**
+ * One attract-mode timer, for one viewport.
+ *
+ * Called once per viewport — 'solo', 'a', 'b' — rather than looping inside a
+ * single effect, and that is the whole reason it is a hook. A shared effect
+ * would depend on every half's open state, so a card opening on one side (or a
+ * visitor arriving there) would tear the effect down and restart the OTHER
+ * side's wait from a fresh random gap. On a split banner where one person is
+ * busy tapping, the idle half would then never get a card at all.
+ *
+ * Each timer re-arms by construction: the effect tears down the moment this
+ * viewport's bubble opens and schedules a fresh wait once it closes.
+ */
+function useAttractSchedule(a: {
+  key: BubbleKey;
+  /** attract is on AND this viewport currently exists */
+  enabled: boolean;
+  /** this viewport already has a bubble up, so there is nothing to schedule */
+  open: boolean;
+  minMs: number;
+  maxMs: number;
+  quietMs: number;
+  dwellMs: number;
+  /** ms timestamp of the last touch on THIS viewport. A ref, so a touch never
+   *  re-runs the effect — it only moves the target the next wake-up reads. */
+  activityRef: React.MutableRefObject<number>;
+  pick: (key: BubbleKey) => AutoPick | null;
+  onFire: (key: BubbleKey, pick: AutoPick, dwellMs: number) => void;
+}) {
+  const { key, enabled, open, minMs, maxMs, quietMs, dwellMs, activityRef, pick, onFire } = a;
+  useEffect(() => {
+    if (!enabled || open) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (ms: number) => {
+      timer = setTimeout(fire, ms);
+    };
+    const fire = () => {
+      // Someone has been using this viewport recently — mid-gesture, or only
+      // just let go. Stand down until the full quiet period has passed since
+      // their LAST touch, rather than opening a card under their finger.
+      // Rescheduling for exactly the remainder keeps this a single timer: each
+      // touch pushes the wake-up out instead of leaving it to poll.
+      const quietFor = Date.now() - activityRef.current;
+      if (quietFor < quietMs) {
+        schedule(quietMs - quietFor);
+        return;
+      }
+      const chosen = pick(key);
+      if (!chosen) {
+        schedule(AUTO_RETRY_MS);
+        return;
+      }
+      onFire(key, chosen, dwellMs);
+    };
+    schedule(minMs + Math.random() * (maxMs - minMs));
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [key, enabled, open, minMs, maxMs, quietMs, dwellMs, activityRef, pick, onFire]);
 }
 
 // The "+" anchor plus, if the hotspot declares a fixed artwork element above it
@@ -569,8 +650,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // Keyed by zone, so each person's open computer is independent: person A
   // reading about the 1985 machine does not close or move person B's bubble.
   // 'solo' is the merged (single-user) banner's key, so the same code path
-  // serves both modes.
-  type BubbleKey = 'solo' | 'a' | 'b';
+  // serves both modes. See BubbleKey at module scope.
   const [openMap, setOpenMap] = useState<Partial<Record<BubbleKey, OpenBubble>>>({});
   // Which viewports have their minimap window held by a finger. A scrubbed
   // banner is frozen exactly the way an open info box freezes it, so the
@@ -588,6 +668,15 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // that indirection explicit rather than reordering the whole component.
   const zoneEngineRef = useRef<ReturnType<typeof useZones> | null>(null);
 
+  // Attract mode's quiet period, per split half. Declared here because
+  // armIdleTimer below stamps them; the merged banner's equivalent
+  // (`lastActivityRef`) lives with the rest of the attract section further
+  // down. One per half rather than one shared clock: a person working their
+  // side of a split must hold cards off their own half only — the other half
+  // may be standing empty, and that is exactly where a card should open.
+  const activityARef = useRef(0);
+  const activityBRef = useRef(0);
+
   const closeBubble = useCallback((key: BubbleKey) => {
     const timer = idleTimersRef.current[key];
     if (timer) clearTimeout(timer);
@@ -604,16 +693,30 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // it to give a bubble nobody asked for a shorter stay. Every later call comes
   // from a real interaction and omits it, so touching a self-opened bubble
   // promotes it to the normal timeout.
-  const armIdleTimer = useCallback((key: BubbleKey, holdMs?: number) => {
+  //
+  // `auto` marks the one arming that is NOT a person: the card attract mode
+  // just opened by itself.
+  const armIdleTimer = useCallback((key: BubbleKey, holdMs?: number, auto?: boolean) => {
     const timer = idleTimersRef.current[key];
     if (timer) clearTimeout(timer);
     idleTimersRef.current[key] = setTimeout(() => closeBubble(key), holdMs ?? bubbleTimeoutMs);
+    if (key !== 'a' && key !== 'b') return;
+    // A card that opened by itself is not engagement, and must not be recorded
+    // as any. Stamping the half here would restart the idle countdown the two
+    // zones use to find their way back together — so a split banner nobody was
+    // touching would keep re-arming itself and never rejoin. The moment the
+    // visitor actually touches the card, onInteract arms without `auto` and the
+    // half counts as used again.
+    if (auto) return;
     // Interacting inside a box — paging through images, or opening it — is
     // engagement with that half, so tell the engine too. Without this the
     // zone's recency would date from the press that opened the box, and a
     // visitor who read for a minute would count as the STALER half and have
     // their view pulled away at the merge.
-    if (key === 'a' || key === 'b') zoneEngineRef.current?.touchZone(key);
+    zoneEngineRef.current?.touchZone(key);
+    // Same reasoning for attract mode's own quiet period: someone reading this
+    // half is using it, so no card may open on top of them.
+    (key === 'a' ? activityARef : activityBRef).current = Date.now();
   }, [closeBubble, bubbleTimeoutMs]);
 
   useEffect(() => () => {
@@ -646,7 +749,7 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
           auto: opts?.auto,
         },
       }));
-      armIdleTimer(key, opts?.holdMs);
+      armIdleTimer(key, opts?.holdMs, opts?.auto);
     },
     [armIdleTimer],
   );
@@ -883,27 +986,39 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   // marker buttons are already laid out inside the (possibly duplicated,
   // possibly split) track, so their rectangles are the truth about what a
   // visitor can actually see, at whatever position the banner has reached.
-  const pickAutoHotspot = useCallback(() => {
+  //
+  // `key` names the viewport to pick for. A split half is a viewport in its own
+  // right: only the markers inside it are visible to the person standing at it,
+  // it is half as wide, and it carries its own pinned title panel at its own
+  // left edge. Scoping the query and the edge margins to that half is what
+  // keeps a card from being "chosen" behind the divider or under the panel —
+  // the other half's markers are clipped, not absent, so a query against the
+  // whole root would happily pick one nobody can see.
+  const pickAutoHotspot = useCallback((key: BubbleKey): AutoPick | null => {
     const root = containerRef.current;
     if (!root) return null;
-    const rootRect = root.getBoundingClientRect();
-    if (rootRect.width <= 0) return null;
-    const margin = rootRect.width * AUTO_EDGE_MARGIN;
+    const scope =
+      key === 'solo' ? root : root.querySelector<HTMLElement>(`[data-zone="${key}"]`);
+    if (!scope) return null;
+    const viewRect = scope.getBoundingClientRect();
+    if (viewRect.width <= 0) return null;
+    const margin = viewRect.width * AUTO_EDGE_MARGIN;
     // The fixed title panel hides the first stretch of the track. Its width is
     // set by the banner's HEIGHT while the margin is set by its WIDTH, so on a
-    // tall, narrow banner the margin alone does not clear it — a computer still
-    // behind the panel would be "chosen" and the card would point at nothing.
+    // tall, narrow banner — or on a split half, which is half the width at the
+    // same height — the margin alone does not clear it, and a computer still
+    // behind the panel would be "chosen" with the card pointing at nothing.
     const panelW = shouldScroll ? (TITLE_PANEL_W / SVG_VIEWBOX.width) * copyWidth : 0;
-    const minX = rootRect.left + Math.max(margin, panelW + margin * 0.5);
-    const maxX = rootRect.right - margin;
+    const minX = viewRect.left + Math.max(margin, panelW + margin * 0.5);
+    const maxX = viewRect.right - margin;
     if (minX >= maxX) return null;
-    const centreX = rootRect.left + rootRect.width / 2;
+    const centreX = viewRect.left + viewRect.width / 2;
 
     // The banner renders two copies of the artwork, so the same marker can be
     // on screen twice. Keep whichever copy sits closer to the middle — it has
     // the longest run before it scrolls out.
     const best = new Map<number, { def: HotspotDef; el: HTMLElement; dist: number }>();
-    for (const el of root.querySelectorAll<HTMLElement>('button[data-marker]')) {
+    for (const el of scope.querySelectorAll<HTMLElement>('button[data-marker]')) {
       const idx = Number(el.getAttribute('data-marker'));
       if (!resolvedByMarker.has(idx)) continue;
       const def = HOTSPOTS.find((h) => h.index === idx);
@@ -936,62 +1051,71 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
   }, [resolvedByMarker, shouldScroll, copyWidth]);
 
   const soloOpen = Boolean(openMap.solo);
+  const aOpen = Boolean(openMap.a);
+  const bOpen = Boolean(openMap.b);
 
-  // The scheduler. It only runs while the banner is merged, idle and showing
-  // nothing — so it re-arms by construction: the effect tears down the moment a
-  // bubble opens (whoever opened it) and re-schedules a fresh random wait once
-  // that bubble goes away.
-  useEffect(() => {
-    if (!autoBubbleOn) return;
-    if (!(size.h > 0 && size.w > 0)) return;
-    // Two people have split the screen: they are both using the banner, and a
-    // card opening on its own would take one of their halves away from them.
-    if (zonesActive) return;
-    if (soloOpen) return;
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = (ms: number) => {
-      timer = setTimeout(fire, ms);
-    };
-    const fire = () => {
-      // Someone has been using the banner recently — mid-gesture, or only just
-      // let go. Stand down until the full quiet period has passed since their
-      // LAST touch, rather than opening a card under their finger. Rescheduling
-      // for exactly the remainder keeps this a single timer: each touch pushes
-      // the wake-up out instead of leaving it to poll.
-      const quietFor = Date.now() - lastActivityRef.current;
-      if (quietFor < autoQuietMs) {
-        schedule(autoQuietMs - quietFor);
-        return;
-      }
-      const pick = pickAutoHotspot();
-      if (!pick) {
-        schedule(AUTO_RETRY_MS);
-        return;
-      }
+  // Open the chosen card. Shared by all three schedulers, so a card that opens
+  // in a split half is the same card, on the same terms, as one on the merged
+  // banner — including the shared "recently shown" memory, which keeps the two
+  // halves from offering the same computer at the same moment.
+  const fireAutoBubble = useCallback(
+    (key: BubbleKey, pick: AutoPick, holdMs: number) => {
       autoRecentRef.current = [pick.def.index, ...autoRecentRef.current].slice(0, AUTO_RECENT_MEMORY);
-      openBubble('solo', pick.content.hotspot, pick.content.color, pick.def, pick.el, {
-        holdMs: autoDwellMs,
+      openBubble(key, pick.content.hotspot, pick.content.color, pick.def, pick.el, {
+        holdMs,
         auto: true,
       });
-    };
-    schedule(autoMinMs + Math.random() * (autoMaxMs - autoMinMs));
-    return () => {
-      if (timer) clearTimeout(timer);
-    };
-  }, [
-    autoBubbleOn,
-    autoMinMs,
-    autoMaxMs,
-    autoDwellMs,
-    autoQuietMs,
-    size.h,
-    size.w,
-    zonesActive,
-    soloOpen,
-    pickAutoHotspot,
-    openBubble,
-  ]);
+    },
+    [openBubble],
+  );
+
+  const sized = size.h > 0 && size.w > 0;
+  // A half converging on the other is on its way back to being one banner. A
+  // card opening now would freeze it mid-travel and stall the rejoin in plain
+  // sight, so attract mode stands aside for the few seconds that takes and the
+  // merged scheduler picks it up on the other side.
+  const zoneAttractOn = autoBubbleOn && sized && splitActive && !zoneEngine.converging;
+
+  // One scheduler per viewport. The merged banner runs only while merged; each
+  // half runs only while split, and each keeps its own quiet period, so a
+  // visitor working one side never suppresses the card that draws the next
+  // person to the other.
+  useAttractSchedule({
+    key: 'solo',
+    enabled: autoBubbleOn && sized && !zonesActive,
+    open: soloOpen,
+    minMs: autoMinMs,
+    maxMs: autoMaxMs,
+    quietMs: autoQuietMs,
+    dwellMs: autoDwellMs,
+    activityRef: lastActivityRef,
+    pick: pickAutoHotspot,
+    onFire: fireAutoBubble,
+  });
+  useAttractSchedule({
+    key: 'a',
+    enabled: zoneAttractOn,
+    open: aOpen,
+    minMs: autoMinMs,
+    maxMs: autoMaxMs,
+    quietMs: autoQuietMs,
+    dwellMs: autoDwellMs,
+    activityRef: activityARef,
+    pick: pickAutoHotspot,
+    onFire: fireAutoBubble,
+  });
+  useAttractSchedule({
+    key: 'b',
+    enabled: zoneAttractOn,
+    open: bOpen,
+    minMs: autoMinMs,
+    maxMs: autoMaxMs,
+    quietMs: autoQuietMs,
+    dwellMs: autoDwellMs,
+    activityRef: activityBRef,
+    pick: pickAutoHotspot,
+    onFire: fireAutoBubble,
+  });
 
   // In split mode the offsets are driven by the engine, not CSS, so the freeze
   // has to be told to it — a paused animation would do nothing there.
@@ -1298,6 +1422,15 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     // reappear at the merge. Merging: a half's hold would outlive the half,
     // and re-splitting later would start that side already stopped.
     if (zonesActive) {
+      // Both halves have just been touched — two fingers landing at once is
+      // what split the screen. Start each half's attract clock from here, or
+      // these refs would still hold whatever they held before the split (zero
+      // the first time), which reads as "idle since the epoch" and would open a
+      // card under the arriving person's hand a few seconds later. The press
+      // itself cannot do this: when it runs, the zones do not exist yet.
+      const t = Date.now();
+      activityARef.current = t;
+      activityBRef.current = t;
       resumeNow('solo');
     } else {
       resumeNow('a');
@@ -1809,6 +1942,15 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
     // and one on a banner that isn't in multi-user mode, restarts its quiet
     // period. Recorded before the early return below for exactly that reason.
     lastActivityRef.current = Date.now();
+    // The same stamp for the half that was touched, while split. Taken from the
+    // x position rather than from the engine's answer further down, because
+    // that answer comes after this handler's early returns — and a press on the
+    // minimap, which returns immediately below, is still this half being used.
+    if (zonesActive && size.w > 0) {
+      const left = containerRef.current?.getBoundingClientRect().left ?? 0;
+      const ref = (e.clientX - left) / size.w < ZONE_SPLIT ? activityARef : activityBRef;
+      ref.current = Date.now();
+    }
     // A press that starts on the minimap belongs to the strip, not the banner.
     // This runs in the CAPTURE phase, so the strip's own stopPropagation could
     // never head it off — it has to be recognised here. Without it a scrub
@@ -2072,6 +2214,9 @@ export function ComputersTemplate(props: ComputersTemplateProps) {
           {zoneEngine.zones.map((z, i) => (
             <div
               key={z.id}
+              // Attract mode scopes its search for a computer to open to this
+              // element — the half's own clipping box. See pickAutoHotspot.
+              data-zone={z.id}
               style={{
                 ...zoneBox(i === 1),
                 // Each half eases in from the centre line as the screen splits,
