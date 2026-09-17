@@ -20,6 +20,13 @@ const envSchema = z.object({
   BACKUP_CRON: z.string().default('0 */6 * * *'),
   // Number of timestamped backup files to keep (older ones are pruned)
   BACKUP_KEEP: z.coerce.number().int().min(1).max(1000).default(14),
+  // Comma-separated tables left out of JSON exports/backups. device_logs holds
+  // tens of millions of rows — far past the Node heap — so it stays pg_dump-only.
+  // Set to an empty string to export every table.
+  DB_JSON_EXCLUDE_TABLES: z
+    .string()
+    .default('device_logs')
+    .transform((v) => v.split(',').map((t) => t.trim()).filter(Boolean)),
   MQTT_URL: z.string().optional(),
   CORS_ORIGIN: z.string().default('http://localhost:3402'),
   WOL_BROADCASTS: z.string().optional(),

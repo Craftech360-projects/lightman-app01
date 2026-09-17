@@ -36,8 +36,8 @@ function printUsage(): void {
   console.log('');
   console.log('Notes:');
   console.log('  - Export/import includes application tables in the public schema.');
-  console.log('  - knex migration tables are excluded.');
-  console.log('  - Import truncates existing application tables before restoring data.');
+  console.log('  - knex migration tables and DB_JSON_EXCLUDE_TABLES (default: device_logs) are excluded.');
+  console.log('  - Import replaces the tables in the dump; tables the dump excluded are left untouched.');
 }
 
 function getRequiredFileArg(args: string[]): string {
@@ -52,9 +52,12 @@ function getRequiredFileArg(args: string[]): string {
 
 async function exportJson(filePath: string): Promise<void> {
   const db = getDb();
-  const payload = await exportDbJsonToFile(db, filePath);
-  for (const table of payload.tableOrder) {
-    console.log(`[export] ${table}: ${payload.tables[table]?.length ?? 0} row(s)`);
+  const summary = await exportDbJsonToFile(db, filePath);
+  for (const table of summary.tableOrder) {
+    console.log(`[export] ${table}: ${summary.rowCounts[table]} row(s)`);
+  }
+  if (summary.excludedTables.length) {
+    console.log(`[export] skipped (DB_JSON_EXCLUDE_TABLES): ${summary.excludedTables.join(', ')}`);
   }
   console.log(`[export] wrote ${filePath}`);
 }

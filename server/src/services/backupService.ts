@@ -3,7 +3,7 @@ import path from 'path';
 import cron from 'node-cron';
 import { getDb } from '../lib/db.js';
 import { env } from '../lib/env.js';
-import { buildDbJsonExportPayload } from './dbJsonTransfer.js';
+import { exportDbJsonToFile } from './dbJsonTransfer.js';
 
 /**
  * Local JSON backup service.
@@ -67,23 +67,26 @@ export async function runBackup(): Promise<string | null> {
     await fs.mkdir(dir, { recursive: true });
 
     const db = getDb();
-    const payload = await buildDbJsonExportPayload(db);
-    const json = JSON.stringify(payload, null, 2);
-
     const stamped = path.join(dir, `${FILE_PREFIX}${fileTimestamp(new Date())}${FILE_EXT}`);
-    // Write to a temp file then rename so a crash never leaves a half-written backup.
+    // Stream to a temp file then rename so a crash never leaves a half-written backup.
     const tmp = `${stamped}.tmp`;
-    await fs.writeFile(tmp, json, 'utf8');
+    let summary;
+    try {
+      summary = await exportDbJsonToFile(db, tmp);
+    } catch (err) {
+      await fs.rm(tmp, { force: true });
+      throw err;
+    }
     await fs.rename(tmp, stamped);
 
     // Maintain a stable "latest" pointer for easy restore/inspection.
-    await fs.writeFile(path.join(dir, LATEST_FILE), json, 'utf8');
+    const latestTmp = path.join(dir, `${LATEST_FILE}.tmp`);
+    await fs.copyFile(stamped, latestTmp);
+    await fs.rename(latestTmp, path.join(dir, LATEST_FILE));
 
-    const rowCount = payload.tableOrder.reduce(
-      (sum, table) => sum + (payload.tables[table]?.length ?? 0),
-      0
-    );
-    console.log(`[Backup] Saved ${payload.tableOrder.length} tables / ${rowCount} rows -> ${stamped}`);
+    const rowCount = Object.values(summary.rowCounts).reduce((sum, n) => sum + n, 0);
+    const skipped = summary.excludedTables.length ? ` (skipped: ${summary.excludedTables.join(', ')})` : '';
+    console.log(`[Backup] Saved ${summary.tableOrder.length} tables / ${rowCount} rows -> ${stamped}${skipped}`);
 
     await pruneOldBackups(dir);
     return stamped;

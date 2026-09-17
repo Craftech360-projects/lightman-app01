@@ -1,6 +1,9 @@
 import fs from 'fs/promises';
+import { createWriteStream } from 'fs';
+import { once } from 'events';
 import path from 'path';
 import type { Knex } from 'knex';
+import { env } from '../lib/env.js';
 
 const EXCLUDED_TABLES = new Set([
   'knex_migrations',
@@ -8,37 +11,133 @@ const EXCLUDED_TABLES = new Set([
 ]);
 
 const DEFAULT_CHUNK_SIZE = 500;
+const EXPORT_FETCH_SIZE = 1000;
 
 export interface DbJsonExportPayload {
   format: 'lightman-db-json-v1';
   exportedAt: string;
   tables: Record<string, Record<string, unknown>[]>;
   tableOrder: string[];
+  // Tables deliberately left out of this dump. Import leaves them untouched.
+  excludedTables?: string[];
 }
 
-export async function exportDbJsonToFile(db: Knex, filePath: string): Promise<DbJsonExportPayload> {
-  const payload = await buildDbJsonExportPayload(db);
+export interface DbJsonExportSummary {
+  tableOrder: string[];
+  excludedTables: string[];
+  rowCounts: Record<string, number>;
+}
+
+/**
+ * Stream a JSON dump to disk one table (and one cursor batch) at a time, so
+ * memory stays flat no matter how large the database is. All tables are read
+ * inside one REPEATABLE READ transaction, giving a consistent snapshot.
+ */
+export async function exportDbJsonToFile(
+  db: Knex,
+  filePath: string,
+  excludeTables: string[] = env.DB_JSON_EXCLUDE_TABLES,
+): Promise<DbJsonExportSummary> {
+  const { tableOrder, excludedTables } = await getExportTables(db, excludeTables);
+  const rowCounts: Record<string, number> = {};
+
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, JSON.stringify(payload, null, 2), 'utf8');
-  return payload;
+  const out = createWriteStream(filePath, { encoding: 'utf8' });
+  // Capture stream errors ourselves — an unhandled 'error' event would crash the server.
+  let streamError: Error | null = null;
+  out.on('error', (err) => {
+    streamError = err;
+  });
+  const write = async (chunk: string): Promise<void> => {
+    if (streamError) throw streamError;
+    if (!out.write(chunk)) await once(out, 'drain');
+  };
+
+  try {
+    await db.transaction(
+      async (trx) => {
+        await write('{\n');
+        await write(`  "format": "lightman-db-json-v1",\n`);
+        await write(`  "exportedAt": ${JSON.stringify(new Date().toISOString())},\n`);
+        await write(`  "tableOrder": ${JSON.stringify(tableOrder)},\n`);
+        await write(`  "excludedTables": ${JSON.stringify(excludedTables)},\n`);
+        await write('  "tables": {');
+
+        for (const [i, table] of tableOrder.entries()) {
+          await write(`${i === 0 ? '' : ','}\n    ${JSON.stringify(table)}: [`);
+          let count = 0;
+          await trx.raw(`DECLARE export_cursor NO SCROLL CURSOR FOR ${rowJsonQuery(table)}`);
+          for (;;) {
+            const result = await trx.raw(`FETCH ${EXPORT_FETCH_SIZE} FROM export_cursor`);
+            const rows = result.rows as { row: string }[];
+            if (rows.length === 0) break;
+            let chunk = '';
+            for (const { row } of rows) {
+              chunk += `${count === 0 ? '' : ','}\n      ${row}`;
+              count++;
+            }
+            await write(chunk);
+          }
+          await trx.raw('CLOSE export_cursor');
+          await write(count === 0 ? ']' : '\n    ]');
+          rowCounts[table] = count;
+        }
+
+        await write('\n  }\n}\n');
+      },
+      { isolationLevel: 'repeatable read', readOnly: true },
+    );
+  } finally {
+    out.end();
+    if (!out.closed) await once(out, 'close').catch(() => undefined);
+  }
+  if (streamError) throw streamError;
+
+  return { tableOrder, excludedTables, rowCounts };
 }
 
-export async function buildDbJsonExportPayload(db: Knex): Promise<DbJsonExportPayload> {
-  const tables = await getAppTables(db);
-  const tableOrder = await getInsertOrder(db, tables);
+/** In-memory dump for the admin download route. Excluded tables are skipped. */
+export async function buildDbJsonExportPayload(
+  db: Knex,
+  excludeTables: string[] = env.DB_JSON_EXCLUDE_TABLES,
+): Promise<DbJsonExportPayload> {
+  const { tableOrder, excludedTables } = await getExportTables(db, excludeTables);
   const payload: DbJsonExportPayload = {
     format: 'lightman-db-json-v1',
     exportedAt: new Date().toISOString(),
     tables: {},
     tableOrder,
+    excludedTables,
   };
 
   for (const table of tableOrder) {
-    const rows = await db(table).select('*');
-    payload.tables[table] = rows as Record<string, unknown>[];
+    const result = await db.raw(rowJsonQuery(table));
+    payload.tables[table] = (result.rows as { row: string }[]).map(({ row }) => JSON.parse(row));
   }
 
   return payload;
+}
+
+/**
+ * Postgres renders each row as JSON itself, so values survive exactly:
+ * timestamps keep their microseconds (a JS Date would cut them to ms) and
+ * dates are not shifted by the server's timezone.
+ */
+function rowJsonQuery(table: string): string {
+  return `SELECT row_to_json(t)::text AS row FROM ${quoteIdent(table)} t`;
+}
+
+async function getExportTables(
+  db: Knex,
+  excludeTables: string[],
+): Promise<{ tableOrder: string[]; excludedTables: string[] }> {
+  const tables = await getAppTables(db);
+  const exclude = new Set(excludeTables);
+  const included = tables.filter((table) => !exclude.has(table));
+  return {
+    tableOrder: await getInsertOrder(db, included),
+    excludedTables: tables.filter((table) => exclude.has(table)),
+  };
 }
 
 export async function importDbJsonFromFile(db: Knex, filePath: string): Promise<void> {
@@ -50,7 +149,9 @@ export async function importDbJsonFromFile(db: Knex, filePath: string): Promise<
 
 export async function importDbJsonPayload(db: Knex, payloadInput: Partial<DbJsonExportPayload>): Promise<void> {
   const payload = normalizePayload(payloadInput);
-  const tables = await getAppTables(db);
+  // Tables the dump deliberately omitted are left exactly as they are.
+  const skipped = new Set(payload.excludedTables ?? []);
+  const tables = (await getAppTables(db)).filter((table) => !skipped.has(table));
   const importOrder = payload.tableOrder.filter((table) => tables.includes(table));
   // Real columns per table in the TARGET schema. A dump exported from an older
   // schema may carry columns since removed by migration (e.g. devices.floor_id);
@@ -64,7 +165,16 @@ export async function importDbJsonPayload(db: Knex, payloadInput: Partial<DbJson
     // to this transaction via SET LOCAL, so it auto-resets on commit/rollback.
     // Requires a superuser DB role (the app connects as postgres).
     await trx.raw(`SET LOCAL session_replication_role = 'replica'`);
-    await trx.raw(`TRUNCATE TABLE ${quotedTables} RESTART IDENTITY CASCADE`);
+    if (skipped.size === 0) {
+      await trx.raw(`TRUNCATE TABLE ${quotedTables} RESTART IDENTITY CASCADE`);
+    } else {
+      // TRUNCATE ... CASCADE would also empty the skipped tables through their
+      // FKs (e.g. device_logs -> devices). DELETE under the replica role above
+      // fires no FK triggers, so the skipped tables keep their rows.
+      for (const table of tables) {
+        await trx.raw(`DELETE FROM ${quoteIdent(table)}`);
+      }
+    }
 
     for (const table of importOrder) {
       const rows = payload.tables[table] ?? [];
@@ -104,6 +214,7 @@ export function normalizePayload(parsed: Partial<DbJsonExportPayload>): DbJsonEx
     exportedAt: parsed.exportedAt ?? new Date().toISOString(),
     tables: parsed.tables,
     tableOrder: parsed.tableOrder,
+    excludedTables: parsed.excludedTables ?? [],
   };
 }
 
