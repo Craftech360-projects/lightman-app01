@@ -598,6 +598,7 @@ function Ensure-KioskUser {
     }
     net user $KioskUsername /expires:never 2>$null | Out-Null
     try { Set-LocalUser -Name $KioskUsername -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+    net accounts /maxpwage:unlimited 2>$null | Out-Null
     net localgroup Administrators $KioskUsername /add 2>$null | Out-Null
 
     $winlogon = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'
@@ -1141,6 +1142,7 @@ if (-not $existing) {
 }
 net user $KioskUsername /expires:never 2>$null | Out-Null
 try { Set-LocalUser -Name $KioskUsername -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+net accounts /maxpwage:unlimited 2>$null | Out-Null
 net localgroup Administrators $KioskUsername /add 2>$null | Out-Null
 Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '1'
 Set-ItemProperty -Path $winlogon -Name 'DefaultUserName' -Value $KioskUsername

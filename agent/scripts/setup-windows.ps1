@@ -1623,6 +1623,8 @@ if ($isUpdate -and -not $needsFullSetup) {
         }
         net user $Username /expires:never 2>$null | Out-Null
         try { Set-LocalUser -Name $Username -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+        # Kill the machine-wide 42-day password age so a later `net user <pw>` reset can't re-arm expiry
+        net accounts /maxpwage:unlimited 2>$null | Out-Null
         net localgroup Administrators $Username /add 2>$null | Out-Null
 
         # Hide original Microsoft account from the login screen, if setup ran from one.

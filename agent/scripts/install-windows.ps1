@@ -462,6 +462,8 @@ if (-not $existingKiosk) { net user $Username $KioskPassword /add 2>$null }
 else { net user $Username $KioskPassword 2>$null }
 net user $Username /expires:never 2>$null
 try { Set-LocalUser -Name $Username -PasswordNeverExpires $true -ErrorAction SilentlyContinue } catch {}
+# Kill the machine-wide 42-day password age so a later `net user <pw>` reset can't re-arm expiry
+net accounts /maxpwage:unlimited 2>$null
 net localgroup Administrators $Username /add 2>$null
 
 $targetUser = Get-LocalUser -Name $OriginalUsername -ErrorAction SilentlyContinue
