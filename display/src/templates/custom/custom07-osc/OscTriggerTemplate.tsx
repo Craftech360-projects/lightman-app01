@@ -153,6 +153,60 @@ export function OscTriggerTemplate(props: OscTriggerTemplateProps) {
     return () => video.removeEventListener('ended', onEnded);
   }, [setStatus]);
 
+  // ---- Stall watchdog ----
+  // Playback must never freeze on screen. If the playhead hasn't moved for
+  // STALL_MS while we think we're playing (network stalled, decoder wedged,
+  // play() promise never settled), reload the source and resume from the same
+  // spot; if that doesn't get it moving, give up and return to idle so the
+  // next trigger starts clean. A decode/network error goes straight to idle.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !isPlaying) return;
+
+    const STALL_MS = 6000;
+    const MAX_RECOVERIES = 2;
+    let lastTime = video.currentTime;
+    let lastMoved = Date.now();
+    let recoveries = 0;
+
+    const tick = window.setInterval(() => {
+      if (!blockedRef.current) return;
+      if (video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        lastMoved = Date.now();
+        return;
+      }
+      if (Date.now() - lastMoved < STALL_MS) return;
+
+      if (recoveries >= MAX_RECOVERIES) {
+        console.warn(`[OSC] Playback still stalled at ${lastTime.toFixed(1)}s after ${recoveries} recoveries — returning to idle`);
+        stopVideo();
+        return;
+      }
+      recoveries++;
+      console.warn(`[OSC] Playback stalled at ${lastTime.toFixed(1)}s (readyState=${video.readyState}, networkState=${video.networkState}) — reloading, attempt ${recoveries}`);
+      const resumeAt = lastTime;
+      lastMoved = Date.now();
+      video.load();
+      video.addEventListener('loadedmetadata', () => {
+        if (!blockedRef.current) return;
+        video.currentTime = resumeAt;
+        video.play().catch((err) => console.error('[OSC] play() after stall recovery failed:', err));
+      }, { once: true });
+    }, 1000);
+
+    const onError = () => {
+      console.error('[OSC] Video error during playback — returning to idle:', video.error);
+      stopVideo();
+    };
+    video.addEventListener('error', onError);
+
+    return () => {
+      window.clearInterval(tick);
+      video.removeEventListener('error', onError);
+    };
+  }, [isPlaying, stopVideo]);
+
   // ---- Preload video ----
   useEffect(() => {
     const video = videoRef.current;

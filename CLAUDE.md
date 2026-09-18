@@ -91,7 +91,7 @@ http://localhost:3403/display/a-av03?deviceId=11111111-2222-3333-4444-5555555555
 ## Agent System
 
 ### Overview
-The agent (`agent/`) is a Node.js daemon that runs on each display machine. It manages kiosk browsers, reports health, handles remote commands, and auto-updates. Current version: **v1.0.82**.
+The agent (`agent/`) is a Node.js daemon that runs on each display machine. It manages kiosk browsers, reports health, handles remote commands, and auto-updates. Current version: **v1.0.83**.
 
 ### Key Features
 - **Kiosk Management**: Launches Chrome in fullscreen, crash recovery (max 10 crashes/5min), shell replacement mode
@@ -117,7 +117,7 @@ File: `agent/agent.config.json` (device-specific, preserved across updates)
 - Power schedule (IST), crash recovery limits
 
 ### Agent Version Management
-- Agent version is in `agent/package.json` (currently v1.0.82)
+- Agent version is in `agent/package.json` (currently v1.0.83)
 - All devices on v1.0.28+ have auto-update with proper auth headers
 
 ### Agent Install/Update (One-Liner)

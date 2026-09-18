@@ -1,6 +1,6 @@
 {
   "name": "lightman-agent",
-  "version": "1.0.82",
+  "version": "1.0.83",
   "description": "LIGHTMAN Agent - System-level daemon for museum display machines",
   "private": false,
   "type": "module",

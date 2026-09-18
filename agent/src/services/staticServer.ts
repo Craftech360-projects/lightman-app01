@@ -1,4 +1,4 @@
-import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'http';
+import { createServer, request as httpRequest, type ClientRequest, type IncomingMessage, type ServerResponse } from 'http';
 import { createReadStream, statSync, existsSync } from 'fs';
 import { resolve, extname, join } from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -157,12 +157,13 @@ export class StaticServer {
       }
 
       res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers);
-      upstreamRes.pipe(res);
+      this.pipeUpstream(proxy, upstreamRes, res);
     });
 
     proxy.on('error', (err) => {
       this.logger.warn(`HTTP proxy error: ${err.message}`);
-      fallback();
+      if (res.headersSent) res.destroy();
+      else fallback();
     });
     proxy.on('timeout', () => {
       proxy.destroy();
@@ -170,6 +171,30 @@ export class StaticServer {
     });
 
     req.pipe(proxy);
+  }
+
+  /**
+   * Stream an upstream response to the client once headers are committed.
+   *
+   * The 3s `timeout` on the request is a *socket idle* timeout, meant only to
+   * catch a server that never answers. Once the body is streaming it has to go:
+   * Chrome deliberately stops reading a media response when its buffer is full
+   * (a preloaded video sitting paused on the idle screen does exactly this), the
+   * upstream socket goes quiet, and the timeout would kill it. Worse, with
+   * headers already sent the fallback can't answer, so the browser was left on a
+   * half-open response forever — the video froze where its buffer ran out.
+   *
+   * Any upstream failure mid-body now destroys the client response instead, so
+   * the browser sees a network error and re-requests the missing range. And if
+   * the client goes away first, the upstream request is torn down with it.
+   */
+  private pipeUpstream(proxy: ClientRequest, upstreamRes: IncomingMessage, res: ServerResponse): void {
+    proxy.setTimeout(0);
+    const abortClient = () => { if (!res.writableEnded) res.destroy(); };
+    upstreamRes.on('aborted', abortClient);
+    upstreamRes.on('error', abortClient);
+    res.on('close', () => { if (!upstreamRes.complete) proxy.destroy(); });
+    upstreamRes.pipe(res);
   }
 
   /**
@@ -207,10 +232,13 @@ export class StaticServer {
       }
 
       res.writeHead(statusCode, upstreamRes.headers);
-      upstreamRes.pipe(res);
+      this.pipeUpstream(proxy, upstreamRes, res);
     });
 
-    proxy.on('error', fallback);
+    proxy.on('error', () => {
+      if (res.headersSent) res.destroy();
+      else fallback();
+    });
     proxy.on('timeout', () => { proxy.destroy(); fallback(); });
 
     req.pipe(proxy);
